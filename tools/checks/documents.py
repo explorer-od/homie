@@ -7,9 +7,9 @@ from pathlib import Path
 from tools.checks import repo
 from tools.checks.result import Context, Finding, Result
 
-CLAIM = re.compile(r"\b(is safe|are safe|waterproof|fully tested|has been tested)\b", re.I)
+CLAIM = re.compile(r"\b(is safe|are safe|waterproof|fully tested|has been tested)\b", re.IGNORECASE)
 DENIAL = re.compile(
-    r"\b(not|no|never|nor|without|unless|whether|cannot|can't)\b|n['\u2019]t\b", re.I
+    r"\b(not|no|never|nor|without|unless|whether|cannot|can't)\b|n['\u2019]t\b", re.IGNORECASE
 )
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
@@ -77,6 +77,7 @@ def _coverage_of_rules(policy: repo.Policy, root: Path) -> list[Finding]:
 
 
 def check_specs(context: Context) -> Result:
+    """Specs, links and rule numbers hold together."""
     root = context.root
     findings = _coverage_of_rules(repo.load_policy(root), root)
     documents = _markdown(root)
@@ -86,6 +87,7 @@ def check_specs(context: Context) -> Result:
 
 
 def check_claims(context: Context) -> Result:
+    """Documents say only what was shown."""
     findings: list[Finding] = []
     documents = _markdown(context.root)
     for path in documents:
