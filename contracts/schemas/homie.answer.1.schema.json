@@ -59,8 +59,10 @@
     },
     "language": {
       "type": "string",
-      "description": "Language code of the wording.",
-      "enum": ["en", "mr", "hi"],
+      "description": "Language tag of the wording.",
+      "minLength": 2,
+      "maxLength": 8,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
       "default": "en"
     }
   }

@@ -23,6 +23,6 @@ def test_jou2_message_envelope_sequence_validates_end_to_end() -> None:
         json.loads((EXAMPLES / "homie.answer.1/valid-done.json").read_text())
     )
     assert pair.parts
-    assert hello.patch_id
+    assert hello.working_parts
     assert req.held is True
     assert ans.request_id == req.request_id

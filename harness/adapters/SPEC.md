@@ -7,7 +7,7 @@ The real things behind the plugs, such as SQLite, a speech service or an MCP con
 | Level | **Standard** |
 | Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Designed, not built |
+| State | Built (SQLCipher store adapter) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
