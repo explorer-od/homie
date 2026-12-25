@@ -1,4 +1,4 @@
-"""Patch link port and fake (stub for red commit)."""
+"""Patch link port and in-memory fake (PRT-1, PRT-2)."""
 
 from typing import Protocol
 
@@ -17,7 +17,7 @@ class PatchLinkPort(Protocol):
 
 
 class FakePatchLink:
-    """In-memory fake patch connection (stub)."""
+    """In-memory fake patch connection."""
 
     ERRORS: tuple[type[PortError], ...] = PatchLinkPort.ERRORS
 
@@ -27,13 +27,19 @@ class FakePatchLink:
         self.fail_timeout = False
 
     def connect(self, patch_id: str) -> None:
-        raise NotImplementedError
+        self.connected.add(patch_id)
 
     def disconnect(self, patch_id: str) -> None:
-        raise NotImplementedError
+        self.connected.discard(patch_id)
 
     def send_answer(self, patch_id: str, answer: Answer, *, deadline_s: float) -> None:
-        raise NotImplementedError
+        if deadline_s <= 0 or self.fail_timeout:
+            raise PortTimeoutError("patch link deadline exceeded")
+        if patch_id not in self.connected:
+            raise PatchOfflineError(f"patch {patch_id} is offline")
+        self.sent.setdefault(patch_id, []).append(answer)
 
     def is_connected(self, patch_id: str, *, deadline_s: float) -> bool:
-        raise NotImplementedError
+        if deadline_s <= 0 or self.fail_timeout:
+            raise PortTimeoutError("patch link deadline exceeded")
+        return patch_id in self.connected

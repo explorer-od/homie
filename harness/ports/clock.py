@@ -1,4 +1,4 @@
-"""Clock port and fake (stub for red commit)."""
+"""Clock port and controllable fake (PRT-1, PRT-2)."""
 
 from typing import Protocol
 
@@ -14,7 +14,7 @@ class ClockPort(Protocol):
 
 
 class FakeClock:
-    """Controllable clock for tests (stub)."""
+    """Controllable clock for tests."""
 
     ERRORS: tuple[type[PortError], ...] = ClockPort.ERRORS
 
@@ -23,7 +23,9 @@ class FakeClock:
         self.fail_timeout = False
 
     def advance(self, seconds: float) -> None:
-        raise NotImplementedError
+        self.current += seconds
 
     def now(self, *, deadline_s: float) -> float:
-        raise NotImplementedError
+        if deadline_s <= 0 or self.fail_timeout:
+            raise PortTimeoutError("clock deadline exceeded")
+        return self.current
