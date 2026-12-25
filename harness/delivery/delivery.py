@@ -1,8 +1,13 @@
-"""Delivery: fits an Answer to the patch's working parts and audience (stub)."""
+"""Delivery: fits an Answer to the patch's working parts and audience (DEL-1..4)."""
 
+import unicodedata
 from dataclasses import dataclass
+from typing import Literal
 
 from contracts.generated.homie_answer_1 import Answer
+
+Signal = Literal["none", "ok", "ask", "error"]
+LONG_LIST_LIMIT = 3
 
 
 @dataclass(frozen=True)
@@ -23,6 +28,66 @@ class DeliveryResult:
     phone_answer: Answer | None = None
 
 
+def _nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
+
+
+def _signal_for(answer: Answer) -> Signal:
+    if answer.status == "done":
+        return "ok"
+    if answer.status in {"ask", "unsupported"}:
+        return "ask"
+    return "error"
+
+
 def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
-    """Adapt an Answer for the target patch's working parts and privacy rules (stub)."""
-    raise NotImplementedError
+    """Adapt an Answer for the target patch's working parts and privacy rules."""
+    normalized = Answer(
+        format="homie.answer/1",
+        request_id=answer.request_id,
+        status=answer.status,
+        spoken=_nfc(answer.spoken),
+        shown=_nfc(answer.shown),
+        lines=[_nfc(line) for line in answer.lines],
+        signal=answer.signal,
+        receipt_id=answer.receipt_id,
+        language=answer.language,
+    )
+    if target.private_answer and target.shared_patch and not target.shared_this_answer:
+        stub = Answer(
+            format="homie.answer/1",
+            request_id=normalized.request_id,
+            status=normalized.status,
+            spoken="",
+            shown="Sent to your phone.",
+            lines=[],
+            signal="ask",
+            receipt_id=normalized.receipt_id,
+            language=normalized.language,
+        )
+        return DeliveryResult(patch_answer=stub, phone_answer=normalized)
+
+    parts = set(target.working_parts)
+    has_screen = "screen" in parts
+    has_speaker = "speaker" in parts
+    has_signal = bool({"light", "buzzer"} & parts)
+
+    spoken = normalized.spoken if has_speaker else ""
+    shown = normalized.shown if has_screen else ""
+    lines = list(normalized.lines) if has_screen else []
+    if has_screen and len(lines) > LONG_LIST_LIMIT:
+        spoken = "Shown on screen." if has_speaker else ""
+    signal: Signal = _signal_for(normalized) if has_signal else "none"
+
+    fitted = Answer(
+        format="homie.answer/1",
+        request_id=normalized.request_id,
+        status=normalized.status,
+        spoken=spoken,
+        shown=shown,
+        lines=lines,
+        signal=signal,
+        receipt_id=normalized.receipt_id,
+        language=normalized.language,
+    )
+    return DeliveryResult(patch_answer=fitted)
