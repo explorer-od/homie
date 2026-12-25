@@ -1,0 +1,17 @@
+{
+  "en": {
+    "unsupported": "I can't do that yet.",
+    "ask": "Which one did you mean?",
+    "rounds": "Stopped after maximum rounds."
+  },
+  "hi": {
+    "unsupported": "यह अभी संभव नहीं है.",
+    "ask": "आपका मतलब कौन सा था?",
+    "rounds": "अधिकतम चरणों के बाद रोक दिया गया."
+  },
+  "mr": {
+    "unsupported": "हे अजून शक्य नाही.",
+    "ask": "तुम्हाला कोणते म्हणायचे होते?",
+    "rounds": "जास्तीत जास्त फेऱ्यांनंतर थांबवले."
+  }
+}
