@@ -1,7 +1,6 @@
 {
   "format": "homie.hello/1",
-  "patch_id": "patch-001",
   "working_parts": [
-    "toaster"
+    "BAD PART!"
   ]
 }

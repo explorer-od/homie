@@ -7,7 +7,7 @@ The shared formats that every other folder follows. If two folders exchange some
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (first slice: five formats) |
 
 ## Owns
 
