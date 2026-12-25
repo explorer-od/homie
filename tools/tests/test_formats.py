@@ -370,7 +370,7 @@ def test_tol1_a_number_needs_a_range(tmp_path: Path) -> None:
 
 
 def test_tol1_two_parts_cannot_share_a_type_name(tmp_path: Path) -> None:
-    part = {"type": "object", "description": "P", "properties": {"a": text_field()}}
+    part: dict[str, Any] = {"type": "object", "description": "P", "properties": {"a": text_field()}}
     part["required"] = ["a"]
     parts = {"type": "array", "description": "L", "maxItems": 1, "items": part}
 

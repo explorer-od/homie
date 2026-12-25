@@ -105,8 +105,8 @@ def _type(node: Schema, label: str, classes: list[str]) -> str:
     if kind == "object":
         return _class(node, label, classes)
     if kind == "array":
-        item = node["items"]
-        if isinstance(item, dict) and "default" in item:
+        item: Schema = node["items"]
+        if "default" in item:
             raise SchemaError(f"{label}: a list item can't have a default")
         type_name = _type(item, f"{label}Item", classes)
         limits = _limits(item)
