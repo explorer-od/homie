@@ -1,0 +1,46 @@
+# tools
+
+The checks themselves. If these are wrong, everything else can look fine when it isn’t.
+
+| | |
+|---|---|
+| Level | **Critical** |
+| Proof needed | 100% of lines run, 90% of deliberate bugs caught |
+| Who approves a change | Another agent, and the owner |
+| State | Designed, not built |
+
+## Owns
+
+- The one command that runs every check
+- boundaries.json, made from the folder rules
+- Every check used in CI
+
+## Must never
+
+- Skip a check quietly
+- Differ between a laptop and CI
+- Report success when a check didn’t run
+
+## Boundaries
+
+- **May use:** nothing else in this repo
+- **Used by:** [.github](../.github/SPEC.md)
+- **What others see:** check, check fast, check <folder>
+
+Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
+
+## Rules
+
+| Rule | What must hold | How the test tries to break it |
+|---|---|---|
+| TOL-1 | Every check has a deliberately bad sample that it must catch. | Run each check on its bad sample |
+| TOL-2 | A check that can’t run counts as failed. | Remove each tool a check needs |
+| TOL-3 | Every message says what is wrong, which rule it breaks and how to fix it. | Compare messages with a fixed list |
+
+## Testing
+
+Good and bad samples for each check.
+
+## Changing this file
+
+Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.

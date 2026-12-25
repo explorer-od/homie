@@ -1,0 +1,44 @@
+# contracts/schemas
+
+The formats themselves, as JSON Schema files.
+
+| | |
+|---|---|
+| Level | **Critical** |
+| Proof needed | 100% of lines run, 90% of deliberate bugs caught |
+| Who approves a change | Another agent, and the owner |
+| State | Designed, not built |
+
+The rules of [contracts](../SPEC.md) apply here too.
+
+## Owns
+
+- One schema file for each format, such as homie.item/1
+
+## Must never
+
+- Contain generated code
+- Describe how something is done
+
+## Boundaries
+
+- **May use:** nothing else in this repo
+- **Used by:** [contracts/examples](../examples/SPEC.md), [contracts/generated](../generated/SPEC.md)
+- **What others see:** Files named <format>.schema.json
+
+Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
+
+## Rules
+
+| Rule | What must hold | How the test tries to break it |
+|---|---|---|
+| SCH-1 | Every field has a plain description and a limit on size or range. | Walk each schema and fail on a missing description, maxLength, maxItems or range |
+| SCH-2 | A schema never has a field that lets a request choose its own home, person or permission. | Search request formats for home, actor and grant fields |
+
+## Testing
+
+Schema checks only.
+
+## Changing this file
+
+Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.

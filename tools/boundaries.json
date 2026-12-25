@@ -1,0 +1,634 @@
+{
+ "about": "Made from the folder rules. The boundary check will read this. Anything not listed is refused.",
+ "folders": {
+  "contracts": {
+   "level": "Critical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "CON-1",
+    "CON-2",
+    "CON-3",
+    "CON-4"
+   ]
+  },
+  "contracts/schemas": {
+   "level": "Critical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "SCH-1",
+    "SCH-2"
+   ]
+  },
+  "contracts/examples": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/schemas"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "EXA-1"
+   ]
+  },
+  "contracts/generated": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/schemas"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "GEN-1"
+   ]
+  },
+  "harness": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "HAR-1",
+    "HAR-2",
+    "HAR-3"
+   ]
+  },
+  "harness/ports": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "PRT-1",
+    "PRT-2"
+   ]
+  },
+  "harness/records": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "REC-1",
+    "REC-2",
+    "REC-3",
+    "REC-4",
+    "REC-5",
+    "REC-6"
+   ]
+  },
+  "harness/registry": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/records"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "REG-1",
+    "REG-2",
+    "REG-3",
+    "REG-4",
+    "REG-5"
+   ]
+  },
+  "harness/gate": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/registry",
+    "harness/records"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "GATE-1",
+    "GATE-2",
+    "GATE-3",
+    "GATE-4",
+    "GATE-5",
+    "GATE-6",
+    "GATE-7"
+   ]
+  },
+  "harness/runner": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/records",
+    "harness/registry",
+    "harness/gate"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "RUN-1",
+    "RUN-2",
+    "RUN-3",
+    "RUN-4",
+    "RUN-5"
+   ]
+  },
+  "harness/planner": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/registry"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "PLA-1",
+    "PLA-2",
+    "PLA-3",
+    "PLA-4"
+   ]
+  },
+  "harness/clock": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/records"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "CLK-1",
+    "CLK-2",
+    "CLK-3"
+   ]
+  },
+  "harness/delivery": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/records",
+    "harness/registry"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "DEL-1",
+    "DEL-2",
+    "DEL-3",
+    "DEL-4"
+   ]
+  },
+  "harness/front_door": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/records"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "DOR-1",
+    "DOR-2",
+    "DOR-3",
+    "DOR-4",
+    "DOR-5"
+   ]
+  },
+  "harness/adapters": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "ADP-1",
+    "ADP-2",
+    "ADP-3"
+   ]
+  },
+  "harness/app": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "harness/ports",
+    "harness/records",
+    "harness/registry",
+    "harness/gate",
+    "harness/runner",
+    "harness/planner",
+    "harness/clock",
+    "harness/delivery",
+    "harness/front_door",
+    "harness/adapters"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "APP-1",
+    "APP-2"
+   ]
+  },
+  "patch": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "PAT-1",
+    "PAT-2",
+    "PAT-3",
+    "PAT-4"
+   ]
+  },
+  "patch/boards": {
+   "level": "Physical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "BRD-1",
+    "BRD-2"
+   ]
+  },
+  "patch/parts": {
+   "level": "Standard",
+   "may_use": [
+    "patch/boards"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "DRV-1",
+    "DRV-2"
+   ]
+  },
+  "patch/link": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated",
+    "patch/boards"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "LNK-1",
+    "LNK-2",
+    "LNK-3"
+   ]
+  },
+  "patch/setup": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "patch/parts",
+    "patch/boards",
+    "patch/link"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "SET-1",
+    "SET-2"
+   ]
+  },
+  "patch/shell": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "patch/parts",
+    "patch/link",
+    "patch/setup"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "SHL-1",
+    "SHL-2",
+    "SHL-3"
+   ]
+  },
+  "app": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "PHN-1",
+    "PHN-2",
+    "PHN-3"
+   ]
+  },
+  "app/screens": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "app/client",
+    "app/vault"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "SCR-1",
+    "SCR-2",
+    "SCR-3"
+   ]
+  },
+  "app/client": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "app/vault"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "CLI-1",
+    "CLI-2"
+   ]
+  },
+  "app/vault": {
+   "level": "Critical",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "VLT-1",
+    "VLT-2"
+   ]
+  },
+  "items": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "items/sdk"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "ITM-1",
+    "ITM-2",
+    "ITM-3"
+   ]
+  },
+  "items/sdk": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "SDK-1"
+   ]
+  },
+  "items/skills": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "items/sdk"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "SKL-1",
+    "SKL-2"
+   ]
+  },
+  "items/connections": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "items/sdk"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "CNX-1",
+    "CNX-2"
+   ]
+  },
+  "items/ai": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated",
+    "items/sdk"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "AIM-1",
+    "AIM-2"
+   ]
+  },
+  "items/parts": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "PRO-1"
+   ]
+  },
+  "items/packs": {
+   "level": "Standard",
+   "may_use": [
+    "contracts/generated"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "PCK-1",
+    "PCK-2"
+   ]
+  },
+  "hardware": {
+   "level": "Physical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "HWD-1",
+    "HWD-2",
+    "HWD-3"
+   ]
+  },
+  "hardware/bathroom": {
+   "level": "Physical",
+   "may_use": [
+    "hardware/common"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "HBA-1",
+    "HBA-2"
+   ]
+  },
+  "hardware/kitchen": {
+   "level": "Physical",
+   "may_use": [
+    "hardware/common"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "HKI-1",
+    "HKI-2"
+   ]
+  },
+  "hardware/fridge": {
+   "level": "Physical",
+   "may_use": [
+    "hardware/common"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "HFR-1",
+    "HFR-2"
+   ]
+  },
+  "hardware/nightstand": {
+   "level": "Physical",
+   "may_use": [
+    "hardware/common"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "HNI-1",
+    "HNI-2"
+   ]
+  },
+  "hardware/common": {
+   "level": "Physical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "HCO-1"
+   ]
+  },
+  "tests": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "contracts/examples"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "TST-1",
+    "TST-2",
+    "TST-3"
+   ]
+  },
+  "tests/journeys": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "contracts/examples"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "JOU-1",
+    "JOU-2"
+   ]
+  },
+  "tests/tricks": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "contracts/examples"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "TRK-1",
+    "TRK-2"
+   ]
+  },
+  "tests/recovery": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "contracts/examples"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "RVY-1"
+   ]
+  },
+  "tests/speech": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "contracts/examples"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "SPT-1",
+    "SPT-2"
+   ]
+  },
+  "tests/bench": {
+   "level": "Core",
+   "may_use": [
+    "contracts/generated",
+    "contracts/examples"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "BEN-1",
+    "BEN-2"
+   ]
+  },
+  "tools": {
+   "level": "Critical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "TOL-1",
+    "TOL-2",
+    "TOL-3"
+   ]
+  },
+  ".github": {
+   "level": "Critical",
+   "may_use": [
+    "tools"
+   ],
+   "owner_approves": true,
+   "rules": [
+    "GIT-1",
+    "GIT-2",
+    "GIT-3"
+   ]
+  },
+  "specs": {
+   "level": "Documents",
+   "may_use": [],
+   "owner_approves": false,
+   "rules": [
+    "SPC-1",
+    "SPC-2",
+    "SPC-3"
+   ]
+  },
+  "docs": {
+   "level": "Documents",
+   "may_use": [],
+   "owner_approves": false,
+   "rules": [
+    "DOC-1",
+    "DOC-2",
+    "DOC-3"
+   ]
+  }
+ },
+ "levels": {
+  "Critical": {
+   "lines": 100,
+   "deliberate_bugs": 90
+  },
+  "Core": {
+   "lines": 95,
+   "deliberate_bugs": 80
+  },
+  "Standard": {
+   "lines": 90,
+   "deliberate_bugs": 70
+  },
+  "Physical": {
+   "lines": null,
+   "deliberate_bugs": null
+  },
+  "Documents": {
+   "lines": null,
+   "deliberate_bugs": null
+  }
+ }
+}

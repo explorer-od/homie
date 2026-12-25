@@ -1,0 +1,58 @@
+# harness/gate
+
+The only part that says yes, no or ask first.
+
+| | |
+|---|---|
+| Level | **Critical** |
+| Proof needed | 100% of lines run, 90% of deliberate bugs caught |
+| Who approves a change | Another agent, and the owner |
+| State | Designed, not built |
+
+The rules of [harness](../SPEC.md) apply here too.
+
+## Owns
+
+- The rules for what is allowed, for whom and where
+- Approvals: who may give them, for exactly what, until when
+
+## Must never
+
+- Store anything itself
+- Call an AI model
+- Be skipped by any other part
+- Use the time or a random number without being given it
+
+## Boundaries
+
+- **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/records](../records/SPEC.md)
+- **Used by:** [harness/runner](../runner/SPEC.md), [harness/app](../app/SPEC.md)
+- **What others see:** decide(who, where, ability, facts) → yes, no, or ask, with a reason
+
+Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
+
+## Rules
+
+| Rule | What must hold | How the test tries to break it |
+|---|---|---|
+| GATE-1 | Equipment, gas, locks and money are always refused. | Every caller, patch and item setting, including approved ones |
+| GATE-2 | Anything not listed as allowed is refused. | Random combinations, including values that don’t exist yet |
+| GATE-3 | Something private asked at a shared patch goes to that person’s phone, unless they shared that one answer. A patch set as theirs may save it but never reads it back. | Every private ability at every patch: shared, shared until yesterday, and set as theirs |
+| GATE-4 | An approval covers one exact payload, one receiver, once, before it runs out. | Change one letter, reuse it, let it expire, use it from another home |
+| GATE-5 | After reading outside text, any change needs a person’s yes. | Web page, MCP answer and agent answer that contain orders |
+| GATE-6 | No soul file, item, model or message can widen a permission. | Each one asking for more than it has |
+| GATE-7 | Identical verified inputs, policy revision, grants, approval state and supplied time always give the same decision. | Run each decision twice and compare |
+
+## When things go wrong
+
+| If | Then |
+|---|---|
+| Any doubt, missing fact or error | Refuse |
+
+## Testing
+
+The complete decision table, random combinations, and the tricks in tests/tricks.
+
+## Changing this file
+
+Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.

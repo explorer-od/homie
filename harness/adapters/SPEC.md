@@ -1,0 +1,53 @@
+# harness/adapters
+
+The real things behind the plugs, such as SQLite, a speech service or an MCP connection.
+
+| | |
+|---|---|
+| Level | **Standard** |
+| Proof needed | 90% of lines run, 70% of deliberate bugs caught |
+| Who approves a change | Another agent |
+| State | Designed, not built |
+
+The rules of [harness](../SPEC.md) apply here too.
+
+## Owns
+
+- One subfolder for each real connection
+- Turning a vendor’s errors into the port’s named errors
+
+## Must never
+
+- Contain a rule about homes, people or permission
+- Import a core part
+- Import another adapter
+
+## Boundaries
+
+- **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md)
+- **Used by:** [harness/app](../app/SPEC.md)
+- **What others see:** Each one implements a port.
+
+Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
+
+## Rules
+
+| Rule | What must hold | How the test tries to break it |
+|---|---|---|
+| ADP-1 | Every adapter passes its port’s shared test set. | Run the same set against each adapter |
+| ADP-2 | Keys never appear in an error, log or record. | Plant a key, break the connection, search |
+| ADP-3 | Each vendor’s library is used in one adapter only. | Scan imports |
+
+## When things go wrong
+
+| If | Then |
+|---|---|
+| The service changes its replies | Fail with a clear error. Never guess the shape |
+
+## Testing
+
+Recorded replies in normal checks. The real service only in the nightly run.
+
+## Changing this file
+
+Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.
