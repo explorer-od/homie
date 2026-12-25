@@ -1,6 +1,6 @@
 """Made from a format file by tools/checks/formats.py. Do not edit."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,7 +19,7 @@ class Answer(BaseModel):
     )
     spoken: str = Field(default="", description="Short wording for a speaker.", max_length=300)
     shown: str = Field(default="", description="Wording to display on a screen.", max_length=2000)
-    lines: list[str] = Field(
+    lines: list[Annotated[str, Field(max_length=200)]] = Field(
         default=[], description="Optional list lines for a screen.", max_length=100
     )
     signal: Literal["none", "ok", "ask", "error"] = Field(

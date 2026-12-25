@@ -1,6 +1,6 @@
 """Made from a format file by tools/checks/formats.py. Do not edit."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -67,7 +67,7 @@ class Item(BaseModel):
     needs_parts: list[Literal["mic", "speaker", "screen", "light", "button", "buzzer"]] = Field(
         default=[], description="Patch parts required to offer this item.", max_length=16
     )
-    collections: list[str] = Field(
+    collections: list[Annotated[str, Field(max_length=64, min_length=1)]] = Field(
         default=[], description="Named record collections this item may touch.", max_length=16
     )
     forbidden_domains: list[Literal["equipment", "gas", "locks", "money"]] = Field(
