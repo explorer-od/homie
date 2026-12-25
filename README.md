@@ -6,7 +6,7 @@ A home assistant for your household. One harness holds all the intelligence. Pat
 
 **Do not build the hardware from these files yet.** No qualified person has checked the power, battery, moisture or magnet designs.
 
-**No licence file yet,** so for now the usual copyright rules apply to reuse.
+[Licensing](LICENSING.md) says which licence covers software, hardware and documents.
 
 | Read this | To find out |
 |---|---|
