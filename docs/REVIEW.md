@@ -81,8 +81,8 @@ enforces them yet.
 - The reviewer runs every promised scenario, its edge cases and its failures on a computer, not only by reading.
 - Every pull request gets a comment whose first line says **Automated review: APPROVED** or
   **Automated review: NOT APPROVED**, with the exact commit reviewed. A later commit needs a new review.
-- Each pull request sits in one milestone: **Review: pending**, **Review: approved** or
-  **Review: changes requested**. A new commit puts it back to pending.
+- Each pull request carries one label: **review: pending**, **review: approved** or
+  **review: changes requested**. A new commit puts it back to pending.
 - The review comment lists what was tested, with pass or fail, and copy-and-paste commands to repeat it from a
   fresh clone. Only commands that were actually run go in.
 - It lists missing scenarios, and anything that can't be tested locally, with the reason.
