@@ -28,10 +28,15 @@ Every core part is generic (R11). Records keep entries in named collections and 
 is. Phrases, wording and "don't add it twice" live in the item. A special case in the core is a reason to stop and
 specify the general capability.
 
+**Test setups.** Example homes, their settings and registry entries are written once in `contracts/examples` and
+used by folder tests and journeys. Specific words and uses belong there and in items, never in the core (R11).
+The journeys run as a table: home, patch, language and missing part. Two people in one home are added with the
+first private item, which this slice does not have.
+
 ## Files
 | File | Create or change | Its one job |
 |---|---|---|
-| `tools/checks/quality.py`, `pyproject.toml`, `uv.lock` | Change | Run and measure tests outside `tools`, add the packages |
+| `tools/checks/quality.py`, `tools/boundaries.json`, `docs/HOW-WE-WORK.md`, `pyproject.toml`, `uv.lock` | Change | Run and measure tests outside `tools`, require 100% of lines and branches, add the packages |
 | `contracts/schemas/*.schema.json`, `contracts/generated/*.py`, `contracts/examples/*.json` | Create | The five formats and their samples |
 | `harness/ports/*.py` | Create | Storage, clock and patch connection, each with a fake |
 | `harness/adapters/*/` | Create | SQLite and WebSocket |

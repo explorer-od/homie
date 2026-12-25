@@ -8,11 +8,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** TOL-2 (from R6)
+- **Rule:** TOL-2 (from R6, R13)
 - **Folder:** tools, pyproject.toml, uv.lock, tests/standins
 - **Needs:** the owner's approval
 - [ ] Test written: `test_tol2_tests_outside_tools_are_run`
-- [ ] Seen to fail, because: a product test that fails still passes `./check`
+- [ ] Seen to fail, because: a product test that fails still passes `./check`, and server code at 95% is accepted
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T02 · Message formats and samples
@@ -47,7 +47,7 @@ One pull request each, in this order. After **T07** you can start the server and
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** REC-1, REC-2, REC-3, REC-5, REC-6 (from R3, R5, R9)
+- **Rule:** REC-1, REC-2, REC-3, REC-5, REC-6 (from R3, R5, R9, R12)
 - **Folder:** harness/records, harness/adapters
 - **Needs:** T03
 - [ ] Test written: `test_rec6_another_homes_key_opens_nothing`
@@ -151,7 +151,7 @@ One pull request each, in this order. After **T07** you can start the server and
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** JOU-2, TST-1, HAR-2 (from R1 to R11)
+- **Rule:** JOU-2, TST-1, HAR-2 (from R1 to R13)
 - **Folder:** tests/journeys, docs, README.md
 - **Needs:** T11
 - [ ] Test written: `test_shampoo_from_bathroom_to_fridge`

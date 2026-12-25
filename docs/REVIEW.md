@@ -27,6 +27,8 @@ this page only says where to look.
 - Would each test fail if its rule were broken? Name one way to break the code that no test would catch.
 - Are refused, broken, empty and repeated cases covered, not only the happy one?
 - Is each folder at its [level of proof](HOW-WE-WORK.md#how-much-proof)? Lines run is not enough on its own.
+- Does each test of behaviour run with two differently set up homes, mixed together? Is anything that only one
+  test needs kept in the test, not the core?
 - Was any test loosened, or written only to match the code?
 
 ### 3 · Simplicity

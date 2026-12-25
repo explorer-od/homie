@@ -26,6 +26,10 @@ be able to try that today, before any board is built.
 - **R10** A stand-in for each of the four patches runs on a laptop, speaks the same messages a board will, and can lose a part or its connection.
 - **R11** The core is generic. It names no use, item, household, device or vendor. The list works only through its item:
   without it the server still starts and answers "I can't do that yet", and a second item needs no core change.
+- **R12** Every test of behaviour that touches a home runs with at least two homes set up differently (language,
+  patches, items switched on), with their requests mixed. The homes, settings and registry entries are test data.
+- **R13** All server code and formats have every line and branch run by a test. Every pairing of the four stand-ins
+  with each language, and with each part missing, is covered.
 
 ## Examples
 | Given | When | Then |
