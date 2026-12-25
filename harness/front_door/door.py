@@ -172,3 +172,6 @@ class FrontDoor:
         data = json.loads(raw)
         self._records.delete_kv("_system", "token_index", str(data["digest"]))
         return self._records.delete_kv(home_id, "patches", patch_id)
+
+    def erase_home(self, home_id: str) -> None:
+        """Not implemented."""
