@@ -164,7 +164,7 @@ For Critical folders the reviewer should also be a different AI model from the b
 | 5 · Red | Test and empty stubs, committed alone | The test fails for the right reason |
 | 6 · Green | The least code that passes | The folder's checks pass |
 | 7 · Tidy | Clean up, update the folder's `SPEC.md` | `./check` passes |
-| 8 · Review | The reviewer fills in the [review form](../specs/_templates/review.md) | Every "must fix" is fixed |
+| 8 · Review | The reviewer works through the [six reviews](REVIEW.md) and fills in the [review form](../specs/_templates/review.md) | Every "must fix" is fixed |
 | 9 · Merge | One at a time, on top of the latest `main`, with every check run again | `all-checks` passes. **You approve if it's a protected folder** |
 | 10 · Release | Build once and rehearse recovery | **You authorize the digest before signing and staged rollout** |
 
