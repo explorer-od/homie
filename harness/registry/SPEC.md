@@ -46,6 +46,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | An item file has something unknown in it | Reject it and say which line |
+| A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the index that lists it, and the index is rewritten only when the set of items changes |
 
 ## Testing
 

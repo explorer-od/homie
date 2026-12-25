@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import runpy
+import threading
 from typing import Any
 
 import aiohttp
@@ -189,3 +190,121 @@ def test_pat2_standin_cli_pairs_and_sends_lines(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr("sys.argv", ["standins", "bathroom", "--url", "http://x", "--code", "C"])
     runpy.run_module("tests.standins", run_name="__main__")
     assert called == [["bathroom", "--url", "http://x", "--code", "C"]]
+
+
+def _run_real_cli(
+    preset: str,
+    answers: dict[str, dict[str, Any]],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> str:
+    """Run `python -m tests.standins` against a stub server answering each typed line."""
+    ready = threading.Event()
+    holder: dict[str, Any] = {}
+
+    async def handle_pair(_request: web.Request) -> web.Response:
+        return web.json_response({"patch_id": "p-cli", "token": "tok-cli"})
+
+    async def handle_ws(request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        async for msg in ws:
+            data = json.loads(str(msg.data))
+            if data.get("format") == "homie.request/1":
+                fields = answers[str(data["text"])]
+                ans = Answer(format="homie.answer/1", request_id=str(data["request_id"]), **fields)
+                await ws.send_str(ans.model_dump_json())
+        return ws
+
+    def _serve() -> None:
+        loop = asyncio.new_event_loop()
+        app = web.Application()
+        app.router.add_post("/pair", handle_pair)
+        app.router.add_get("/ws", handle_ws)
+        runner = web.AppRunner(app)
+        loop.run_until_complete(runner.setup())
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        loop.run_until_complete(site.start())
+        holder["port"] = runner.addresses[0][1]
+        holder["loop"] = loop
+        ready.set()
+        loop.run_forever()
+        loop.run_until_complete(runner.cleanup())
+        loop.close()
+
+    thread = threading.Thread(target=_serve, daemon=True)
+    thread.start()
+    ready.wait(5)
+    base = f"http://127.0.0.1:{holder['port']}"
+    try:
+        monkeypatch.setattr("sys.argv", ["standins", preset, "--url", base, "--code", "PAIR-1234"])
+        monkeypatch.setattr("sys.stdin", io.StringIO("".join(f"{t}\n" for t in answers)))
+        capsys.readouterr()
+        runpy.run_module("tests.standins", run_name="__main__")
+        out = capsys.readouterr().out
+    finally:
+        holder["loop"].call_soon_threadsafe(holder["loop"].stop)
+        thread.join(5)
+    assert all(line.strip() for line in out.splitlines())
+    return out
+
+
+def test_tst1_cli_screen_preset_prints_display_text_and_list_lines(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers: dict[str, dict[str, Any]] = {
+        "what is on the list": {
+            "status": "done",
+            "spoken": "Two things.",
+            "shown": "Shopping list",
+            "lines": ["milk", "shampoo"],
+            "signal": "ok",
+        },
+    }
+    out = _run_real_cli("kitchen", answers, capsys, monkeypatch)
+    assert out == "[done] Shopping list\n- milk\n- shampoo\n"
+
+
+def test_tst1_cli_screenless_bathroom_prints_speech(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers: dict[str, dict[str, Any]] = {
+        "shampoo is over": {"status": "done", "spoken": "Added shampoo.", "signal": "ok"},
+        "soap is over": {
+            "status": "done",
+            "spoken": "Added soap.",
+            "shown": "Soap added",
+            "signal": "ok",
+        },
+    }
+    out = _run_real_cli("bathroom", answers, capsys, monkeypatch)
+    assert out == "[done] Added shampoo.\n[done] Added soap.\n"
+
+
+def test_tst1_cli_light_only_answer_prints_signal(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers: dict[str, dict[str, Any]] = {
+        "shampoo is over": {"status": "done", "signal": "ok"},
+        "is soap on the list": {"status": "ask", "signal": "ask"},
+    }
+    out = _run_real_cli("bathroom", answers, capsys, monkeypatch)
+    assert out == "[done] signal: ok\n[ask] signal: ask\n"
+
+
+def test_tst1_cli_failure_answers_print_status_and_wording(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bathroom: dict[str, dict[str, Any]] = {
+        "shampoo is over": {"status": "failed", "spoken": "I couldn't do that.", "signal": "error"},
+        "soap is over": {"status": "failed", "signal": "error"},
+        "towel is over": {"status": "unsupported"},
+    }
+    out = _run_real_cli("bathroom", bathroom, capsys, monkeypatch)
+    assert out == "[failed] I couldn't do that.\n[failed] signal: error\n[unsupported]\n"
+    fridge: dict[str, dict[str, Any]] = {
+        "milk is over": {"status": "failed", "spoken": "Server is stopping.", "signal": "error"},
+        "eggs are over": {"status": "refused", "shown": "Not allowed here.", "signal": "error"},
+    }
+    out = _run_real_cli("fridge", fridge, capsys, monkeypatch)
+    assert out == "[failed] Server is stopping.\n[refused] Not allowed here.\n"

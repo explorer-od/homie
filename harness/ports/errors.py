@@ -21,6 +21,14 @@ class StorageCorruptError(StorageError):
     """Raised when stored data is damaged or unreadable."""
 
 
+class ReceiptConflictError(StorageError):
+    """Raised when a receipt id is reused for a different entry."""
+
+
+class HomeErasedError(StorageError):
+    """Raised when a write targets a home that has been erased."""
+
+
 class ClockError(PortError):
     """Raised when the clock cannot supply a valid time."""
 
