@@ -182,9 +182,11 @@ def _load(made: str) -> None:
 
 
 def _check_defaults(model: type[BaseModel]) -> None:
-    for info in model.model_fields.values():
+    fields: Any = model.model_fields
+    annotated: Any = Annotated  # the type to check against is only known when running
+    for info in fields.values():
         if not info.is_required():
-            adapter: TypeAdapter[Any] = TypeAdapter(Annotated[info.annotation, info])
+            adapter: TypeAdapter[Any] = TypeAdapter(annotated[info.annotation, info])
             adapter.validate_python(info.default, strict=True)
 
 
