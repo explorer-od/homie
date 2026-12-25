@@ -114,3 +114,10 @@ def test_tol1_a_file_named_by_the_spec_may_change(tmp_path: Path) -> None:
 
     assert "check: outside" not in scope(tmp_path, rev)
     assert "checked: outside" in scope(tmp_path, rev)
+
+
+def test_tol1_build_settings_count_with_the_checks_not_the_product(tmp_path: Path) -> None:
+    rev = start(tmp_path)
+    commit(tmp_path, "red: x", {"tools/x.py": "y = 1\n", "uv.lock": "x\n", ".gitignore": "x\n"})
+
+    assert "in a change of its own" not in scope(tmp_path, rev)
