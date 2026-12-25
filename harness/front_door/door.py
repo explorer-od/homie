@@ -4,7 +4,9 @@ import hashlib
 import hmac
 import json
 import secrets
-from dataclasses import dataclass
+import threading
+from contextlib import suppress
+from dataclasses import dataclass, field
 from typing import NoReturn
 
 from contracts.generated.homie_pair_1 import Pair
@@ -44,7 +46,7 @@ class PairingResult:
     """Credentials returned once when a patch pairs."""
 
     patch_id: str
-    token: str
+    token: str = field(repr=False)
     home_id: str
 
 
@@ -52,6 +54,12 @@ class PairingResult:
 class _CodeEntry:
     home_id: str
     expires_at: float
+
+
+SYSTEM_HOME = "_system"
+KEY_LIST = "token_index"
+HOME_KEYS = "home_keys"
+PATCHES = "patches"
 
 
 class FrontDoor:
@@ -75,6 +83,8 @@ class FrontDoor:
         self._lockout_s = lockout_s
         self._codes: dict[str, _CodeEntry] = {}
         self._failures: dict[str, tuple[int, float]] = {}
+        self._codes_lock = threading.Lock()
+        self._keys_lock = threading.Lock()
 
     @staticmethod
     def _digest(token: str) -> str:
@@ -89,10 +99,13 @@ class FrontDoor:
         self._codes[code] = _CodeEntry(home_id=home_id, expires_at=now + self._code_ttl_s)
         return code
 
-    def _fail_source(self, source: str, now: float) -> NoReturn:
+    def _refuse_if_limited(self, source: str, now: float) -> None:
         _count, until = self._failures.get(source, (0, 0.0))
         if until > now:
             raise RateLimitedError("too many failed attempts")
+
+    def _fail_source(self, source: str, now: float) -> NoReturn:
+        self._refuse_if_limited(source, now)
         for key in [k for k, (_c, u) in self._failures.items() if u and now >= u]:
             self._failures.pop(key, None)
         if source not in self._failures and len(self._failures) >= self.max_tracked_sources:
@@ -105,12 +118,17 @@ class FrontDoor:
 
     def _lookup(self, candidate: str) -> VerifiedCaller | None:
         try:
-            idx_raw = self._records.get_kv("_system", "token_index", candidate)
+            idx_raw = self._records.get_kv(SYSTEM_HOME, KEY_LIST, candidate)
             if idx_raw is None:
                 return None
             idx = json.loads(idx_raw)
             home_id, patch_id = str(idx["home_id"]), str(idx["patch_id"])
-            raw = self._records.get_kv(home_id, "patches", patch_id)
+            if self._records.is_erased(home_id):
+                # A line left by an erase that bypassed the front door: answer as unknown.
+                self._forget_keys(home_id)
+                self._records.delete_kv(SYSTEM_HOME, KEY_LIST, candidate)
+                return None
+            raw = self._records.get_kv(home_id, PATCHES, patch_id)
         except PortError:
             raise FrontDoorUnavailableError("harness needs attention") from None
         if raw is None or not hmac.compare_digest(str(idx["digest"]), candidate):
@@ -123,11 +141,57 @@ class FrontDoor:
             parts=tuple(str(p) for p in data["parts"]),
         )
 
+    def _take_code(self, code: str, now: float) -> _CodeEntry | None:
+        with self._codes_lock:
+            entry = self._codes.pop(code, None)
+        if entry is None or now > entry.expires_at:
+            return None
+        return entry
+
+    def _put_code_back(self, code: str, entry: _CodeEntry) -> None:
+        with self._codes_lock:
+            self._codes[code] = entry
+
+    def _home_keys(self, home_id: str) -> list[str]:
+        raw = self._records.get_kv(SYSTEM_HOME, HOME_KEYS, home_id)
+        return [] if raw is None else [str(d) for d in json.loads(raw)]
+
+    def _set_home_keys(self, home_id: str, digests: list[str]) -> None:
+        if digests:
+            self._records.put_kv(SYSTEM_HOME, HOME_KEYS, home_id, json.dumps(digests))
+        else:
+            self._records.delete_kv(SYSTEM_HOME, HOME_KEYS, home_id)
+
+    def _drop_home_key(self, home_id: str, digest: str) -> None:
+        with self._keys_lock:
+            self._set_home_keys(home_id, [d for d in self._home_keys(home_id) if d != digest])
+
+    def _forget_keys(self, home_id: str) -> None:
+        with self._keys_lock:
+            for digest in self._home_keys(home_id):
+                self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
+            self._records.delete_kv(SYSTEM_HOME, HOME_KEYS, home_id)
+
+    def _save_patch(self, home_id: str, patch_id: str, payload: str, index_val: str) -> None:
+        digest = str(json.loads(index_val)["digest"])
+        self._records.put_kv(home_id, PATCHES, patch_id, payload)
+        try:
+            with self._keys_lock:
+                self._set_home_keys(home_id, [*self._home_keys(home_id), digest])
+            self._records.put_kv(SYSTEM_HOME, KEY_LIST, digest, index_val)
+        except PortError:
+            # Saved together or not at all: undo what was written.
+            with suppress(PortError):
+                self._records.delete_kv(home_id, PATCHES, patch_id)
+                self._drop_home_key(home_id, digest)
+            raise
+
     def pair(self, msg: Pair, *, source: str = "default") -> PairingResult:
         now = self._clock.now(deadline_s=1.0)
-        entry = self._codes.get(msg.code)
-        if entry is None or now > entry.expires_at:
-            self._codes.pop(msg.code, None)
+        # A short code can be guessed, so a slowed source is refused before the code is read.
+        self._refuse_if_limited(source, now)
+        entry = self._take_code(msg.code, now)
+        if entry is None:
             self._fail_source(source, now)
         patch_id = f"patch-{secrets.token_hex(6)}"
         token = secrets.token_urlsafe(24)
@@ -135,11 +199,10 @@ class FrontDoor:
         payload = json.dumps({"label": msg.label, "parts": list(msg.parts), "digest": digest})
         index_val = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
         try:
-            self._records.put_kv(entry.home_id, "patches", patch_id, payload)
-            self._records.put_kv("_system", "token_index", digest, index_val)
+            self._save_patch(entry.home_id, patch_id, payload, index_val)
         except PortError:
+            self._put_code_back(msg.code, entry)
             raise FrontDoorUnavailableError("harness needs attention") from None
-        self._codes.pop(msg.code, None)
         self._failures.pop(source, None)
         return PairingResult(patch_id=patch_id, token=token, home_id=entry.home_id)
 
@@ -152,12 +215,12 @@ class FrontDoor:
         return caller
 
     def update_parts(self, caller: VerifiedCaller, parts: list[str]) -> VerifiedCaller:
-        raw = self._records.get_kv(caller.home_id, "patches", caller.patch_id)
+        raw = self._records.get_kv(caller.home_id, PATCHES, caller.patch_id)
         if raw is None:
             raise UnauthorizedError("unauthorized")
         data = json.loads(raw)
         data["parts"] = list(parts)
-        self._records.put_kv(caller.home_id, "patches", caller.patch_id, json.dumps(data))
+        self._records.put_kv(caller.home_id, PATCHES, caller.patch_id, json.dumps(data))
         return VerifiedCaller(
             home_id=caller.home_id,
             patch_id=caller.patch_id,
@@ -166,12 +229,17 @@ class FrontDoor:
         )
 
     def remove(self, home_id: str, patch_id: str) -> bool:
-        raw = self._records.get_kv(home_id, "patches", patch_id)
+        raw = self._records.get_kv(home_id, PATCHES, patch_id)
         if raw is None:
             return False
-        data = json.loads(raw)
-        self._records.delete_kv("_system", "token_index", str(data["digest"]))
-        return self._records.delete_kv(home_id, "patches", patch_id)
+        digest = str(json.loads(raw)["digest"])
+        self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
+        self._drop_home_key(home_id, digest)
+        return self._records.delete_kv(home_id, PATCHES, patch_id)
 
     def erase_home(self, home_id: str) -> None:
-        """Not implemented."""
+        """Forget every key of the home, then erase the home's records (REC-4)."""
+        with self._codes_lock:
+            self._codes = {c: e for c, e in self._codes.items() if e.home_id != home_id}
+        self._forget_keys(home_id)
+        self._records.erase_home(home_id)
