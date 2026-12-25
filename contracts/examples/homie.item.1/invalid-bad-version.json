@@ -1,0 +1,7 @@
+{
+  "format": "homie.item/1",
+  "id": "demo.lists",
+  "kind": "skill",
+  "version": "",
+  "title": "Household Lists"
+}

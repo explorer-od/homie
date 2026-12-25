@@ -19,7 +19,9 @@ You did not write this change. Start from the spec, then the tests, then the cod
 **Must fix:** 
 **Should fix:** 
 **Not checked by me:** 
-**Result:** accept or send back
+**Tested:** each scenario, what ran, pass or fail
+**How to repeat it:** commands that were actually run, from a fresh clone
+**Result:** **Automated review: APPROVED** or **Automated review: NOT APPROVED**, with the commit reviewed
 
 ## Human summary
 

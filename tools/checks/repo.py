@@ -15,11 +15,13 @@ MAP = "tools/boundaries.json"
 
 
 class GitError(Exception):
-    pass
+    """A git command failed."""
 
 
 @dataclass(frozen=True)
 class Folder:
+    """What the folder map says about one folder."""
+
     level: str
     may_use: tuple[str, ...]
     rules: tuple[str, ...]
@@ -27,10 +29,13 @@ class Folder:
 
 @dataclass(frozen=True)
 class Policy:
+    """The folder map and the limits for each level."""
+
     folders: dict[str, Folder]
     lines: dict[str, int | None]
 
     def owner(self, path: str) -> str | None:
+        """The mapped folder a path belongs to, if any."""
         parts = path.split("/")[:-1]
         for end in range(len(parts), 0, -1):
             candidate = "/".join(parts[:end])
@@ -40,6 +45,7 @@ class Policy:
 
 
 def parse_policy(text: str) -> Policy:
+    """Read the folder map from its JSON text."""
     data: dict[str, Any] = json.loads(text)
     folders = {
         name: Folder(f["level"], tuple(f["may_use"]), tuple(f["rules"]))
@@ -50,10 +56,12 @@ def parse_policy(text: str) -> Policy:
 
 
 def load_policy(root: Path) -> Policy:
+    """Read the folder map of a repository."""
     return parse_policy((root / MAP).read_text())
 
 
 def git(root: Path, *args: str) -> str:
+    """Run git in the repository and return what it prints."""
     done = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
     if done.returncode:
         raise GitError(done.stderr.strip() or f"git {args[0]} failed")
@@ -85,6 +93,7 @@ def task_of(name: str) -> str:
 
 
 def is_test(path: str) -> bool:
+    """True for a file that holds tests."""
     return Path(path).name.startswith("test_") and path.endswith(".py")
 
 

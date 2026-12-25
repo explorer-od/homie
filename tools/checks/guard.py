@@ -32,14 +32,15 @@ SOUND = {".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".aac"}
 def _spec(root: Path, number: str) -> tuple[str, str, list[str]] | None:
     for path in root.glob(f"specs/{number}-*/spec.md"):
         head = path.read_text().split("---")[1]
-        status = re.search(r"^status: *(\w+)", head, re.M)
-        folders = re.search(r"^folders: *\[(.*)\]", head, re.M)
+        status = re.search(r"^status: *(\w+)", head, re.MULTILINE)
+        folders = re.search(r"^folders: *\[(.*)\]", head, re.MULTILINE)
         listed = [f.strip() for f in folders[1].split(",")] if folders else []
         return path.parent.relative_to(root).as_posix(), status[1] if status else "", listed
     return None
 
 
 def check_scope(context: Context) -> Result:
+    """A change stays inside the folders its spec lists."""
     if not context.base:
         return Result("scope", not_applicable="no base revision given (--base)")
     root = context.root
@@ -121,6 +122,7 @@ def _imported(path: Path) -> set[str]:
 
 
 def check_security(context: Context) -> Result:
+    """No keys or unlisted packages get in."""
     paths = repo.files(context.root)
     findings = _secrets(context.root, paths) + _packages(context.root, paths)
     return Result("keys and packages", tuple(findings), f"{len(paths)} files")

@@ -1,0 +1,7 @@
+{
+  "format": "homie.item/1",
+  "id": "demo.lists",
+  "kind": "daemon",
+  "version": "1.0.0",
+  "title": "Household Lists"
+}

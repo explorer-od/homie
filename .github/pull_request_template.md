@@ -14,6 +14,12 @@ flowchart LR
 
 **Not checked:**
 
+## Try it yourself
+Commands to copy and paste from a fresh clone, each one actually run. If something can't be tried on a
+computer, say what and why.
+```sh
+```
+
 ## Review order
 Which files to read first, and what to look for.
 

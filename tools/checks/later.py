@@ -5,10 +5,12 @@ from tools.checks.result import Context, Finding, Result
 
 
 def check_formats(context: Context) -> Result:
+    """Check message formats once there are any."""
     return formats.check(context)
 
 
 def check_journeys(context: Context) -> Result:
+    """Ask for an end-to-end journey once there is server code."""
     paths = repo.files(context.root)
     if not any(p.startswith("harness/") and p.endswith(".py") for p in paths):
         return Result("journeys", not_applicable="no product code yet")

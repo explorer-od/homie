@@ -122,7 +122,7 @@ def _limits(node: Schema) -> list[str]:
     return [f"{LIMITS[word]}={node[word]!r}" for word in LIMITS if word in node]
 
 
-def _field(name: str, node: Schema, required: bool, type_name: str) -> str:
+def _field(name: str, node: Schema, *, required: bool, type_name: str) -> str:
     if required == ("default" in node):
         raise SchemaError(f"{name}: an optional field needs a default, a required one none")
     options = [] if required else [f"default={node['default']!r}"]
@@ -140,7 +140,7 @@ def _class(node: Schema, label: str, classes: list[str]) -> str:
     fields: list[str] = []
     for name, child in node["properties"].items():
         type_name = _type(child, label + _name(name, label).title().replace("_", ""), classes)
-        fields.append(_field(name, child, name in required, type_name))
+        fields.append(_field(name, child, required=name in required, type_name=type_name))
     head = f"class {label}(BaseModel):\n    {node['description']!r}\n\n"
     options = 'extra="allow", strict=True, frozen=True, validate_default=True'
     config = f"    model_config = ConfigDict({options})\n\n"
@@ -213,6 +213,7 @@ def _target(path: str) -> str:
 
 
 def write_all(root: Path) -> None:
+    """Write the Python types for every format file."""
     for path in _sources(root):
         target = root / _target(path)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -301,6 +302,7 @@ def _matches(root: Path) -> list[Finding]:
 
 
 def check(context: Context) -> Result:
+    """Format files, their made types and compatibility agree."""
     paths = _sources(context.root)
     findings = _matches(context.root)
     # Comparing with the base only makes sense once every file can be read.

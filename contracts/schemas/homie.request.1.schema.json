@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.request/1",
+  "title": "Request",
+  "description": "Words sent by a paired patch while its talk control is held.",
+  "type": "object",
+  "required": ["format", "request_id", "text", "held"],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.request/1"
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Unique identifier for this request.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "text": {
+      "type": "string",
+      "description": "Words captured while the talk control was held.",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "held": {
+      "type": "boolean",
+      "description": "Confirms the talk control was held when capturing.",
+      "const": true
+    },
+    "language": {
+      "type": "string",
+      "description": "Language tag hint; server checks supported languages.",
+      "minLength": 2,
+      "maxLength": 8,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
+      "default": "en"
+    }
+  }
+}

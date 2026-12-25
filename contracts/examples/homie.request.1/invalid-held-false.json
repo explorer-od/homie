@@ -1,0 +1,6 @@
+{
+  "format": "homie.request/1",
+  "request_id": "req-003",
+  "text": "Shampoo is over",
+  "held": false
+}
