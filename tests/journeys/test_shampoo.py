@@ -88,11 +88,37 @@ async def _ask(
         return Answer.model_validate_json(await ws.receive_str())
 
 
+async def _verify_beta_home(
+    session: aiohttp.ClientSession, base_url: str, creds: dict[str, tuple[str, str]]
+) -> None:
+    beta_id, beta_tok = creds["beta_kitchen"]
+    beta_hi = Hello(
+        format="homie.hello/1",
+        patch_id=beta_id,
+        working_parts=["mic", "speaker", "screen"],
+        language="hi",
+    )
+    ans_hi = await _ask(
+        session,
+        base_url,
+        beta_tok,
+        beta_hi,
+        Request(
+            format="homie.request/1",
+            request_id="b-1",
+            text="दूध खत्म हो गया",
+            held=True,
+            language="hi",
+        ),
+    )
+    assert ans_hi.status == "done"
+    assert "दूध" in ans_hi.shown
+
+
 async def _verify_adds(
     session: aiohttp.ClientSession, base_url: str, creds: dict[str, tuple[str, str]]
 ) -> None:
     bath_id, bath_tok = creds["alpha_bath"]
-    beta_id, beta_tok = creds["beta_kitchen"]
     bath_en = Hello(
         format="homie.hello/1", patch_id=bath_id, working_parts=["mic", "speaker", "light"]
     )
@@ -134,28 +160,7 @@ async def _verify_adds(
     )
     assert ans_mr.status == "done"
     assert "साबण" in ans_mr.spoken
-
-    beta_hi = Hello(
-        format="homie.hello/1",
-        patch_id=beta_id,
-        working_parts=["mic", "speaker", "screen"],
-        language="hi",
-    )
-    ans_hi = await _ask(
-        session,
-        base_url,
-        beta_tok,
-        beta_hi,
-        Request(
-            format="homie.request/1",
-            request_id="b-1",
-            text="दूध खत्म हो गया",
-            held=True,
-            language="hi",
-        ),
-    )
-    assert ans_hi.status == "done"
-    assert "दूध" in ans_hi.shown
+    await _verify_beta_home(session, base_url, creds)
 
 
 async def _verify_list_and_undo(

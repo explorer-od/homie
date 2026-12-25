@@ -1,5 +1,6 @@
-"""Homie runtime wiring (APP-1, APP-2, HAR-3)."""
+"""Homie runtime wiring: front door, planner, gate, runner, and delivery (APP-1, APP-2, HAR-3)."""
 
+import hashlib
 from collections.abc import Callable
 from typing import cast
 
@@ -7,35 +8,38 @@ from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
+from contracts.generated.homie_item_1 import ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.adapters.web.http_server import WebCallbacks, build_web_app
 from harness.app.settings import Settings
+from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import FrontDoor, VerifiedCaller
+from harness.gate.gate import Gate, GateRequest
+from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
+from harness.runner.runner import RunInput, Runner, RunResult
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
 
-def _default_handler(_caller: VerifiedCaller, request: Request) -> Answer:
-    return Answer(
-        format="homie.answer/1",
-        request_id=request.request_id,
-        status="unsupported",
-        spoken="I can't do that yet.",
-        shown="I can't do that yet.",
-        signal="ask",
-        language=request.language,
-    )
+def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
+    if result.status != "done":
+        template = phrase.reply_failed
+    elif result.reason == "exists":
+        template = phrase.reply_exists
+    else:
+        template = phrase.reply_done
+    return template.replace("{entry}", value)
 
 
 class HomieRuntime:
-    """Wires settings, records, front door, and request handling."""
+    """Wires settings, records, front door, registry, planner, gate, runner, and delivery."""
 
     def __init__(
         self,
@@ -48,17 +52,74 @@ class HomieRuntime:
         self.settings = settings
         self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
         self._clock: ClockPort = clock or SystemClock()
-        self._handler: RequestHandler = handler or _default_handler
+        self._custom_handler = handler
         self.in_flight = 0
         self.stopped = False
         self.records = RecordsService(self._store, self._clock)
         self.front_door = FrontDoor(self.records, self._clock)
         self.registry = Registry(self.records)
+        self.gate = Gate(self.registry)
+        self.runner = Runner(self.records, self.registry, self._clock)
+        self.planner = Planner(self.registry)
+        self._last_receipt: dict[str, str] = {}
+
+    def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
+        target = DeliveryTarget(working_parts=caller.parts)
+        plan = self.planner.plan(caller.home_id, caller.parts, request)
+        if plan.kind != "match" or plan.ability is None or plan.phrase is None:
+            raw = Answer(
+                format="homie.answer/1",
+                request_id=request.request_id,
+                status="ask" if plan.kind == "ask" else "unsupported",
+                spoken=plan.question,
+                shown=plan.question,
+                language=request.language,
+            )
+            return deliver(raw, target).patch_answer
+
+        digest = hashlib.sha256(
+            f"{plan.item_id}:{plan.ability_id}:{plan.value}".encode()
+        ).hexdigest()
+        now = self._clock.now(deadline_s=1.0)
+        decision = self.gate.decide(
+            GateRequest(
+                home_id=caller.home_id,
+                patch_parts=caller.parts,
+                item_id=plan.item_id,
+                ability_id=plan.ability_id,
+                payload_digest=digest,
+                now_s=now,
+            )
+        )
+        run_input = RunInput(
+            home_id=caller.home_id,
+            item_id=plan.item_id,
+            request_id=request.request_id,
+            payload_digest=digest,
+            value=plan.value,
+            target_receipt_id=self._last_receipt.get(caller.home_id, ""),
+        )
+        result = self.runner.run(decision, plan.ability, run_input)
+        if result.status == "done" and result.receipt_id:
+            self._last_receipt[caller.home_id] = result.receipt_id
+        text = _reply_text(plan.phrase, plan.value, result)
+        raw = Answer(
+            format="homie.answer/1",
+            request_id=request.request_id,
+            status="done" if result.status == "done" else "failed",
+            spoken=text,
+            shown=text,
+            lines=list(result.lines),
+            receipt_id=result.receipt_id,
+            language=request.language,
+        )
+        return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         self.in_flight += 1
         try:
-            return self._handler(caller, request)
+            handler = self._custom_handler or self._run_pipeline
+            return handler(caller, request)
         except Exception:
             return Answer(
                 format="homie.answer/1",
