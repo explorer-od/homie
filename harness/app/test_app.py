@@ -230,12 +230,6 @@ async def _run_interleaved_and_revocation(runtime: HomieRuntime, seen: list[str]
     server = TestServer(runtime.web_app())
     async with TestClient(server) as client:
         assert (await client.post("/pair", data="not-json")).status == HTTP_BAD_REQUEST
-        for _ in range(3):
-            bad = {"format": "homie.pair/1", "code": "BAD-0000", "label": "x", "parts": ["mic"]}
-            assert (await client.post("/pair", json=bad)).status == HTTP_UNAUTHORIZED
-        bad = {"format": "homie.pair/1", "code": "BAD-0001", "label": "x", "parts": ["mic"]}
-        assert (await client.post("/pair", json=bad)).status == HTTP_TOO_MANY
-
         creds_a: dict[str, Any] = await (
             await client.post(
                 "/pair",
@@ -248,6 +242,15 @@ async def _run_interleaved_and_revocation(runtime: HomieRuntime, seen: list[str]
                 json={"format": "homie.pair/1", "code": code_b, "label": "b", "parts": ["mic"]},
             )
         ).json()
+        for _ in range(3):
+            bad = {"format": "homie.pair/1", "code": "BAD-0000", "label": "x", "parts": ["mic"]}
+            assert (await client.post("/pair", json=bad)).status == HTTP_UNAUTHORIZED
+        bad = {"format": "homie.pair/1", "code": "BAD-0001", "label": "x", "parts": ["mic"]}
+        assert (await client.post("/pair", json=bad)).status == HTTP_TOO_MANY
+        # A slowed source is refused even with the right code (DOR-5), and the code stays usable.
+        code_c = runtime.front_door.issue_code("home-alpha")
+        good_c = {"format": "homie.pair/1", "code": code_c, "label": "c", "parts": ["mic"]}
+        assert (await client.post("/pair", json=good_c)).status == HTTP_TOO_MANY
 
         hdr_a = {"Authorization": f"Bearer {creds_a['token']}"}
         hdr_b = {"Authorization": f"Bearer {creds_b['token']}"}
@@ -302,3 +305,76 @@ def test_har3_interleaved_two_homes_revocation_and_malformed_ws_messages(tmp_pat
     )
     runtime = HomieRuntime(settings, handler=recording_handler)
     asyncio.run(_run_interleaved_and_revocation(runtime, seen))
+
+
+async def _send_bad_frames_then_good(runtime: HomieRuntime) -> list[dict[str, Any]]:
+    code = runtime.front_door.issue_code("home-gamma")
+    server = TestServer(runtime.web_app())
+    async with TestClient(server) as client:
+        creds: dict[str, Any] = await (
+            await client.post(
+                "/pair",
+                json={"format": "homie.pair/1", "code": code, "label": "g", "parts": ["mic"]},
+            )
+        ).json()
+        hdr = {"Authorization": f"Bearer {creds['token']}"}
+        bad_frames = [
+            json.dumps({"format": "homie.request/1", "request_id": "x" * 65, "text": "a"}),
+            json.dumps({"format": "homie.request/1", "request_id": 7, "text": "a", "held": True}),
+            json.dumps({"format": "homie.request/1", "request_id": None, "text": "a"}),
+            json.dumps({"format": "homie.request/1", "request_id": "", "text": "a"}),
+            json.dumps({"format": "homie.request/1", "text": "a", "held": True}),
+            json.dumps({"format": "homie.hello/1", "request_id": "y" * 65, "language": 5}),
+            json.dumps({"format": "homie.request/1", "request_id": "k" * 64, "text": ""}),
+            '{"format": "homie.request/1", "request_id": ',
+        ]
+        received: list[dict[str, Any]] = []
+
+        async def next_answer() -> dict[str, Any]:
+            message = await ws.receive()
+            assert message.type.name == "TEXT", f"connection broke: {message.type.name}"
+            return json.loads(str(message.data))
+
+        async with client.ws_connect("/ws", headers=hdr) as ws:
+            for number, frame in enumerate(bad_frames):
+                await ws.send_str(frame)
+                received.append(await next_answer())
+                good_id = f"good-{number}"
+                await ws.send_json(
+                    {"format": "homie.request/1", "request_id": good_id, "text": "a", "held": True}
+                )
+                received.append(await next_answer())
+    return received
+
+
+def test_har3_unusable_request_id_still_gets_one_valid_failure_answer(tmp_path: Path) -> None:
+    def echo_handler(caller: VerifiedCaller, req: Request) -> Answer:
+        return Answer(
+            format="homie.answer/1",
+            request_id=req.request_id,
+            status="done",
+            shown=caller.home_id,
+            signal="ok",
+        )
+
+    settings = Settings(
+        host="127.0.0.1",
+        port=8080,
+        data_dir=tmp_path,
+        master_key="secret-key-for-tests-5678",
+    )
+    received = asyncio.run(_send_bad_frames_then_good(HomieRuntime(settings, handler=echo_handler)))
+    failures = received[0::2]
+    goods = received[1::2]
+    expected_ids = ["invalid"] * 6 + ["k" * 64, "invalid"]
+    assert len(failures) == len(expected_ids)
+    for failure, expected_id in zip(failures, expected_ids, strict=True):
+        answer = Answer.model_validate(failure)
+        assert answer.status == "failed"
+        assert answer.signal == "error"
+        assert answer.request_id == expected_id
+    for number, good in enumerate(goods):
+        answer = Answer.model_validate(good)
+        assert answer.status == "done"
+        assert answer.request_id == f"good-{number}"
+        assert answer.shown == "home-gamma"
