@@ -1,7 +1,6 @@
 """Scope of a change, keys, recordings and packages."""
 
 import ast
-import os
 import re
 import sys
 import tomllib
@@ -30,12 +29,6 @@ KEYS = re.compile(
 SOUND = {".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".aac"}
 
 
-def _branch(root: Path) -> str:
-    # A pull request runner checks out no branch and names it in the environment.
-    current = repo.git(root, "branch", "--show-current").strip()
-    return current or os.environ.get("GITHUB_HEAD_REF", "")
-
-
 def _spec(root: Path, number: str) -> tuple[str, str, list[str]] | None:
     for path in root.glob(f"specs/{number}-*/spec.md"):
         head = path.read_text().split("---")[1]
@@ -50,7 +43,7 @@ def check_scope(context: Context) -> Result:
     if not context.base:
         return Result("scope", not_applicable="no base revision given (--base)")
     root = context.root
-    branch = _branch(root)
+    branch = repo.branch(root)
     number = re.match(r"(\d{3})/T\d+", branch)
     spec = _spec(root, number[1]) if number else None
     if not number or not spec:

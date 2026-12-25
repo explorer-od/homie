@@ -1,3 +1,5 @@
+"""Demands that wait for the task which builds the thing."""
+
 import json
 from pathlib import Path
 

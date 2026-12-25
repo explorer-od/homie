@@ -4,41 +4,59 @@ import json
 import re
 from pathlib import Path
 
+from tools.checks import repo
+
 LIST = "tools/planned.json"
 LATER = "later"  # no approved task builds it yet
-NOT_STARTED = {"planned", "blocked"}
+NOT_STARTED = {"planned", "ready", "blocked", "cancelled"}
+OVER = {"done", "merged"}
+STATES = NOT_STARTED | OVER | {"active", "building", "built", "review", "queued"}
 
 
 def parse(text: str) -> dict[str, str]:
+    """Read the list from its JSON text."""
     return json.loads(text or "{}")
 
 
 def load(root: Path) -> dict[str, str]:
+    """Read the list of a repository; none means nothing waits."""
     path = root / LIST
     return parse(path.read_text() if path.is_file() else "")
 
 
 def states_of(tasks: str) -> dict[str, str]:
-    """Task number -> its state, from the text of a task list."""
+    """Task number -> its state, from the text of a task list. Unclear records are refused."""
     found: dict[str, str] = {}
-    for block in re.split(r"^## ", tasks, flags=re.M)[1:]:
-        state = re.search(r"^- \*\*State:\*\* *(\w*)", block, re.M)
-        found[block.split()[0]] = state[1] if state else "planned"
+    for block in re.split(r"^## ", tasks, flags=re.MULTILINE)[1:]:
+        task = block.split(maxsplit=1)[0]
+        if not re.fullmatch(r"T\d+", task):
+            continue
+        states = re.findall(r"^- \*\*State:\*\* *(\w*)", block, re.MULTILINE)
+        if task in found:
+            raise ValueError(f"tasks.md: {task} is listed twice; keep one heading")
+        if len(states) != 1:
+            problem = "has two states" if states else "has no state"
+            raise ValueError(f"tasks.md: {task} {problem}; give it one State line")
+        if states[0] not in STATES:
+            known = ", ".join(sorted(STATES))
+            raise ValueError(f"tasks.md: {task} has the unknown state {states[0]!r}; use {known}")
+        found[task] = states[0]
     return found
 
 
 def task_lists(root: Path, due: str) -> list[Path]:
+    """The task lists of the spec a demand waits for."""
     return sorted(root.glob(f"specs/{due.partition('/')[0]}-*/tasks.md"))
 
 
 def is_over(task: str, states: dict[str, str]) -> bool:
-    """A task is over once it is done, or something after it has started."""
+    """A task is over once it is done or merged, or something after it has started."""
     later_started = any(t > task and s not in NOT_STARTED for t, s in states.items())
-    return states.get(task) == "done" or later_started
+    return states.get(task) in OVER or later_started
 
 
 def waiting(root: Path, name: str) -> bool:
-    """True while the thing's task is not over."""
+    """True while the thing's task is not over and this branch is not delivering it."""
     due = load(root).get(name)
     if due is None or due == LATER:
         return due == LATER
@@ -48,4 +66,5 @@ def waiting(root: Path, name: str) -> bool:
         states |= states_of(tasks.read_text())
     if task not in states:
         raise ValueError(f"{LIST}: {name} waits for {due}, which is not a task")
-    return not is_over(task, states)
+    delivering = repo.branch(root).startswith(f"{due}-")
+    return not (delivering or is_over(task, states))

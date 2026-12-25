@@ -2,6 +2,7 @@
 
 import ast
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -66,6 +67,15 @@ def files(root: Path) -> list[str]:
         return sorted(f for f in listed.split("\0") if f and (root / f).is_file())
     found = (p.relative_to(root) for p in root.rglob("*") if p.is_file())
     return sorted(p.as_posix() for p in found if not SKIP.intersection(p.parts))
+
+
+def branch(root: Path) -> str:
+    """The branch being worked on, or the one a pull request runner names; empty if neither."""
+    try:
+        current = git(root, "branch", "--show-current").strip()
+    except GitError:
+        return ""
+    return current or os.environ.get("GITHUB_HEAD_REF", "")
 
 
 def is_test(path: str) -> bool:
