@@ -10,4 +10,6 @@ The owner did not answer three questions first, so these defaults apply until sh
 | Private or public repo | Private, with the owner reviewing the first ten changes |
 | Which agents | One builds, a different one reviews |
 
+Later the same day the owner wrote: "make it public we will develop in public". This replaces the private default above. The publication gates in [governance](../../GOVERNANCE.md) are not yet met.
+
 This approves no product feature.

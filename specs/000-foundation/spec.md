@@ -3,7 +3,7 @@ id: 000
 title: Foundation
 status: approved
 owner_approved: 2026-12-25
-folders: [tools, .github, contracts, harness, patch, app, items, hardware, tests, specs, docs]
+folders: [tools, .github, contracts, harness, patch, app, items, hardware, tests, specs, docs, check, pyproject.toml, uv.lock, .gitignore, AGENTS.md, README.md]
 contracts: none
 risk: Critical
 ---
