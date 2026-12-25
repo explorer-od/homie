@@ -20,7 +20,7 @@ def test_tol1_allowed_import_passes(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "line",
     ["import planner.plan", "from planner.plan import x", "from planner import plan",
-     "from ..planner import plan", "def f():\n    import planner"],
+     "from ...planner import plan", "def f():\n    import planner"],
 )
 def test_tol1_the_gate_may_not_import_the_planner(tmp_path: Path, line: str) -> None:
     files = two_folders() | {"gate/inner/decide.py": line + "\n", "planner/plan.py": "x = 1\n"}
