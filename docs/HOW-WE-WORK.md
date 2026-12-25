@@ -197,13 +197,13 @@ AI models don't give the same answer twice. So normal checks use recorded answer
 
 ## How much proof
 
-Each folder has a level. These numbers are my proposal. They can go up, never down.
+Each folder has a level. These numbers can go up, never down. Spec 002 raised lines to 100% wherever there is code.
 
 | Level | Lines run by tests | Deliberate bugs caught | Why | Folders |
 |---|---|---|---|---|
 | **Critical** | 100% | 90% | A mistake here leaks something private, loses data or does something nobody agreed to | `contracts`, `contracts/schemas`, `contracts/examples`, `contracts/generated`, `harness/records`, `harness/registry`, `harness/gate`, `harness/runner`, `harness/delivery`, `harness/front_door`, `patch/link`, `app/vault`, `tools`, `.github` |
-| **Core** | 95% | 80% | A mistake here gives a wrong or missing answer | `harness`, `harness/ports`, `harness/planner`, `harness/clock`, `harness/app`, `app/client`, `items/sdk`, `tests`, `tests/journeys`, `tests/tricks`, `tests/recovery`, `tests/speech`, `tests/bench` |
-| **Standard** | 90% | 70% | A mistake here affects one screen, item or patch | `harness/adapters`, `patch`, `patch/parts`, `patch/setup`, `patch/shell`, `app`, `app/screens`, `items`, `items/skills`, `items/connections`, `items/ai`, `items/parts`, `items/packs` |
+| **Core** | 100% | 80% | A mistake here gives a wrong or missing answer | `harness`, `harness/ports`, `harness/planner`, `harness/clock`, `harness/app`, `app/client`, `items/sdk`, `tests`, `tests/journeys`, `tests/tricks`, `tests/recovery`, `tests/speech`, `tests/bench` |
+| **Standard** | 100% | 70% | A mistake here affects one screen, item or patch | `harness/adapters`, `patch`, `patch/parts`, `patch/setup`, `patch/shell`, `app`, `app/screens`, `items`, `items/skills`, `items/connections`, `items/ai`, `items/parts`, `items/packs` |
 | **Physical** | Doesn’t apply | Doesn’t apply | Software tests can’t prove it. It needs measured evidence and a person | `patch/boards`, `hardware`, `hardware/bathroom`, `hardware/kitchen`, `hardware/fridge`, `hardware/nightstand`, `hardware/common` |
 | **Documents** | Doesn’t apply | Doesn’t apply | Checked for structure, links and agreement with the code | `specs`, `docs` |
 
