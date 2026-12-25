@@ -91,13 +91,16 @@ def _settings(raw: str) -> dict[str, object]:
     data: dict[str, Any] = json.loads(raw or "{}")
     checks: dict[str, Any] = data.get("required_status_checks") or {}
     reviews: dict[str, Any] = data.get("required_pull_request_reviews") or {}
+    admins: dict[str, Any] = data.get("enforce_admins") or {}
+    pushes: dict[str, Any] = data.get("allow_force_pushes") or {}
+    deletions: dict[str, Any] = data.get("allow_deletions") or {}
     return {
         "required_status_checks": sorted(checks.get("contexts", [])),
         "branch_up_to_date": checks.get("strict", False),
-        "enforce_admins": (data.get("enforce_admins") or {}).get("enabled", False),
+        "enforce_admins": admins.get("enabled", False),
         "approvals": reviews.get("required_approving_review_count", 0),
-        "allow_force_pushes": (data.get("allow_force_pushes") or {}).get("enabled", True),
-        "allow_deletions": (data.get("allow_deletions") or {}).get("enabled", True),
+        "allow_force_pushes": pushes.get("enabled", True),
+        "allow_deletions": deletions.get("enabled", True),
     }
 
 
