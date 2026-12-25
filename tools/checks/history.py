@@ -7,3 +7,7 @@ def check_red(context: Context) -> Result:
 
 def check_weakened(context: Context) -> Result:
     raise NotImplementedError
+
+
+class GitError(Exception):
+    pass

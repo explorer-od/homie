@@ -72,7 +72,7 @@ def test_tol2_no_base_revision_is_not_applicable(tmp_path: Path) -> None:
 def test_tol2_an_unknown_base_revision_fails(tmp_path: Path) -> None:
     base(tmp_path)
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(history.GitError):
         history.check_weakened(Context(tmp_path, "nothing"))
 
 
