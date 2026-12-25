@@ -45,32 +45,40 @@ def _extract_bearer(header: str) -> str:
     return header.removeprefix(prefix).strip() if header.startswith(prefix) else ""
 
 
+FALLBACK_REQUEST_ID = "invalid"
+
+
+def _failure_answer(raw_id: object) -> Answer:
+    """Build the failure answer, keeping the request ID only if the answer format accepts it."""
+    fields: dict[str, object] = {
+        "format": "homie.answer/1",
+        "status": "failed",
+        "shown": "Message could not be understood.",
+        "signal": "error",
+    }
+    try:
+        return Answer.model_validate({**fields, "request_id": raw_id})
+    except ValueError:
+        return Answer.model_validate({**fields, "request_id": FALLBACK_REQUEST_ID})
+
+
 def _dispatch_text(
     callbacks: WebCallbacks, caller: object, raw: str
 ) -> tuple[object, Answer | None]:
-    req_id = "invalid"
+    raw_id: object = FALLBACK_REQUEST_ID
     try:
         payload: object = json.loads(raw)
         if not isinstance(payload, dict):
             raise TypeError("payload must be a JSON object")
         data = cast("dict[str, object]", payload)
         raw_id = data.get("request_id")
-        if isinstance(raw_id, str) and raw_id:
-            req_id = raw_id
         if data.get("format") == "homie.hello/1":
             hello = Hello.model_validate(data)
             return callbacks.on_hello(caller, hello), None
         req = Request.model_validate(data)
         return caller, callbacks.on_request(caller, req)
     except Exception:
-        err = Answer(
-            format="homie.answer/1",
-            request_id=req_id,
-            status="failed",
-            shown="Message could not be understood.",
-            signal="error",
-        )
-        return caller, err
+        return caller, _failure_answer(raw_id)
 
 
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
