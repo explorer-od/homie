@@ -130,8 +130,11 @@ def _check_erase(store: StorePort) -> None:
         store.append_entry("home-1", late, deadline_s=1.0)
     with pytest.raises(HomeErasedError):
         store.put_kv("home-1", "ns", "k3", "v", deadline_s=1.0)
+    late_undo = UndoRequest("r-a3", now_s=303.0, max_age_s=TEN_MIN_S, audit_event=("undo", "c1"))
+    assert not store.undo_request("home-1", late_undo, deadline_s=1.0).undone
     assert _values(store, "home-1", "col-1") == []
     assert store.get_kv("home-1", "ns", "k3", deadline_s=1.0) is None
+    assert _log(store, "home-1") == []
 
 
 def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
