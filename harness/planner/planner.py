@@ -1,14 +1,27 @@
 """Generic phrase and model planner (PLA-1..4)."""
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem, ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_request_1 import Request
 
 PlanKind = Literal["match", "ask", "unsupported"]
+
+# Replies the planner gives itself, by language; English when the language has none.
+_REPLIES: dict[str, dict[str, str]] = json.loads(
+    (Path(__file__).resolve().parent / "replies.json").read_text(encoding="utf-8")
+)
+# Sentence punctuation and spaces at the end of a request: . ! ? and the Devanagari danda.
+_SENTENCE_END = re.compile(r"[\s.!?\u0964\u0965]+$")
+
+
+def _reply(language: str, key: str) -> str:
+    return _REPLIES.get(language, _REPLIES["en"])[key]
 
 
 class OfferedSource(Protocol):
@@ -57,14 +70,14 @@ def _phrase_matches(items: list[Item], text: str, language: str) -> list[PlanOut
 
 
 def _from_model(
-    items: list[Item], model_pick: Callable[[list[str]], str], text: str
+    items: list[Item], model_pick: Callable[[list[str]], str], text: str, language: str
 ) -> PlanOutcome:
     offered: dict[str, tuple[Item, ItemAbilitiesItem]] = {
         ability.id: (item, ability) for item in items for ability in item.abilities
     }
     chosen = model_pick(sorted(offered))
     if chosen not in offered:
-        return PlanOutcome(kind="unsupported", question="I can't do that yet.")
+        return PlanOutcome(kind="unsupported", question=_reply(language, "unsupported"))
     item, ability = offered[chosen]
     return PlanOutcome(
         kind="match",
@@ -91,15 +104,16 @@ class Planner:
         model_pick: Callable[[list[str]], str] | None = None,
         rounds: int = 1,
     ) -> PlanOutcome:
+        language = request.language
         if rounds > self._max_rounds:
-            return PlanOutcome(kind="unsupported", question="Stopped after maximum rounds.")
+            return PlanOutcome(kind="unsupported", question=_reply(language, "rounds"))
         items = self._registry.offered_on(home_id, working_parts)
-        text = request.text.strip()
-        hits = _phrase_matches(items, text, request.language)
+        text = _SENTENCE_END.sub("", request.text.strip())
+        hits = _phrase_matches(items, text, language)
         if len(hits) == 1:
             return hits[0]
         if len(hits) > 1:
-            return PlanOutcome(kind="ask", question="Which one did you mean?")
+            return PlanOutcome(kind="ask", question=_reply(language, "ask"))
         if model_pick is not None:
-            return _from_model(items, model_pick, text)
-        return PlanOutcome(kind="unsupported", question="I can't do that yet.")
+            return _from_model(items, model_pick, text, language)
+        return PlanOutcome(kind="unsupported", question=_reply(language, "unsupported"))

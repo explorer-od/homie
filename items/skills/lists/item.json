@@ -15,21 +15,21 @@
       "phrases": [
         {
           "language": "en",
-          "pattern": "^(?P<entry>.+?) is over$",
+          "pattern": "^(?P<entry>.+?) (?:(?:is|are) (?:over|finished)|(?:has|have) run out)$",
           "reply_done": "Added {entry} to the list.",
           "reply_exists": "{entry} is already on the list.",
           "reply_failed": "I couldn't save that."
         },
         {
           "language": "mr",
-          "pattern": "^(?P<entry>.+?) संपल[ाेी]$",
+          "pattern": "^(?P<entry>.+?) संपल(?:[ाीें]य?|ेत)$",
           "reply_done": "{entry} यादीत जोडले.",
           "reply_exists": "{entry} आधीच यादीत आहे.",
           "reply_failed": "ते जतन करता आले नाही."
         },
         {
           "language": "hi",
-          "pattern": "^(?P<entry>.+?) खत्म हो गय[ाेी]$",
+          "pattern": "^(?P<entry>.+?) (?:ख़|ख़|ख)(?:त्म|तम) हो ग(?:या|यी|ये|ई|ए)(?: हैं?)?$",
           "reply_done": "{entry} सूची में जोड़ दिया.",
           "reply_exists": "{entry} पहले से सूची में है.",
           "reply_failed": "इसे सहेजा नहीं जा सका."
