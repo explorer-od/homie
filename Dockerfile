@@ -18,4 +18,4 @@ ENV HOMIE_HOST=0.0.0.0 \
     HOMIE_DATA_DIR=/data \
     HOMIE_MODE=cloud
 EXPOSE 8080
-CMD ["uv", "run", "--no-dev", "python", "-c", "import os; from aiohttp import web; from harness.app.runtime import HomieRuntime; from harness.app.settings import load_settings; s = load_settings(os.environ); web.run_app(HomieRuntime(s).web_app(), host=s.host, port=s.port)"]
+CMD ["uv", "run", "--no-dev", "python", "-m", "harness.app"]

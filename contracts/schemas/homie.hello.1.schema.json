@@ -4,18 +4,12 @@
   "title": "Hello",
   "description": "Status message sent when a paired patch connects or changes.",
   "type": "object",
-  "required": ["format", "patch_id", "working_parts"],
+  "required": ["format", "working_parts"],
   "properties": {
     "format": {
       "type": "string",
       "description": "Message format identifier.",
       "const": "homie.hello/1"
-    },
-    "patch_id": {
-      "type": "string",
-      "description": "Identifier assigned to the patch during pairing.",
-      "minLength": 1,
-      "maxLength": 64
     },
     "working_parts": {
       "type": "array",
@@ -24,14 +18,18 @@
       "maxItems": 16,
       "items": {
         "type": "string",
-        "description": "One working hardware part kind.",
-        "enum": ["mic", "speaker", "screen", "light", "button", "buzzer"]
+        "description": "Working hardware part name.",
+        "minLength": 1,
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9_-]*$"
       }
     },
     "language": {
       "type": "string",
-      "description": "Preferred reply language code for this patch.",
-      "enum": ["en", "mr", "hi"],
+      "description": "Preferred reply language tag; server checks support.",
+      "minLength": 2,
+      "maxLength": 8,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
       "default": "en"
     }
   }

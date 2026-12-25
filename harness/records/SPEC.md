@@ -7,7 +7,7 @@ Stores everything and keeps homes and people apart.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (read, change, undo, erase; export and restore in a later slice) |
 
 The rules of [harness](../SPEC.md) apply here too.
 

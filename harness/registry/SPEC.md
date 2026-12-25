@@ -7,7 +7,7 @@ The list of everything Homie can do, who switched it on and exactly what it may 
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (install, switch_on/off, persistence, integrity check, offered_on) |
 
 The rules of [harness](../SPEC.md) apply here too.
 

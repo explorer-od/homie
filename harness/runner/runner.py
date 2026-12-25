@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
-from harness.gate.gate import GateDecision
+from harness.gate.gate import GateDecision, compute_payload_digest
 from harness.ports.clock import ClockPort
-from harness.ports.errors import PortTimeoutError, StorageError
+from harness.ports.errors import PortTimeoutError
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
@@ -23,6 +23,7 @@ class RunInput:
     payload_digest: str
     value: str = ""
     target_receipt_id: str = ""
+    patch_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -80,28 +81,40 @@ class Runner:
         self._registry = registry
         self._clock = clock
         self._max_decision_age_s = max_decision_age_s
+        self._used_decisions: set[str] = set()
 
     def _valid_decision(
         self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
     ) -> bool:
         now = self._clock.now(deadline_s=1.0)
+        expected = compute_payload_digest(
+            run_input.item_id, ability.id, run_input.value, run_input.target_receipt_id
+        )
         return (
             decision.verdict == "yes"
+            and bool(decision.decision_id)
+            and decision.decision_id not in self._used_decisions
             and decision.home_id == run_input.home_id
             and decision.item_id == run_input.item_id
             and decision.ability_id == ability.id
-            and decision.payload_digest == run_input.payload_digest
+            and decision.payload_digest == expected
+            and run_input.payload_digest == expected
             and 0 <= now - decision.decided_at <= self._max_decision_age_s
         )
 
     def _execute(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
         if ability.action == "collection.add":
+            receipt_id = (
+                f"{run_input.patch_id}:{run_input.request_id}"
+                if run_input.patch_id
+                else run_input.request_id
+            )
             out = self._records.add(
                 run_input.home_id,
                 ability.collection,
                 run_input.value,
                 dedupe=ability.dedupe,
-                receipt_id=run_input.request_id,
+                receipt_id=receipt_id,
             )
             return RunResult(
                 status="done",
@@ -116,7 +129,9 @@ class Runner:
                 reason="listed",
                 lines=tuple(e.value for e in entries),
             )
-        undo = self._records.undo(run_input.home_id, run_input.target_receipt_id)
+        undo = self._records.undo(
+            run_input.home_id, run_input.target_receipt_id, collection=ability.collection
+        )
         return RunResult(
             status="done" if undo.undone else "failed",
             reason=undo.reason,
@@ -131,11 +146,16 @@ class Runner:
         if not self._valid_decision(decision, ability, run_input):
             return RunResult(status="refused", reason="invalid_decision")
         item = self._registry.find(run_input.home_id, run_input.item_id)
-        if item is None or ability.collection not in item.collections:
+        if (
+            item is None
+            or not self._registry.is_enabled(run_input.home_id, run_input.item_id)
+            or ability.collection not in item.collections
+        ):
             return RunResult(status="refused", reason="undeclared_collection")
+        self._used_decisions.add(decision.decision_id)
         try:
             return self._execute(ability, run_input)
         except PortTimeoutError:
             return RunResult(status="uncertain", reason="timeout")
-        except StorageError:
-            return RunResult(status="failed", reason="storage_error")
+        except Exception:
+            return RunResult(status="failed", reason="execution_error")

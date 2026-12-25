@@ -18,6 +18,10 @@ class Request(BaseModel):
         description="Words captured while the talk control was held.", max_length=500, min_length=1
     )
     held: Literal[True] = Field(description="Confirms the talk control was held when capturing.")
-    language: Literal["en", "mr", "hi"] = Field(
-        default="en", description="Language hint for matching known phrases."
+    language: str = Field(
+        default="en",
+        description="Language tag hint; server checks supported languages.",
+        max_length=8,
+        min_length=2,
+        pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
     )

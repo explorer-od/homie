@@ -1,6 +1,12 @@
 """Stand-in patches speaking the exact wire contracts (PAT-2, R10)."""
 
-from typing import Literal
+import argparse
+import asyncio
+import sys
+from collections.abc import Iterable, Sequence
+from typing import Literal, TextIO
+
+import aiohttp
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
@@ -9,6 +15,7 @@ from contracts.generated.homie_request_1 import Request
 
 Part = Literal["mic", "speaker", "screen", "light", "button", "buzzer"]
 Language = Literal["en", "mr", "hi"]
+HTTP_OK = 200
 
 PRESETS: dict[str, tuple[Part, ...]] = {
     "bathroom": ("mic", "speaker", "light"),
@@ -65,6 +72,7 @@ class StandInPatch:
 
     def disconnect(self) -> None:
         self.connected = False
+        self.release_talk()
 
     def reconnect(self) -> None:
         self.connected = True
@@ -80,18 +88,17 @@ class StandInPatch:
     def build_hello(self) -> Hello:
         return Hello(
             format="homie.hello/1",
-            patch_id=self.patch_id,
             working_parts=list(self.working_parts),
             language=self.language,
         )
 
     def build_request(self, request_id: str, text: str) -> Request:
+        if not self.connected:
+            raise DisconnectedError("patch is disconnected")
         if not self.talk_held:
             raise TalkNotHeldError("talk control must be held to send words")
         if "mic" not in self.working_parts:
             raise PartFailedError("mic is not working")
-        if not self.connected:
-            raise DisconnectedError("patch is disconnected")
         return Request(
             format="homie.request/1",
             request_id=request_id,
@@ -102,3 +109,66 @@ class StandInPatch:
 
     def receive_answer(self, answer: Answer) -> None:
         self.last_answer = answer
+
+    async def pair_http(
+        self, base_url: str, code: str, *, session: aiohttp.ClientSession
+    ) -> tuple[str, str]:
+        url = f"{base_url.rstrip('/')}/pair"
+        async with session.post(url, json=self.build_pair(code).model_dump()) as resp:
+            if resp.status != HTTP_OK:
+                raise StandInError(f"pair failed with status {resp.status}")
+            body: dict[str, object] = await resp.json()
+        self.patch_id = str(body["patch_id"])
+        self.token = str(body["token"])
+        return self.patch_id, self.token
+
+    async def send_over_ws(
+        self,
+        base_url: str,
+        request_id: str,
+        text: str,
+        *,
+        session: aiohttp.ClientSession,
+    ) -> Answer:
+        ws_url = f"{base_url.rstrip('/')}/ws"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        req = self.build_request(request_id, text)
+        async with session.ws_connect(ws_url, headers=headers) as ws:
+            await ws.send_str(self.build_hello().model_dump_json())
+            await ws.send_str(req.model_dump_json())
+            raw = await ws.receive_str()
+        answer = Answer.model_validate_json(raw)
+        self.receive_answer(answer)
+        return answer
+
+
+async def run_standin_cli_async(
+    argv: Sequence[str],
+    *,
+    lines: Iterable[str],
+    out: TextIO,
+) -> None:
+    """Pair a stand-in patch and send each non-empty typed line over WebSocket."""
+    parser = argparse.ArgumentParser(prog="homie-standin")
+    parser.add_argument("preset", choices=sorted(PRESETS))
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--code", required=True)
+    args = parser.parse_args(list(argv))
+    patch = StandInPatch(str(args.preset))
+    async with aiohttp.ClientSession() as session:
+        await patch.pair_http(str(args.url), str(args.code), session=session)
+        for idx, raw_line in enumerate(lines, start=1):
+            text = raw_line.strip()
+            if not text:
+                continue
+            patch.hold_talk()
+            try:
+                ans = await patch.send_over_ws(str(args.url), f"cli-{idx}", text, session=session)
+            finally:
+                patch.release_talk()
+            out.write(f"{ans.shown}\n")
+
+
+def run_standin_cli(argv: Sequence[str]) -> None:
+    """Synchronous CLI entrypoint for `python -m tests.standins`."""
+    asyncio.run(run_standin_cli_async(argv, lines=sys.stdin, out=sys.stdout))

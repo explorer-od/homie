@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import runpy
 from pathlib import Path
 from typing import Any
 
@@ -11,11 +12,13 @@ from aiohttp.test_utils import TestClient, TestServer
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
+from harness.app import runtime as runtime_mod
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import ConfigError, Settings, load_settings
 from harness.front_door.door import VerifiedCaller
 from harness.ports.contract_tests import run_clock_contract_tests
 from harness.ports.errors import PortTimeoutError
+from harness.ports.storage import FakeStore
 
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
@@ -94,7 +97,6 @@ async def _exercise_live_server(runtime: HomieRuntime, code_a: str, code_b: str)
             await ws_a.send_json(
                 {
                     "format": "homie.hello/1",
-                    "patch_id": creds_a["patch_id"],
                     "working_parts": ["mic", "light"],
                     "language": "en",
                 }
@@ -141,3 +143,162 @@ def test_har3_every_request_ends_with_one_answer(tmp_path: Path) -> None:
     code_a = runtime.front_door.issue_code("home-alpha")
     code_b = runtime.front_door.issue_code("home-beta")
     asyncio.run(_exercise_live_server(runtime, code_a, code_b))
+
+
+HTTP_TOO_MANY = 429
+HTTP_UNAVAILABLE = 503
+
+
+def test_app1_validates_data_dir_host_key_length_and_hides_master_key_repr(
+    tmp_path: Path,
+) -> None:
+    good = {
+        "HOMIE_DATA_DIR": str(tmp_path / "data"),
+        "HOMIE_MASTER_KEY": "secret-key-for-tests-1234",
+    }
+    loaded = load_settings(good)
+    assert loaded.host == "127.0.0.1"
+    assert "secret-key-for-tests-1234" not in repr(loaded)
+
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("file")
+    bad_cases: list[tuple[dict[str, str], str]] = [
+        ({**good, "HOMIE_DATA_DIR": str(blocker)}, "HOMIE_DATA_DIR"),
+        ({**good, "HOMIE_HOST": "bad host name with spaces"}, "HOMIE_HOST"),
+        ({**good, "HOMIE_MASTER_KEY": "short"}, "HOMIE_MASTER_KEY"),
+    ]
+    for env, expected_name in bad_cases:
+        with pytest.raises(ConfigError) as exc_info:
+            load_settings(env)
+        assert expected_name in str(exc_info.value)
+
+
+def test_app2_cli_issues_code_and_stop_rejects_new_work(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    served: list[tuple[str, int]] = []
+
+    def fake_serve(_app: object, *, host: str, port: int) -> None:
+        served.append((host, port))
+
+    env = {
+        "HOMIE_DATA_DIR": str(tmp_path / "cli-data"),
+        "HOMIE_MASTER_KEY": "secret-key-for-tests-1234",
+        "HOMIE_BOOTSTRAP_HOME": "home-alpha",
+    }
+    runtime_mod.run_cli([], env, serve=fake_serve)
+    out = capsys.readouterr().out
+    assert "PAIRING_CODE home=home-alpha code=PAIR-" in out
+    assert served == [("127.0.0.1", 8080)]
+
+    # Exercise python -m harness.app entrypoint without bootstrap_home.
+    monkeypatch.setenv("HOMIE_DATA_DIR", str(tmp_path / "cli-data"))
+    monkeypatch.setenv("HOMIE_MASTER_KEY", "secret-key-for-tests-1234")
+    monkeypatch.delenv("HOMIE_BOOTSTRAP_HOME", raising=False)
+    monkeypatch.setattr(runtime_mod.web, "run_app", fake_serve)
+    monkeypatch.setattr("sys.argv", ["homie"])
+    runpy.run_module("harness.app", run_name="__main__")
+    assert served == [("127.0.0.1", 8080), ("127.0.0.1", 8080)]
+
+    settings = load_settings(env)
+    fake_store = FakeStore()
+    runtime = HomieRuntime(settings, store=fake_store)
+    fake_store.fail_timeout = True
+    code = runtime.front_door.issue_code("home-alpha")
+
+    async def _check_503() -> int:
+        async with TestClient(TestServer(runtime.web_app())) as client:
+            resp = await client.post(
+                "/pair",
+                json={"format": "homie.pair/1", "code": code, "label": "p", "parts": ["mic"]},
+            )
+            return resp.status
+
+    assert asyncio.run(_check_503()) == HTTP_UNAVAILABLE
+
+    runtime.stop()
+    caller = VerifiedCaller("home-alpha", "p1", "p1", ("mic",))
+    req = Request(format="homie.request/1", request_id="r-stop", text="hi", held=True)
+    ans = runtime.handle_request(caller, req)
+    assert ans.status == "failed"
+    assert ans.request_id == "r-stop"
+
+
+async def _run_interleaved_and_revocation(runtime: HomieRuntime, seen: list[str]) -> None:
+    code_a = runtime.front_door.issue_code("home-alpha")
+    code_b = runtime.front_door.issue_code("home-beta")
+    server = TestServer(runtime.web_app())
+    async with TestClient(server) as client:
+        assert (await client.post("/pair", data="not-json")).status == HTTP_BAD_REQUEST
+        for _ in range(3):
+            bad = {"format": "homie.pair/1", "code": "BAD-0000", "label": "x", "parts": ["mic"]}
+            assert (await client.post("/pair", json=bad)).status == HTTP_UNAUTHORIZED
+        bad = {"format": "homie.pair/1", "code": "BAD-0001", "label": "x", "parts": ["mic"]}
+        assert (await client.post("/pair", json=bad)).status == HTTP_TOO_MANY
+
+        creds_a: dict[str, Any] = await (
+            await client.post(
+                "/pair",
+                json={"format": "homie.pair/1", "code": code_a, "label": "a", "parts": ["mic"]},
+            )
+        ).json()
+        creds_b: dict[str, Any] = await (
+            await client.post(
+                "/pair",
+                json={"format": "homie.pair/1", "code": code_b, "label": "b", "parts": ["mic"]},
+            )
+        ).json()
+
+        hdr_a = {"Authorization": f"Bearer {creds_a['token']}"}
+        hdr_b = {"Authorization": f"Bearer {creds_b['token']}"}
+        async with (
+            client.ws_connect("/ws", headers=hdr_a) as ws_a,
+            client.ws_connect("/ws", headers=hdr_b) as ws_b,
+        ):
+            # Interleave two homes and verify non-dict JSON payloads never drop the socket.
+            await ws_a.send_str("[]")
+            assert json.loads(await ws_a.receive_str())["status"] == "failed"
+            await ws_a.send_json(
+                {"format": "homie.request/1", "request_id": "r-a1", "text": "a", "held": True}
+            )
+            assert json.loads(await ws_a.receive_str())["shown"] == "home-alpha"
+            await ws_b.send_json(
+                {"format": "homie.request/1", "request_id": "r-b1", "text": "b", "held": True}
+            )
+            assert json.loads(await ws_b.receive_str())["shown"] == "home-beta"
+            # Revoking home-alpha while connected must close its socket on the next message (DOR-3).
+            assert runtime.front_door.remove("home-alpha", creds_a["patch_id"])
+            await ws_a.send_json(
+                {"format": "homie.request/1", "request_id": "r-a2", "text": "a", "held": True}
+            )
+            closed_msg = await ws_a.receive()
+            assert closed_msg.type.name in {"CLOSE", "CLOSED", "CLOSING"}
+            # Home-beta continues working unaffected.
+            await ws_b.send_json(
+                {"format": "homie.request/1", "request_id": "r-b2", "text": "b", "held": True}
+            )
+            assert json.loads(await ws_b.receive_str())["shown"] == "home-beta"
+    assert seen == ["home-alpha", "home-beta", "home-beta"]
+
+
+def test_har3_interleaved_two_homes_revocation_and_malformed_ws_messages(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def recording_handler(caller: VerifiedCaller, req: Request) -> Answer:
+        seen.append(caller.home_id)
+        return Answer(
+            format="homie.answer/1",
+            request_id=req.request_id,
+            status="done",
+            shown=caller.home_id,
+            signal="ok",
+        )
+
+    settings = Settings(
+        host="127.0.0.1",
+        port=8080,
+        data_dir=tmp_path,
+        master_key="secret-key-for-tests-1234",
+    )
+    runtime = HomieRuntime(settings, handler=recording_handler)
+    asyncio.run(_run_interleaved_and_revocation(runtime, seen))
