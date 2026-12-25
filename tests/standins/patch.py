@@ -1,4 +1,4 @@
-"""Stand-in patches speaking the exact wire contracts (stub for red commit)."""
+"""Stand-in patches speaking the exact wire contracts (PAT-2, R10)."""
 
 from typing import Literal
 
@@ -35,7 +35,7 @@ class DisconnectedError(StandInError):
 
 
 class StandInPatch:
-    """Simulated hardware patch speaking the real message contracts (stub)."""
+    """Simulated hardware patch speaking the real message contracts."""
 
     def __init__(self, preset: str, *, label: str = "", language: Language = "en") -> None:
         if preset not in PRESETS:
@@ -51,31 +51,54 @@ class StandInPatch:
         self.last_answer: Answer | None = None
 
     def hold_talk(self) -> None:
-        raise NotImplementedError
+        self.talk_held = True
 
     def release_talk(self) -> None:
-        raise NotImplementedError
+        self.talk_held = False
 
     def fail_part(self, part: Part) -> None:
-        raise NotImplementedError
+        self.working_parts = [p for p in self.working_parts if p != part]
 
     def restore_part(self, part: Part) -> None:
-        raise NotImplementedError
+        if part not in self.working_parts:
+            self.working_parts.append(part)
 
     def disconnect(self) -> None:
-        raise NotImplementedError
+        self.connected = False
 
     def reconnect(self) -> None:
-        raise NotImplementedError
+        self.connected = True
 
     def build_pair(self, code: str) -> Pair:
-        raise NotImplementedError
+        return Pair(
+            format="homie.pair/1",
+            code=code,
+            label=self.label,
+            parts=list(self.working_parts),
+        )
 
     def build_hello(self) -> Hello:
-        raise NotImplementedError
+        return Hello(
+            format="homie.hello/1",
+            patch_id=self.patch_id,
+            working_parts=list(self.working_parts),
+            language=self.language,
+        )
 
     def build_request(self, request_id: str, text: str) -> Request:
-        raise NotImplementedError
+        if not self.talk_held:
+            raise TalkNotHeldError("talk control must be held to send words")
+        if "mic" not in self.working_parts:
+            raise PartFailedError("mic is not working")
+        if not self.connected:
+            raise DisconnectedError("patch is disconnected")
+        return Request(
+            format="homie.request/1",
+            request_id=request_id,
+            text=text,
+            held=True,
+            language=self.language,
+        )
 
     def receive_answer(self, answer: Answer) -> None:
-        raise NotImplementedError
+        self.last_answer = answer
