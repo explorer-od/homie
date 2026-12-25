@@ -1,15 +1,19 @@
 """Tests for harness/adapters (ADP-1, ADP-2, ADP-3, REC-6 on real SQLCipher)."""
 
 import ast
+import hashlib
+import hmac
 import shutil
+import stat
 from pathlib import Path
 
 import pytest
 
+from harness.adapters.sqlcipher import store as store_mod
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.ports.contract_tests import run_store_contract_tests
-from harness.ports.errors import PortTimeoutError, StorageCorruptError
-from harness.ports.storage import AppendRequest
+from harness.ports.errors import PortTimeoutError, StorageCorruptError, StorageFullError
+from harness.ports.storage import AppendRequest, EditRequest, UndoRequest
 
 MASTER_A = "test-master-secret-alpha-0001"
 MASTER_B = "test-master-secret-beta-0002"
@@ -47,8 +51,8 @@ def test_adp2_keys_never_appear_in_error_or_disk_files(tmp_path: Path) -> None:
     with pytest.raises(StorageCorruptError):
         store_a.list_entries("home-2", "col-1", deadline_s=2.0)
 
-    assert store_a.erase_home("home-1")
-    assert not store_a.erase_home("home-1")
+    assert store_a.erase_home("home-1", deadline_s=2.0)
+    assert not store_a.erase_home("home-1", deadline_s=2.0)
 
 
 def test_adp3_sqlcipher3_is_imported_only_in_its_adapter() -> None:
@@ -67,3 +71,100 @@ def test_adp3_sqlcipher3_is_imported_only_in_its_adapter() -> None:
             if is_imp or is_from:
                 importers.append(rel)
     assert importers == ["harness/adapters/sqlcipher/store.py"]
+
+
+def test_adp1_sqlcipher_hardening_nukta_permissions_and_tombstone(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="master_key"):
+        SqlCipherStore(tmp_path / "short", "")
+    with pytest.raises(ValueError, match="master_key"):
+        SqlCipherStore(tmp_path / "short", "too-short")
+
+    data_dir = tmp_path / "secure"
+    store = SqlCipherStore(data_dir, MASTER_A)
+    assert stat.S_IMODE(data_dir.stat().st_mode) & 0o077 == 0
+
+    # Reading or touching an unknown home must NOT create a database file.
+    assert not store.is_home_erased("ghost-home", deadline_s=2.0)
+    assert store.list_entries("ghost-home", "c1", deadline_s=2.0) == []
+    assert store.get_kv("ghost-home", "ns", "k", deadline_s=2.0) is None
+    assert not store.delete_kv("ghost-home", "ns", "k", deadline_s=2.0)
+    assert not store.edit_entry("ghost-home", EditRequest("c1", "e1", "x", 10.0), deadline_s=2.0)
+    assert not store.undo_request(
+        "ghost-home", UndoRequest("r1", 10.0, 600.0), deadline_s=2.0
+    ).undone
+    assert store.read_events("ghost-home", deadline_s=2.0) == []
+    assert not store.db_path("ghost-home").exists()
+
+    # Hindi nukta NFC deduplication (R4) and owner-only file permissions.
+    r1 = store.append_entry(
+        "home-1",
+        AppendRequest("c1", "\u0958", dedupe=True, receipt_id="n1", now_s=10.0),
+        deadline_s=2.0,
+    )
+    r2 = store.append_entry(
+        "home-1",
+        AppendRequest("c1", "\u0915\u093c", dedupe=True, receipt_id="n2", now_s=11.0),
+        deadline_s=2.0,
+    )
+    assert r1.added
+    assert not r2.added
+    assert stat.S_IMODE(store.db_path("home-1").stat().st_mode) & 0o077 == 0
+
+    # Derived home key must never leak in error text (ADP-2).
+    backup_bytes = store.db_path("home-1").read_bytes()
+    home_key_a = hmac.new(MASTER_A.encode(), b"home-1", hashlib.sha256).hexdigest()
+    home_key_b = hmac.new(MASTER_B.encode(), b"home-1", hashlib.sha256).hexdigest()
+    with pytest.raises(StorageCorruptError) as exc_info:
+        SqlCipherStore(data_dir, MASTER_B).list_entries("home-1", "c1", deadline_s=2.0)
+    assert home_key_a not in str(exc_info.value)
+    assert home_key_b not in str(exc_info.value)
+
+    # Erase deletes file and persists durable tombstone across restart & backup restore (REC-4).
+    assert store.erase_home("home-1", deadline_s=2.0)
+    assert not store.db_path("home-1").exists()
+    store.db_path("home-1").write_bytes(backup_bytes)
+    restarted = SqlCipherStore(data_dir, MASTER_A)
+    assert restarted.is_home_erased("home-1", deadline_s=2.0)
+    assert not restarted.is_home_erased("home-2", deadline_s=2.0)
+
+
+def test_adp1_sqlcipher_maps_full_and_busy_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = SqlCipherStore(tmp_path / "errors", MASTER_A)
+    real_connect = store_mod.sqlcipher3.connect
+
+    def _connect_failing(msg: str) -> object:
+        def _opener(database: str, *, timeout: float = 5.0) -> object:
+            inner = real_connect(database, timeout=timeout)
+
+            class FaultConn:
+                def __getattr__(self, name: str) -> object:
+                    return getattr(inner, name)
+
+                def execute(self, sql: str, params: tuple[object, ...] = ()) -> object:
+                    if sql.startswith("INSERT INTO entries"):
+                        raise store_mod.sqlcipher3.OperationalError(msg)
+                    return inner.execute(sql, params)
+
+            return FaultConn()
+
+        return _opener
+
+    monkeypatch.setattr(
+        store_mod.sqlcipher3, "connect", _connect_failing("database or disk is full")
+    )
+    with pytest.raises(StorageFullError):
+        store.append_entry(
+            "home-1",
+            AppendRequest("c1", "overflow", dedupe=False, receipt_id="n3", now_s=12.0),
+            deadline_s=2.0,
+        )
+
+    monkeypatch.setattr(store_mod.sqlcipher3, "connect", _connect_failing("database is locked"))
+    with pytest.raises(PortTimeoutError):
+        store.append_entry(
+            "home-1",
+            AppendRequest("c1", "busy", dedupe=False, receipt_id="n4", now_s=13.0),
+            deadline_s=2.0,
+        )
