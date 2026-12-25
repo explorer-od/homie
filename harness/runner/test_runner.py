@@ -1,10 +1,17 @@
 """Tests for harness/runner (RUN-1 through RUN-5)."""
 
+from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.ports.clock import FakeClock
 from harness.ports.errors import PortTimeoutError
-from harness.ports.storage import AppendRequest, FakeStore, WriteOutcome
+from harness.ports.storage import (
+    AppendRequest,
+    FakeStore,
+    StoredEntry,
+    UndoOutcome,
+    WriteOutcome,
+)
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.runner import ContainerPolicy, RunInput, Runner, validate_container_policy
@@ -238,3 +245,125 @@ def test_run5_extension_container_policy_blocks_host_and_unapproved_egress() -> 
     violations = validate_container_policy(bad)
     expected_violations = 5
     assert len(violations) == expected_violations
+
+
+class _SpyRecords(RecordsService):
+    """Records service that counts every collection call the runner makes."""
+
+    def __init__(self, store: FakeStore, clock: FakeClock) -> None:
+        super().__init__(store, clock)
+        self.collection_calls: list[str] = []
+
+    def add(
+        self, home_id: str, collection: str, value: str, *, dedupe: bool, receipt_id: str
+    ) -> WriteOutcome:
+        self.collection_calls.append("add")
+        return super().add(home_id, collection, value, dedupe=dedupe, receipt_id=receipt_id)
+
+    def read(self, home_id: str, collection: str) -> list[StoredEntry]:
+        self.collection_calls.append("read")
+        return super().read(home_id, collection)
+
+    def undo(self, home_id: str, receipt_id: str, *, collection: str = "") -> UndoOutcome:
+        self.collection_calls.append("undo")
+        return super().undo(home_id, receipt_id, collection=collection)
+
+
+def test_run1_changed_plan_is_refused_before_records_is_called() -> None:
+    store = FakeStore()
+    clock = FakeClock(100.0)
+    records = _SpyRecords(store, clock)
+    registry = Registry(records)
+    gate = Gate(registry)
+    runner = Runner(records, registry, clock)
+    item = _setup()[5]
+    registry.install("home-alpha", item)
+    registry.switch_on("home-alpha", "demo.col")
+    add_ab = item.abilities[0]
+
+    # A stale or edited plan keeps the approved ability ID but changes what it does.
+    changed_plans = [
+        ItemAbilitiesItem(id=add_ab.id, action="collection.list", collection="col-a"),
+        ItemAbilitiesItem(id=add_ab.id, action="collection.undo", collection="col-a"),
+        ItemAbilitiesItem(id=add_ab.id, action="collection.add", collection="col-a", dedupe=False),
+        ItemAbilitiesItem(id="demo.col.gone", action="collection.add", collection="col-a"),
+    ]
+    for plan_ability in changed_plans:
+        req, digest = _gate_req("home-alpha", add_ab.id, clock.current, value="approved")
+        decision = gate.decide(req)
+        assert decision.verdict == "yes"
+        res = runner.run(
+            decision, plan_ability, RunInput("home-alpha", "demo.col", "r1", digest, "approved")
+        )
+        assert res.status == "refused"
+        assert res.reason == "changed_ability"
+    assert records.collection_calls == []
+
+    # Reinstalling a changed item after the decision is refused too.
+    req, digest = _gate_req("home-alpha", add_ab.id, clock.current, value="approved")
+    decision = gate.decide(req)
+    changed_item = item.model_copy(
+        update={
+            "version": "1.0.1",
+            "abilities": [
+                ItemAbilitiesItem(id=add_ab.id, action="collection.list", collection="col-a")
+            ],
+        }
+    )
+    registry.install("home-alpha", changed_item)
+    res = runner.run(
+        decision,
+        changed_item.abilities[0],
+        RunInput("home-alpha", "demo.col", "r1", digest, "approved"),
+    )
+    assert res.status == "refused"
+    assert records.collection_calls == []
+
+
+RECEIPT_LIMIT = 64  # homie.answer/1 receipt_id maxLength, and homie.request/1 request_id maxLength
+
+
+def _answer_with(receipt_id: str) -> Answer:
+    return Answer(format="homie.answer/1", request_id="a1", status="done", receipt_id=receipt_id)
+
+
+def test_run3_receipts_fit_the_answer_at_the_longest_request_id() -> None:
+    runner, gate, _, store, clock, item, _ = _setup()
+    add_ab, list_ab, undo_ab = item.abilities
+    longest = "r" * RECEIPT_LIMIT
+
+    def add(value: str, patch_id: str) -> str:
+        req, digest = _gate_req("home-alpha", add_ab.id, clock.current, value=value)
+        res = runner.run(
+            gate.decide(req),
+            add_ab,
+            RunInput("home-alpha", "demo.col", longest, digest, value, patch_id=patch_id),
+        )
+        assert res.status == "done"
+        assert len(res.receipt_id) <= RECEIPT_LIMIT
+        assert _answer_with(res.receipt_id).receipt_id == res.receipt_id
+        return res.receipt_id
+
+    first = add("shampoo", "patch-kitchen")
+    # The same request again saves nothing new and gives the same receipt.
+    assert add("shampoo", "patch-kitchen") == first
+    # Another patch of the same home with the same request ID gets its own entry and receipt.
+    second = add("soap", "patch-bathroom")
+    assert second != first
+    lreq, dl = _gate_req("home-alpha", list_ab.id, clock.current)
+    listed = runner.run(gate.decide(lreq), list_ab, RunInput("home-alpha", "demo.col", "l1", dl))
+    assert listed.lines == ("shampoo", "soap")
+    saved_entries = 2
+    assert len(store.list_entries("home-alpha", "col-a", deadline_s=1.0)) == saved_entries
+
+    # Undo finds the entry from the public receipt alone.
+    ureq, du = _gate_req("home-alpha", undo_ab.id, clock.current, target_receipt_id=first)
+    undone = runner.run(
+        gate.decide(ureq),
+        undo_ab,
+        RunInput("home-alpha", "demo.col", longest, du, target_receipt_id=first),
+    )
+    assert undone.status == "done"
+    lreq2, dl2 = _gate_req("home-alpha", list_ab.id, clock.current)
+    after = runner.run(gate.decide(lreq2), list_ab, RunInput("home-alpha", "demo.col", "l2", dl2))
+    assert after.lines == ("soap",)
