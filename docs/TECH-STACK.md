@@ -49,7 +49,10 @@ The table is judgement, except where the trials below back it.
 
 **What protects the long term** is not the language. It's the shared formats and the journey tests. With those, any single part can be rewritten in Go or Rust later without changing the rest.
 
-**No agent framework in the core.** Known phrases need no model. For the rest, a short loop lets the model choose from the allowed abilities, for at most six rounds. Google ADK can power a larger job as an extension, in Python or Go. Homie's own gate always decides what is allowed.
+**Proposed [agent loop](AGENT-LOOP.md).** Homie schedules the work. Known phrases use local rules.
+A model or an optional ADK adapter can propose steps within six planning rounds. The gate reviews each
+action. The phone authenticates people and grants access. Paired patches retain explicitly shared abilities
+while personal work stays scoped to its own run. See [decision 0016](decisions/0016-agent-loop.md).
 
 ## Extensions
 
@@ -57,7 +60,7 @@ The table is judgement, except where the trials below back it.
 |---|---|---|
 | Steps | Fill in a file | It only joins abilities you already allow |
 | Written guide | Plain writing | The same |
-| MCP server | Any language | Its own container. Every tool asks first |
+| MCP server | Existing remote endpoint or isolated local server | Select tools explicitly. Every tool asks first. Sign in on the phone |
 
 Built-in uses such as lists, chores and timers are ordinary Python folders in the repo. A closed box for small programs worked in a trial. It was left out because contributors would have to learn something that exists only here.
 

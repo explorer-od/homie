@@ -14,6 +14,9 @@ These are design walkthroughs. The status view reads the underlying work records
 
 ## What is planned
 
+[Walk through the proposed agent loop](AGENT-LOOP.md) to see how a phone pairs a patch, how a family
+shares everyday tasks and how a private request continues when someone interrupts.
+
 | Stage | Owner or state | What happens | Why it matters | Evidence or next check |
 |---|---|---|---|---|
 | Speech trial | Before build | Test representative speech in Marathi, Hindi and English using a phone and consenting participants. | A poor result may change the interaction design. No trial results are recorded in this overview. | [Review the speech criteria](../tests/speech/SPEC.md) |
