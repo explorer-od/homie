@@ -38,7 +38,7 @@ from harness.ports.clock import ClockPort
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
-from harness.runner.runner import RunInput, Runner, RunResult
+from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
@@ -129,7 +129,10 @@ class HomieRuntime:
             patch_id=caller.patch_id,
         )
         result = self.runner.run(decision, plan.ability, run_input)
-        if result.added and result.receipt_id:
+        own = receipt_for(caller.home_id, caller.patch_id, request.request_id)
+        # A new change, or this patch retrying its own request after a lost answer, is the
+        # change its next undo means. A duplicate from another request never is.
+        if result.receipt_id and (result.added or result.receipt_id == own):
             self.records.put_kv(caller.home_id, UNDO_NAMESPACE, undo_key, result.receipt_id)
         text = _reply_text(plan.phrase, plan.value, result)
         raw = Answer(
