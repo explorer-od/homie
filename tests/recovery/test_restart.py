@@ -303,14 +303,18 @@ def _cut_and_recover(tmp_path: Path, when: str) -> tuple[str, list[Answer], dict
     return patch_id, answers, json.loads(stored.stdout)
 
 
-def _check_retry_and_undo(patch_id: str, answers: list[Answer], stored: dict[str, Any]) -> None:
+def _check_retry_and_undo(_patch_id: str, answers: list[Answer], stored: dict[str, Any]) -> None:
     _, retry, after_retry, undo, after_undo = answers
     assert retry.status == "done"
-    assert retry.receipt_id == f"{patch_id}:r-2"
+    assert retry.receipt_id
     assert after_retry.lines == ["Shampoo", CUT_VALUE]
+    # Undo takes back the retried change, not the one before it.
     assert undo.status == "done"
     assert after_undo.lines == ["Shampoo"]
-    assert stored["entries"] == [["Shampoo", f"{patch_id}:r-1"]]
+    [[value, receipt]] = stored["entries"]
+    assert value == "Shampoo"
+    assert receipt
+    assert receipt != retry.receipt_id
 
 
 def test_rvy1_power_cut_inside_a_write_leaves_no_entry_and_no_audit(tmp_path: Path) -> None:

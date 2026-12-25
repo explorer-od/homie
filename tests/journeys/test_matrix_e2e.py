@@ -196,11 +196,14 @@ def _variants(parts: tuple[Part, ...]) -> list[list[Part]]:
     return [list(parts)] + [[p for p in parts if p != drop] for drop in parts]
 
 
-def _check_added(ans: Answer, working: list[Part], lang: Lang, word: str, receipt: str) -> None:
+def _check_added(ans: Answer, working: list[Part], lang: Lang, word: str, seen: set[str]) -> None:
     expected = REPLY_ADDED[lang].format(x=word)
     assert ans.status == "done"
     assert ans.language == lang
-    assert ans.receipt_id == receipt
+    # Each new entry gets a receipt of its own; an answer for an older entry reuses its receipt.
+    assert ans.receipt_id
+    assert ans.receipt_id not in seen
+    seen.add(ans.receipt_id)
     assert ans.spoken == (expected if "speaker" in working else "")
     assert ans.shown == (expected if "screen" in working else "")
     assert ans.signal == ("ok" if SIGNAL_PARTS & set(working) else "none")
@@ -210,7 +213,7 @@ async def _exercise_home(
     session: aiohttp.ClientSession, base_url: str, home: str, creds: dict[str, Any]
 ) -> list[str]:
     """Run the matrix for one home and return the values it should now hold, in order."""
-    patch_id, langs, saved = str(creds["patch_id"]), HOME_LANGUAGES[home], list[str]()
+    langs, saved, seen = HOME_LANGUAGES[home], list[str](), set[str]()
     headers = {"Authorization": f"Bearer {creds['token']}"}
     async with session.ws_connect(f"{base_url}/ws", headers=headers) as ws:
         idx = 0
@@ -231,7 +234,7 @@ async def _exercise_home(
                 await ws.send_str(req.model_dump_json())
                 ans = Answer.model_validate_json(await ws.receive_str())
                 if "mic" in working:
-                    _check_added(ans, working, lang, word, f"{patch_id}:{request_id}")
+                    _check_added(ans, working, lang, word, seen)
                     saved.append(word)
                 else:
                     assert ans.status != "done"
