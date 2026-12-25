@@ -137,3 +137,200 @@ def test_rvy1_paired_patch_and_data_survive_server_restart(tmp_path: Path) -> No
     finally:
         proc2.terminate()
         proc2.wait(timeout=5)
+
+
+# ---- RVY-1: a write stopped part way, then a cold start with nothing installed again -------
+
+POWER_CUT = 86
+CUT_VALUE = "Detergent"
+FIRST_BOOT_WITH_CUT = """
+import json, os, sys
+from pathlib import Path
+from aiohttp import web
+from contracts.generated.homie_item_1 import Item
+from harness.adapters.sqlcipher import store as sqlcipher_store
+from harness.app.runtime import HomieRuntime
+from harness.app.settings import load_settings
+
+manifest, ready, when, cut_value = sys.argv[1:5]
+settings = load_settings(os.environ)
+real = sqlcipher_store.SqlCipherStore(settings.data_dir, settings.master_key)
+
+
+def _power_cut(*_args):
+    os._exit(86)
+
+
+class CutStore:
+    def __getattr__(self, name):
+        return getattr(real, name)
+
+    def append_entry(self, home_id, request, *, deadline_s):
+        if request.value != cut_value:
+            return real.append_entry(home_id, request, deadline_s=deadline_s)
+        if when == "inside":
+            # The entry row is written; the power goes before its audit row and the commit.
+            sqlcipher_store._insert_event = _power_cut
+        real.append_entry(home_id, request, deadline_s=deadline_s)
+        _power_cut()
+
+
+rt = HomieRuntime(settings, store=CutStore())
+item = Item.model_validate(json.loads(Path(manifest).read_text(encoding="utf-8")))
+rt.registry.install("home-alpha", item)
+rt.registry.switch_on("home-alpha", item.id)
+Path(ready).write_text(json.dumps({"code": rt.front_door.issue_code("home-alpha")}))
+web.run_app(rt.web_app(), host=settings.host, port=settings.port, print=None)
+"""
+READ_STORE = """
+import json, os
+from harness.app.runtime import HomieRuntime
+from harness.app.settings import load_settings
+
+rt = HomieRuntime(load_settings(os.environ))
+entries = [[e.value, e.receipt_id] for e in rt.records.read("home-alpha", "shopping")]
+events = [e.event_type for e in rt.records.audit_events("home-alpha")]
+print(json.dumps({"entries": entries, "events": events}))
+"""
+
+
+def _env(port: int, data_dir: Path) -> dict[str, str]:
+    return {
+        "PATH": "",
+        "HOMIE_HOST": "127.0.0.1",
+        "HOMIE_PORT": str(port),
+        "HOMIE_DATA_DIR": str(data_dir),
+        "HOMIE_MASTER_KEY": "recovery-master-key-0002",
+        "HOMIE_MODE": "home",
+    }
+
+
+async def _wait_health(base_url: str) -> None:
+    deadline = time.monotonic() + 10.0
+    async with aiohttp.ClientSession() as session:
+        while time.monotonic() < deadline:
+            try:
+                async with session.get(f"{base_url}/health") as resp:
+                    if resp.status == HTTP_OK:
+                        return
+            except aiohttp.ClientError:
+                pass
+            await asyncio.sleep(0.05)
+    raise TimeoutError("server did not become ready")
+
+
+def _say(text: str, request_id: str) -> Request:
+    return Request(format="homie.request/1", request_id=request_id, text=text, held=True)
+
+
+async def _pair_then_cut(base_url: str, ready_file: Path) -> tuple[str, str]:
+    """Pair, save one entry, then lose power while saving the second."""
+    code = await _wait_ready(base_url, ready_file)
+    pair = Pair(format="homie.pair/1", code=code, label="Fridge", parts=["mic", "screen"])
+    async with aiohttp.ClientSession() as session:
+        async with session.post(f"{base_url}/pair", json=pair.model_dump()) as resp:
+            assert resp.status == HTTP_OK
+            creds: dict[str, Any] = await resp.json()
+        headers = {"Authorization": f"Bearer {creds['token']}"}
+        async with session.ws_connect(f"{base_url}/ws", headers=headers) as ws:
+            await ws.send_str(_say("Shampoo is over", "r-1").model_dump_json())
+            first = Answer.model_validate_json(await ws.receive_str())
+            assert first.status == "done"
+            await ws.send_str(_say(f"{CUT_VALUE} is over", "r-2").model_dump_json())
+            cut = await ws.receive()
+            assert cut.type in {aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED}
+    return str(creds["patch_id"]), str(creds["token"])
+
+
+async def _recover(base_url: str, token: str) -> list[Answer]:
+    """After a cold start: read, retry the lost request, read, undo, read."""
+    await _wait_health(base_url)
+    headers = {"Authorization": f"Bearer {token}"}
+    steps = [
+        _say("show list", "r-3"),
+        _say(f"{CUT_VALUE} is over", "r-2"),
+        _say("show list", "r-4"),
+        _say("undo", "r-5"),
+        _say("show list", "r-6"),
+    ]
+    answers: list[Answer] = []
+    async with (
+        aiohttp.ClientSession() as session,
+        session.ws_connect(f"{base_url}/ws", headers=headers) as ws,
+    ):
+        hello = Hello(format="homie.hello/1", working_parts=["mic", "screen"])
+        await ws.send_str(hello.model_dump_json())
+        for step in steps:
+            await ws.send_str(step.model_dump_json())
+            answers.append(Answer.model_validate_json(await ws.receive_str()))
+    return answers
+
+
+def _cut_and_recover(tmp_path: Path, when: str) -> tuple[str, list[Answer], dict[str, Any]]:
+    data_dir = tmp_path / "data"
+    port1, ready1 = _free_port(), tmp_path / "ready1.json"
+    args = [str(LISTS_MANIFEST), str(ready1), when, CUT_VALUE]
+    first = subprocess.Popen(
+        [sys.executable, "-c", FIRST_BOOT_WITH_CUT, *args],
+        cwd=ROOT,
+        env=_env(port1, data_dir),
+    )
+    try:
+        patch_id, token = asyncio.run(_pair_then_cut(f"http://127.0.0.1:{port1}", ready1))
+        assert first.wait(timeout=5) == POWER_CUT
+    finally:
+        first.kill()
+        first.wait(timeout=5)
+
+    # A cold start of the plain program: nothing is installed, seeded or paired again.
+    port2 = _free_port()
+    second = subprocess.Popen(
+        [sys.executable, "-m", "harness.app"], cwd=ROOT, env=_env(port2, data_dir)
+    )
+    try:
+        answers = asyncio.run(_recover(f"http://127.0.0.1:{port2}", token))
+    finally:
+        second.terminate()
+        second.wait(timeout=5)
+    stored = subprocess.run(
+        [sys.executable, "-c", READ_STORE],
+        cwd=ROOT,
+        env=_env(port2, data_dir),
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    return patch_id, answers, json.loads(stored.stdout)
+
+
+def _check_retry_and_undo(patch_id: str, answers: list[Answer], stored: dict[str, Any]) -> None:
+    _, retry, after_retry, undo, after_undo = answers
+    assert retry.status == "done"
+    assert retry.receipt_id == f"{patch_id}:r-2"
+    assert after_retry.lines == ["Shampoo", CUT_VALUE]
+    assert undo.status == "done"
+    assert after_undo.lines == ["Shampoo"]
+    assert stored["entries"] == [["Shampoo", f"{patch_id}:r-1"]]
+
+
+def test_rvy1_power_cut_inside_a_write_leaves_no_entry_and_no_audit(tmp_path: Path) -> None:
+    patch_id, answers, stored = _cut_and_recover(tmp_path, "inside")
+    # Nothing of the cut write survives: no entry and no audit line for it.
+    assert answers[0].lines == ["Shampoo"]
+    _check_retry_and_undo(patch_id, answers, stored)
+    assert stored["events"] == ["collection.add", "collection.add", "collection.undo"]
+
+
+def test_rvy1_power_cut_after_a_write_keeps_one_entry_receipt_and_audit(
+    tmp_path: Path,
+) -> None:
+    patch_id, answers, stored = _cut_and_recover(tmp_path, "after")
+    # The write was kept although its answer was lost: once, with one audit line.
+    assert answers[0].lines == ["Shampoo", CUT_VALUE]
+    _check_retry_and_undo(patch_id, answers, stored)
+    assert stored["events"] == [
+        "collection.add",
+        "collection.add",
+        "collection.add",
+        "collection.undo",
+    ]
