@@ -18,7 +18,7 @@ One pull request each, in this order. After **T07** you can start the server and
 ## T02 · Message formats and samples
 - **State:** planned
 - **Holder:**
-- **Owner question:**
+- **Owner question:** Answered 25 December 2026: schema files are the source.
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** CON-2, SCH-1, SCH-2, EXA-1, GEN-1 (from R2, R7)

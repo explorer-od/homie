@@ -103,7 +103,7 @@ So Homie should **connect to it, not sit on it**. If you use Home Assistant late
 ### Server
 
 - **Python**, a currently supported version, with fixed package versions.
-- A small web library, Pydantic for the shared formats, and the official MCP library.
+- A small web library, Pydantic for checking messages, with types made from the shared schema files, and the official MCP library.
 - One container on one small server with its own disk, in an Indian region.
 - At most fifteen direct packages, each with a reason and behind one port.
 
