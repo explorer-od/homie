@@ -44,6 +44,8 @@ this page only says where to look.
 - Is anything physical called safe without a qualified person's record?
 
 ### 5 · Design that lasts
+- Is the core still generic? Any branch, name or field written for one use, item, household, device or vendor is
+  a **must fix**, however small. A new use arrives as an item or adapter, with no core change.
 - Does all intelligence stay in the harness, with patches only listening, showing and sensing?
 - Could a second room, device, item, model or cloud be added by registering it, without editing the core?
 - Is anything tied to one vendor or cloud outside its adapter?

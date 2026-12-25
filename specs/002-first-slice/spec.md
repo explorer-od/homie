@@ -24,6 +24,8 @@ be able to try that today, before any board is built.
 - **R8** Anything not listed as allowed is refused.
 - **R9** Each home's data is in its own encrypted file, and its key is not stored beside it.
 - **R10** A stand-in for each of the four patches runs on a laptop, speaks the same messages a board will, and can lose a part or its connection.
+- **R11** The core is generic. It names no use, item, household, device or vendor. The list works only through its item:
+  without it the server still starts and answers "I can't do that yet", and a second item needs no core change.
 
 ## Examples
 | Given | When | Then |

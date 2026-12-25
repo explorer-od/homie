@@ -24,6 +24,10 @@ joining them was considered and dropped, because nothing could be tried until th
 | The words and steps of the list | `items/skills` |
 | Pretend patches | `tests/standins` |
 
+Every core part is generic (R11). Records keep entries in named collections and do not know what a shopping list
+is. Phrases, wording and "don't add it twice" live in the item. A special case in the core is a reason to stop and
+specify the general capability.
+
 ## Files
 | File | Create or change | Its one job |
 |---|---|---|

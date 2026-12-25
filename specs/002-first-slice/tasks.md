@@ -151,9 +151,9 @@ One pull request each, in this order. After **T07** you can start the server and
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** JOU-2, TST-1 (from R1 to R10)
+- **Rule:** JOU-2, TST-1, HAR-2 (from R1 to R11)
 - **Folder:** tests/journeys, docs, README.md
 - **Needs:** T11
 - [ ] Test written: `test_shampoo_from_bathroom_to_fridge`
-- [ ] Seen to fail, because: the journey has no list skill switched on
+- [ ] Seen to fail, because: the journey has no list skill switched on, and a core folder that names it is accepted
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
