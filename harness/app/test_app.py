@@ -9,13 +9,20 @@ import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from contracts.generated.homie_answer_1 import Answer
+from contracts.generated.homie_item_1 import (
+    Item,
+    ItemAbilitiesItem,
+    ItemAbilitiesItemPhrasesItem,
+)
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import ConfigError, Settings, load_settings
 from harness.front_door.door import VerifiedCaller
+from harness.ports.clock import FakeClock
 from harness.ports.contract_tests import run_clock_contract_tests
 from harness.ports.errors import PortTimeoutError
+from harness.ports.storage import FakeStore
 
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
@@ -141,3 +148,97 @@ def test_har3_every_request_ends_with_one_answer(tmp_path: Path) -> None:
     code_a = runtime.front_door.issue_code("home-alpha")
     code_b = runtime.front_door.issue_code("home-beta")
     asyncio.run(_exercise_live_server(runtime, code_a, code_b))
+
+
+def _demo_notes_item() -> Item:
+    return Item(
+        format="homie.item/1",
+        id="demo.notes",
+        kind="skill",
+        version="1.0.0",
+        title="Demo Notes",
+        needs_parts=["mic"],
+        collections=["notes"],
+        abilities=[
+            ItemAbilitiesItem(
+                id="demo.notes.add",
+                action="collection.add",
+                collection="notes",
+                dedupe=True,
+                phrases=[
+                    ItemAbilitiesItemPhrasesItem(
+                        language="en",
+                        pattern=r"^save (?P<entry>.+)$",
+                        reply_done="Saved {entry}.",
+                        reply_exists="{entry} already saved.",
+                        reply_failed="Could not save.",
+                    )
+                ],
+            ),
+            ItemAbilitiesItem(
+                id="demo.notes.list",
+                action="collection.list",
+                collection="notes",
+                phrases=[
+                    ItemAbilitiesItemPhrasesItem(
+                        language="en", pattern=r"^list$", reply_done="Your notes."
+                    )
+                ],
+            ),
+            ItemAbilitiesItem(
+                id="demo.notes.undo",
+                action="collection.undo",
+                collection="notes",
+                phrases=[
+                    ItemAbilitiesItemPhrasesItem(
+                        language="en", pattern=r"^undo$", reply_done="Undone.", reply_failed="No."
+                    )
+                ],
+            ),
+        ],
+    )
+
+
+def test_har2_core_pipeline_is_generic_and_names_no_item(tmp_path: Path) -> None:
+    store = FakeStore()
+    clock = FakeClock(100.0)
+    settings = Settings("127.0.0.1", 8080, tmp_path, "secret-key-for-tests")
+    runtime = HomieRuntime(settings, store=store, clock=clock)
+    item = _demo_notes_item()
+    runtime.registry.install("home-a", item)
+    runtime.registry.switch_on("home-a", item.id)
+    caller = VerifiedCaller("home-a", "p1", "Patch", ("mic", "speaker", "screen", "light"))
+
+    add_ans = runtime.handle_request(
+        caller, Request(format="homie.request/1", request_id="r1", text="save alpha", held=True)
+    )
+    assert add_ans.status == "done"
+    assert add_ans.spoken == "Saved alpha."
+    dup_ans = runtime.handle_request(
+        caller, Request(format="homie.request/1", request_id="r2", text="save alpha", held=True)
+    )
+    assert dup_ans.spoken == "alpha already saved."
+    list_ans = runtime.handle_request(
+        caller, Request(format="homie.request/1", request_id="r3", text="list", held=True)
+    )
+    assert list_ans.lines == ["alpha"]
+    undo_ans = runtime.handle_request(
+        caller, Request(format="homie.request/1", request_id="r4", text="undo", held=True)
+    )
+    assert undo_ans.status == "done"
+
+    store.fail_full = True
+    fail_ans = runtime.handle_request(
+        caller, Request(format="homie.request/1", request_id="r5", text="save beta", held=True)
+    )
+    assert fail_ans.status == "failed"
+    assert fail_ans.spoken == "Could not save."
+    store.fail_full = False
+
+    core_root = Path(__file__).resolve().parent.parent
+    for path in core_root.rglob("*.py"):
+        if path.name.startswith("test_") or "adapters" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8").lower()
+        for forbidden in ("homie.lists", "shampoo", "shopping"):
+            assert forbidden not in text, f"{path} mentions {forbidden}"

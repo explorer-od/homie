@@ -17,6 +17,7 @@ from harness.front_door.door import FrontDoor, VerifiedCaller
 from harness.ports.clock import ClockPort
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
+from harness.registry.registry import Registry
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
@@ -52,6 +53,7 @@ class HomieRuntime:
         self.stopped = False
         self.records = RecordsService(self._store, self._clock)
         self.front_door = FrontDoor(self.records, self._clock)
+        self.registry = Registry(self.records)
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         self.in_flight += 1
