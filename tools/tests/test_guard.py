@@ -121,3 +121,16 @@ def test_tol1_build_settings_count_with_the_checks_not_the_product(tmp_path: Pat
     commit(tmp_path, "red: x", {"tools/x.py": "y = 1\n", "uv.lock": "x\n", ".gitignore": "x\n"})
 
     assert "in a change of its own" not in scope(tmp_path, rev)
+
+
+def test_tol1_the_checked_out_branch_wins_over_the_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rev = start(tmp_path)
+    monkeypatch.setenv("GITHUB_HEAD_REF", "009/T01-none")
+    commit(tmp_path, "green: x", {"gate/sum.py": "x = 1\n"})
+
+    assert scope(tmp_path, rev) == ""
+
+    git(tmp_path, "checkout", "-q", "--detach")
+    assert "009/T01-none: no spec" in scope(tmp_path, rev)
