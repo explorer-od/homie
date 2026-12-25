@@ -353,3 +353,26 @@ def test_tol1_a_setting_that_would_be_ignored_is_refused(
 ) -> None:
     with pytest.raises(formats.SchemaError):
         formats.make(tmp_path, content)
+
+
+def test_tol1_a_checked_message_cannot_be_changed(tmp_path: Path) -> None:
+    message = loaded(tmp_path, schema()).model_validate({"words": "a"})
+
+    with pytest.raises(ValidationError):
+        message.words = "b"
+
+
+def test_tol1_a_number_needs_a_range(tmp_path: Path) -> None:
+    number = {"type": "number", "description": "N", "maximum": 1}
+
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, schema(value=number))
+
+
+def test_tol1_two_parts_cannot_share_a_type_name(tmp_path: Path) -> None:
+    part = {"type": "object", "description": "P", "properties": {"a": text_field()}}
+    part["required"] = ["a"]
+    parts = {"type": "array", "description": "L", "maxItems": 1, "items": part}
+
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, schema(parts=parts, parts_item=part))
