@@ -182,3 +182,44 @@ def test_tol2_an_unclear_task_record_is_refused(tasks: str, problem: str) -> Non
 
 def test_tol2_a_heading_that_is_not_a_task_needs_no_state() -> None:
     assert planned.states_of("## Notes\nx\n\n## T01 · a\n- **State:** done\n") == {"T01": "done"}
+
+
+def test_tol1_a_branch_without_a_name_part_must_prove_its_task_too(tmp_path: Path) -> None:
+    project(tmp_path, "003/T02", "done", "planned")
+    new_repo(tmp_path, {})
+    git(tmp_path, "checkout", "-qb", "003/T02")
+
+    assert untested(tmp_path)
+
+
+def test_tol2_a_branch_that_cannot_name_its_task_is_refused_at_scope(tmp_path: Path) -> None:
+    spec = "---\nstatus: approved\nfolders: [gate]\n---\n"
+    base = new_repo(tmp_path, two_folders() | {"specs/003-gate/spec.md": spec})
+    git(tmp_path, "checkout", "-qb", "003/T02_fix")
+    commit(tmp_path, "green: x", CODE)
+
+    assert "no spec for this branch" in str(guard.check_scope(Context(tmp_path, base)).findings)
+
+
+@pytest.mark.parametrize("value", ["planned-typo", "planned / merged"])
+def test_tol2_only_the_whole_state_is_accepted(value: str) -> None:
+    with pytest.raises(ValueError, match="T01 has the unknown state"):
+        planned.states_of(f"## T01 · a\n- **State:** {value}\n")
+
+
+def test_tol2_a_task_listed_in_two_folders_is_refused(tmp_path: Path) -> None:
+    project(tmp_path, "003/T02", "done", "merged")
+    write(tmp_path, {"specs/003-other/tasks.md": TASKS.format(one="planned", two="planned")})
+
+    with pytest.raises(ValueError, match="listed twice"):
+        planned.waiting(tmp_path, "GATE-1")
+
+
+def test_tol2_two_folders_at_the_base_are_refused_too(tmp_path: Path) -> None:
+    project(tmp_path, "003/T02", "done", "merged")
+    write(tmp_path, {"specs/003-other/tasks.md": TASKS.format(one="planned", two="planned")})
+    base = new_repo(tmp_path, {})
+    (tmp_path / "specs/003-other/tasks.md").unlink()
+
+    with pytest.raises(ValueError, match="listed twice"):
+        history.check_weakened(Context(tmp_path, base))
