@@ -1,0 +1,151 @@
+"""Contract schema, example, and round-trip tests (CON-2, CON-3, SCH-2, EXA-1)."""
+
+import json
+import re
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from pydantic import ValidationError
+
+from contracts.generated.homie_answer_1 import Answer
+from contracts.generated.homie_hello_1 import Hello
+from contracts.generated.homie_item_1 import Item
+from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_request_1 import Request
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMAS = ROOT / "contracts" / "schemas"
+EXAMPLES = ROOT / "contracts" / "examples"
+
+MODELS: dict[str, Any] = {
+    "homie.pair.1": Pair,
+    "homie.hello.1": Hello,
+    "homie.request.1": Request,
+    "homie.answer.1": Answer,
+    "homie.item.1": Item,
+}
+
+INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1")
+FORBIDDEN_SEGMENTS = {
+    "home",
+    "household",
+    "actor",
+    "person",
+    "user",
+    "grant",
+    "grants",
+    "permission",
+    "permissions",
+    "role",
+}
+MIN_INVALID = 3
+
+# Exact (field_name, expected_error_type_prefix) for every invalid-<reason>.json sample.
+EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
+    "invalid-missing-code": ("code", "missing"),
+    "invalid-wrong-format": ("format", "literal_error"),
+    "invalid-empty-parts": ("parts", "too_short"),
+    "invalid-missing-working-parts": ("working_parts", "missing"),
+    "invalid-bad-language": ("language", "string_pattern_mismatch"),
+    "invalid-bad-working-parts": ("working_parts", "string_pattern_mismatch"),
+    "invalid-held-false": ("held", "literal_error"),
+    "invalid-empty-text": ("text", "string_too_short"),
+    "invalid-missing-request-id": ("request_id", "missing"),
+    "invalid-bad-status": ("status", "literal_error"),
+    "invalid-bad-signal": ("signal", "literal_error"),
+    "invalid-missing-id": ("id", "missing"),
+    "invalid-bad-kind": ("kind", "literal_error"),
+    "invalid-bad-version": ("version", "string_too_short"),
+}
+
+
+def _property_names(node: dict[str, Any]) -> set[str]:
+    names: set[str] = set()
+    props = node.get("properties")
+    if isinstance(props, dict):
+        for key, child in cast("dict[str, Any]", props).items():
+            names.add(key)
+            if isinstance(child, dict):
+                names |= _property_names(cast("dict[str, Any]", child))
+    items = node.get("items")
+    if isinstance(items, dict):
+        names |= _property_names(cast("dict[str, Any]", items))
+    return names
+
+
+def test_con2_every_format_has_one_valid_and_three_invalid_examples() -> None:
+    for fmt in MODELS:
+        schema_path = SCHEMAS / f"{fmt}.schema.json"
+        assert schema_path.is_file(), f"missing schema {schema_path}"
+        folder = EXAMPLES / fmt
+        valids = sorted(folder.glob("valid-*.json"))
+        invalids = sorted(folder.glob("invalid-*.json"))
+        assert len(valids) >= 1, f"{fmt} needs at least 1 valid example"
+        assert len(invalids) >= MIN_INVALID, f"{fmt} needs at least {MIN_INVALID} invalid examples"
+
+
+def test_exa1_each_sample_passes_or_fails_as_named() -> None:
+    for fmt, model in MODELS.items():
+        folder = EXAMPLES / fmt
+        valids = sorted(folder.glob("valid-*.json"))
+        invalids = sorted(folder.glob("invalid-*.json"))
+        assert valids, f"{fmt} valid examples missing"
+        assert invalids, f"{fmt} invalid examples missing"
+        for path in valids:
+            data = json.loads(path.read_text())
+            assert model.model_validate(data) is not None
+        for path in invalids:
+            assert path.stem in EXPECTED_ERRORS, f"unmapped invalid sample: {path.name}"
+            expected_field, expected_type = EXPECTED_ERRORS[path.stem]
+            data = json.loads(path.read_text())
+            with pytest.raises(ValidationError) as exc_info:
+                model.model_validate(data)
+            errors = exc_info.value.errors()
+            exact = any(
+                expected_field in {str(part) for part in err["loc"]}
+                and err["type"] == expected_type
+                for err in errors
+            )
+            assert exact, f"{path.name}: expected ({expected_field}, {expected_type}), got {errors}"
+
+
+def test_con3_unknown_fields_are_kept() -> None:
+    for fmt, model in MODELS.items():
+        valids = sorted((EXAMPLES / fmt).glob("valid-*.json"))
+        assert valids, f"{fmt} has no valid examples"
+        data = json.loads(valids[0].read_text())
+        with_extra = {**data, "future_note": "keep_me"}
+        dumped = model.model_validate(with_extra).model_dump(exclude_unset=True)
+        assert dumped["future_note"] == "keep_me"
+
+
+def test_sch2_no_request_chooses_home_person_or_permission() -> None:
+    for fmt in INBOUND:
+        schema_path = SCHEMAS / f"{fmt}.schema.json"
+        assert schema_path.is_file(), f"missing schema {schema_path}"
+        schema = json.loads(schema_path.read_text())
+        props = _property_names(schema)
+        assert "patch_id" not in props, f"{fmt} must not declare patch_id (key decides identity)"
+        for name in props:
+            segments = set(re.split(r"[^a-z0-9]+", name.lower()))
+            assert not (segments & FORBIDDEN_SEGMENTS), f"{fmt} field {name!r} violates SCH-2"
+
+
+def test_con1_extensible_languages_parts_and_actions() -> None:
+    req = Request.model_validate(
+        {
+            "format": "homie.request/1",
+            "request_id": "r-ta",
+            "text": "வணக்கம்",
+            "held": True,
+            "language": "ta",
+        }
+    )
+    assert req.language == "ta"
+    hello = Hello.model_validate(
+        {"format": "homie.hello/1", "working_parts": ["mic", "scale"], "language": "ta"}
+    )
+    assert "scale" in hello.working_parts
+    item_schema = json.loads((SCHEMAS / "homie.item.1.schema.json").read_text())
+    assert "forbidden_domains" not in item_schema["properties"]

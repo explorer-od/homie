@@ -1,0 +1,6 @@
+{
+  "format": "homie.pair/1",
+  "code": "PAIR-1024",
+  "label": "Room A Patch",
+  "parts": []
+}
