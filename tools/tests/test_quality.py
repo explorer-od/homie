@@ -8,14 +8,14 @@ from tools.checks.runner import ToolMissingError
 from tools.tests.helpers import two_folders, write
 
 GOOD = "def add(a: int, b: int) -> int:\n    return a + b\n"
-TEST = (
-    "from gate.sum import add\n\n\ndef test_gate1_adds() -> None:\n    assert add(1, 2) == 3\n"
-)
+TEST = "from gate.sum import add\n\n\ndef test_gate1_adds() -> None:\n    assert add(1, 2) == 3\n"
 
 
 def project(tmp_path: Path, **extra: str) -> Context:
     files = two_folders() | {"gate/__init__.py": "", "gate/sum.py": GOOD, "gate/test_sum.py": TEST}
-    return Context(write(tmp_path, files | {k.replace("__", "/") + ".py": v for k, v in extra.items()}))
+    return Context(
+        write(tmp_path, files | {k.replace("__", "/") + ".py": v for k, v in extra.items()})
+    )
 
 
 def text(findings: tuple[object, ...]) -> str:
@@ -44,7 +44,9 @@ def test_tol1_long_files_and_functions_are_refused(tmp_path: Path) -> None:
     long_function = "def f() -> None:\n" + "    print()\n" * 61
 
     found = text(
-        quality.check_size(project(tmp_path, gate__big=long_file, gate__slow=long_function)).findings
+        quality.check_size(
+            project(tmp_path, gate__big=long_file, gate__slow=long_function)
+        ).findings
     )
 
     assert "401 lines, over 400" in found
@@ -68,7 +70,9 @@ def test_tol1_covered_code_passes(tmp_path: Path) -> None:
 def test_tol1_a_failing_test_is_refused(tmp_path: Path) -> None:
     bad = TEST.replace("== 3", "== 4")
 
-    assert "tests failed" in text(quality.check_tests(project(tmp_path, gate__test_sum=bad)).findings)
+    assert "tests failed" in text(
+        quality.check_tests(project(tmp_path, gate__test_sum=bad)).findings
+    )
 
 
 def test_tol1_untested_lines_are_refused_by_folder_level(tmp_path: Path) -> None:

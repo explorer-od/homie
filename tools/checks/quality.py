@@ -14,6 +14,7 @@ from tools.checks.runner import ToolMissingError
 
 PYTHON = sys.executable
 MAX_FILE, MAX_FUNCTION = 400, 60
+NO_TESTS = 5  # pytest's exit code
 
 
 def _module(root: Path, *args: str) -> "subprocess.CompletedProcess[str]":
@@ -112,12 +113,14 @@ def _by_folder(
 def check_tests(context: Context) -> Result:
     policy = repo.load_policy(context.root)
     paths = _python(context.root)
-    code = [p for p in paths if not repo.is_test(p) and not p.endswith(("__init__.py", "helpers.py"))]
+    code = [
+        p for p in paths if not repo.is_test(p) and not p.endswith(("__init__.py", "helpers.py"))
+    ]
     if not code:
         return Result("tests and coverage", not_applicable="no code yet")
     with tempfile.TemporaryDirectory() as scratch:
         status, output, measured = _measure(context.root, Path(scratch))
-    if status == 5:
+    if status == NO_TESTS:
         finding = Finding("TOL-2", "tests", "no test ran, but there is code", "add tests")
         return Result("tests and coverage", (finding,))
     findings, seen = _by_folder(policy, code, measured)

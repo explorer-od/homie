@@ -8,18 +8,24 @@ from tools.checks import repo
 from tools.checks.result import Context, Finding, Result
 
 CLAIM = re.compile(r"\b(is safe|are safe|waterproof|fully tested|has been tested)\b", re.I)
-DENIAL = re.compile(r"\b(not|no|never|nor|without|unless|whether|cannot|can't)\b|n['’]t\b", re.I)
+DENIAL = re.compile(
+    r"\b(not|no|never|nor|without|unless|whether|cannot|can't)\b|n['\u2019]t\b", re.I
+)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
 def _prose(path: Path) -> list[tuple[int, str]]:
     """Lines of a Markdown file with code blocks and inline code removed."""
     lines: list[tuple[int, str]] = []
-    fenced = False
+    fenced = never = False
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if line.lstrip().startswith("```"):
             fenced = not fenced
         elif not fenced:
+            if line.startswith("#"):
+                never = line.strip("# ").lower() == "must never"
+            if never:
+                continue
             lines.append((number, re.sub(r"`[^`]*`", "", line)))
     return lines
 
@@ -43,7 +49,7 @@ def _links(root: Path, path: str) -> list[Finding]:
 
 
 def _rule_of(test: str) -> str | None:
-    match = re.match(r"test_([a-z]+)(\d+)_", test.split("::")[-1])
+    match = re.match(r"test_([a-z]+)(\d+)_", test.rsplit("::", maxsplit=1)[-1])
     return f"{match[1].upper()}-{match[2]}" if match else None
 
 

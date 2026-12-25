@@ -46,7 +46,9 @@ def policy(**folders: tuple[str, list[str], list[str]]) -> str:
 def spec(may_use: list[str], rules: list[str]) -> str:
     uses = ", ".join(f"[{u}](../{u}/SPEC.md)" for u in may_use) or "nothing else"
     rows = "".join(f"| {r} | holds | broken |\n" for r in rules)
-    return f"# f\n\n- **May use:** {uses}\n\n## Rules\n\n| Rule | What | How |\n|---|---|---|\n{rows}"
+    return (
+        f"# f\n\n- **May use:** {uses}\n\n## Rules\n\n| Rule | What | How |\n|---|---|---|\n{rows}"
+    )
 
 
 def two_folders() -> dict[str, str]:

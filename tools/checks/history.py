@@ -131,7 +131,9 @@ def _limits(root: Path, base: str) -> list[Finding]:
     old, new = repo.parse_policy(before), repo.load_policy(root)
     fix = "limits may go up, never down"
     found = [
-        Finding("CON-10", repo.MAP, f"{level} lines went down from {old.lines[level]} to {now}", fix)
+        Finding(
+            "CON-10", repo.MAP, f"{level} lines went down from {old.lines[level]} to {now}", fix
+        )
         for level, now in new.lines.items()
         if (now or 0) < (old.lines.get(level) or 0)
     ]

@@ -4,7 +4,7 @@ import pytest
 
 from tools.checks.boundaries import check_boundaries
 from tools.checks.result import Context
-from tools.tests.helpers import spec, two_folders, write
+from tools.tests.helpers import policy, spec, two_folders, write
 
 
 def problems(root: Path) -> str:
@@ -19,8 +19,13 @@ def test_tol1_allowed_import_passes(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "line",
-    ["import planner.plan", "from planner.plan import x", "from planner import plan",
-     "from ...planner import plan", "def f():\n    import planner"],
+    [
+        "import planner.plan",
+        "from planner.plan import x",
+        "from planner import plan",
+        "from ...planner import plan",
+        "def f():\n    import planner",
+    ],
 )
 def test_tol1_the_gate_may_not_import_the_planner(tmp_path: Path, line: str) -> None:
     files = two_folders() | {"gate/inner/decide.py": line + "\n", "planner/plan.py": "x = 1\n"}
@@ -63,8 +68,6 @@ def test_tol1_a_spec_that_disagrees_with_the_map_is_refused(tmp_path: Path) -> N
 
 
 def test_tol1_a_loop_between_folders_is_refused(tmp_path: Path) -> None:
-    from tools.tests.helpers import policy
-
     files = {
         "tools/boundaries.json": policy(a=("Standard", ["b"], []), b=("Standard", ["a"], [])),
         "a/SPEC.md": spec(["b"], []),

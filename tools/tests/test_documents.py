@@ -44,7 +44,9 @@ def test_tol3_a_dead_link_is_refused(tmp_path: Path) -> None:
     assert "a.md:1: link to gate/nothing.md" in problems(tmp_path)
 
 
-@pytest.mark.parametrize("claim", ["The board is safe.", "A waterproof case.", "It is fully tested."])
+@pytest.mark.parametrize(
+    "claim", ["The board is safe.", "A waterproof case.", "It is fully tested."]
+)
 def test_tol3_a_claim_without_evidence_is_refused(tmp_path: Path, claim: str) -> None:
     write(tmp_path, two_folders() | {"a.md": claim + "\n"})
 
@@ -56,3 +58,12 @@ def test_tol3_denials_and_quoted_words_are_allowed(tmp_path: Path, line: str) ->
     write(tmp_path, two_folders() | {"a.md": line + "\n"})
 
     assert problems(tmp_path) == ""
+
+
+def test_tol3_a_must_never_list_may_name_the_claim(tmp_path: Path) -> None:
+    listed = "## Must never\n\n- Be called safe or waterproof\n\n## Rules\n\nIt is safe.\n"
+
+    found = problems(write(tmp_path, two_folders() | {"a.md": listed}))
+
+    assert "a.md:3" not in found
+    assert "a.md:7" in found

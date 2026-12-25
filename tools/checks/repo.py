@@ -80,9 +80,10 @@ def test_functions(source: str) -> dict[str, str]:
         for node in body:
             if isinstance(node, ast.ClassDef):
                 visit(node.body, f"{prefix}{node.name}::")
-            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                if re.match("test_", node.name):
-                    found[prefix + node.name] = ast.dump(node)
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and re.match(
+                "test_", node.name
+            ):
+                found[prefix + node.name] = ast.dump(node)
 
     visit(ast.parse(source).body, "")
     return found

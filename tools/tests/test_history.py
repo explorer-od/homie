@@ -59,7 +59,11 @@ def test_tol1_new_code_without_a_red_commit_is_refused(tmp_path: Path) -> None:
 def test_tol1_a_red_test_edited_later_is_refused(tmp_path: Path) -> None:
     start = base(tmp_path)
     commit(tmp_path, "red: GATE-1", {"gate/sum.py": STUB, "gate/test_sum.py": TEST})
-    commit(tmp_path, "green: GATE-1", {"gate/sum.py": REAL, "gate/test_sum.py": TEST.replace("3", "1 + 2")})
+    commit(
+        tmp_path,
+        "green: GATE-1",
+        {"gate/sum.py": REAL, "gate/test_sum.py": TEST.replace("3", "1 + 2")},
+    )
 
     assert "changed after its red: commit" in red(tmp_path, start)
 
@@ -95,8 +99,15 @@ def test_tol1_deleted_test_file_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "line",
-    ["@pytest.mark.skip", "@pytest.mark.xfail", "x = 1  # noqa", "x = 1  # type: ignore",
-     "x = 1  # pyright: ignore", "x = 1  # pragma: no cover", "pytest.skip('later')"],
+    [
+        "@pytest.mark.skip",
+        "@pytest.mark.xfail",
+        "x = 1  # noqa",
+        "x = 1  # type: ignore",
+        "x = 1  # pyright: ignore",
+        "x = 1  # pragma: no cover",
+        "pytest.skip('later')",
+    ],
 )
 def test_tol1_new_skips_and_ignores_are_refused(tmp_path: Path, line: str) -> None:
     start = base(tmp_path)

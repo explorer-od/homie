@@ -22,7 +22,7 @@ jobs:
     steps:
       - run: test "${{{{ needs.checks.result }}}}" = success
 """
-WANTED = {"required_status_checks": ["all-checks"], "enforce_admins": True}
+WANTED: dict[str, object] = {"required_status_checks": ["all-checks"], "enforce_admins": True}
 
 
 def problems(tmp_path: Path, workflow: str) -> str:
@@ -55,7 +55,11 @@ def test_git1_a_weak_final_check_is_refused(
         (SHA, "v4", "not pinned to a commit"),
         ("contents: read", "contents: write", "asks for write access"),
         ("  pull_request:\n", "  pull_request_target:\n", "pull_request_target"),
-        ("    steps:\n      - uses", "    env: ${{ secrets.X }}\n    steps:\n      - uses", "secret"),
+        (
+            "    steps:\n      - uses",
+            "    env: ${{ secrets.X }}\n    steps:\n      - uses",
+            "secret",
+        ),
         ("permissions:\n  contents: read\n", "", "no permissions block"),
     ],
 )

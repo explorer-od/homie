@@ -10,8 +10,19 @@ from tools.tests.helpers import two_folders, write
 
 def test_tol2_the_full_run_holds_every_check() -> None:
     assert list(select("all")) == [
-        "boundaries", "specs", "wording", "keys and packages", "tidy", "size", "tests",
-        "formats", "journeys", "workflows", "scope", "test-first", "weakened tests",
+        "boundaries",
+        "specs",
+        "wording",
+        "keys and packages",
+        "tidy",
+        "size",
+        "tests",
+        "formats",
+        "journeys",
+        "workflows",
+        "scope",
+        "test-first",
+        "weakened tests",
     ]
 
 
