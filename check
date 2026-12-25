@@ -1,0 +1,9 @@
+#!/bin/sh
+# The one command for every check. See docs/HOW-WE-WORK.md#checks
+cd "$(dirname "$0")" || exit 1
+if ! command -v uv >/dev/null 2>&1; then
+  echo "FAILED: uv is missing (rule TOL-2). Fix: install it from https://docs.astral.sh/uv/" >&2
+  exit 1
+fi
+uv sync --locked --quiet || { echo "FAILED: tools could not be installed as locked" >&2; exit 1; }
+exec uv run --no-sync python -m tools.checks "$@"

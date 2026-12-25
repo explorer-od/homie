@@ -2,7 +2,7 @@
 
 These apply whichever tool you are: Claude Code, Antigravity, Codex, Cursor, Gemini or another. This file is a map. The rules live where it points.
 
-**Design for review.** Only documentation and proposals can proceed today. The owner must approve foundation work first. Product code waits for verified foundation checks.
+**Foundation is being built.** The owner approved [spec 000](specs/000-foundation/spec.md). No product code starts until its checks are verified on GitHub.
 
 ## Before you change anything
 
