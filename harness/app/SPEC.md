@@ -38,6 +38,11 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
+## Undo and first run
+
+- Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add or a list read never moves it. Receipts are opaque.
+- A fresh home has no items, so every request gets "unsupported". The owner installs an item and then switches it on; until then it stays off (REG-1). The test `test_rec3_first_run_install_and_enable_then_undo_survives_restart` walks this path from an empty home.
+
 ## Testing
 
 Start it for real in each setup.

@@ -16,6 +16,7 @@ from harness.adapters.clock.system_clock import SystemClock
 from harness.app import runtime as runtime_mod
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import ConfigError, Settings, load_settings
+from harness.app.test_support import run_interleaved_and_revocation, send_bad_frames_then_good
 from harness.front_door.door import VerifiedCaller
 from harness.ports.clock import FakeClock
 from harness.ports.contract_tests import run_clock_contract_tests
@@ -320,63 +321,6 @@ def test_app2_cli_issues_code_and_stop_rejects_new_work(
     assert ans.request_id == "r-stop"
 
 
-async def _run_interleaved_and_revocation(runtime: HomieRuntime, seen: list[str]) -> None:
-    code_a = runtime.front_door.issue_code("home-alpha")
-    code_b = runtime.front_door.issue_code("home-beta")
-    server = TestServer(runtime.web_app())
-    async with TestClient(server) as client:
-        assert (await client.post("/pair", data="not-json")).status == HTTP_BAD_REQUEST
-        for _ in range(3):
-            bad = {"format": "homie.pair/1", "code": "BAD-0000", "label": "x", "parts": ["mic"]}
-            assert (await client.post("/pair", json=bad)).status == HTTP_UNAUTHORIZED
-        bad = {"format": "homie.pair/1", "code": "BAD-0001", "label": "x", "parts": ["mic"]}
-        assert (await client.post("/pair", json=bad)).status == HTTP_TOO_MANY
-
-        creds_a: dict[str, Any] = await (
-            await client.post(
-                "/pair",
-                json={"format": "homie.pair/1", "code": code_a, "label": "a", "parts": ["mic"]},
-            )
-        ).json()
-        creds_b: dict[str, Any] = await (
-            await client.post(
-                "/pair",
-                json={"format": "homie.pair/1", "code": code_b, "label": "b", "parts": ["mic"]},
-            )
-        ).json()
-
-        hdr_a = {"Authorization": f"Bearer {creds_a['token']}"}
-        hdr_b = {"Authorization": f"Bearer {creds_b['token']}"}
-        async with (
-            client.ws_connect("/ws", headers=hdr_a) as ws_a,
-            client.ws_connect("/ws", headers=hdr_b) as ws_b,
-        ):
-            # Interleave two homes and verify non-dict JSON payloads never drop the socket.
-            await ws_a.send_str("[]")
-            assert json.loads(await ws_a.receive_str())["status"] == "failed"
-            await ws_a.send_json(
-                {"format": "homie.request/1", "request_id": "r-a1", "text": "a", "held": True}
-            )
-            assert json.loads(await ws_a.receive_str())["shown"] == "home-alpha"
-            await ws_b.send_json(
-                {"format": "homie.request/1", "request_id": "r-b1", "text": "b", "held": True}
-            )
-            assert json.loads(await ws_b.receive_str())["shown"] == "home-beta"
-            # Revoking home-alpha while connected must close its socket on the next message (DOR-3).
-            assert runtime.front_door.remove("home-alpha", creds_a["patch_id"])
-            await ws_a.send_json(
-                {"format": "homie.request/1", "request_id": "r-a2", "text": "a", "held": True}
-            )
-            closed_msg = await ws_a.receive()
-            assert closed_msg.type.name in {"CLOSE", "CLOSED", "CLOSING"}
-            # Home-beta continues working unaffected.
-            await ws_b.send_json(
-                {"format": "homie.request/1", "request_id": "r-b2", "text": "b", "held": True}
-            )
-            assert json.loads(await ws_b.receive_str())["shown"] == "home-beta"
-    assert seen == ["home-alpha", "home-beta", "home-beta"]
-
-
 def test_har3_interleaved_two_homes_revocation_and_malformed_ws_messages(tmp_path: Path) -> None:
     seen: list[str] = []
 
@@ -392,4 +336,37 @@ def test_har3_interleaved_two_homes_revocation_and_malformed_ws_messages(tmp_pat
 
     settings = Settings("127.0.0.1", 8080, tmp_path, "secret-key-for-tests-1234")
     runtime = HomieRuntime(settings, handler=recording_handler)
-    asyncio.run(_run_interleaved_and_revocation(runtime, seen))
+    asyncio.run(run_interleaved_and_revocation(runtime, seen))
+
+
+def test_har3_unusable_request_id_still_gets_one_valid_failure_answer(tmp_path: Path) -> None:
+    def echo_handler(caller: VerifiedCaller, req: Request) -> Answer:
+        return Answer(
+            format="homie.answer/1",
+            request_id=req.request_id,
+            status="done",
+            shown=caller.home_id,
+            signal="ok",
+        )
+
+    settings = Settings(
+        host="127.0.0.1",
+        port=8080,
+        data_dir=tmp_path,
+        master_key="secret-key-for-tests-5678",
+    )
+    received = asyncio.run(send_bad_frames_then_good(HomieRuntime(settings, handler=echo_handler)))
+    failures = received[0::2]
+    goods = received[1::2]
+    expected_ids = ["invalid"] * 6 + ["k" * 64, "invalid"]
+    assert len(failures) == len(expected_ids)
+    for failure, expected_id in zip(failures, expected_ids, strict=True):
+        answer = Answer.model_validate(failure)
+        assert answer.status == "failed"
+        assert answer.signal == "error"
+        assert answer.request_id == expected_id
+    for number, good in enumerate(goods):
+        answer = Answer.model_validate(good)
+        assert answer.status == "done"
+        assert answer.request_id == f"good-{number}"
+        assert answer.shown == "home-gamma"

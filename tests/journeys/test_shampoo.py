@@ -206,7 +206,8 @@ async def _verify_list_and_undo(
         fridge,
         Request(format="homie.request/1", request_id="a-7", text="show list", held=True),
     )
-    assert after_undo.lines == ["Shampoo", "साबण"]
+    # The bathroom's undo takes back the bathroom's own last new entry, not the light's Paste.
+    assert after_undo.lines == ["Shampoo", "Paste"]
 
 
 async def _verify_two_homes(

@@ -142,6 +142,25 @@ class StandInPatch:
         return answer
 
 
+def present_answer(answer: Answer, parts: Iterable[Part]) -> str:
+    """Render what a patch with these working parts presents for an answer (R10).
+
+    A patch with a screen shows the display text and list lines first; one without a
+    screen speaks first. If the answer has neither kind of wording, the light or buzzer
+    signal is shown. The outcome status always leads, so no answer prints a blank line.
+    """
+    display = ([answer.shown] if answer.shown else []) + [f"- {x}" for x in answer.lines if x]
+    speech = [answer.spoken] if answer.spoken else []
+    first, second = (display, speech) if "screen" in parts else (speech, display)
+    words = first or second
+    if not words and answer.signal != "none":
+        words = [f"signal: {answer.signal}"]
+    head = f"[{answer.status}]"
+    if not words:
+        return head
+    return "\n".join([f"{head} {words[0]}", *words[1:]])
+
+
 async def run_standin_cli_async(
     argv: Sequence[str],
     *,
@@ -166,7 +185,7 @@ async def run_standin_cli_async(
                 ans = await patch.send_over_ws(str(args.url), f"cli-{idx}", text, session=session)
             finally:
                 patch.release_talk()
-            out.write(f"{ans.shown}\n")
+            out.write(f"{present_answer(ans, patch.working_parts)}\n")
 
 
 def run_standin_cli(argv: Sequence[str]) -> None:

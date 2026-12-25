@@ -1,5 +1,6 @@
 """Ability runner: enforces fresh gate decisions, declared scope, and container policy."""
 
+import hashlib
 from dataclasses import dataclass
 from typing import Literal
 
@@ -11,6 +12,16 @@ from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
 RunStatus = Literal["done", "refused", "failed", "uncertain"]
+
+
+def receipt_for(home_id: str, patch_id: str, request_id: str) -> str:
+    """Bounded, stable receipt for one request of one patch of one home.
+
+    The same value is the store's receipt and the public one, so it fits the
+    homie.answer/1 receipt_id limit of 64 and undo needs no lookup table.
+    """
+    scoped = f"{home_id}\0{patch_id}\0{request_id}"
+    return "rc-" + hashlib.sha256(scoped.encode("utf-8")).hexdigest()[:40]
 
 
 @dataclass(frozen=True)
@@ -104,11 +115,7 @@ class Runner:
 
     def _execute(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
         if ability.action == "collection.add":
-            receipt_id = (
-                f"{run_input.patch_id}:{run_input.request_id}"
-                if run_input.patch_id
-                else run_input.request_id
-            )
+            receipt_id = receipt_for(run_input.home_id, run_input.patch_id, run_input.request_id)
             out = self._records.add(
                 run_input.home_id,
                 ability.collection,
@@ -143,8 +150,6 @@ class Runner:
         ability: ItemAbilitiesItem,
         run_input: RunInput,
     ) -> RunResult:
-        if not self._valid_decision(decision, ability, run_input):
-            return RunResult(status="refused", reason="invalid_decision")
         item = self._registry.find(run_input.home_id, run_input.item_id)
         if (
             item is None
@@ -152,6 +157,13 @@ class Runner:
             or ability.collection not in item.collections
         ):
             return RunResult(status="refused", reason="undeclared_collection")
+        # Bind the decision to the ability registered now under the approved ID:
+        # a plan whose action, collection or options differ is refused.
+        registered = next((a for a in item.abilities if a.id == decision.ability_id), None)
+        if registered != ability:
+            return RunResult(status="refused", reason="changed_ability")
+        if not self._valid_decision(decision, ability, run_input):
+            return RunResult(status="refused", reason="invalid_decision")
         self._used_decisions.add(decision.decision_id)
         try:
             return self._execute(ability, run_input)
