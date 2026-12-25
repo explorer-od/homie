@@ -142,7 +142,7 @@ def _class(node: Schema, label: str, classes: list[str]) -> str:
         type_name = _type(child, label + _name(name, label).title().replace("_", ""), classes)
         fields.append(_field(name, child, name in required, type_name))
     head = f"class {label}(BaseModel):\n    {node['description']!r}\n\n"
-    options = 'extra="allow", strict=True, frozen=True'
+    options = 'extra="allow", strict=True, frozen=True, validate_default=True'
     config = f"    model_config = ConfigDict({options})\n\n"
     classes.append(head + config + "\n".join(fields))
     return label
