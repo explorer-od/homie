@@ -1,6 +1,6 @@
 # Constitution
 
-Sixteen rules. Only the owner changes them, in a change that does nothing else.
+Seventeen rules. Only the owner changes them, in a change that does nothing else.
 
 ## What Homie is
 
@@ -25,4 +25,8 @@ Sixteen rules. Only the owner changes them, in a change that does nothing else.
 16. **The core is generic.** The core is everything in the harness except adapters. It never holds code, names or
     data fields written for one use, item, household, device or vendor, and is never tuned to make one example pass.
     A new use arrives as an item or an adapter, with no core change. If it can't, specify the missing general
-    ability first. No special cases, however small or temporary.
+    ability first. No special cases, however small or temporary. Tests are the place to be specific: each sets up the homes, settings and registry entries for the use it proves.
+17. **Proved for many homes.** A test of anything that touches a home runs with at least two homes set up
+    differently, their requests mixed together, and shows that each gets its own result and nothing crosses over.
+    Where people matter, it does the same with two people in one home. All server code and formats are run by tests,
+    every line and branch.
