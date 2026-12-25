@@ -104,3 +104,13 @@ def test_tol2_a_missing_lock_file_is_refused(tmp_path: Path) -> None:
     new_repo(tmp_path, {"pyproject.toml": PROJECT.format(deps="")})
 
     assert "uv.lock is missing" in security(tmp_path)
+
+
+def test_tol1_a_file_named_by_the_spec_may_change(tmp_path: Path) -> None:
+    spec = SPEC.format(status="approved").replace("[gate]", "[gate, check]")
+    rev = new_repo(tmp_path, two_folders() | {"specs/003-gate/spec.md": spec})
+    git(tmp_path, "checkout", "-qb", "003/T01-gate")
+    commit(tmp_path, "red: x", {"check": "x\n", "checked": "y\n"})
+
+    assert "check: outside" not in scope(tmp_path, rev)
+    assert "checked: outside" in scope(tmp_path, rev)
