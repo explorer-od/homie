@@ -2,7 +2,11 @@
 
 A home assistant for your household. One harness holds all the intelligence. Patches around the house only listen, show and sense.
 
-**State: design for review. Nothing here is built.** The folders hold rules and specs, not code.
+**State: early, developed in public.** No product feature or device is built. The first code, the repository's own checks, is arriving as pull requests.
+
+**Do not build the hardware from these files yet.** No qualified person has checked the power, battery, moisture or magnet designs.
+
+**No licence file yet,** so for now the usual copyright rules apply to reuse.
 
 | Read this | To find out |
 |---|---|
