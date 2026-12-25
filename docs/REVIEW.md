@@ -94,3 +94,23 @@ enforces them yet.
   Otherwise it is **NOT APPROVED**.
 - While pull requests are opened under the owner's account, GitHub can't record a formal approval, so the
   verdict is a comment and the owner merges.
+
+## Depth: no shallow reviews
+
+The owner asked for this on 26 December 2026. A review that only reads the change, or only confirms the green
+checks, is not a review. Every review, the first time:
+
+- Lists **every** missing test, one by one: its name, the setup, the expected result and, where it can be run,
+  what happens today. Cover ordinary use, bad input, two homes and two people, each kind of patch, timing,
+  failures, restarts and misuse.
+- Breaks the code on purpose and says which breaks no test noticed.
+- Checks the agreed practices, not only the change: the [constitution](../CONSTITUTION.md), folder rules,
+  [shared vocabulary](VOCABULARY.md), accepted decisions and the project's written code style. Names each
+  breach with file, line and the smallest fix.
+- Checks that the same idea is named and handled the same way as in the rest of the code.
+- Says which of these don't apply and why. Silence is not "none".
+
+## When the owner asks reviewers for something new
+
+Whoever receives the request writes it into this page in the same day, in a pull request, so every reviewer
+follows it, not only the one who was asked.
