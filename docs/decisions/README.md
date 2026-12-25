@@ -38,6 +38,10 @@ The register uses lowercase dotted keys, comma-separated lists and a dash for an
 
 No decisions have been accepted yet.
 
+### 25 December 2026 · Format files are the source
+
+Asked where message formats are written, the owner answered "option B": JSON Schema files are the source and Python types are made from them. This changes the one line of 0011 that said Python types produce the schema. The rest of 0011 is unchanged.
+
 ### 25 December 2026 · Approved as part of spec 002
 
 The owner [approved spec 002](../../specs/002-first-slice/approval.md), which names 0005, 0007, 0010, 0011 and 0012 and permits building on them. Their State stays proposed until the tests listed in each record exist.

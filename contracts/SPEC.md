@@ -13,7 +13,7 @@ The shared formats that every other folder follows. If two folders exchange some
 
 - Every message, record and item format
 - Version numbers and the compatibility rule
-- JSON Schema generated from the Python types, and types generated for TypeScript and C
+- The JSON Schema files, which are the source of every format, and the Python, TypeScript and C types made from them
 
 ## Must never
 
