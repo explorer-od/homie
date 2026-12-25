@@ -1,16 +1,11 @@
 """Checks that have nothing to look at yet, and fail once they should have."""
 
-from tools.checks import repo
+from tools.checks import formats, repo
 from tools.checks.result import Context, Finding, Result
 
 
 def check_formats(context: Context) -> Result:
-    schemas = [p for p in repo.files(context.root) if p.endswith(".schema.json")]
-    if not schemas:
-        return Result("formats", not_applicable="no schemas yet")
-    fix = "build the compatibility check (spec 001) before adding a schema"
-    finding = Finding("CON-12", schemas[0], "nothing checks old versions still work", fix)
-    return Result("formats", (finding,))
+    return formats.check(context)
 
 
 def check_journeys(context: Context) -> Result:

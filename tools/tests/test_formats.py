@@ -1,5 +1,6 @@
 import copy
 import json
+import runpy
 from pathlib import Path
 from typing import Any
 
@@ -159,3 +160,39 @@ def test_tol1_a_change_that_breaks_old_messages_is_refused(
     tmp_path: Path, new: dict[str, Any] | None
 ) -> None:
     assert "CON-1" in after(tmp_path, new)
+
+
+def test_tol1_running_the_tool_writes_the_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project(tmp_path, schema())
+    monkeypatch.chdir(tmp_path)
+
+    runpy.run_path(str(Path(formats.__file__)), run_name="__main__")
+
+    assert (tmp_path / MADE).is_file()
+
+
+@pytest.mark.parametrize("name", ["schema", "copy"])
+def test_tol1_a_name_the_type_already_uses_is_refused(tmp_path: Path, name: str) -> None:
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, schema(**{name: text_field()}))
+
+
+def test_tol1_two_types_with_one_name_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, schema() | {"title": "Field"})
+
+
+def test_tol1_a_list_that_changes_what_it_holds_is_refused(tmp_path: Path) -> None:
+    def listing(limit: int) -> dict[str, Any]:
+        items = text_field(maxLength=limit)
+        return schema(parts={"type": "array", "description": "P", "maxItems": 2, "items": items})
+
+    write(tmp_path, {"contracts/schemas/homie.list.1.schema.json": json.dumps(listing(5))})
+    formats.write_all(tmp_path)
+    base = new_repo(tmp_path, {})
+    write(tmp_path, {"contracts/schemas/homie.list.1.schema.json": json.dumps(listing(4))})
+    formats.write_all(tmp_path)
+
+    assert "CON-1" in found(Context(tmp_path, base))
