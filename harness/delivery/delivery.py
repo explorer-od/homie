@@ -8,6 +8,23 @@ from contracts.generated.homie_answer_1 import Answer
 
 Signal = Literal["none", "ok", "ask", "error"]
 LONG_LIST_LIMIT = 3
+SPOKEN_LIST_LIMIT = 3
+SPOKEN_MAX = 300  # homie.answer/1 spoken max_length
+
+
+@dataclass(frozen=True)
+class _ListWords:
+    joiner: str
+    more: str
+    one: str
+    many: str
+
+
+_LIST_WORDS = {
+    "en": _ListWords(joiner="and", more="{n} more", one="1 item.", many="{n} items."),
+    "hi": _ListWords(joiner="और", more="{n} अन्य", one="1 चीज़.", many="{n} चीज़ें."),
+    "mr": _ListWords(joiner="आणि", more="आणखी {n}", one="1 गोष्ट.", many="{n} गोष्टी."),
+}
 
 
 @dataclass(frozen=True)
@@ -38,6 +55,27 @@ def _signal_for(answer: Answer) -> Signal:
     if answer.status in {"ask", "unsupported"}:
         return "ask"
     return "error"
+
+
+def _listing(lines: list[str], named: int, words: _ListWords) -> str:
+    rest = len(lines) - named
+    if rest:
+        return f"{', '.join(lines[:named])} {words.joiner} {words.more.format(n=rest)}."
+    if named == 1:
+        return f"{lines[0]}."
+    return f"{', '.join(lines[: named - 1])} {words.joiner} {lines[named - 1]}."
+
+
+def _spoken_list(spoken: str, lines: list[str], language: str) -> str:
+    """Append a bounded reading of the list that fits the spoken limit."""
+    words = _LIST_WORDS.get(language.split("-", maxsplit=1)[0], _LIST_WORDS["en"])
+    for named in range(min(len(lines), SPOKEN_LIST_LIMIT), 0, -1):
+        text = f"{spoken} {_listing(lines, named, words)}".strip()
+        if len(text) <= SPOKEN_MAX:
+            return text
+    count = words.one if len(lines) == 1 else words.many.format(n=len(lines))
+    text = f"{spoken} {count}".strip()
+    return text if len(text) <= SPOKEN_MAX else spoken
 
 
 def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
@@ -77,6 +115,8 @@ def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
     lines = list(normalized.lines) if has_screen else []
     if has_screen and len(lines) > LONG_LIST_LIMIT:
         spoken = "Shown on screen." if has_speaker else ""
+    if has_speaker and not has_screen and normalized.lines:
+        spoken = _spoken_list(spoken, list(normalized.lines), normalized.language)
     signal: Signal = _signal_for(normalized) if has_signal else "none"
 
     fitted = Answer(

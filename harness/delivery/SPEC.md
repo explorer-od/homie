@@ -15,6 +15,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - Choosing how to answer from what the patch has
 - Short spoken wording and longer shown wording
+- Reading a list aloud where there is no screen: its first three entries, then how many more, in the answer’s language
 - Moving a private answer to the phone
 
 ## Must never
