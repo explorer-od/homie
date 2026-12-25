@@ -186,7 +186,7 @@ def test_tol2_a_red_run_that_writes_no_report_counts_as_unloadable(
     def silent(*_: object) -> subprocess.CompletedProcess[str]:
         return done(1)
 
-    monkeypatch.setattr(quality, "_module", silent)
+    monkeypatch.setattr(quality, "run_module", silent)
 
     assert "could not be loaded" in text(history.check_red(Context(tmp_path, start)).findings)
 

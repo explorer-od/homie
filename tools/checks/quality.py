@@ -17,7 +17,7 @@ MAX_FILE, MAX_FUNCTION = 400, 60
 NO_TESTS = 5  # pytest's exit code
 
 
-def _module(root: Path, *args: str) -> "subprocess.CompletedProcess[str]":
+def run_module(root: Path, *args: str) -> "subprocess.CompletedProcess[str]":
     command = [PYTHON, "-m", *args]
     try:
         done = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
@@ -42,7 +42,7 @@ def check_tidy(context: Context) -> Result:
         ("ruff format", ["ruff", "format", "--check", "--no-cache", *paths]),
         ("pyright", ["pyright", *paths]),
     ]:
-        done = _module(context.root, *args)
+        done = run_module(context.root, *args)
         if done.returncode:
             detail = (done.stdout + done.stderr).strip()[:2000]
             fix = f"run `uv run {tool}` and repair what it lists"
@@ -76,8 +76,8 @@ def check_size(context: Context) -> Result:
 def _measure(root: Path, scratch: Path) -> tuple[int, str, dict[str, Any]]:
     data, report = scratch / "data", scratch / "report.json"
     run = ["coverage", "run", "--branch", f"--data-file={data}", "--source=."]
-    done = _module(root, *run, "-m", "pytest", "-q", "-p", "no:cacheprovider")
-    _module(root, "coverage", "json", f"--data-file={data}", "-o", str(report))
+    done = run_module(root, *run, "-m", "pytest", "-q", "-p", "no:cacheprovider")
+    run_module(root, "coverage", "json", f"--data-file={data}", "-o", str(report))
     measured: dict[str, Any] = json.loads(report.read_text())["files"] if report.exists() else {}
     return done.returncode, done.stdout[-3000:], measured
 

@@ -45,7 +45,7 @@ def _red_tests(root: Path, commits: list[str]) -> dict[tuple[str, str], str]:
 def _outcomes(worktree: Path, ids: list[str]) -> dict[str, str]:
     report = worktree / "red.xml"
     quality_run = ["pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report}", *ids]
-    quality._module(worktree, *quality_run)  # pyright: ignore[reportPrivateUsage]
+    quality.run_module(worktree, *quality_run)
     outcomes: dict[str, str] = {}
     if not report.exists():
         return outcomes
