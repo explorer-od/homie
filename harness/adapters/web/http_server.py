@@ -1,12 +1,12 @@
 """HTTP and WebSocket server adapter using aiohttp."""
 
+import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-from aiohttp import web
-from pydantic import ValidationError
+from aiohttp import WSCloseCode, web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
@@ -15,13 +15,25 @@ from contracts.generated.homie_request_1 import Request
 
 HTTP_BAD_REQUEST = 400
 HTTP_UNAUTHORIZED = 401
+HTTP_TOO_MANY_REQUESTS = 429
+HTTP_SERVICE_UNAVAILABLE = 503
+MAX_PAYLOAD_BYTES = 16384
+
+
+class HttpAuthError(Exception):
+    """Auth/availability error carrying an HTTP status code."""
+
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code
 
 
 @dataclass(frozen=True)
 class WebCallbacks:
     """Callbacks invoked by the HTTP/WebSocket adapter."""
 
-    pair: Callable[[Pair], tuple[str, str]]
+    pair: Callable[[Pair, str], tuple[str, str]]
     verify: Callable[[str, str], object]
     on_hello: Callable[[object, Hello], object]
     on_request: Callable[[object, Request], Answer]
@@ -36,17 +48,24 @@ def _extract_bearer(header: str) -> str:
 def _dispatch_text(
     callbacks: WebCallbacks, caller: object, raw: str
 ) -> tuple[object, Answer | None]:
+    req_id = "invalid"
     try:
-        payload: dict[str, Any] = json.loads(raw)
-        if payload.get("format") == "homie.hello/1":
-            hello = Hello.model_validate(payload)
+        payload: object = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        data = cast("dict[str, object]", payload)
+        raw_id = data.get("request_id")
+        if isinstance(raw_id, str) and raw_id:
+            req_id = raw_id
+        if data.get("format") == "homie.hello/1":
+            hello = Hello.model_validate(data)
             return callbacks.on_hello(caller, hello), None
-        req = Request.model_validate(payload)
+        req = Request.model_validate(data)
         return caller, callbacks.on_request(caller, req)
-    except (json.JSONDecodeError, ValidationError):
+    except Exception:
         err = Answer(
             format="homie.answer/1",
-            request_id="invalid",
+            request_id=req_id,
             status="failed",
             shown="Message could not be understood.",
             signal="error",
@@ -56,13 +75,15 @@ def _dispatch_text(
 
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
     try:
-        msg = Pair.model_validate(await request.json())
-    except (json.JSONDecodeError, ValidationError):
-        return web.json_response({"error": "invalid_pair"}, status=HTTP_BAD_REQUEST)
-    try:
-        patch_id, token = callbacks.pair(msg)
+        body: Any = await request.json()
+        msg = Pair.model_validate(body)
     except Exception:
-        return web.json_response({"error": "unauthorized"}, status=HTTP_UNAUTHORIZED)
+        return web.json_response({"error": "invalid_pair"}, status=HTTP_BAD_REQUEST)
+    source = request.remote or "unknown"
+    try:
+        patch_id, token = await asyncio.to_thread(callbacks.pair, msg, source)
+    except HttpAuthError as exc:
+        return web.json_response({"error": exc.code}, status=exc.status)
     return web.json_response({"patch_id": patch_id, "token": token})
 
 
@@ -70,13 +91,20 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
     token = _extract_bearer(request.headers.get("Authorization", ""))
     source = request.remote or "unknown"
     try:
-        caller = callbacks.verify(token, source)
-    except Exception:
-        return web.json_response({"error": "unauthorized"}, status=HTTP_UNAUTHORIZED)
-    ws = web.WebSocketResponse()
+        caller = await asyncio.to_thread(callbacks.verify, token, source)
+    except HttpAuthError as exc:
+        return web.json_response({"error": exc.code}, status=exc.status)
+    ws = web.WebSocketResponse(max_msg_size=MAX_PAYLOAD_BYTES)
     await ws.prepare(request)
     async for message in ws:
-        caller, answer = _dispatch_text(callbacks, caller, str(message.data))
+        try:
+            caller = await asyncio.to_thread(callbacks.verify, token, source)
+        except HttpAuthError:
+            await ws.close(code=WSCloseCode.POLICY_VIOLATION, message=b"unauthorized")
+            break
+        caller, answer = await asyncio.to_thread(
+            _dispatch_text, callbacks, caller, str(message.data)
+        )
         if answer is not None:
             await ws.send_str(answer.model_dump_json())
     return ws
@@ -84,7 +112,7 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
 
 def build_web_app(callbacks: WebCallbacks) -> web.Application:
     """Build an aiohttp web application wired to callbacks."""
-    app = web.Application()
+    app = web.Application(client_max_size=MAX_PAYLOAD_BYTES)
 
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
