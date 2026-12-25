@@ -78,6 +78,10 @@ below target), known holes and licences in dependencies, and whether format chan
 The owner asked for this on 26 December 2026. It applies to every pull request. These are written rules: no check
 enforces them yet.
 
+- Read the change before running it. Run code from a fork, or from anyone you don't know, only in a
+  throwaway machine with no keys or logins.
+- Whoever pushes a new commit sets the label back to pending.
+- A change that can't be run on a computer (only words or drawings) says so, and is checked by reading.
 - The reviewer runs every promised scenario, its edge cases and its failures on a computer, not only by reading.
 - Every pull request gets a comment whose first line says **Automated review: APPROVED** or
   **Automated review: NOT APPROVED**, with the exact commit reviewed. A later commit needs a new review.
