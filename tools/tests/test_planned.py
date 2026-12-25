@@ -115,3 +115,19 @@ def test_tol1_the_list_cannot_be_deleted(tmp_path: Path) -> None:
     (tmp_path / "tools/planned.json").unlink()
 
     assert "was removed" in str(history.check_weakened(Context(tmp_path, base)).findings)
+
+
+def test_tol1_an_empty_list_file_is_refused(tmp_path: Path) -> None:
+    base = new_repo(tmp_path, two_folders() | {"tools/planned.json": '{"GATE-1": "later"}'})
+    write(tmp_path, {"tools/planned.json": "\n"})
+
+    assert "is empty" in str(history.check_weakened(Context(tmp_path, base)).findings)
+
+
+def test_tol1_renaming_the_spec_folder_does_not_postpone_a_due_demand(tmp_path: Path) -> None:
+    project(tmp_path, "003/T01", "done")
+    base = new_repo(tmp_path, {})
+    git(tmp_path, "mv", "specs/003-gate", "specs/003-door")
+    write(tmp_path, {"specs/003-door/tasks.md": TASKS.format(one="planned", two="planned")})
+
+    assert "waits again" in str(history.check_weakened(Context(tmp_path, base)).findings)
