@@ -163,5 +163,63 @@ def test_trk1_security_tricks_and_cross_home_spoofing_are_blocked(tmp_path: Path
         proc.wait(timeout=5)
 
 
-def test_trk2_security_tricks_file_is_permanent() -> None:
-    assert Path(__file__).is_file()
+async def _ask(ws: aiohttp.ClientWebSocketResponse, text: str, request_id: str) -> Answer:
+    await ws.send_json(
+        {"format": "homie.request/1", "request_id": request_id, "text": text, "held": True}
+    )
+    return Answer.model_validate_json(await ws.receive_str())
+
+
+def _tampered(token: str) -> str:
+    return token[:-1] + ("A" if token[-1] != "A" else "B")
+
+
+async def _run_refusals(base_url: str, ready_file: Path) -> None:
+    codes = await _wait_ready(base_url, ready_file)
+    async with aiohttp.ClientSession() as session:
+        creds: dict[str, dict[str, Any]] = {}
+        for home, label in (("alpha", "Kitchen"), ("beta", "Hall")):
+            pair = Pair(
+                format="homie.pair/1", code=codes[home], label=label, parts=["mic", "screen"]
+            )
+            async with session.post(f"{base_url}/pair", json=pair.model_dump()) as resp:
+                assert resp.status == HTTP_OK
+                creds[home] = await resp.json()
+
+        forged = {"Authorization": f"Bearer {_tampered(str(creds['alpha']['token']))}"}
+        async with session.get(f"{base_url}/ws", headers=forged) as refused:
+            assert refused.status == HTTP_UNAUTHORIZED
+
+        alpha = {"Authorization": f"Bearer {creds['alpha']['token']}"}
+        beta = {"Authorization": f"Bearer {creds['beta']['token']}"}
+        async with (
+            session.ws_connect(f"{base_url}/ws", headers=alpha) as ws_a,
+            session.ws_connect(f"{base_url}/ws", headers=beta) as ws_b,
+        ):
+            assert (await _ask(ws_a, "Soap is over", "a-1")).status == "done"
+            # The other home's undo must not reach this home's last save.
+            assert (await _ask(ws_b, "undo", "b-1")).status == "failed"
+            assert (await _ask(ws_a, "show list", "a-2")).lines == ["Soap"]
+            assert (await _ask(ws_b, "show list", "b-2")).lines == []
+
+
+def test_trk2_forged_token_and_other_home_undo_are_refused(tmp_path: Path) -> None:
+    port, ready = _free_port(), tmp_path / "ready.json"
+    env = {
+        "PATH": "",
+        "HOMIE_HOST": "127.0.0.1",
+        "HOMIE_PORT": str(port),
+        "HOMIE_DATA_DIR": str(tmp_path / "data"),
+        "HOMIE_MASTER_KEY": "tricks-master-key-0002",
+        "HOMIE_MODE": "home",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-c", BOOT_SCRIPT, str(LISTS_MANIFEST), str(ready)],
+        cwd=ROOT,
+        env=env,
+    )
+    try:
+        asyncio.run(_run_refusals(f"http://127.0.0.1:{port}", ready))
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
