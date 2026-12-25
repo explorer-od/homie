@@ -80,7 +80,6 @@ class StandInPatch:
     def build_hello(self) -> Hello:
         return Hello(
             format="homie.hello/1",
-            patch_id=self.patch_id,
             working_parts=list(self.working_parts),
             language=self.language,
         )

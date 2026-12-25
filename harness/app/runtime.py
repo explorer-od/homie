@@ -1,6 +1,8 @@
 """Homie runtime wiring (APP-1, APP-2, HAR-3)."""
 
-from collections.abc import Callable
+import argparse
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from typing import cast
 
 from aiohttp import web
@@ -11,14 +13,28 @@ from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.adapters.web.http_server import WebCallbacks, build_web_app
-from harness.app.settings import Settings
-from harness.front_door.door import FrontDoor, VerifiedCaller
+from harness.adapters.web.http_server import (
+    HTTP_SERVICE_UNAVAILABLE,
+    HTTP_TOO_MANY_REQUESTS,
+    HTTP_UNAUTHORIZED,
+    HttpAuthError,
+    WebCallbacks,
+    build_web_app,
+)
+from harness.app.settings import Settings, load_settings
+from harness.front_door.door import (
+    FrontDoor,
+    FrontDoorUnavailableError,
+    RateLimitedError,
+    UnauthorizedError,
+    VerifiedCaller,
+)
 from harness.ports.clock import ClockPort
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
+ServeFn = Callable[..., None]
 
 
 def _default_handler(_caller: VerifiedCaller, request: Request) -> Answer:
@@ -31,6 +47,14 @@ def _default_handler(_caller: VerifiedCaller, request: Request) -> Answer:
         signal="ask",
         language=request.language,
     )
+
+
+def _translate_auth_error(exc: Exception) -> HttpAuthError:
+    if isinstance(exc, RateLimitedError):
+        return HttpAuthError(HTTP_TOO_MANY_REQUESTS, "rate_limited")
+    if isinstance(exc, FrontDoorUnavailableError):
+        return HttpAuthError(HTTP_SERVICE_UNAVAILABLE, "unavailable")
+    return HttpAuthError(HTTP_UNAUTHORIZED, "unauthorized")
 
 
 class HomieRuntime:
@@ -54,6 +78,16 @@ class HomieRuntime:
         self.front_door = FrontDoor(self.records, self._clock)
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
+        if self.stopped:
+            return Answer(
+                format="homie.answer/1",
+                request_id=request.request_id,
+                status="failed",
+                spoken="Server is stopping.",
+                shown="Server is stopping.",
+                signal="error",
+                language=request.language,
+            )
         self.in_flight += 1
         try:
             return self._handler(caller, request)
@@ -73,12 +107,18 @@ class HomieRuntime:
     def stop(self) -> None:
         self.stopped = True
 
-    def _pair_cb(self, msg: Pair) -> tuple[str, str]:
-        result = self.front_door.pair(msg)
+    def _pair_cb(self, msg: Pair, source: str) -> tuple[str, str]:
+        try:
+            result = self.front_door.pair(msg, source=source)
+        except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:
+            raise _translate_auth_error(exc) from None
         return result.patch_id, result.token
 
     def _verify_cb(self, token: str, source: str) -> object:
-        return self.front_door.verify(token, source=source)
+        try:
+            return self.front_door.verify(token, source=source)
+        except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:
+            raise _translate_auth_error(exc) from None
 
     def _hello_cb(self, caller: object, hello: Hello) -> object:
         return self.front_door.update_parts(
@@ -97,3 +137,23 @@ class HomieRuntime:
             on_stop=self.stop,
         )
         return build_web_app(callbacks)
+
+
+def run_cli(
+    argv: Sequence[str],
+    env: Mapping[str, str],
+    *,
+    serve: ServeFn | None = None,
+) -> None:
+    """Start the Homie server, optionally issuing a bootstrap pairing code."""
+    parser = argparse.ArgumentParser(prog="homie")
+    parser.add_argument("--issue-code", dest="issue_code", default="")
+    args = parser.parse_args(list(argv))
+    settings = load_settings(env)
+    runtime = HomieRuntime(settings)
+    home_id = str(args.issue_code).strip() or settings.bootstrap_home
+    if home_id:
+        code = runtime.front_door.issue_code(home_id)
+        sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
+        sys.stdout.flush()
+    (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)

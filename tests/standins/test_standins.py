@@ -37,7 +37,7 @@ def test_tst1_standins_cover_all_four_presets_part_failures_and_disconnect() -> 
     pair = patch.build_pair("PAIR-1234")
     assert pair.format == "homie.pair/1"
     hello = patch.build_hello()
-    assert hello.patch_id == "p-kit"
+    assert hello.working_parts == list(PRESETS["kitchen"])
 
     patch.fail_part("mic")
     patch.hold_talk()
