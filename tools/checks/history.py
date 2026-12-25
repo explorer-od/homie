@@ -155,11 +155,10 @@ def _limits(root: Path, base: str) -> list[Finding]:
 
 
 def _was_due(root: Path, base: str, due: str) -> bool:
-    states: dict[str, str] = {}
     folder = f"specs/{due.partition('/')[0]}-"
-    for path in repo.git(root, "ls-tree", "-r", "--name-only", base, "specs/").splitlines():
-        if path.startswith(folder) and path.endswith("/tasks.md"):
-            states |= planned.states_of(_at(root, base, path))
+    paths = repo.git(root, "ls-tree", "-r", "--name-only", base, "specs/").splitlines()
+    lists = [p for p in paths if p.startswith(folder) and p.endswith("/tasks.md")]
+    states = planned.combine([_at(root, base, path) for path in lists])
     return planned.is_over(due.partition("/")[2], states)
 
 

@@ -31,7 +31,7 @@ def states_of(tasks: str) -> dict[str, str]:
         task = block.split(maxsplit=1)[0]
         if not re.fullmatch(r"T\d+", task):
             continue
-        states = re.findall(r"^- \*\*State:\*\* *(\w*)", block, re.MULTILINE)
+        states = [s.strip() for s in re.findall(r"^- \*\*State:\*\*(.*)$", block, re.MULTILINE)]
         if task in found:
             raise ValueError(f"tasks.md: {task} is listed twice; keep one heading")
         if len(states) != 1:
@@ -55,16 +55,26 @@ def is_over(task: str, states: dict[str, str]) -> bool:
     return states.get(task) in OVER or later_started
 
 
+def combine(lists: list[str]) -> dict[str, str]:
+    """The states from every task list of one spec; a task may be recorded only once."""
+    found: dict[str, str] = {}
+    for text in lists:
+        states = states_of(text)
+        twice = sorted(found.keys() & states.keys())
+        if twice:
+            raise ValueError(f"tasks.md: {', '.join(twice)} is listed twice; keep one task list")
+        found |= states
+    return found
+
+
 def waiting(root: Path, name: str) -> bool:
     """True while the thing's task is not over and this branch is not delivering it."""
     due = load(root).get(name)
     if due is None or due == LATER:
         return due == LATER
     task = due.partition("/")[2]
-    states: dict[str, str] = {}
-    for tasks in task_lists(root, due):
-        states |= states_of(tasks.read_text())
+    states = combine([tasks.read_text() for tasks in task_lists(root, due)])
     if task not in states:
         raise ValueError(f"{LIST}: {name} waits for {due}, which is not a task")
-    delivering = repo.branch(root).startswith(f"{due}-")
+    delivering = repo.task_of(repo.branch(root)) == due
     return not (delivering or is_over(task, states))

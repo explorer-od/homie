@@ -78,6 +78,12 @@ def branch(root: Path) -> str:
     return current or os.environ.get("GITHUB_HEAD_REF", "")
 
 
+def task_of(name: str) -> str:
+    """The `NNN/TNN` a branch name delivers; empty if it does not name one clearly."""
+    found = re.fullmatch(r"(\d{3}/T\d+)(?:-[^/]+)?", name)
+    return found[1] if found else ""
+
+
 def is_test(path: str) -> bool:
     return Path(path).name.startswith("test_") and path.endswith(".py")
 

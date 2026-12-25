@@ -44,21 +44,21 @@ def check_scope(context: Context) -> Result:
         return Result("scope", not_applicable="no base revision given (--base)")
     root = context.root
     branch = repo.branch(root)
-    number = re.match(r"(\d{3})/T\d+", branch)
-    spec = _spec(root, number[1]) if number else None
-    if not number or not spec:
+    number = repo.task_of(branch).partition("/")[0]
+    spec = _spec(root, number) if number else None
+    if not spec:
         finding = Finding("CON-9", branch, "no spec for this branch", "name it NNN/TNN-short-name")
         return Result("scope", (finding,))
     folder, status, listed = spec
     findings: list[Finding] = []
     if status != "approved":
-        problem = f"spec {number[1]} is not approved"
+        problem = f"spec {number} is not approved"
         findings.append(Finding("CON-9", folder, problem, "ask the owner to approve it"))
     changed = repo.git(root, "diff", "--name-only", "--no-renames", context.base).split()
     allowed = tuple(f"{f}/" for f in [*listed, folder])
     for path in changed:
         if path not in listed and not path.startswith(allowed):
-            problem = f"outside the folders of spec {number[1]}"
+            problem = f"outside the folders of spec {number}"
             findings.append(Finding("CON-9", path, problem, "remove it or write a spec for it"))
     others = [p for p in changed if not p.startswith((*PROTECTED, *FREE))]
     others = [p for p in others if not p.endswith(RULE_FILES)]
@@ -66,7 +66,7 @@ def check_scope(context: Context) -> Result:
         problem = "checks and product code changed together"
         fix = "change tools/, .github/ and rules in a change of its own"
         findings.append(Finding("CON-10", branch, problem, fix))
-    return Result("scope", tuple(findings), f"{len(changed)} files against spec {number[1]}")
+    return Result("scope", tuple(findings), f"{len(changed)} files against spec {number}")
 
 
 def _secrets(root: Path, paths: list[str]) -> list[Finding]:
