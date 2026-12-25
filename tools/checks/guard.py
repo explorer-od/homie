@@ -51,7 +51,7 @@ def check_scope(context: Context) -> Result:
     changed = repo.git(root, "diff", "--name-only", "--no-renames", context.base).split()
     allowed = tuple(f"{f}/" for f in [*listed, folder])
     for path in changed:
-        if not path.startswith(allowed):
+        if path not in listed and not path.startswith(allowed):
             problem = f"outside the folders of spec {number[1]}"
             findings.append(Finding("CON-9", path, problem, "remove it or write a spec for it"))
     others = [p for p in changed if not p.startswith((*PROTECTED, *FREE))]
