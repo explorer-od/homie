@@ -1,15 +1,22 @@
 """Tests for harness/front_door (DOR-1 through DOR-5)."""
 
+import hashlib
+import threading
+import time
+
 import pytest
 
 from contracts.generated.homie_pair_1 import Pair
 from harness.front_door.door import (
     FrontDoor,
+    FrontDoorError,
     FrontDoorUnavailableError,
+    PairingResult,
     RateLimitedError,
     UnauthorizedError,
 )
 from harness.ports.clock import FakeClock
+from harness.ports.errors import StorageFullError
 from harness.ports.storage import FakeStore
 from harness.records.service import RecordsService
 
@@ -208,3 +215,152 @@ def test_dor5_valid_key_not_blocked_by_same_source_failures_and_bounded_sources(
     records.delete_kv("home-beta", "patches", res_b.patch_id)
     with pytest.raises(UnauthorizedError):
         door.verify(res_b.token, source="orphan-check")
+
+
+WRONG_GUESSES = 50
+AT_ONCE = 8
+SLOW_SAVE_S = 0.02
+
+
+def _pair_msg(code: str, label: str = "p") -> Pair:
+    return Pair(format="homie.pair/1", code=code, label=label, parts=["mic"])
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _kv_lines(store: FakeStore, home_id: str) -> dict[tuple[str, str], str]:
+    # Look straight at what the fake holds, as a person reading the disk would.
+    held: dict[str, dict[tuple[str, str], str]] = vars(store)["_kv"]
+    return held.get(home_id, {})
+
+
+def _kv_count(store: FakeStore, home_id: str) -> int:
+    return len(_kv_lines(store, home_id))
+
+
+def _kv_mentions(store: FakeStore, home_id: str, word: str) -> bool:
+    lines = _kv_lines(store, home_id)
+    return any(word in key or word in value for (_space, key), value in lines.items())
+
+
+def test_dor5_a_slowed_source_is_refused_even_with_the_right_code() -> None:
+    door, _, _, _ = _setup()
+    code = door.issue_code("home-alpha")
+    for idx in range(WRONG_GUESSES):
+        with pytest.raises((UnauthorizedError, RateLimitedError)):
+            door.pair(_pair_msg(f"PAIR-0000{idx:04d}"), source="guesser")
+
+    # The right code from the slowed source gets the same limited reply.
+    with pytest.raises(RateLimitedError):
+        door.pair(_pair_msg(code), source="guesser")
+    # The same code still works from another source.
+    assert door.pair(_pair_msg(code), source="neighbour").home_id == "home-alpha"
+
+
+def test_dor4_eight_patches_sending_one_code_at_once_pair_only_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    door, _, _, records = _setup()
+    real_put = records.put_kv
+
+    def slow_put(home_id: str, namespace: str, key: str, value: str) -> None:
+        time.sleep(SLOW_SAVE_S)
+        real_put(home_id, namespace, key, value)
+
+    monkeypatch.setattr(records, "put_kv", slow_put)
+    code = door.issue_code("home-alpha")
+    ready = threading.Barrier(AT_ONCE)
+    paired: list[PairingResult] = []
+    refused: list[FrontDoorError] = []
+
+    def send(idx: int) -> None:
+        ready.wait()
+        try:
+            paired.append(door.pair(_pair_msg(code, f"p{idx}"), source=f"patch-{idx}"))
+        except FrontDoorError as err:
+            refused.append(err)
+
+    threads = [threading.Thread(target=send, args=(idx,)) for idx in range(AT_ONCE)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(paired) == 1
+    assert len(refused) == AT_ONCE - 1
+    assert all(isinstance(err, UnauthorizedError) for err in refused)
+
+
+def test_dor4_a_pairing_that_fails_half_way_leaves_no_patch_and_keeps_the_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    door, _, store, records = _setup()
+    real_put = records.put_kv
+
+    def full_key_list(home_id: str, namespace: str, key: str, value: str) -> None:
+        if home_id == "_system":
+            raise StorageFullError("full")
+        real_put(home_id, namespace, key, value)
+
+    monkeypatch.setattr(records, "put_kv", full_key_list)
+    code = door.issue_code("home-alpha")
+    with pytest.raises(FrontDoorUnavailableError):
+        door.pair(_pair_msg(code))
+    # Nothing of the half-done pairing stays behind.
+    assert _kv_count(store, "home-alpha") == 0
+    assert _kv_count(store, "_system") == 0
+
+    monkeypatch.setattr(records, "put_kv", real_put)
+    assert door.pair(_pair_msg(code)).home_id == "home-alpha"
+
+
+def test_dor2_an_erased_homes_key_gets_the_same_answer_as_an_unknown_key() -> None:
+    door, _, _, _ = _setup()
+    res = door.pair(_pair_msg(door.issue_code("home-alpha")))
+    other = door.pair(_pair_msg(door.issue_code("home-beta")))
+    door.erase_home("home-alpha")
+
+    with pytest.raises(UnauthorizedError) as err_erased:
+        door.verify(res.token, source="s1")
+    with pytest.raises(UnauthorizedError) as err_unknown:
+        door.verify("never-issued-key", source="s2")
+    assert str(err_erased.value) == str(err_unknown.value) == "unauthorized"
+    assert door.verify(other.token, source="s3").home_id == "home-beta"
+
+
+def test_dor2_a_home_erased_behind_the_front_doors_back_answers_as_unknown() -> None:
+    door, _, _, records = _setup()
+    res = door.pair(_pair_msg(door.issue_code("home-alpha")))
+    records.erase_home("home-alpha")
+
+    with pytest.raises(FrontDoorError) as err:
+        door.verify(res.token)
+    assert type(err.value) is UnauthorizedError
+    assert str(err.value) == "unauthorized"
+    # The stale line is gone from the shared key list as well.
+    assert records.get_kv("_system", "token_index", _digest(res.token)) is None
+
+
+def test_rec4_erasing_a_home_leaves_no_trace_of_it_in_the_shared_key_list() -> None:
+    door, _, store, records = _setup()
+    first = door.pair(_pair_msg(door.issue_code("home-alpha")))
+    second = door.pair(_pair_msg(door.issue_code("home-alpha")))
+    removed = door.pair(_pair_msg(door.issue_code("home-alpha")))
+    other = door.pair(_pair_msg(door.issue_code("home-beta")))
+    assert door.remove("home-alpha", removed.patch_id)
+
+    door.erase_home("home-alpha")
+    assert records.is_erased("home-alpha")
+    assert not _kv_mentions(store, "_system", "home-alpha")
+    for res in (first, second):
+        assert not _kv_mentions(store, "_system", _digest(res.token))
+    assert _kv_mentions(store, "_system", _digest(other.token))
+    assert door.verify(other.token).home_id == "home-beta"
+
+
+def test_dor_the_key_is_not_in_the_printed_form_of_a_pairing_result() -> None:
+    door, _, _, _ = _setup()
+    res = door.pair(_pair_msg(door.issue_code("home-alpha")))
+    assert res.token not in repr(res)
+    assert res.token not in str(res)

@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from harness.ports.errors import (
+    HomeErasedError,
     PortError,
     PortTimeoutError,
+    ReceiptConflictError,
     StorageCorruptError,
     StorageError,
     StorageFullError,
@@ -16,6 +18,17 @@ from harness.ports.errors import (
 def normalize_fold(text: str) -> str:
     """NFC-normalize and casefold text for language-safe deduplication."""
     return unicodedata.normalize("NFC", text).casefold()
+
+
+def audit_detail(detail: str, result: str) -> str:
+    """The one log line detail every store writes for a request's outcome."""
+    return f"{detail} result={result}"
+
+
+def same_entry(entry: "StoredEntry", request: "AppendRequest") -> bool:
+    """Whether a repeated receipt asks for the very entry it already made."""
+    same_words = normalize_fold(entry.value) == normalize_fold(request.value)
+    return entry.collection == request.collection and same_words
 
 
 @dataclass(frozen=True)
@@ -93,12 +106,21 @@ class AuditEvent:
 
 
 class StorePort(Protocol):
-    """Per-home isolated storage interface."""
+    """Per-home isolated storage interface.
+
+    Every request that carries an audit event writes exactly one log line, in the same
+    write as its outcome: the given detail followed by ``audit_detail``'s result. A receipt
+    repeated with other words or another collection raises ``ReceiptConflictError``. After
+    ``erase_home`` every write to that home raises ``HomeErasedError`` and nothing of the
+    home can be read back.
+    """
 
     ERRORS: tuple[type[PortError], ...] = (
         StorageError,
         StorageFullError,
         StorageCorruptError,
+        ReceiptConflictError,
+        HomeErasedError,
         PortTimeoutError,
     )
 
@@ -167,6 +189,16 @@ class FakeStore:
         if writing and self.fail_full:
             raise StorageFullError("storage is full")
 
+    def _live(self, home_id: str) -> None:
+        if home_id in self._erased:
+            raise HomeErasedError("home has been erased")
+
+    def _audit(
+        self, home_id: str, event: tuple[str, str] | None, result: str, now_s: float
+    ) -> None:
+        if event is not None:
+            self._record_event(home_id, event[0], audit_detail(event[1], result), now_s)
+
     def _record_event(self, home_id: str, event_type: str, detail: str, now_s: float) -> None:
         self._seq += 1
         event = AuditEvent(
@@ -178,15 +210,16 @@ class FakeStore:
         self, home_id: str, request: AppendRequest, *, deadline_s: float
     ) -> WriteOutcome:
         self._guard(deadline_s, writing=True)
+        self._live(home_id)
         bucket = self._entries.setdefault(home_id, [])
-        folded = normalize_fold(request.value)
         for existing in bucket:
-            if existing.receipt_id == request.receipt_id:
-                return WriteOutcome(
-                    added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
-                )
+            if existing.receipt_id == request.receipt_id and not same_entry(existing, request):
+                raise ReceiptConflictError("receipt already used for another entry")
+        for existing in bucket:
             same_col = existing.collection == request.collection
-            if request.dedupe and same_col and normalize_fold(existing.value) == folded:
+            repeat = existing.receipt_id == request.receipt_id
+            if repeat or (request.dedupe and same_col and same_entry(existing, request)):
+                self._audit(home_id, request.audit_event, "existing", request.now_s)
                 return WriteOutcome(
                     added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
                 )
@@ -202,10 +235,7 @@ class FakeStore:
             revision=1,
         )
         bucket.append(entry)
-        if request.audit_event is not None:
-            self._record_event(
-                home_id, request.audit_event[0], request.audit_event[1], request.now_s
-            )
+        self._audit(home_id, request.audit_event, "added", request.now_s)
         return WriteOutcome(added=True, entry_id=entry_id, receipt_id=request.receipt_id)
 
     def list_entries(
@@ -216,6 +246,7 @@ class FakeStore:
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
         self._guard(deadline_s, writing=True)
+        self._live(home_id)
         bucket = self._entries.get(home_id, [])
         for idx, entry in enumerate(bucket):
             if entry.collection == request.collection and entry.entry_id == request.entry_id:
@@ -228,11 +259,9 @@ class FakeStore:
                     modified_at=request.now_s,
                     revision=entry.revision + 1,
                 )
-                if request.audit_event is not None:
-                    self._record_event(
-                        home_id, request.audit_event[0], request.audit_event[1], request.now_s
-                    )
+                self._audit(home_id, request.audit_event, "updated", request.now_s)
                 return True
+        self._audit(home_id, request.audit_event, "missing", request.now_s)
         return False
 
     def undo_entry(
@@ -269,15 +298,15 @@ class FakeStore:
             bucket.pop(idx)
             outcome = UndoOutcome(undone=True, reason="removed")
             break
-        if request.audit_event is not None:
-            detail = f"{request.audit_event[1]} reason={outcome.reason}"
-            self._record_event(home_id, request.audit_event[0], detail, request.now_s)
+        if home_id not in self._erased:
+            self._audit(home_id, request.audit_event, outcome.reason, request.now_s)
         return outcome
 
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
         self._guard(deadline_s, writing=True)
+        self._live(home_id)
         self._kv.setdefault(home_id, {})[namespace, key] = value
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
@@ -292,6 +321,7 @@ class FakeStore:
         self, home_id: str, event_type: str, detail: str, *, now_s: float, deadline_s: float
     ) -> None:
         self._guard(deadline_s, writing=True)
+        self._live(home_id)
         self._record_event(home_id, event_type, detail, now_s)
 
     def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]:
