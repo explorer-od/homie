@@ -7,7 +7,7 @@ What runs when, who reviews and how a release is authorized.
 | Level | **Critical** |
 | Proof needed | 100% of executable lines and 90% of eligible mutations, plus workflow fixtures |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built, not verified on GitHub |
 
 ## Owns
 

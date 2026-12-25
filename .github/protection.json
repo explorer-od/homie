@@ -1,0 +1,8 @@
+{
+  "required_status_checks": ["all-checks"],
+  "branch_up_to_date": true,
+  "enforce_admins": true,
+  "approvals": 0,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
