@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.hello/1",
+  "title": "Hello",
+  "description": "Status message sent when a paired patch connects or changes.",
+  "type": "object",
+  "required": ["format", "patch_id", "working_parts"],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.hello/1"
+    },
+    "patch_id": {
+      "type": "string",
+      "description": "Identifier assigned to the patch during pairing.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "working_parts": {
+      "type": "array",
+      "description": "Parts currently working on the patch.",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "description": "One working hardware part kind.",
+        "enum": ["mic", "speaker", "screen", "light", "button", "buzzer"]
+      }
+    },
+    "language": {
+      "type": "string",
+      "description": "Preferred reply language code for this patch.",
+      "enum": ["en", "mr", "hi"],
+      "default": "en"
+    }
+  }
+}

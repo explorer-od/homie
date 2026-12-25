@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.pair/1",
+  "title": "Pair",
+  "description": "One-time pairing message sent by a new patch.",
+  "type": "object",
+  "required": ["format", "code", "label", "parts"],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.pair/1"
+    },
+    "code": {
+      "type": "string",
+      "description": "Single-use pairing code issued for a home.",
+      "minLength": 6,
+      "maxLength": 32,
+      "pattern": "^[A-Za-z0-9-]+$"
+    },
+    "label": {
+      "type": "string",
+      "description": "Short name chosen for the patch.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "parts": {
+      "type": "array",
+      "description": "Working input and output parts on the patch.",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "description": "One hardware part kind.",
+        "enum": ["mic", "speaker", "screen", "light", "button", "buzzer"]
+      }
+    }
+  }
+}

@@ -1,11 +1,33 @@
-"""Stub for red commit; replaced by tools/checks/formats.py in green commit."""
+"""Made from a format file by tools/checks/formats.py. Do not edit."""
 
-from typing import Any
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class Answer:
-    """Stub."""
+class Answer(BaseModel):
+    "Outcome returned by the harness for one patch request."
 
-    @classmethod
-    def model_validate(cls, data: Any) -> Any:
-        raise NotImplementedError
+    model_config = ConfigDict(extra="allow", strict=True, frozen=True, validate_default=True)
+
+    format: Literal["homie.answer/1"] = Field(description="Message format identifier.")
+    request_id: str = Field(
+        description="Identifier of the request being answered.", max_length=64, min_length=1
+    )
+    status: Literal["done", "refused", "ask", "failed", "unsupported"] = Field(
+        description="Outcome status for the request."
+    )
+    spoken: str = Field(default="", description="Short wording for a speaker.", max_length=300)
+    shown: str = Field(default="", description="Wording to display on a screen.", max_length=2000)
+    lines: list[str] = Field(
+        default=[], description="Optional list lines for a screen.", max_length=100
+    )
+    signal: Literal["none", "ok", "ask", "error"] = Field(
+        default="none", description="Signal pattern for a light or buzzer."
+    )
+    receipt_id: str = Field(
+        default="", description="Receipt identifier for undoing a saved change.", max_length=64
+    )
+    language: Literal["en", "mr", "hi"] = Field(
+        default="en", description="Language code of the wording."
+    )

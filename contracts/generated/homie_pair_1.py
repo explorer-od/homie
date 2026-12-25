@@ -1,11 +1,23 @@
-"""Stub for red commit; replaced by tools/checks/formats.py in green commit."""
+"""Made from a format file by tools/checks/formats.py. Do not edit."""
 
-from typing import Any
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class Pair:
-    """Stub."""
+class Pair(BaseModel):
+    "One-time pairing message sent by a new patch."
 
-    @classmethod
-    def model_validate(cls, data: Any) -> Any:
-        raise NotImplementedError
+    model_config = ConfigDict(extra="allow", strict=True, frozen=True, validate_default=True)
+
+    format: Literal["homie.pair/1"] = Field(description="Message format identifier.")
+    code: str = Field(
+        description="Single-use pairing code issued for a home.",
+        max_length=32,
+        min_length=6,
+        pattern="^[A-Za-z0-9-]+$",
+    )
+    label: str = Field(description="Short name chosen for the patch.", max_length=64, min_length=1)
+    parts: list[Literal["mic", "speaker", "screen", "light", "button", "buzzer"]] = Field(
+        description="Working input and output parts on the patch.", max_length=16, min_length=1
+    )

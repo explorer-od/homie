@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.item/1",
+  "title": "Item",
+  "description": "Manifest describing an installable item and its abilities.",
+  "type": "object",
+  "required": ["format", "id", "kind", "version", "title"],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.item/1"
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique identifier for this item.",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "kind": {
+      "type": "string",
+      "description": "Category of installable item.",
+      "enum": ["skill", "guide", "mcp", "pack", "part"]
+    },
+    "version": {
+      "type": "string",
+      "description": "Version string for this item.",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "title": {
+      "type": "string",
+      "description": "Human-readable name for this item.",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "needs_parts": {
+      "type": "array",
+      "description": "Patch parts required to offer this item.",
+      "maxItems": 16,
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "One required patch part.",
+        "enum": ["mic", "speaker", "screen", "light", "button", "buzzer"]
+      }
+    },
+    "collections": {
+      "type": "array",
+      "description": "Named record collections this item may touch.",
+      "maxItems": 16,
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "One collection name.",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "forbidden_domains": {
+      "type": "array",
+      "description": "Forbidden physical or money domains if any.",
+      "maxItems": 4,
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "One forbidden domain.",
+        "enum": ["equipment", "gas", "locks", "money"]
+      }
+    },
+    "abilities": {
+      "type": "array",
+      "description": "Abilities declared by this item.",
+      "maxItems": 32,
+      "default": [],
+      "items": {
+        "type": "object",
+        "description": "One ability offered by an item.",
+        "required": ["id", "action"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the ability.",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "action": {
+            "type": "string",
+            "description": "Generic core action invoked by this ability.",
+            "enum": ["collection.add", "collection.list", "collection.undo"]
+          },
+          "collection": {
+            "type": "string",
+            "description": "Target collection name in records.",
+            "maxLength": 64,
+            "default": ""
+          },
+          "dedupe": {
+            "type": "boolean",
+            "description": "Whether duplicate entries are skipped.",
+            "default": false
+          },
+          "phrases": {
+            "type": "array",
+            "description": "Known phrase templates for matching without a model.",
+            "maxItems": 64,
+            "default": [],
+            "items": {
+              "type": "object",
+              "description": "One phrase template and its reply templates.",
+              "required": ["language", "pattern"],
+              "properties": {
+                "language": {
+                  "type": "string",
+                  "description": "Language code for this phrase.",
+                  "enum": ["en", "mr", "hi"]
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "Regular expression pattern with named captures.",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "reply_done": {
+                  "type": "string",
+                  "description": "Reply template when the action succeeds.",
+                  "maxLength": 200,
+                  "default": ""
+                },
+                "reply_exists": {
+                  "type": "string",
+                  "description": "Reply template when the entry already exists.",
+                  "maxLength": 200,
+                  "default": ""
+                },
+                "reply_failed": {
+                  "type": "string",
+                  "description": "Reply template when saving fails.",
+                  "maxLength": 200,
+                  "default": ""
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
