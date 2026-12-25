@@ -77,6 +77,8 @@ def _check_node(node: Schema, where: str) -> str:
 
 
 def _check_values(node: Schema, kind: str, where: str) -> None:
+    if "enum" in node and "const" in node:
+        raise SchemaError(f"{where}: give enum or const, not both")
     fixed: list[Any] = node.get("enum", [node["const"]] if "const" in node else [])
     wrong = any(type(value) is not VALUES.get(kind) for value in fixed)
     if wrong or ("enum" in node and not fixed):
@@ -104,6 +106,8 @@ def _type(node: Schema, label: str, classes: list[str]) -> str:
         return _class(node, label, classes)
     if kind == "array":
         item = node["items"]
+        if isinstance(item, dict) and "default" in item:
+            raise SchemaError(f"{label}: a list item can't have a default")
         type_name = _type(item, f"{label}Item", classes)
         limits = _limits(item)
         if limits:
@@ -138,7 +142,7 @@ def _class(node: Schema, label: str, classes: list[str]) -> str:
         type_name = _type(child, label + _name(name, label).title().replace("_", ""), classes)
         fields.append(_field(name, child, name in required, type_name))
     head = f"class {label}(BaseModel):\n    {node['description']!r}\n\n"
-    options = 'extra="allow", strict=True, frozen=True, validate_default=True'
+    options = 'extra="allow", strict=True, frozen=True'
     config = f"    model_config = ConfigDict({options})\n\n"
     classes.append(head + config + "\n".join(fields))
     return label
@@ -247,7 +251,9 @@ def _compatible(context: Context) -> list[Finding]:
     if not context.base:
         return []
     root, base = context.root, context.base
-    names = repo.git(root, "ls-tree", "-r", "--name-only", base, "--", SOURCE).split()
+    # -z keeps a name in any script, or with a space, exactly as it is.
+    listed = repo.git(root, "ls-tree", "-r", "-z", "--name-only", base, "--", SOURCE)
+    names = listed.split("\0")
     found: list[Finding] = []
     for path in (p for p in names if p.endswith(SUFFIX)):
         old = _shape(_read(repo.git(root, "show", f"{base}:{path}")))
