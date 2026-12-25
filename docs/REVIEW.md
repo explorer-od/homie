@@ -72,3 +72,23 @@ changes outside the spec, tests written after the code, weakened tests, and line
 
 Nothing yet checks these, so reviewers must: deliberate bugs on each pull request (the full run is nightly and
 below target), known holes and licences in dependencies, and whether format changes only add.
+
+## Run it, then say how to run it
+
+The owner asked for this on 26 December 2026. It applies to every pull request. These are written rules: no check
+enforces them yet.
+
+- The reviewer runs every promised scenario, its edge cases and its failures on a computer, not only by reading.
+- Every pull request gets a comment whose first line says **Automated review: APPROVED** or
+  **Automated review: NOT APPROVED**, with the exact commit reviewed. A later commit needs a new review.
+- Each pull request sits in one milestone: **Review: pending**, **Review: approved** or
+  **Review: changes requested**. A new commit puts it back to pending.
+- Every pull request gets a comment whose first line says **Automated review: APPROVED** or
+  **Automated review: NOT APPROVED**, with the exact commit reviewed.
+- The review comment lists what was tested, with pass or fail, and copy-and-paste commands to repeat it from a
+  fresh clone. Only commands that were actually run go in.
+- It lists missing scenarios, and anything that can't be tested locally, with the reason.
+- The verdict is **APPROVED** only when it was tested locally, passed and has nothing that must be fixed.
+  Otherwise it is **NOT APPROVED**.
+- While pull requests are opened under the owner's account, GitHub can't record a formal approval, so the
+  verdict is a comment and the owner merges.

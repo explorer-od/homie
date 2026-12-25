@@ -66,3 +66,5 @@ Use the [Superpowers](https://github.com/obra/superpowers) skills if your tool s
 - `./check` passes and you paste its summary.
 - You list anything you did not run.
 - A different agent has reviewed it. You never approve your own work.
+- The pull request says how to try the change on a computer, with commands you ran.
+- The review ran it, posted its verdict as a comment and set the milestone, as in [Reviews](docs/REVIEW.md#run-it-then-say-how-to-run-it). A new commit means a new review.
