@@ -1,5 +1,6 @@
 """Tests for harness/registry (REG-1 through REG-5)."""
 
+from collections.abc import Callable
 from typing import Literal
 
 import pytest
@@ -143,3 +144,84 @@ def test_reg1_reg2_persistence_tamper_in_find_failed_save_and_two_homes() -> Non
 
     records.delete_kv("home-alpha", "registry", "alpha.skill")
     assert Registry(records).find("home-alpha", "alpha.skill") is None
+
+
+class _FailAtWriteStore(FakeStore):
+    """FakeStore whose Nth key-value write (counted once armed) reports storage full."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.writes = 0
+        self.fail_at: int | None = None
+
+    def _tick(self) -> None:
+        self.writes += 1
+        if self.writes == self.fail_at:
+            raise StorageFullError("storage is full")
+
+    def put_kv(
+        self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
+    ) -> None:
+        self._tick()
+        super().put_kv(home_id, namespace, key, value, deadline_s=deadline_s)
+
+    def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
+        self._tick()
+        return super().delete_kv(home_id, namespace, key, deadline_s=deadline_s)
+
+
+_HOME = "home-alpha"
+_IDS = ("kept.skill", "on.skill", "off.mcp", "new.skill")
+
+
+def _prepared() -> tuple[Registry, RecordsService, _FailAtWriteStore]:
+    store = _FailAtWriteStore()
+    records = RecordsService(store, FakeClock(100.0))
+    registry = Registry(records)
+    registry.install(_HOME, _make_item("kept.skill"))
+    registry.install(_HOME, _make_item("on.skill"))
+    registry.switch_on(_HOME, "on.skill")
+    registry.install(_HOME, _make_item("off.mcp", kind="mcp"))
+    store.writes = 0
+    return registry, records, store
+
+
+def _observed(registry: Registry) -> list[tuple[str, bool, bool, bool]]:
+    return [
+        (
+            item_id,
+            registry.find(_HOME, item_id) is not None,
+            registry.is_enabled(_HOME, item_id),
+            registry.requires_ask(_HOME, item_id),
+        )
+        for item_id in _IDS
+    ]
+
+
+_OPERATIONS: dict[str, Callable[[Registry], object]] = {
+    "install new": lambda r: r.install(_HOME, _make_item("new.skill")),
+    "install again": lambda r: r.install(_HOME, _make_item("on.skill", title="Changed")),
+    "switch on": lambda r: r.switch_on(_HOME, "kept.skill"),
+    "switch off": lambda r: r.switch_off(_HOME, "on.skill"),
+    "remove enabled": lambda r: r.remove(_HOME, "on.skill"),
+    "remove disabled": lambda r: r.remove(_HOME, "off.mcp"),
+}
+
+
+def test_reg1_reg4_failed_write_at_any_step_changes_nothing_now_or_after_restart() -> None:
+    for name, operation in _OPERATIONS.items():
+        registry, records, store = _prepared()
+        operation(registry)
+        writes = store.writes
+        assert _observed(Registry(records)) == _observed(registry), name
+        for fail_at in range(1, writes + 1):
+            registry, records, store = _prepared()
+            before = _observed(registry)
+            store.fail_at = fail_at
+            with pytest.raises(StorageFullError):
+                operation(registry)
+            store.fail_at = None
+            running = _observed(registry)
+            restarted = _observed(Registry(records))
+            assert (name, fail_at, running) == (name, fail_at, before)
+            assert (name, fail_at, restarted) == (name, fail_at, before)
