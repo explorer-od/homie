@@ -230,12 +230,6 @@ async def _run_interleaved_and_revocation(runtime: HomieRuntime, seen: list[str]
     server = TestServer(runtime.web_app())
     async with TestClient(server) as client:
         assert (await client.post("/pair", data="not-json")).status == HTTP_BAD_REQUEST
-        for _ in range(3):
-            bad = {"format": "homie.pair/1", "code": "BAD-0000", "label": "x", "parts": ["mic"]}
-            assert (await client.post("/pair", json=bad)).status == HTTP_UNAUTHORIZED
-        bad = {"format": "homie.pair/1", "code": "BAD-0001", "label": "x", "parts": ["mic"]}
-        assert (await client.post("/pair", json=bad)).status == HTTP_TOO_MANY
-
         creds_a: dict[str, Any] = await (
             await client.post(
                 "/pair",
@@ -248,6 +242,15 @@ async def _run_interleaved_and_revocation(runtime: HomieRuntime, seen: list[str]
                 json={"format": "homie.pair/1", "code": code_b, "label": "b", "parts": ["mic"]},
             )
         ).json()
+        for _ in range(3):
+            bad = {"format": "homie.pair/1", "code": "BAD-0000", "label": "x", "parts": ["mic"]}
+            assert (await client.post("/pair", json=bad)).status == HTTP_UNAUTHORIZED
+        bad = {"format": "homie.pair/1", "code": "BAD-0001", "label": "x", "parts": ["mic"]}
+        assert (await client.post("/pair", json=bad)).status == HTTP_TOO_MANY
+        # A slowed source is refused even with the right code (DOR-5), and the code stays usable.
+        code_c = runtime.front_door.issue_code("home-alpha")
+        good_c = {"format": "homie.pair/1", "code": code_c, "label": "c", "parts": ["mic"]}
+        assert (await client.post("/pair", json=good_c)).status == HTTP_TOO_MANY
 
         hdr_a = {"Authorization": f"Bearer {creds_a['token']}"}
         hdr_b = {"Authorization": f"Bearer {creds_b['token']}"}
