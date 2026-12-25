@@ -91,10 +91,9 @@ async def _ask(
 async def _verify_beta_home(
     session: aiohttp.ClientSession, base_url: str, creds: dict[str, tuple[str, str]]
 ) -> None:
-    beta_id, beta_tok = creds["beta_kitchen"]
+    _beta_id, beta_tok = creds["beta_kitchen"]
     beta_hi = Hello(
         format="homie.hello/1",
-        patch_id=beta_id,
         working_parts=["mic", "speaker", "screen"],
         language="hi",
     )
@@ -118,10 +117,8 @@ async def _verify_beta_home(
 async def _verify_adds(
     session: aiohttp.ClientSession, base_url: str, creds: dict[str, tuple[str, str]]
 ) -> None:
-    bath_id, bath_tok = creds["alpha_bath"]
-    bath_en = Hello(
-        format="homie.hello/1", patch_id=bath_id, working_parts=["mic", "speaker", "light"]
-    )
+    _bath_id, bath_tok = creds["alpha_bath"]
+    bath_en = Hello(format="homie.hello/1", working_parts=["mic", "speaker", "light"])
     ans1 = await _ask(
         session,
         base_url,
@@ -145,7 +142,6 @@ async def _verify_adds(
 
     bath_mr = Hello(
         format="homie.hello/1",
-        patch_id=bath_id,
         working_parts=["mic", "speaker", "light"],
         language="mr",
     )
@@ -166,13 +162,11 @@ async def _verify_adds(
 async def _verify_list_and_undo(
     session: aiohttp.ClientSession, base_url: str, creds: dict[str, tuple[str, str]]
 ) -> None:
-    bath_id, bath_tok = creds["alpha_bath"]
-    fridge_id, fridge_tok = creds["alpha_fridge"]
-    light_id, light_tok = creds["alpha_light"]
+    _bath_id, bath_tok = creds["alpha_bath"]
+    _fridge_id, fridge_tok = creds["alpha_fridge"]
+    _light_id, light_tok = creds["alpha_light"]
 
-    fridge = Hello(
-        format="homie.hello/1", patch_id=fridge_id, working_parts=["mic", "screen", "light"]
-    )
+    fridge = Hello(format="homie.hello/1", working_parts=["mic", "screen", "light"])
     listed = await _ask(
         session,
         base_url,
@@ -183,7 +177,7 @@ async def _verify_list_and_undo(
     assert listed.lines == ["Shampoo", "साबण"]
     assert listed.spoken == ""
 
-    light = Hello(format="homie.hello/1", patch_id=light_id, working_parts=["mic", "light"])
+    light = Hello(format="homie.hello/1", working_parts=["mic", "light"])
     ans_light = await _ask(
         session,
         base_url,
@@ -196,9 +190,7 @@ async def _verify_list_and_undo(
     assert ans_light.spoken == ""
     assert ans_light.shown == ""
 
-    bath_en = Hello(
-        format="homie.hello/1", patch_id=bath_id, working_parts=["mic", "speaker", "light"]
-    )
+    bath_en = Hello(format="homie.hello/1", working_parts=["mic", "speaker", "light"])
     ans_undo = await _ask(
         session,
         base_url,

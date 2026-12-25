@@ -9,6 +9,7 @@ from harness.ports.storage import (
     StoredEntry,
     StorePort,
     UndoOutcome,
+    UndoRequest,
     WriteOutcome,
 )
 
@@ -28,10 +29,9 @@ class RecordsService:
         self._clock = clock
         self._deadline_s = deadline_s
         self._undo_window_s = undo_window_s
-        self._erased: set[str] = set()
 
     def _check_active(self, home_id: str) -> None:
-        if home_id in self._erased:
+        if self._store.is_home_erased(home_id, deadline_s=self._deadline_s):
             raise StorageError("home has been erased")
 
     def add(
@@ -51,16 +51,9 @@ class RecordsService:
             dedupe=dedupe,
             receipt_id=receipt_id,
             now_s=now,
+            audit_event=("collection.add", f"collection={collection}"),
         )
-        outcome = self._store.append_entry(home_id, req, deadline_s=self._deadline_s)
-        self._store.log_event(
-            home_id,
-            "collection.add",
-            f"collection={collection} added={outcome.added}",
-            now_s=now,
-            deadline_s=self._deadline_s,
-        )
-        return outcome
+        return self._store.append_entry(home_id, req, deadline_s=self._deadline_s)
 
     def read(self, home_id: str, collection: str) -> list[StoredEntry]:
         self._check_active(home_id)
@@ -69,35 +62,26 @@ class RecordsService:
     def edit(self, home_id: str, collection: str, entry_id: str, new_value: str) -> bool:
         self._check_active(home_id)
         now = self._clock.now(deadline_s=self._deadline_s)
-        req = EditRequest(collection=collection, entry_id=entry_id, new_value=new_value, now_s=now)
-        updated = self._store.edit_entry(home_id, req, deadline_s=self._deadline_s)
-        self._store.log_event(
-            home_id,
-            "collection.edit",
-            f"collection={collection} updated={updated}",
+        req = EditRequest(
+            collection=collection,
+            entry_id=entry_id,
+            new_value=new_value,
             now_s=now,
-            deadline_s=self._deadline_s,
+            audit_event=("collection.edit", f"collection={collection}"),
         )
-        return updated
+        return self._store.edit_entry(home_id, req, deadline_s=self._deadline_s)
 
-    def undo(self, home_id: str, receipt_id: str) -> UndoOutcome:
+    def undo(self, home_id: str, receipt_id: str, *, collection: str = "") -> UndoOutcome:
         self._check_active(home_id)
         now = self._clock.now(deadline_s=self._deadline_s)
-        outcome = self._store.undo_entry(
-            home_id,
-            receipt_id,
+        req = UndoRequest(
+            receipt_id=receipt_id,
             now_s=now,
             max_age_s=self._undo_window_s,
-            deadline_s=self._deadline_s,
+            collection=collection,
+            audit_event=("collection.undo", f"collection={collection or '*'}"),
         )
-        self._store.log_event(
-            home_id,
-            "collection.undo",
-            f"reason={outcome.reason}",
-            now_s=now,
-            deadline_s=self._deadline_s,
-        )
-        return outcome
+        return self._store.undo_request(home_id, req, deadline_s=self._deadline_s)
 
     def put_kv(self, home_id: str, namespace: str, key: str, value: str) -> None:
         self._check_active(home_id)
@@ -116,7 +100,7 @@ class RecordsService:
         return self._store.read_events(home_id, deadline_s=self._deadline_s)
 
     def erase_home(self, home_id: str) -> None:
-        self._erased.add(home_id)
+        self._store.erase_home(home_id, deadline_s=self._deadline_s)
 
     def is_erased(self, home_id: str) -> bool:
-        return home_id in self._erased
+        return self._store.is_home_erased(home_id, deadline_s=self._deadline_s)

@@ -1,5 +1,6 @@
 """Storage port and in-memory fake (PRT-1, PRT-2)."""
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -12,6 +13,11 @@ from harness.ports.errors import (
 )
 
 
+def normalize_fold(text: str) -> str:
+    """NFC-normalize and casefold text for language-safe deduplication."""
+    return unicodedata.normalize("NFC", text).casefold()
+
+
 @dataclass(frozen=True)
 class AppendRequest:
     """Parameters for appending one entry to a collection."""
@@ -21,6 +27,7 @@ class AppendRequest:
     dedupe: bool
     receipt_id: str
     now_s: float
+    audit_event: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -31,6 +38,18 @@ class EditRequest:
     entry_id: str
     new_value: str
     now_s: float
+    audit_event: tuple[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class UndoRequest:
+    """Parameters for undoing an entry with optional collection scope and atomic audit."""
+
+    receipt_id: str
+    now_s: float
+    max_age_s: float
+    collection: str = ""
+    audit_event: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +62,7 @@ class StoredEntry:
     receipt_id: str
     created_at: float
     modified_at: float
+    revision: int = 1
 
 
 @dataclass(frozen=True)
@@ -102,6 +122,10 @@ class StorePort(Protocol):
         deadline_s: float,
     ) -> UndoOutcome: ...
 
+    def undo_request(
+        self, home_id: str, request: UndoRequest, *, deadline_s: float
+    ) -> UndoOutcome: ...
+
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None: ...
@@ -118,6 +142,10 @@ class StorePort(Protocol):
 
     def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]: ...
 
+    def erase_home(self, home_id: str, *, deadline_s: float) -> bool: ...
+
+    def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool: ...
+
 
 class FakeStore:
     """In-memory per-home isolated fake storage."""
@@ -130,6 +158,7 @@ class FakeStore:
         self._entries: dict[str, list[StoredEntry]] = {}
         self._kv: dict[str, dict[tuple[str, str], str]] = {}
         self._events: dict[str, list[AuditEvent]] = {}
+        self._erased: set[str] = set()
         self._seq = 0
 
     def _guard(self, deadline_s: float, *, writing: bool = False) -> None:
@@ -138,22 +167,26 @@ class FakeStore:
         if writing and self.fail_full:
             raise StorageFullError("storage is full")
 
+    def _record_event(self, home_id: str, event_type: str, detail: str, now_s: float) -> None:
+        self._seq += 1
+        event = AuditEvent(
+            event_id=f"ev-{self._seq}", event_type=event_type, detail=detail, created_at=now_s
+        )
+        self._events.setdefault(home_id, []).append(event)
+
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
     ) -> WriteOutcome:
         self._guard(deadline_s, writing=True)
         bucket = self._entries.setdefault(home_id, [])
+        folded = normalize_fold(request.value)
         for existing in bucket:
             if existing.receipt_id == request.receipt_id:
                 return WriteOutcome(
                     added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
                 )
             same_col = existing.collection == request.collection
-            if (
-                request.dedupe
-                and same_col
-                and existing.value.casefold() == request.value.casefold()
-            ):
+            if request.dedupe and same_col and normalize_fold(existing.value) == folded:
                 return WriteOutcome(
                     added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
                 )
@@ -166,8 +199,13 @@ class FakeStore:
             receipt_id=request.receipt_id,
             created_at=request.now_s,
             modified_at=request.now_s,
+            revision=1,
         )
         bucket.append(entry)
+        if request.audit_event is not None:
+            self._record_event(
+                home_id, request.audit_event[0], request.audit_event[1], request.now_s
+            )
         return WriteOutcome(added=True, entry_id=entry_id, receipt_id=request.receipt_id)
 
     def list_entries(
@@ -188,7 +226,12 @@ class FakeStore:
                     receipt_id=entry.receipt_id,
                     created_at=entry.created_at,
                     modified_at=request.now_s,
+                    revision=entry.revision + 1,
                 )
+                if request.audit_event is not None:
+                    self._record_event(
+                        home_id, request.audit_event[0], request.audit_event[1], request.now_s
+                    )
                 return True
         return False
 
@@ -201,18 +244,35 @@ class FakeStore:
         max_age_s: float,
         deadline_s: float,
     ) -> UndoOutcome:
+        return self.undo_request(
+            home_id,
+            UndoRequest(receipt_id=receipt_id, now_s=now_s, max_age_s=max_age_s),
+            deadline_s=deadline_s,
+        )
+
+    def undo_request(self, home_id: str, request: UndoRequest, *, deadline_s: float) -> UndoOutcome:
         self._guard(deadline_s, writing=True)
         bucket = self._entries.get(home_id, [])
+        outcome = UndoOutcome(undone=False, reason="missing")
         for idx, entry in enumerate(bucket):
-            if entry.receipt_id != receipt_id:
+            if entry.receipt_id != request.receipt_id:
                 continue
-            if now_s - entry.created_at > max_age_s:
-                return UndoOutcome(undone=False, reason="expired")
-            if entry.modified_at != entry.created_at:
-                return UndoOutcome(undone=False, reason="changed")
+            if request.collection and entry.collection != request.collection:
+                outcome = UndoOutcome(undone=False, reason="wrong_collection")
+                break
+            if request.now_s - entry.created_at > request.max_age_s:
+                outcome = UndoOutcome(undone=False, reason="expired")
+                break
+            if entry.revision != 1:
+                outcome = UndoOutcome(undone=False, reason="changed")
+                break
             bucket.pop(idx)
-            return UndoOutcome(undone=True, reason="removed")
-        return UndoOutcome(undone=False, reason="missing")
+            outcome = UndoOutcome(undone=True, reason="removed")
+            break
+        if request.audit_event is not None:
+            detail = f"{request.audit_event[1]} reason={outcome.reason}"
+            self._record_event(home_id, request.audit_event[0], detail, request.now_s)
+        return outcome
 
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
@@ -232,12 +292,21 @@ class FakeStore:
         self, home_id: str, event_type: str, detail: str, *, now_s: float, deadline_s: float
     ) -> None:
         self._guard(deadline_s, writing=True)
-        self._seq += 1
-        event = AuditEvent(
-            event_id=f"ev-{self._seq}", event_type=event_type, detail=detail, created_at=now_s
-        )
-        self._events.setdefault(home_id, []).append(event)
+        self._record_event(home_id, event_type, detail, now_s)
 
     def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]:
         self._guard(deadline_s)
         return list(self._events.get(home_id, []))
+
+    def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        self._guard(deadline_s, writing=True)
+        existed = home_id in self._entries or home_id in self._kv or home_id in self._events
+        self._entries.pop(home_id, None)
+        self._kv.pop(home_id, None)
+        self._events.pop(home_id, None)
+        self._erased.add(home_id)
+        return existed
+
+    def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool:
+        self._guard(deadline_s)
+        return home_id in self._erased

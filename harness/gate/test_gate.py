@@ -3,6 +3,7 @@
 from typing import Literal
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
+from harness.gate import gate as gate_mod
 from harness.gate.gate import Gate, GateRequest
 from harness.ports.clock import FakeClock
 from harness.ports.storage import FakeStore
@@ -14,7 +15,7 @@ def _item(
     item_id: str,
     *,
     kind: Literal["skill", "guide", "mcp", "pack", "part"] = "skill",
-    forbidden: list[Literal["equipment", "gas", "locks", "money"]] | None = None,
+    action: str = "collection.add",
 ) -> Item:
     return Item(
         format="homie.item/1",
@@ -23,8 +24,7 @@ def _item(
         version="1.0.0",
         title=item_id,
         needs_parts=["mic"],
-        forbidden_domains=forbidden or [],
-        abilities=[ItemAbilitiesItem(id=f"{item_id}.add", action="collection.add")],
+        abilities=[ItemAbilitiesItem(id=f"{item_id}.act", action=action)],
     )
 
 
@@ -36,132 +36,203 @@ def _setup() -> tuple[Registry, Gate]:
 
 def test_gate1_equipment_gas_locks_and_money_are_always_refused() -> None:
     registry, gate = _setup()
-    for domain in ("equipment", "gas", "locks", "money"):
-        item_id = f"bad.{domain}"
-        registry.install("home-alpha", _item(item_id, forbidden=[domain]))
+    unsafe_actions: tuple[tuple[str, Literal["skill", "mcp"]], ...] = (
+        ("equipment.start", "skill"),
+        ("gas.open", "mcp"),
+        ("locks.unlock", "skill"),
+        ("money.transfer", "mcp"),
+    )
+    for action, kind in unsafe_actions:
+        item_id = f"bad.{action}"
+        registry.install("home-alpha", _item(item_id, kind=kind, action=action))
         registry.switch_on("home-alpha", item_id)
-        approval = gate.issue_approval("home-alpha", "home", "d1", expires_at=500.0)
+        approval = gate.issue_approval(
+            gate_mod.ApprovalGrant("home-alpha", item_id, f"{item_id}.act", "home", "d1", 500.0)
+        )
         req = GateRequest(
             home_id="home-alpha",
             patch_parts=("mic",),
             item_id=item_id,
-            ability_id=f"{item_id}.add",
+            ability_id=f"{item_id}.act",
             payload_digest="d1",
             now_s=100.0,
+            private=False,
+            after_outside_text=False,
             approval_id=approval,
         )
         decision = gate.decide(req)
         assert decision.verdict == "no"
-        assert decision.reason == "forbidden_domain"
+        assert decision.reason == "forbidden_action"
 
 
 def test_gate2_anything_not_listed_is_refused() -> None:
     registry, gate = _setup()
     registry.install("home-alpha", _item("demo.list"))
-    # Disabled item refused.
-    req = GateRequest("home-alpha", ("mic",), "demo.list", "demo.list.add", "d1", 100.0)
+    req = GateRequest(
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        "d1",
+        100.0,
+        private=False,
+        after_outside_text=False,
+    )
     assert gate.decide(req).verdict == "no"
 
     registry.switch_on("home-alpha", "demo.list")
-    # Allowed on home-alpha with mic; refused on home-beta, missing part, or unknown ability.
     assert gate.decide(req).verdict == "yes"
-    assert (
-        gate.decide(
-            GateRequest("home-beta", ("mic",), "demo.list", "demo.list.add", "d1", 100.0)
-        ).verdict
-        == "no"
-    )
-    assert (
-        gate.decide(
-            GateRequest("home-alpha", ("light",), "demo.list", "demo.list.add", "d1", 100.0)
-        ).verdict
-        == "no"
-    )
-    assert (
-        gate.decide(
-            GateRequest("home-alpha", ("mic",), "demo.list", "demo.list.unknown", "d1", 100.0)
-        ).verdict
-        == "no"
-    )
+    # Missing privacy/outside-text facts fail closed (GATE-2 / GATE-3).
+    missing_facts = GateRequest("home-alpha", ("mic",), "demo.list", "demo.list.act", "d1", 100.0)
+    assert gate.decide(missing_facts).verdict == "no"
+    assert gate.decide(missing_facts).reason == "missing_fact"
+    for bad in [
+        GateRequest(
+            "home-beta",
+            ("mic",),
+            "demo.list",
+            "demo.list.act",
+            "d1",
+            100.0,
+            private=False,
+            after_outside_text=False,
+        ),
+        GateRequest(
+            "home-alpha",
+            ("light",),
+            "demo.list",
+            "demo.list.act",
+            "d1",
+            100.0,
+            private=False,
+            after_outside_text=False,
+        ),
+        GateRequest(
+            "home-alpha",
+            ("mic",),
+            "demo.list",
+            "demo.list.unknown",
+            "d1",
+            100.0,
+            private=False,
+            after_outside_text=False,
+        ),
+    ]:
+        assert gate.decide(bad).verdict == "no"
 
 
 def test_gate3_private_at_shared_patch_goes_to_phone_unless_shared() -> None:
     registry, gate = _setup()
-    registry.install("home-alpha", _item("demo.list"))
+    registry.install("home-alpha", _item("demo.list", action="collection.add"))
     registry.switch_on("home-alpha", "demo.list")
+    registry.install("home-alpha", _item("demo.read", action="collection.list"))
+    registry.switch_on("home-alpha", "demo.read")
 
     shared = GateRequest(
-        "home-alpha", ("mic",), "demo.list", "demo.list.add", "d1", 100.0, private=True
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        "d1",
+        100.0,
+        private=True,
+        after_outside_text=False,
     )
     assert gate.decide(shared).verdict == "no"
     assert gate.decide(shared).reason == "private_to_phone"
+
+    # Even a personal patch (patch_shared=False) may save private data, never read it back.
+    personal_save = GateRequest(
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        "d1",
+        100.0,
+        private=True,
+        patch_shared=False,
+        after_outside_text=False,
+    )
+    assert gate.decide(personal_save).verdict == "yes"
+    personal_read = GateRequest(
+        "home-alpha",
+        ("mic",),
+        "demo.read",
+        "demo.read.act",
+        "d1",
+        100.0,
+        private=True,
+        patch_shared=False,
+        after_outside_text=False,
+    )
+    assert gate.decide(personal_read).verdict == "no"
+    assert gate.decide(personal_read).reason == "private_to_phone"
 
     allowed = GateRequest(
         "home-alpha",
         ("mic",),
         "demo.list",
-        "demo.list.add",
+        "demo.list.act",
         "d1",
         100.0,
         private=True,
         shared_this_answer=True,
+        after_outside_text=False,
     )
     assert gate.decide(allowed).verdict == "yes"
 
 
 def test_gate4_approval_covers_exact_payload_receiver_once_before_expiry() -> None:
     registry, gate = _setup()
-    registry.install("home-alpha", _item("demo.mcp", kind="mcp"))
-    registry.switch_on("home-alpha", "demo.mcp")
+    mcp_item = Item(
+        format="homie.item/1",
+        id="demo.mcp",
+        kind="mcp",
+        version="1.0.0",
+        title="demo.mcp",
+        needs_parts=["mic"],
+        abilities=[
+            ItemAbilitiesItem(id="demo.mcp.add", action="collection.add"),
+            ItemAbilitiesItem(id="demo.mcp.undo", action="collection.undo"),
+        ],
+    )
+    for home in ("home-alpha", "home-beta"):
+        registry.install(home, mcp_item)
+        registry.switch_on(home, "demo.mcp")
+    registry.install("home-alpha", _item("other.mcp", kind="mcp"))
+    registry.switch_on("home-alpha", "other.mcp")
 
-    approval = gate.issue_approval("home-alpha", "target-1", "digest-exact", expires_at=200.0)
-    # Wrong payload, wrong receiver, wrong home, or expired all stay "ask".
-    for bad in [
-        GateRequest(
-            "home-alpha",
-            ("mic",),
-            "demo.mcp",
-            "demo.mcp.add",
-            "digest-other",
-            150.0,
-            approval_id=approval,
-            receiver="target-1",
-        ),
-        GateRequest(
-            "home-alpha",
-            ("mic",),
-            "demo.mcp",
-            "demo.mcp.add",
-            "digest-exact",
-            150.0,
-            approval_id=approval,
-            receiver="target-2",
-        ),
-        GateRequest(
-            "home-alpha",
-            ("mic",),
-            "demo.mcp",
-            "demo.mcp.add",
-            "digest-exact",
-            250.0,
-            approval_id=approval,
-            receiver="target-1",
-        ),
-    ]:
-        assert gate.decide(bad).verdict == "ask"
+    grant = gate_mod.ApprovalGrant("home-alpha", "demo.mcp", "demo.mcp.add", "t1", "d-ok", 200.0)
+    apr = gate.issue_approval(grant)
+    bad_cases = [
+        ("home-alpha", "demo.mcp", "demo.mcp.add", "d-other", 150.0, "t1"),
+        ("home-alpha", "demo.mcp", "demo.mcp.add", "d-ok", 150.0, "t2"),
+        ("home-beta", "demo.mcp", "demo.mcp.add", "d-ok", 150.0, "t1"),
+        ("home-alpha", "demo.mcp", "demo.mcp.undo", "d-ok", 150.0, "t1"),
+        ("home-alpha", "other.mcp", "other.mcp.act", "d-ok", 150.0, "t1"),
+        ("home-alpha", "demo.mcp", "demo.mcp.add", "d-ok", 250.0, "t1"),
+    ]
+    for home, iid, aid, digest, now_s, rcv in bad_cases:
+        req = GateRequest(
+            home, ("mic",), iid, aid, digest, now_s, False, True, False, False, apr, rcv
+        )
+        assert gate.decide(req).verdict == "ask"
 
     good = GateRequest(
         "home-alpha",
         ("mic",),
         "demo.mcp",
         "demo.mcp.add",
-        "digest-exact",
+        "d-ok",
         150.0,
-        approval_id=approval,
-        receiver="target-1",
+        False,
+        True,
+        False,
+        False,
+        apr,
+        "t1",
     )
     assert gate.decide(good).verdict == "yes"
-    # Second use of the same approval is refused (asks again).
     assert gate.decide(good).verdict == "ask"
 
 
@@ -171,7 +242,14 @@ def test_gate5_after_outside_text_any_change_needs_approval() -> None:
     registry.switch_on("home-alpha", "demo.list")
 
     req = GateRequest(
-        "home-alpha", ("mic",), "demo.list", "demo.list.add", "d1", 100.0, after_outside_text=True
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        "d1",
+        100.0,
+        private=False,
+        after_outside_text=True,
     )
     assert gate.decide(req).verdict == "ask"
 
@@ -179,10 +257,19 @@ def test_gate5_after_outside_text_any_change_needs_approval() -> None:
 def test_gate6_no_item_can_widen_a_permission() -> None:
     registry, gate = _setup()
     registry.install("home-alpha", _item("demo.list"))
-    # Even with an approval, an unenabled item cannot execute.
-    approval = gate.issue_approval("home-alpha", "home", "d1", expires_at=500.0)
+    approval = gate.issue_approval(
+        gate_mod.ApprovalGrant("home-alpha", "demo.list", "demo.list.act", "home", "d1", 500.0)
+    )
     req = GateRequest(
-        "home-alpha", ("mic",), "demo.list", "demo.list.add", "d1", 100.0, approval_id=approval
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        "d1",
+        100.0,
+        private=False,
+        after_outside_text=False,
+        approval_id=approval,
     )
     assert gate.decide(req).verdict == "no"
 
@@ -191,5 +278,19 @@ def test_gate7_identical_inputs_give_identical_decision() -> None:
     registry, gate = _setup()
     registry.install("home-alpha", _item("demo.list"))
     registry.switch_on("home-alpha", "demo.list")
-    req = GateRequest("home-alpha", ("mic",), "demo.list", "demo.list.add", "d1", 100.0)
-    assert gate.decide(req) == gate.decide(req)
+    digest = gate_mod.compute_payload_digest("demo.list", "demo.list.act", "x")
+    req = GateRequest(
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        digest,
+        100.0,
+        private=False,
+        after_outside_text=False,
+    )
+    first = gate.decide(req)
+    second = gate.decide(req)
+    assert first == second
+    assert first.decision_id
+    assert first.decision_id != second.decision_id

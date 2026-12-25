@@ -1,7 +1,8 @@
 """Homie runtime wiring: front door, planner, gate, runner, and delivery (APP-1, APP-2, HAR-3)."""
 
-import hashlib
-from collections.abc import Callable
+import argparse
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from typing import cast
 
 from aiohttp import web
@@ -13,11 +14,24 @@ from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.adapters.web.http_server import WebCallbacks, build_web_app
-from harness.app.settings import Settings
+from harness.adapters.web.http_server import (
+    HTTP_SERVICE_UNAVAILABLE,
+    HTTP_TOO_MANY_REQUESTS,
+    HTTP_UNAUTHORIZED,
+    HttpAuthError,
+    WebCallbacks,
+    build_web_app,
+)
+from harness.app.settings import Settings, load_settings
 from harness.delivery.delivery import DeliveryTarget, deliver
-from harness.front_door.door import FrontDoor, VerifiedCaller
-from harness.gate.gate import Gate, GateRequest
+from harness.front_door.door import (
+    FrontDoor,
+    FrontDoorUnavailableError,
+    RateLimitedError,
+    UnauthorizedError,
+    VerifiedCaller,
+)
+from harness.gate.gate import Gate, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
 from harness.ports.storage import StorePort
@@ -26,6 +40,7 @@ from harness.registry.registry import Registry
 from harness.runner.runner import RunInput, Runner, RunResult
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
+ServeFn = Callable[..., None]
 
 
 def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
@@ -36,6 +51,14 @@ def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunRes
     else:
         template = phrase.reply_done
     return template.replace("{entry}", value)
+
+
+def _translate_auth_error(exc: Exception) -> HttpAuthError:
+    if isinstance(exc, RateLimitedError):
+        return HttpAuthError(HTTP_TOO_MANY_REQUESTS, "rate_limited")
+    if isinstance(exc, FrontDoorUnavailableError):
+        return HttpAuthError(HTTP_SERVICE_UNAVAILABLE, "unavailable")
+    return HttpAuthError(HTTP_UNAUTHORIZED, "unauthorized")
 
 
 class HomieRuntime:
@@ -77,9 +100,10 @@ class HomieRuntime:
             )
             return deliver(raw, target).patch_answer
 
-        digest = hashlib.sha256(
-            f"{plan.item_id}:{plan.ability_id}:{plan.value}".encode()
-        ).hexdigest()
+        target_receipt_id = self._last_receipt.get(caller.home_id, "")
+        digest = compute_payload_digest(
+            plan.item_id, plan.ability_id, plan.value, target_receipt_id
+        )
         now = self._clock.now(deadline_s=1.0)
         decision = self.gate.decide(
             GateRequest(
@@ -89,6 +113,8 @@ class HomieRuntime:
                 ability_id=plan.ability_id,
                 payload_digest=digest,
                 now_s=now,
+                private=False,
+                after_outside_text=False,
             )
         )
         run_input = RunInput(
@@ -97,7 +123,8 @@ class HomieRuntime:
             request_id=request.request_id,
             payload_digest=digest,
             value=plan.value,
-            target_receipt_id=self._last_receipt.get(caller.home_id, ""),
+            target_receipt_id=target_receipt_id,
+            patch_id=caller.patch_id,
         )
         result = self.runner.run(decision, plan.ability, run_input)
         if result.status == "done" and result.receipt_id:
@@ -116,6 +143,16 @@ class HomieRuntime:
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
+        if self.stopped:
+            return Answer(
+                format="homie.answer/1",
+                request_id=request.request_id,
+                status="failed",
+                spoken="Server is stopping.",
+                shown="Server is stopping.",
+                signal="error",
+                language=request.language,
+            )
         self.in_flight += 1
         try:
             handler = self._custom_handler or self._run_pipeline
@@ -136,12 +173,18 @@ class HomieRuntime:
     def stop(self) -> None:
         self.stopped = True
 
-    def _pair_cb(self, msg: Pair) -> tuple[str, str]:
-        result = self.front_door.pair(msg)
+    def _pair_cb(self, msg: Pair, source: str) -> tuple[str, str]:
+        try:
+            result = self.front_door.pair(msg, source=source)
+        except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:
+            raise _translate_auth_error(exc) from None
         return result.patch_id, result.token
 
     def _verify_cb(self, token: str, source: str) -> object:
-        return self.front_door.verify(token, source=source)
+        try:
+            return self.front_door.verify(token, source=source)
+        except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:
+            raise _translate_auth_error(exc) from None
 
     def _hello_cb(self, caller: object, hello: Hello) -> object:
         return self.front_door.update_parts(
@@ -160,3 +203,23 @@ class HomieRuntime:
             on_stop=self.stop,
         )
         return build_web_app(callbacks)
+
+
+def run_cli(
+    argv: Sequence[str],
+    env: Mapping[str, str],
+    *,
+    serve: ServeFn | None = None,
+) -> None:
+    """Start the Homie server, optionally issuing a bootstrap pairing code."""
+    parser = argparse.ArgumentParser(prog="homie")
+    parser.add_argument("--issue-code", dest="issue_code", default="")
+    args = parser.parse_args(list(argv))
+    settings = load_settings(env)
+    runtime = HomieRuntime(settings)
+    home_id = str(args.issue_code).strip() or settings.bootstrap_home
+    if home_id:
+        code = runtime.front_door.issue_code(home_id)
+        sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
+        sys.stdout.flush()
+    (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)

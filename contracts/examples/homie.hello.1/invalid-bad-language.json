@@ -2,5 +2,6 @@
   "format": "homie.hello/1",
   "working_parts": [
     "light"
-  ]
+  ],
+  "language": "123"
 }
