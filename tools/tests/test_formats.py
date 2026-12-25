@@ -376,3 +376,20 @@ def test_tol1_two_parts_cannot_share_a_type_name(tmp_path: Path) -> None:
 
     with pytest.raises(formats.SchemaError):
         formats.make(tmp_path, schema(parts=parts, parts_item=part))
+
+
+def test_tol1_a_left_out_part_still_has_its_checked_type(tmp_path: Path) -> None:
+    part: dict[str, Any] = {
+        "type": "object",
+        "description": "P",
+        "properties": {"kind": text_field()},
+        "required": ["kind"],
+        "default": {"kind": "a"},
+    }
+    parts = {"type": "array", "description": "L", "maxItems": 1, "items": text_field()}
+    listed: dict[str, Any] = parts | {"items": {k: v for k, v in part.items() if k != "default"}}
+    listed["default"] = [{"kind": "b"}]
+
+    message = loaded(tmp_path, schema(one=part, many=listed)).model_validate({})
+
+    assert (message.one.kind, message.many[0].kind) == ("a", "b")
