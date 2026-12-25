@@ -43,9 +43,54 @@ jobs:
           cd trusted
           uv sync --locked
           uv run --locked python -m tools.checks all --root ../proposed --base "$BASE"
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.head_ref || github.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      - name: Build and smoke-test container when Dockerfile exists
+        run: |
+          if [ ! -f Dockerfile ]; then
+            echo "No Dockerfile yet; skipping container smoke test."
+            exit 0
+          fi
+          docker build -t openhomie:ci .
+          test "$(docker run --rm --entrypoint whoami openhomie:ci)" = "homie"
+          if out="$(docker run --rm openhomie:ci 2>&1)"; then
+            echo "Container unexpectedly started without HOMIE_MASTER_KEY"
+            exit 1
+          fi
+          echo "$out" | grep -q "HOMIE_MASTER_KEY"
+          vol="openhomie-ci-data"
+          docker volume create "$vol" >/dev/null
+          trap 'docker rm -f openhomie-ci >/dev/null 2>&1 || true; docker volume rm -f "$vol" >/dev/null 2>&1 || true' EXIT
+          for run in 1 2; do
+            docker run -d --name openhomie-ci -p 127.0.0.1:8080:8080 \
+              -v "$vol:/data" \
+              -e HOMIE_MASTER_KEY="ci-synthetic-master-key-0001" \
+              openhomie:ci >/dev/null
+            ok=0
+            for _ in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8080/health | grep -q '"ok"'; then
+                ok=1
+                break
+              fi
+              sleep 0.5
+            done
+            if [ "$ok" -ne 1 ]; then
+              docker logs openhomie-ci || true
+              exit 1
+            fi
+            docker rm -f openhomie-ci >/dev/null
+          done
+          echo "Container build, non-root check, APP-1 secret check, /health, and restart all passed."
   all-checks:
     if: always()
-    needs: [checks, baseline]
+    needs: [checks, baseline, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -53,3 +98,4 @@ jobs:
         run: |
           test "${{ needs.checks.result }}" = success
           test "${{ needs.baseline.result }}" = success
+          test "${{ needs.docker.result }}" = success
