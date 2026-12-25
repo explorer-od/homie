@@ -5,7 +5,7 @@ All of Homie’s intelligence. One program that runs on a home computer or in th
 | | |
 |---|---|
 | Level | **Core** |
-| Proof needed | 95% of lines run, 80% of deliberate bugs caught |
+| Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
 | State | Designed, not built |
 

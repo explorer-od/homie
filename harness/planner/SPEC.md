@@ -5,7 +5,7 @@ Works out which ability a request means.
 | | |
 |---|---|
 | Level | **Core** |
-| Proof needed | 95% of lines run, 80% of deliberate bugs caught |
+| Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
 | State | Designed, not built |
 

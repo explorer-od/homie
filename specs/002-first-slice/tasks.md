@@ -16,10 +16,10 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T02 · Message formats and samples
-- **State:** planned
+- **State:** blocked
 - **Holder:**
-- **Owner question:**
-- **Blocker:**
+- **Owner question:** Which is the source of a message format: Python types or schema files?
+- **Blocker:** decision 0011 and `contracts/SPEC.md` say formats are written once as Python types that produce the schema. `contracts/schemas` and `contracts/generated` say the schema files are the formats and types are made from them. Recommended: Python types in a new `contracts/formats` folder, schema files made from them.
 - **Merge receipt:**
 - **Rule:** CON-2, SCH-1, SCH-2, EXA-1, GEN-1 (from R2, R7)
 - **Folder:** contracts

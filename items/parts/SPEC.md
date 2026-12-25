@@ -5,7 +5,7 @@ Descriptions of sensors and outputs, by what they give.
 | | |
 |---|---|
 | Level | **Standard** |
-| Proof needed | 90% of lines run, 70% of deliberate bugs caught |
+| Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
 | State | Designed, not built |
 

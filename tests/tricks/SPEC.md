@@ -5,7 +5,7 @@ Attempts to get round the rules: other homes, private words, hidden orders and f
 | | |
 |---|---|
 | Level | **Core** |
-| Proof needed | 95% of lines run, 80% of deliberate bugs caught |
+| Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
 | State | Designed, not built |
 

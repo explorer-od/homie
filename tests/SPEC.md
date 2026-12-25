@@ -5,7 +5,7 @@ Tests that need more than one folder. Tests of a single folder live inside that 
 | | |
 |---|---|
 | Level | **Core** |
-| Proof needed | 95% of lines run, 80% of deliberate bugs caught |
+| Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
 | State | Designed, not built |
 
