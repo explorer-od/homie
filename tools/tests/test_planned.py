@@ -32,6 +32,16 @@ def test_tol1_a_listed_rule_waits_for_its_task(
     assert not untested(project(tmp_path, due, one, two))
 
 
+@pytest.mark.parametrize(
+    ("due", "one", "two"),
+    [("003/T01", "done", "planned"), ("003/T01", "planned", "building")],
+)
+def test_tol1_a_listed_rule_is_demanded_once_its_task_is_over(
+    tmp_path: Path, due: str, one: str, two: str
+) -> None:
+    assert untested(project(tmp_path, due, one, two))
+
+
 @pytest.mark.parametrize("due", ["003/T09", "004/T01", "soon"])
 def test_tol2_a_task_that_does_not_exist_is_refused(tmp_path: Path, due: str) -> None:
     project(tmp_path, due)
@@ -64,6 +74,13 @@ def test_tol1_the_list_may_not_grow_or_move_later(tmp_path: Path, new: dict[str,
     write(tmp_path, {"tools/planned.json": json.dumps(new)})
 
     assert "may only shrink" in str(history.check_weakened(Context(tmp_path, base)).findings)
+
+
+def test_tol1_an_entry_may_be_removed(tmp_path: Path) -> None:
+    base = new_repo(tmp_path, two_folders() | {"tools/planned.json": '{"GATE-1": "later"}'})
+    write(tmp_path, {"tools/planned.json": "{}"})
+
+    assert not history.check_weakened(Context(tmp_path, base)).findings
 
 
 def test_tol1_folder_rule_files_may_travel_with_the_checks(tmp_path: Path) -> None:
