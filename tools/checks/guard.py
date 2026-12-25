@@ -10,7 +10,16 @@ from pathlib import Path
 from tools.checks import repo
 from tools.checks.result import Context, Finding, Result
 
-PROTECTED = ("tools/", ".github/", "check", "CONSTITUTION.md", "AGENTS.md")
+PROTECTED = (
+    "tools/",
+    ".github/",
+    "check",
+    "pyproject.toml",
+    "uv.lock",
+    ".gitignore",
+    "CONSTITUTION.md",
+    "AGENTS.md",
+)
 FREE = ("specs/", "docs/")
 KEYS = re.compile(
     r"BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}"
