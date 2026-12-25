@@ -178,3 +178,7 @@ def test_tol1_the_branch_delivering_a_task_must_prove_it(tmp_path: Path) -> None
 def test_tol2_an_unclear_task_record_is_refused(tasks: str, problem: str) -> None:
     with pytest.raises(ValueError, match=problem):
         planned.states_of(tasks)
+
+
+def test_tol2_a_heading_that_is_not_a_task_needs_no_state() -> None:
+    assert planned.states_of("## Notes\nx\n\n## T01 · a\n- **State:** done\n") == {"T01": "done"}
