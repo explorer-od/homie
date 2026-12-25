@@ -7,7 +7,7 @@ Knows which home and which phone or patch is asking, from its key.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (patch pairing, key verification, revocation, per-source rate limits; family invites in a later slice) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** pair, sign_in, invite, remove, receive
+- **What others see:** issue_code, pair, verify, update_parts, remove
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 

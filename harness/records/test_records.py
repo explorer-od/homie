@@ -94,3 +94,80 @@ def test_rec6_another_homes_key_opens_nothing() -> None:
     records.add("home-alpha", "c1", "alpha-only", dedupe=False, receipt_id="r-1")
     assert records.read("home-beta", "c1") == []
     assert not records.undo("home-beta", "r-1").undone
+
+
+def test_rec2_atomic_write_and_audit_leaves_nothing_on_failure() -> None:
+    class LogFailingStore(FakeStore):
+        def log_event(
+            self,
+            home_id: str,
+            event_type: str,
+            detail: str,
+            *,
+            now_s: float,
+            deadline_s: float,
+        ) -> None:
+            raise StorageFullError(
+                f"disk full ({home_id}, {event_type}, {detail}, {now_s}, {deadline_s})"
+            )
+
+    store, clock = LogFailingStore(), FakeClock(100.0)
+    records = RecordsService(store, clock)
+    # RecordsService must write entry + audit atomically via AppendRequest.audit_event,
+    # never calling a separate log_event that could fail after the entry is already saved.
+    outcome = records.add("home-alpha", "c1", "item-a", dedupe=False, receipt_id="r-1")
+    assert outcome.added
+    assert [e.event_type for e in records.audit_events("home-alpha")] == ["collection.add"]
+    assert records.edit("home-alpha", "c1", outcome.entry_id, "item-a-edited")
+    assert [e.event_type for e in records.audit_events("home-alpha")] == [
+        "collection.add",
+        "collection.edit",
+    ]
+    undo = records.undo("home-alpha", "r-1")
+    assert not undo.undone
+    assert undo.reason == "changed"
+    assert [e.event_type for e in records.audit_events("home-alpha")] == [
+        "collection.add",
+        "collection.edit",
+        "collection.undo",
+    ]
+
+
+def test_rec3_undo_window_600s_same_tick_edit_and_collection_scope() -> None:
+    store, clock = FakeStore(), FakeClock(1000.0)
+    records = RecordsService(store, clock)
+    first = records.add("home-alpha", "c1", "one", dedupe=False, receipt_id="r-1")
+    records.add("home-alpha", "c2", "two", dedupe=False, receipt_id="r-2")
+    # Same-tick edit must refuse undo.
+    assert records.edit("home-alpha", "c1", first.entry_id, "one-edited")
+    assert not records.undo("home-alpha", "r-1").undone
+    # Undo at 599s must still succeed (proves 10-minute window, not 11s).
+    clock.advance(599.0)
+    # Wrong collection must refuse undo.
+    wrong_col = records.undo("home-alpha", "r-2", collection="c1")
+    assert not wrong_col.undone
+    assert wrong_col.reason == "wrong_collection"
+    # Right collection at 599s succeeds.
+    right_col = records.undo("home-alpha", "r-2", collection="c2")
+    assert right_col.undone
+    # Undo audit log must not contain the receipt id.
+    for ev in records.audit_events("home-alpha"):
+        assert "r-2" not in ev.detail
+
+
+def test_rec4_erase_persists_across_restart_and_blocks_writes() -> None:
+    store, clock = FakeStore(), FakeClock(300.0)
+    records = RecordsService(store, clock)
+    records.add("home-alpha", "c1", "secret-item", dedupe=False, receipt_id="r-1")
+    records.add("home-beta", "c1", "stays", dedupe=False, receipt_id="r-2")
+    records.erase_home("home-alpha")
+
+    # Simulate restart with a brand-new RecordsService over the same store.
+    restarted = RecordsService(store, clock)
+    assert restarted.is_erased("home-alpha")
+    assert not restarted.is_erased("home-beta")
+    with pytest.raises(StorageError):
+        restarted.read("home-alpha", "c1")
+    with pytest.raises(StorageError):
+        restarted.add("home-alpha", "c1", "new-after-erase", dedupe=False, receipt_id="r-3")
+    assert [e.value for e in restarted.read("home-beta", "c1")] == ["stays"]
