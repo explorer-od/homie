@@ -21,6 +21,8 @@ PROTECTED = (
     "AGENTS.md",
 )
 FREE = ("specs/", "docs/")
+# A folder's own rule files are not product code, so they may travel with the checks.
+RULE_FILES = ("/SPEC.md", "/AGENTS.md")
 KEYS = re.compile(
     r"BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}"
     r"|\bAKIA[0-9A-Z]{16}|\bsk-[A-Za-z0-9_-]{32,}|\bAIza[0-9A-Za-z_-]{35}"
@@ -66,6 +68,7 @@ def check_scope(context: Context) -> Result:
             problem = f"outside the folders of spec {number[1]}"
             findings.append(Finding("CON-9", path, problem, "remove it or write a spec for it"))
     others = [p for p in changed if not p.startswith((*PROTECTED, *FREE))]
+    others = [p for p in others if not p.endswith(RULE_FILES)]
     if others and any(p.startswith(PROTECTED) for p in changed):
         problem = "checks and product code changed together"
         fix = "change tools/, .github/ and rules in a change of its own"

@@ -7,7 +7,7 @@ import tokenize
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from tools.checks import quality, repo
+from tools.checks import planned, quality, repo
 from tools.checks.repo import GitError
 from tools.checks.result import Context, Finding, Result
 
@@ -154,12 +154,23 @@ def _limits(root: Path, base: str) -> list[Finding]:
     return found
 
 
+def _postponed(root: Path, base: str) -> list[Finding]:
+    """The list of waiting demands can only get shorter."""
+    before = _at(root, base, planned.LIST)
+    if not before:
+        return []
+    old = planned.parse(before)
+    moved = sorted(name for name, due in planned.load(root).items() if old.get(name) != due)
+    fix = "the list may only shrink; ask the owner"
+    return [Finding("CON-10", planned.LIST, f"{name} now waits longer", fix) for name in moved]
+
+
 def check_weakened(context: Context) -> Result:
     if not context.base:
         return Result("weakened tests", not_applicable="no base revision given (--base)")
     root, base = context.root, context.base
     repo.git(root, "rev-parse", "--verify", f"{base}^{{commit}}")
-    findings = _limits(root, base)
+    findings = _limits(root, base) + _postponed(root, base)
     changed = repo.git(root, "diff", "--name-only", "--no-renames", base).split()
     changed = sorted({*changed, *repo.git(root, "ls-files", "-o", "--exclude-standard").split()})
     for path in (p for p in changed if p.endswith(".py")):
