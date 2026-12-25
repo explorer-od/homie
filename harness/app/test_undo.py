@@ -10,6 +10,7 @@ from harness.app.runtime import HomieRuntime
 from harness.app.settings import Settings
 from harness.front_door.door import VerifiedCaller
 from harness.ports.clock import FakeClock
+from harness.ports.errors import StorageFullError
 from harness.ports.storage import FakeStore
 
 UNDO_WINDOW_S = 600.0
@@ -160,3 +161,35 @@ def test_rec3_first_run_install_and_enable_then_undo_survives_restart(tmp_path: 
     restarted = HomieRuntime(settings, store=store, clock=clock)
     assert say(restarted, "r4", "undo").status == "done"
     assert restarted.records.read("home-new", item.collections[0]) == []
+
+
+class _LosesUndoTargetOnce(FakeStore):
+    """Saves the entry, then fails once to note it as the undo target, like a cut power line."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cut = False
+
+    def put_kv(
+        self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
+    ) -> None:
+        if namespace == "undo_target" and self.cut:
+            self.cut = False
+            raise StorageFullError("cut before the undo target was saved")
+        super().put_kv(home_id, namespace, key, value, deadline_s=deadline_s)
+
+
+def test_rec3_a_retried_request_whose_answer_was_lost_can_be_undone(tmp_path: Path) -> None:
+    store = _LosesUndoTargetOnce()
+    runtime = _notes_runtime(tmp_path, store, FakeClock(100.0))
+    assert _say(runtime, "patch-a", "r1", "save soap").status == "done"
+    store.cut = True
+    assert _say(runtime, "patch-a", "r2", "save milk").status == "failed"
+    assert _notes(runtime) == ["soap", "milk"]
+
+    retry = _say(runtime, "patch-a", "r2", "save milk")
+    assert retry.status == "done"
+    assert _say(runtime, "patch-b", "r3", "save milk").status == "done"
+    undo = _say(runtime, "patch-a", "r4", "undo")
+    assert undo.status == "done"
+    assert _notes(runtime) == ["soap"]
