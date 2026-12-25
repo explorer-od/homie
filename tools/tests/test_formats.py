@@ -285,3 +285,46 @@ def test_tol2_a_comparison_that_did_not_happen_is_said(tmp_path: Path) -> None:
     formats.write_all(tmp_path)
 
     assert "not compared" in formats.check(Context(tmp_path)).examined
+
+
+INTEGER = {"type": "integer", "description": "N", "minimum": 1, "maximum": 2}
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        (text_field(minLength=2), "x"),
+        (text_field(maxLength=2), "xxx"),
+        (text_field(pattern="^a"), "b"),
+        (INTEGER, 0),
+        (INTEGER, 3),
+        ({"type": "boolean", "description": "B"}, "yes"),
+        ({"type": "array", "description": "L", "maxItems": 1, "items": INTEGER}, [1, 1]),
+        ({"type": "array", "description": "L", "minItems": 1, "maxItems": 2, "items": INTEGER}, []),
+    ],
+)
+def test_tol1_each_limit_is_enforced(tmp_path: Path, field: dict[str, Any], bad: object) -> None:
+    with pytest.raises(ValidationError):
+        loaded(tmp_path, schema(value=field)).model_validate({"value": bad})
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (schema(a=text_field(), b=text_field(default="")), schema(a=text_field())),
+        (schema(a=text_field(pattern="a")), schema(a=text_field(pattern="b"))),
+        (schema(a=text_field(enum=["a", "b"])), schema(a=text_field(enum=["a"]))),
+        (schema(a=INTEGER), schema(a=INTEGER | {"maximum": 1})),
+        (schema(a=INTEGER), schema(a=INTEGER | {"minimum": 2})),
+    ],
+)
+def test_tol1_each_kind_of_breaking_change_is_refused(
+    tmp_path: Path, old: dict[str, Any], new: dict[str, Any]
+) -> None:
+    write(tmp_path, {NAME: json.dumps(old)})
+    formats.write_all(tmp_path)
+    base = new_repo(tmp_path, {})
+    write(tmp_path, {NAME: json.dumps(new)})
+    formats.write_all(tmp_path)
+
+    assert "CON-1" in found(Context(tmp_path, base))
