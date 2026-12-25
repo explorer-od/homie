@@ -328,3 +328,28 @@ def test_tol1_each_kind_of_breaking_change_is_refused(
     formats.write_all(tmp_path)
 
     assert "CON-1" in found(Context(tmp_path, base))
+
+
+def test_tol1_a_file_named_in_another_script_is_still_compared(tmp_path: Path) -> None:
+    name = "contracts/schemas/homie.यादी.1.schema.json"
+    write(tmp_path, {name: json.dumps(schema())})
+    formats.write_all(tmp_path)
+    base = new_repo(tmp_path, {})
+    write(tmp_path, {name: json.dumps(schema(words=text_field(maxLength=4)))})
+    formats.write_all(tmp_path)
+
+    assert "CON-1" in found(Context(tmp_path, base))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        schema(words=text_field(enum=["a"], const="b")),
+        listing(text_field(default="a")),
+    ],
+)
+def test_tol1_a_setting_that_would_be_ignored_is_refused(
+    tmp_path: Path, content: dict[str, Any]
+) -> None:
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, content)
