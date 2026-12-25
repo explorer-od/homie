@@ -5,9 +5,9 @@ import keyword
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from tools.checks import repo
 from tools.checks.result import Context, Finding, Result
@@ -45,7 +45,10 @@ NEEDED = {
     "object": {"properties"},
 }
 # Names the made file already uses.
-TAKEN = {"BaseModel", "ConfigDict", "Field", "Literal"}
+TAKEN = {"Annotated", "BaseModel", "ConfigDict", "Field", "Literal"}
+# A field with one of these names would hide the type of the same name.
+BUILTINS = {"bool", "float", "int", "list", "str"}
+VALUES = {"string": str, "integer": int, "boolean": bool}
 # Words that say nothing about which messages are accepted.
 WORDS = {"description", "title", "$schema", "$id"}
 
@@ -69,13 +72,25 @@ def _check_node(node: Schema, where: str) -> str:
     missing = {word for word in needed if node.get(word) in (None, {})}
     if missing:
         raise SchemaError(f"{where}: needs {sorted(missing)}")
+    _check_values(node, kind, where)
     return kind
 
 
+def _check_values(node: Schema, kind: str, where: str) -> None:
+    if "enum" in node and "const" in node:
+        raise SchemaError(f"{where}: give enum or const, not both")
+    fixed: list[Any] = node.get("enum", [node["const"]] if "const" in node else [])
+    wrong = any(type(value) is not VALUES.get(kind) for value in fixed)
+    if wrong or ("enum" in node and not fixed):
+        raise SchemaError(f"{where}: the fixed values must be {kind} values")
+    for word in LIMITS:
+        if word in node and type(node[word]) not in ((str,) if word == "pattern" else (int, float)):
+            raise SchemaError(f"{where}: {word} has the wrong kind of value")
+
+
 def _name(name: str, where: str) -> str:
-    reserved = (
-        keyword.iskeyword(name) or name.startswith(("_", "model_")) or hasattr(BaseModel, name)
-    )
+    reserved = keyword.iskeyword(name) or name.startswith(("_", "model_"))
+    reserved = reserved or name in BUILTINS or hasattr(BaseModel, name)
     if not name.isidentifier() or reserved:
         raise SchemaError(f"{where}: {name!r} can't be used as a name")
     return name
@@ -90,8 +105,21 @@ def _type(node: Schema, label: str, classes: list[str]) -> str:
     if kind == "object":
         return _class(node, label, classes)
     if kind == "array":
-        return f"list[{_type(node['items'], f'{label}Item', classes)}]"
+        item: Schema = node["items"]
+        if "default" in item:
+            raise SchemaError(f"{label}: a list item can't have a default")
+        type_name = _type(item, f"{label}Item", classes)
+        limits = _limits(item)
+        if limits:
+            type_name = f"Annotated[{type_name}, Field({', '.join(limits)})]"
+        return f"list[{type_name}]"
     return SCALARS[kind]
+
+
+def _limits(node: Schema) -> list[str]:
+    if {"enum", "const"} & set(node):
+        return []
+    return [f"{LIMITS[word]}={node[word]!r}" for word in LIMITS if word in node]
 
 
 def _field(name: str, node: Schema, required: bool, type_name: str) -> str:
@@ -99,8 +127,7 @@ def _field(name: str, node: Schema, required: bool, type_name: str) -> str:
         raise SchemaError(f"{name}: an optional field needs a default, a required one none")
     options = [] if required else [f"default={node['default']!r}"]
     options.append(f"description={node['description']!r}")
-    if not {"enum", "const"} & set(node):
-        options += [f"{LIMITS[word]}={node[word]!r}" for word in LIMITS if word in node]
+    options += _limits(node)
     return f"    {name}: {type_name} = Field({', '.join(options)})"
 
 
@@ -108,6 +135,8 @@ def _class(node: Schema, label: str, classes: list[str]) -> str:
     if label in TAKEN or any(c.startswith(f"class {label}(") for c in classes):
         raise SchemaError(f"{label}: two types would get this name")
     required = set(node.get("required", []))
+    if not required <= set(node["properties"]):
+        raise SchemaError(f"{label}: requires a field it doesn't describe")
     fields: list[str] = []
     for name, child in node["properties"].items():
         type_name = _type(child, label + _name(name, label).title().replace("_", ""), classes)
@@ -135,10 +164,34 @@ def make(root: Path, schema: Schema) -> str:
         raise SchemaError("format: the whole message must be an object")
     _class(schema, _name(str(schema.get("title", "")), "title"), classes)
     body = "\n\n\n".join(classes)
-    typing = "from typing import Literal\n\n" if "Literal[" in body else ""
+    used = [word for word in ("Annotated", "Literal") if f"{word}[" in body]
+    typing = f"from typing import {', '.join(used)}\n\n" if used else ""
     head = '"""Made from a format file by tools/checks/formats.py. Do not edit."""\n\n'
     imports = f"{typing}from pydantic import BaseModel, ConfigDict, Field\n\n\n"
-    return _format(root, head + imports + body + "\n")
+    made = _format(root, head + imports + body + "\n")
+    _load(made)
+    return made
+
+
+def _load(made: str) -> None:
+    """Run the made code, so a format that can't work is found here and not by the server."""
+    space: dict[str, Any] = {}
+    try:
+        exec(made, space)
+        for value in list(space.values()):
+            if isinstance(value, type) and issubclass(value, BaseModel) and value is not BaseModel:
+                _check_defaults(value)
+    except Exception as error:
+        raise SchemaError(f"the made code does not work: {str(error)[:200]}") from error
+
+
+def _check_defaults(model: type[BaseModel]) -> None:
+    fields: Any = model.model_fields
+    annotated: Any = Annotated  # the type to check against is only known when running
+    for info in fields.values():
+        if not info.is_required():
+            adapter: TypeAdapter[Any] = TypeAdapter(annotated[info.annotation, info])
+            adapter.validate_python(info.default, strict=True)
 
 
 def _read(text: str) -> Schema:
@@ -198,7 +251,9 @@ def _compatible(context: Context) -> list[Finding]:
     if not context.base:
         return []
     root, base = context.root, context.base
-    names = repo.git(root, "ls-tree", "-r", "--name-only", base, "--", SOURCE).split()
+    # -z keeps a name in any script, or with a space, exactly as it is.
+    listed = repo.git(root, "ls-tree", "-r", "-z", "--name-only", base, "--", SOURCE)
+    names = listed.split("\0")
     found: list[Finding] = []
     for path in (p for p in names if p.endswith(SUFFIX)):
         old = _shape(_read(repo.git(root, "show", f"{base}:{path}")))
@@ -210,8 +265,23 @@ def _compatible(context: Context) -> list[Finding]:
     return found
 
 
-def _matches(root: Path) -> list[Finding]:
+def _unchecked(root: Path) -> list[Finding]:
+    """Format files that would be skipped, or share a made file with another."""
     found: list[Finding] = []
+    targets: set[str] = set()
+    for path in repo.files(root):
+        here = path.startswith(SOURCE) and path.endswith(".json")
+        if not here and not path.endswith(SUFFIX):
+            continue
+        if not (here and path.endswith(SUFFIX)) or _target(path) in targets:
+            fix = f"keep one file for each format, at {SOURCE}<name>{SUFFIX}"
+            found.append(Finding("SCH-1", path, "would not be checked", fix))
+        targets.add(_target(path))
+    return found
+
+
+def _matches(root: Path) -> list[Finding]:
+    found = _unchecked(root)
     wanted = {_target(path): path for path in _sources(root)}
     for target, path in wanted.items():
         try:
@@ -224,7 +294,8 @@ def _matches(root: Path) -> list[Finding]:
             found.append(Finding("GEN-1", target, "is not what the format file makes", fix))
     for path in repo.files(root):
         made_here = path.startswith(MADE) and path.endswith(".py") and not repo.is_test(path)
-        if made_here and path not in wanted and not path.endswith("__init__.py"):
+        empty = path.endswith("__init__.py") and not (root / path).read_text().strip()
+        if made_here and path not in wanted and not empty:
             found.append(Finding("GEN-1", path, "has no format file", "delete it"))
     return found
 
@@ -236,7 +307,8 @@ def check(context: Context) -> Result:
     findings = findings or _compatible(context)
     if not paths and not findings:
         return Result("formats", not_applicable="no schemas yet")
-    return Result("formats", tuple(findings), f"{len(paths)} format files")
+    compared = "" if context.base else ", not compared with an earlier version"
+    return Result("formats", tuple(findings), f"{len(paths)} format files{compared}")
 
 
 if __name__ == "__main__":

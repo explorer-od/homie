@@ -1,6 +1,7 @@
 """Contract schema, example, and round-trip tests (CON-2, CON-3, SCH-2, EXA-1)."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -26,22 +27,36 @@ MODELS: dict[str, Any] = {
 }
 
 INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1")
-FORBIDDEN_FIELDS = {
+FORBIDDEN_SEGMENTS = {
     "home",
-    "home_id",
     "household",
-    "household_id",
     "actor",
-    "actor_id",
     "person",
-    "person_id",
     "user",
-    "user_id",
     "grant",
     "grants",
     "permission",
     "permissions",
     "role",
+}
+MIN_INVALID = 3
+
+# Exact (field_name, expected_error_type_prefix) for every invalid-<reason>.json sample.
+EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
+    "invalid-missing-code": ("code", "missing"),
+    "invalid-wrong-format": ("format", "literal_error"),
+    "invalid-empty-parts": ("parts", "too_short"),
+    "invalid-missing-working-parts": ("working_parts", "missing"),
+    "invalid-bad-language": ("language", "string_pattern_mismatch"),
+    "invalid-bad-working-parts": ("working_parts", "string_pattern_mismatch"),
+    "invalid-held-false": ("held", "literal_error"),
+    "invalid-empty-text": ("text", "string_too_short"),
+    "invalid-missing-request-id": ("request_id", "missing"),
+    "invalid-bad-status": ("status", "literal_error"),
+    "invalid-bad-signal": ("signal", "literal_error"),
+    "invalid-missing-id": ("id", "missing"),
+    "invalid-bad-kind": ("kind", "literal_error"),
+    "invalid-bad-version": ("version", "string_too_short"),
 }
 
 
@@ -57,9 +72,6 @@ def _property_names(node: dict[str, Any]) -> set[str]:
     if isinstance(items, dict):
         names |= _property_names(cast("dict[str, Any]", items))
     return names
-
-
-MIN_INVALID = 3
 
 
 def test_con2_every_format_has_one_valid_and_three_invalid_examples() -> None:
@@ -82,21 +94,20 @@ def test_exa1_each_sample_passes_or_fails_as_named() -> None:
         assert invalids, f"{fmt} invalid examples missing"
         for path in valids:
             data = json.loads(path.read_text())
-            parsed = model.model_validate(data)
-            assert parsed is not None
+            assert model.model_validate(data) is not None
         for path in invalids:
+            assert path.stem in EXPECTED_ERRORS, f"unmapped invalid sample: {path.name}"
+            expected_field, expected_type = EXPECTED_ERRORS[path.stem]
             data = json.loads(path.read_text())
-            reason = path.stem.removeprefix("invalid-").replace("-", "_")
             with pytest.raises(ValidationError) as exc_info:
                 model.model_validate(data)
             errors = exc_info.value.errors()
-            locations = {str(part) for err in errors for part in err["loc"]}
-            types = {err["type"] for err in errors}
-            tokens = {t for t in reason.split("_") if t}
-            matched = any(t in loc for t in tokens for loc in locations) or any(
-                t in et for t in tokens for et in types
+            exact = any(
+                expected_field in {str(part) for part in err["loc"]}
+                and err["type"] == expected_type
+                for err in errors
             )
-            assert matched, f"{path.name}: error {errors} did not match reason {reason!r}"
+            assert exact, f"{path.name}: expected ({expected_field}, {expected_type}), got {errors}"
 
 
 def test_con3_unknown_fields_are_kept() -> None:
@@ -114,5 +125,27 @@ def test_sch2_no_request_chooses_home_person_or_permission() -> None:
         schema_path = SCHEMAS / f"{fmt}.schema.json"
         assert schema_path.is_file(), f"missing schema {schema_path}"
         schema = json.loads(schema_path.read_text())
-        overlap = _property_names(schema) & FORBIDDEN_FIELDS
-        assert not overlap, f"{fmt} contains forbidden identity/permission fields: {overlap}"
+        props = _property_names(schema)
+        assert "patch_id" not in props, f"{fmt} must not declare patch_id (key decides identity)"
+        for name in props:
+            segments = set(re.split(r"[^a-z0-9]+", name.lower()))
+            assert not (segments & FORBIDDEN_SEGMENTS), f"{fmt} field {name!r} violates SCH-2"
+
+
+def test_con1_extensible_languages_parts_and_actions() -> None:
+    req = Request.model_validate(
+        {
+            "format": "homie.request/1",
+            "request_id": "r-ta",
+            "text": "வணக்கம்",
+            "held": True,
+            "language": "ta",
+        }
+    )
+    assert req.language == "ta"
+    hello = Hello.model_validate(
+        {"format": "homie.hello/1", "working_parts": ["mic", "scale"], "language": "ta"}
+    )
+    assert "scale" in hello.working_parts
+    item_schema = json.loads((SCHEMAS / "homie.item.1.schema.json").read_text())
+    assert "forbidden_domains" not in item_schema["properties"]

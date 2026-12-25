@@ -1,6 +1,6 @@
 """Made from a format file by tools/checks/formats.py. Do not edit."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +18,8 @@ class Pair(BaseModel):
         pattern="^[A-Za-z0-9-]+$",
     )
     label: str = Field(description="Short name chosen for the patch.", max_length=64, min_length=1)
-    parts: list[Literal["mic", "speaker", "screen", "light", "button", "buzzer"]] = Field(
+    parts: list[
+        Annotated[str, Field(max_length=32, min_length=1, pattern="^[a-z][a-z0-9_-]*$")]
+    ] = Field(
         description="Working input and output parts on the patch.", max_length=16, min_length=1
     )

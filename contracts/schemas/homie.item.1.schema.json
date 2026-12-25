@@ -42,8 +42,10 @@
       "default": [],
       "items": {
         "type": "string",
-        "description": "One required patch part.",
-        "enum": ["mic", "speaker", "screen", "light", "button", "buzzer"]
+        "description": "Required hardware part name.",
+        "minLength": 1,
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9_-]*$"
       }
     },
     "collections": {
@@ -56,17 +58,6 @@
         "description": "One collection name.",
         "minLength": 1,
         "maxLength": 64
-      }
-    },
-    "forbidden_domains": {
-      "type": "array",
-      "description": "Forbidden physical or money domains if any.",
-      "maxItems": 4,
-      "default": [],
-      "items": {
-        "type": "string",
-        "description": "One forbidden domain.",
-        "enum": ["equipment", "gas", "locks", "money"]
       }
     },
     "abilities": {
@@ -87,8 +78,10 @@
           },
           "action": {
             "type": "string",
-            "description": "Generic core action invoked by this ability.",
-            "enum": ["collection.add", "collection.list", "collection.undo"]
+            "description": "Core action name; gate allows only known safe actions.",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
           },
           "collection": {
             "type": "string",
@@ -113,12 +106,14 @@
               "properties": {
                 "language": {
                   "type": "string",
-                  "description": "Language code for this phrase.",
-                  "enum": ["en", "mr", "hi"]
+                  "description": "Language tag for this phrase.",
+                  "minLength": 2,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$"
                 },
                 "pattern": {
                   "type": "string",
-                  "description": "Regular expression pattern with named captures.",
+                  "description": "Valid regex pattern checked and bounded on load.",
                   "minLength": 1,
                   "maxLength": 200
                 },
