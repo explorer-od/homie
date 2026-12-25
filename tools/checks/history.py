@@ -156,17 +156,24 @@ def _limits(root: Path, base: str) -> list[Finding]:
 
 def _was_due(root: Path, base: str, due: str) -> bool:
     states: dict[str, str] = {}
-    for tasks in planned.task_lists(root, due):
-        states |= planned.states_of(_at(root, base, tasks.relative_to(root).as_posix()))
+    folder = f"specs/{due.partition('/')[0]}-"
+    for path in repo.git(root, "ls-tree", "-r", "--name-only", base, "specs/").splitlines():
+        if path.startswith(folder) and path.endswith("/tasks.md"):
+            states |= planned.states_of(_at(root, base, path))
     return planned.is_over(due.partition("/")[2], states)
 
 
 def _postponed(root: Path, base: str) -> list[Finding]:
     """The list of waiting demands can only get shorter, and a due one stays due."""
+    current = root / planned.LIST
+    if current.is_file() and not current.read_text().strip():
+        return [
+            Finding("CON-10", planned.LIST, "the list file is empty", "write {} if nothing waits")
+        ]
     before = _at(root, base, planned.LIST)
     if not before:
         return []
-    if not (root / planned.LIST).is_file():
+    if not current.is_file():
         fix = "keep it, empty if nothing waits"
         return [Finding("CON-10", planned.LIST, "the list was removed", fix)]
     old, new = planned.parse(before), planned.load(root)
