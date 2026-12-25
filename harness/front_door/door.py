@@ -5,6 +5,7 @@ import hmac
 import json
 import secrets
 from dataclasses import dataclass
+from typing import NoReturn
 
 from contracts.generated.homie_pair_1 import Pair
 from harness.ports.clock import ClockPort
@@ -56,6 +57,8 @@ class _CodeEntry:
 class FrontDoor:
     """Owns pairing codes, patch keys, revocation, and per-source rate limits."""
 
+    max_tracked_sources: int = 1024
+
     def __init__(
         self,
         records: RecordsService,
@@ -71,12 +74,14 @@ class FrontDoor:
         self._max_failures = max_failures
         self._lockout_s = lockout_s
         self._codes: dict[str, _CodeEntry] = {}
-        self._index: dict[str, tuple[str, str]] = {}
         self._failures: dict[str, tuple[int, float]] = {}
 
     @staticmethod
     def _digest(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def tracked_sources(self) -> tuple[str, ...]:
+        return tuple(self._failures)
 
     def issue_code(self, home_id: str) -> str:
         now = self._clock.now(deadline_s=1.0)
@@ -84,53 +89,33 @@ class FrontDoor:
         self._codes[code] = _CodeEntry(home_id=home_id, expires_at=now + self._code_ttl_s)
         return code
 
-    def pair(self, msg: Pair) -> PairingResult:
-        now = self._clock.now(deadline_s=1.0)
-        entry = self._codes.pop(msg.code, None)
-        if entry is None or now > entry.expires_at:
-            raise UnauthorizedError("unauthorized")
-        patch_id = f"patch-{secrets.token_hex(6)}"
-        token = secrets.token_urlsafe(24)
-        digest = self._digest(token)
-        payload = json.dumps({"label": msg.label, "parts": list(msg.parts), "digest": digest})
-        self._records.put_kv(entry.home_id, "patches", patch_id, payload)
-        self._index[digest] = (entry.home_id, patch_id)
-        return PairingResult(patch_id=patch_id, token=token, home_id=entry.home_id)
-
-    def _check_rate_limit(self, source: str, now: float) -> None:
+    def _fail_source(self, source: str, now: float) -> NoReturn:
         _count, until = self._failures.get(source, (0, 0.0))
         if until > now:
             raise RateLimitedError("too many failed attempts")
-        if until and now >= until:
-            self._failures.pop(source, None)
-
-    def _record_failure(self, source: str, now: float) -> None:
+        for key in [k for k, (_c, u) in self._failures.items() if u and now >= u]:
+            self._failures.pop(key, None)
+        if source not in self._failures and len(self._failures) >= self.max_tracked_sources:
+            self._failures.pop(next(iter(self._failures)), None)
         count, _ = self._failures.get(source, (0, 0.0))
         count += 1
-        until = now + self._lockout_s if count >= self._max_failures else 0.0
-        self._failures[source] = (count, until)
+        new_until = now + self._lockout_s if count >= self._max_failures else 0.0
+        self._failures[source] = (count, new_until)
+        raise UnauthorizedError("unauthorized")
 
-    def verify(self, token: str, *, source: str = "default") -> VerifiedCaller:
-        now = self._clock.now(deadline_s=1.0)
-        self._check_rate_limit(source, now)
-        candidate = self._digest(token)
-        matched: tuple[str, str] | None = None
-        for stored_digest, target in self._index.items():
-            if hmac.compare_digest(stored_digest, candidate):
-                matched = target
-        if matched is None:
-            self._record_failure(source, now)
-            raise UnauthorizedError("unauthorized")
-        home_id, patch_id = matched
+    def _lookup(self, candidate: str) -> VerifiedCaller | None:
         try:
+            idx_raw = self._records.get_kv("_system", "token_index", candidate)
+            if idx_raw is None:
+                return None
+            idx = json.loads(idx_raw)
+            home_id, patch_id = str(idx["home_id"]), str(idx["patch_id"])
             raw = self._records.get_kv(home_id, "patches", patch_id)
         except PortError:
             raise FrontDoorUnavailableError("harness needs attention") from None
-        if raw is None:
-            self._record_failure(source, now)
-            raise UnauthorizedError("unauthorized")
+        if raw is None or not hmac.compare_digest(str(idx["digest"]), candidate):
+            return None
         data = json.loads(raw)
-        self._failures.pop(source, None)
         return VerifiedCaller(
             home_id=home_id,
             patch_id=patch_id,
@@ -138,9 +123,39 @@ class FrontDoor:
             parts=tuple(str(p) for p in data["parts"]),
         )
 
+    def pair(self, msg: Pair, *, source: str = "default") -> PairingResult:
+        now = self._clock.now(deadline_s=1.0)
+        entry = self._codes.get(msg.code)
+        if entry is None or now > entry.expires_at:
+            self._codes.pop(msg.code, None)
+            self._fail_source(source, now)
+        patch_id = f"patch-{secrets.token_hex(6)}"
+        token = secrets.token_urlsafe(24)
+        digest = self._digest(token)
+        payload = json.dumps({"label": msg.label, "parts": list(msg.parts), "digest": digest})
+        index_val = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
+        try:
+            self._records.put_kv(entry.home_id, "patches", patch_id, payload)
+            self._records.put_kv("_system", "token_index", digest, index_val)
+        except PortError:
+            raise FrontDoorUnavailableError("harness needs attention") from None
+        self._codes.pop(msg.code, None)
+        self._failures.pop(source, None)
+        return PairingResult(patch_id=patch_id, token=token, home_id=entry.home_id)
+
+    def verify(self, token: str, *, source: str = "default") -> VerifiedCaller:
+        now = self._clock.now(deadline_s=1.0)
+        caller = self._lookup(self._digest(token))
+        if caller is None:
+            self._fail_source(source, now)
+        self._failures.pop(source, None)
+        return caller
+
     def update_parts(self, caller: VerifiedCaller, parts: list[str]) -> VerifiedCaller:
         raw = self._records.get_kv(caller.home_id, "patches", caller.patch_id)
-        data = json.loads(raw or "{}")
+        if raw is None:
+            raise UnauthorizedError("unauthorized")
+        data = json.loads(raw)
         data["parts"] = list(parts)
         self._records.put_kv(caller.home_id, "patches", caller.patch_id, json.dumps(data))
         return VerifiedCaller(
@@ -151,4 +166,9 @@ class FrontDoor:
         )
 
     def remove(self, home_id: str, patch_id: str) -> bool:
+        raw = self._records.get_kv(home_id, "patches", patch_id)
+        if raw is None:
+            return False
+        data = json.loads(raw)
+        self._records.delete_kv("_system", "token_index", str(data["digest"]))
         return self._records.delete_kv(home_id, "patches", patch_id)

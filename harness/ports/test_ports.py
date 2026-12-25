@@ -15,7 +15,7 @@ from harness.ports.contract_tests import (
 )
 from harness.ports.errors import PortError, PortTimeoutError, StorageFullError
 from harness.ports.patch_link import FakePatchLink, PatchLinkPort
-from harness.ports.storage import AppendRequest, FakeStore, StorePort
+from harness.ports.storage import AppendRequest, EditRequest, FakeStore, StorePort
 
 PORTS: tuple[type[object], ...] = (StorePort, ClockPort, PatchLinkPort)
 START_TIME = 50.0
@@ -85,3 +85,33 @@ def test_prt2_every_call_has_a_time_limit_and_named_failure() -> None:
         FakeStore().list_entries("home-a", "c", deadline_s=0.0)
     with pytest.raises(PortTimeoutError):
         FakePatchLink().is_connected("p1", deadline_s=0.0)
+
+
+def test_prt1_same_tick_edit_refuses_undo_and_cross_home_isolation() -> None:
+    store = FakeStore()
+    req = AppendRequest("col-1", "alpha", dedupe=True, receipt_id="r-1", now_s=100.0)
+    added = store.append_entry("home-1", req, deadline_s=1.0)
+    # Same-value in a different collection must NOT be deduped.
+    other_col = AppendRequest("col-2", "alpha", dedupe=True, receipt_id="r-2", now_s=100.0)
+    assert store.append_entry("home-1", other_col, deadline_s=1.0).added
+
+    # Edit at the exact same clock instant (100.0) must still bump revision and block undo.
+    assert store.edit_entry(
+        "home-1",
+        EditRequest("col-1", added.entry_id, "edited", now_s=100.0),
+        deadline_s=1.0,
+    )
+    # Cross-home edit must fail and leave home-1 intact.
+    assert not store.edit_entry(
+        "home-2",
+        EditRequest("col-1", added.entry_id, "hijacked", now_s=100.0),
+        deadline_s=1.0,
+    )
+    assert [e.value for e in store.list_entries("home-1", "col-1", deadline_s=1.0)] == ["edited"]
+    undo = store.undo_entry("home-1", "r-1", now_s=100.0, max_age_s=600.0, deadline_s=1.0)
+    assert not undo.undone
+    assert undo.reason == "changed"
+    # Erase home via StorePort.
+    assert store.erase_home("home-1", deadline_s=1.0)
+    assert store.is_home_erased("home-1", deadline_s=1.0)
+    assert not store.is_home_erased("home-2", deadline_s=1.0)

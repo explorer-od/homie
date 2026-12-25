@@ -94,7 +94,6 @@ async def _exercise_live_server(runtime: HomieRuntime, code_a: str, code_b: str)
             await ws_a.send_json(
                 {
                     "format": "homie.hello/1",
-                    "patch_id": creds_a["patch_id"],
                     "working_parts": ["mic", "light"],
                     "language": "en",
                 }
