@@ -139,3 +139,40 @@ def test_tol1_other_spec_files_are_not_read_as_task_lists(tmp_path: Path) -> Non
     base = new_repo(tmp_path, {})
 
     assert not history.check_weakened(Context(tmp_path, base)).findings
+
+
+def test_tol1_a_merged_task_is_over(tmp_path: Path) -> None:
+    assert untested(project(tmp_path, "003/T02", "done", "merged"))
+
+
+def test_tol1_a_merged_task_set_back_is_refused(tmp_path: Path) -> None:
+    project(tmp_path, "003/T02", "done", "merged")
+    base = new_repo(tmp_path, {})
+    write(tmp_path, {"specs/003-gate/tasks.md": TASKS.format(one="done", two="planned")})
+
+    assert "waits again" in str(history.check_weakened(Context(tmp_path, base)).findings)
+
+
+def test_tol1_the_branch_delivering_a_task_must_prove_it(tmp_path: Path) -> None:
+    project(tmp_path, "003/T02", "done", "planned")
+    new_repo(tmp_path, {})
+    git(tmp_path, "checkout", "-qb", "003/T02-b")
+
+    assert untested(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("tasks", "problem"),
+    [
+        ("## T01 · a\n- **Holder:** x\n", "T01 has no state"),
+        ("## T01 · a\n- **State:** typo\n", "T01 has the unknown state"),
+        (
+            "## T01 · a\n- **State:** done\n\n## T01 · b\n- **State:** planned\n",
+            "T01 is listed twice",
+        ),
+        ("## T01 · a\n- **State:** done\n- **State:** planned\n", "T01 has two states"),
+    ],
+)
+def test_tol2_an_unclear_task_record_is_refused(tasks: str, problem: str) -> None:
+    with pytest.raises(ValueError, match=problem):
+        planned.states_of(tasks)
