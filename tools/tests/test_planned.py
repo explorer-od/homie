@@ -131,3 +131,11 @@ def test_tol1_renaming_the_spec_folder_does_not_postpone_a_due_demand(tmp_path: 
     write(tmp_path, {"specs/003-door/tasks.md": TASKS.format(one="planned", two="planned")})
 
     assert "waits again" in str(history.check_weakened(Context(tmp_path, base)).findings)
+
+
+def test_tol1_other_spec_files_are_not_read_as_task_lists(tmp_path: Path) -> None:
+    project(tmp_path, "003/T01", "done")
+    write(tmp_path, {"specs/003-gate/spec.md": "x\n"})
+    base = new_repo(tmp_path, {})
+
+    assert not history.check_weakened(Context(tmp_path, base)).findings
