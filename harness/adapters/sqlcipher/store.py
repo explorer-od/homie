@@ -25,14 +25,20 @@ if TYPE_CHECKING:
 else:
     import sqlcipher3
 
+from harness.adapters.sqlcipher.files import (
+    MIN_MASTER_KEY_LEN,
+    SCHEMA_SQL,
+    check_deadline,
+    delete_files,
+    map_db_error,
+    write_mark,
+)
 from harness.ports.errors import (
     HomeErasedError,
     PortError,
-    PortTimeoutError,
     ReceiptConflictError,
     StorageCorruptError,
     StorageError,
-    StorageFullError,
 )
 from harness.ports.storage import (
     AppendRequest,
@@ -46,48 +52,6 @@ from harness.ports.storage import (
     audit_detail,
     normalize_fold,
 )
-
-MIN_MASTER_KEY_LEN = 16
-FILE_SUFFIXES = ("", "-wal", "-shm")
-
-SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS entries (
-    entry_id TEXT PRIMARY KEY,
-    collection TEXT NOT NULL,
-    value TEXT NOT NULL,
-    value_fold TEXT NOT NULL,
-    receipt_id TEXT NOT NULL UNIQUE,
-    created_at REAL NOT NULL,
-    modified_at REAL NOT NULL,
-    revision INTEGER NOT NULL DEFAULT 1
-);
-CREATE TABLE IF NOT EXISTS kv (
-    namespace TEXT NOT NULL,
-    key TEXT NOT NULL,
-    value TEXT NOT NULL,
-    PRIMARY KEY (namespace, key)
-);
-CREATE TABLE IF NOT EXISTS events (
-    event_id TEXT PRIMARY KEY,
-    event_type TEXT NOT NULL,
-    detail TEXT NOT NULL,
-    created_at REAL NOT NULL
-);
-"""
-
-
-def _check_deadline(deadline_s: float) -> None:
-    if deadline_s <= 0:
-        raise PortTimeoutError("storage deadline exceeded")
-
-
-def _map_db_error(exc: Exception) -> PortError:
-    msg = str(exc).lower()
-    if "full" in msg:
-        return StorageFullError("storage full")
-    if "locked" in msg or "busy" in msg:
-        return PortTimeoutError("storage busy")
-    return StorageCorruptError("storage file unreadable")
 
 
 def _insert_event(
@@ -108,19 +72,6 @@ def _insert_raw_event(
         "INSERT INTO events (event_id, event_type, detail, created_at) VALUES (?, ?, ?, ?)",
         (event_id, event_type, detail, now_s),
     )
-
-
-def _delete_files(path: Path) -> None:
-    for suffix in FILE_SUFFIXES:
-        Path(f"{path}{suffix}").unlink(missing_ok=True)
-
-
-def _fsync(path: Path, flags: int) -> None:
-    fd = os.open(path, flags, 0o600)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 class SqlCipherStore:
@@ -160,7 +111,7 @@ class SqlCipherStore:
         self, path: Path, key_hex: str, deadline_s: float, *, create: bool = True
     ) -> Generator[sqlcipher3.Connection]:
         """A keyed WAL connection; one that may not create opens the file read-write only."""
-        _check_deadline(deadline_s)
+        check_deadline(deadline_s)
         try:
             if create:
                 conn = sqlcipher3.connect(str(path), timeout=deadline_s)
@@ -175,7 +126,7 @@ class SqlCipherStore:
             finally:
                 conn.close()
         except sqlcipher3.DatabaseError as exc:
-            raise _map_db_error(exc) from None
+            raise map_db_error(exc) from None
 
     def _create_if_missing(self, path: Path, key_hex: str, deadline_s: float) -> None:
         """Make a home file whole under a private name, then link it into place."""
@@ -189,12 +140,12 @@ class SqlCipherStore:
             with suppress(FileExistsError):
                 os.link(draft, path)
         finally:
-            _delete_files(draft)
+            delete_files(draft)
 
     @contextmanager
     def _write(self, home_id: str, deadline_s: float) -> Generator[sqlcipher3.Connection]:
         """One serialized write transaction on a live home, or HomeErasedError."""
-        _check_deadline(deadline_s)
+        check_deadline(deadline_s)
         if self._is_marked(home_id):
             raise HomeErasedError("home has been erased")
         path, key_hex = self.db_path(home_id), self._home_key_hex(home_id)
@@ -212,12 +163,12 @@ class SqlCipherStore:
                 conn.execute("COMMIT")
         except PortError:
             if self._is_marked(home_id):
-                _delete_files(path)
+                delete_files(path)
                 raise HomeErasedError("home has been erased") from None
             raise
 
     def _readable(self, home_id: str, deadline_s: float) -> bool:
-        _check_deadline(deadline_s)
+        check_deadline(deadline_s)
         return not self._is_marked(home_id) and self.db_path(home_id).exists()
 
     @contextmanager
@@ -227,21 +178,9 @@ class SqlCipherStore:
         ) as conn:
             yield conn
 
-    def _mark_erased(self, home_id: str) -> None:
-        """Durably write the home's erase mark, or raise and leave the home as it was."""
-        mark = self._mark_path(home_id)
-        draft = mark.with_name(f".{mark.name}.{uuid.uuid4().hex}")
-        try:
-            _fsync(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
-            draft.replace(mark)
-            _fsync(self._data_dir, os.O_RDONLY)
-        except OSError:
-            draft.unlink(missing_ok=True)
-            raise StorageError("home could not be marked erased") from None
-
     def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
-        _check_deadline(deadline_s)
-        self._mark_erased(home_id)
+        check_deadline(deadline_s)
+        write_mark(self._mark_path(home_id), self._data_dir)
         path = self.db_path(home_id)
         existed = path.exists()
         if existed:
@@ -251,11 +190,11 @@ class SqlCipherStore:
                 self._session(path, self._home_key_hex(home_id), deadline_s, create=False) as conn,
             ):
                 conn.execute("BEGIN IMMEDIATE")
-        _delete_files(path)
+        delete_files(path)
         return existed
 
     def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool:
-        _check_deadline(deadline_s)
+        check_deadline(deadline_s)
         return self._is_marked(home_id)
 
     def append_entry(
@@ -326,7 +265,7 @@ class SqlCipherStore:
             ]
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
-        _check_deadline(deadline_s)
+        check_deadline(deadline_s)
         if not self._is_marked(home_id) and not self.db_path(home_id).exists():
             return False
         with self._write(home_id, deadline_s) as conn:
