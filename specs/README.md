@@ -34,6 +34,9 @@ Use one task heading per T-number. Keep fields on individual lines and use plain
 
 ## Order for the first version
 
+The numbers below are the first outline. [001](001-automatic-review/spec.md) became automatic review, and
+[002](002-first-slice/spec.md) is a thin first slice across several rows below.
+
 The speech test comes before all of this. It needs people and a phone, not this repo. If it fails, several specs below change.
 
 | Spec | What it delivers | Needs |
