@@ -45,6 +45,12 @@ def test_tol1_style_drift_is_refused(code: str, source: str) -> None:
     assert code in output
 
 
+def test_tol1_a_test_names_itself_and_may_assert() -> None:
+    source = HEAD + "def test_x() -> None:\n    assert True\n"
+
+    assert lint("harness/test_sample.py", source)[0] == 0
+
+
 @pytest.mark.parametrize(
     ("code", "source"),
     [
@@ -57,6 +63,14 @@ def test_tol1_an_exemption_does_not_reach_an_unrelated_tool(code: str, source: s
 
     assert status == 1
     assert code in output
+
+
+def test_tol1_a_test_may_start_a_server_and_use_seeded_data() -> None:
+    body = "import random\nimport subprocess\nimport sys\n\n\ndef test_x() -> None:\n"
+    body += "    seed = random.Random(1).random()\n"
+    body += "    subprocess.run([sys.executable, str(seed)], check=True)\n"
+
+    assert lint("harness/test_sample.py", HEAD + body)[0] == 0
 
 
 def test_tol1_the_gate_itself_refuses_a_bad_sample(tmp_path: Path) -> None:
