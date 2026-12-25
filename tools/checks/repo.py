@@ -1,0 +1,88 @@
+"""Shared reading of the repository: files, folders, git."""
+
+import ast
+import json
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SOURCE = {".py", ".ts", ".tsx", ".js", ".c", ".h", ".cpp", ".rs", ".go"}
+SKIP = {".git", ".venv", "__pycache__", "mutants", "node_modules", ".ruff_cache", ".pytest_cache"}
+MAP = "tools/boundaries.json"
+
+
+class GitError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Folder:
+    level: str
+    may_use: tuple[str, ...]
+    rules: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Policy:
+    folders: dict[str, Folder]
+    lines: dict[str, int | None]
+
+    def owner(self, path: str) -> str | None:
+        parts = path.split("/")[:-1]
+        for end in range(len(parts), 0, -1):
+            candidate = "/".join(parts[:end])
+            if candidate in self.folders:
+                return candidate
+        return None
+
+
+def parse_policy(text: str) -> Policy:
+    data: dict[str, Any] = json.loads(text)
+    folders = {
+        name: Folder(f["level"], tuple(f["may_use"]), tuple(f["rules"]))
+        for name, f in data["folders"].items()
+    }
+    lines = {name: level["lines"] for name, level in data["levels"].items()}
+    return Policy(folders, lines)
+
+
+def load_policy(root: Path) -> Policy:
+    return parse_policy((root / MAP).read_text())
+
+
+def git(root: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
+    if done.returncode:
+        raise GitError(done.stderr.strip() or f"git {args[0]} failed")
+    return done.stdout
+
+
+def files(root: Path) -> list[str]:
+    """Every file that could be committed, so ignored folders are never examined."""
+    if (root / ".git").exists():
+        listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        return sorted(f for f in listed.split("\0") if f and (root / f).is_file())
+    found = (p.relative_to(root) for p in root.rglob("*") if p.is_file())
+    return sorted(p.as_posix() for p in found if not SKIP.intersection(p.parts))
+
+
+def is_test(path: str) -> bool:
+    return Path(path).name.startswith("test_") and path.endswith(".py")
+
+
+def test_functions(source: str) -> dict[str, str]:
+    """Test name (Class::name for methods) to its syntax tree, ignoring layout."""
+    found: dict[str, str] = {}
+
+    def visit(body: list[ast.stmt], prefix: str) -> None:
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                visit(node.body, f"{prefix}{node.name}::")
+            elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                if re.match("test_", node.name):
+                    found[prefix + node.name] = ast.dump(node)
+
+    visit(ast.parse(source).body, "")
+    return found
