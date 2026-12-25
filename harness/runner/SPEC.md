@@ -7,7 +7,7 @@ Runs one ability at a time in its own closed-off process.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (in-process built-in collection actions with single-use gate verification; child-process/container isolation for extensions in a later slice) |
+| State | Built (in-process built-in collection actions with single-use gate verification; runs only the ability registered now under the approved ID and refuses a changed plan before touching records; receipts are a short hash of home, patch and request that fits the answer's 64-character receipt; child-process/container isolation for extensions in a later slice) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
