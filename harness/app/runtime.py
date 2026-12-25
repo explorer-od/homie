@@ -1,6 +1,7 @@
 """Homie runtime wiring: front door, planner, gate, runner, and delivery (APP-1, APP-2, HAR-3)."""
 
 import argparse
+import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from typing import cast
@@ -41,6 +42,7 @@ from harness.runner.runner import RunInput, Runner, RunResult
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
+UNDO_NAMESPACE = "undo_target"
 
 
 def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
@@ -84,7 +86,6 @@ class HomieRuntime:
         self.gate = Gate(self.registry)
         self.runner = Runner(self.records, self.registry, self._clock)
         self.planner = Planner(self.registry)
-        self._last_receipt: dict[str, str] = {}
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
@@ -100,7 +101,8 @@ class HomieRuntime:
             )
             return deliver(raw, target).patch_answer
 
-        target_receipt_id = self._last_receipt.get(caller.home_id, "")
+        undo_key = json.dumps([caller.patch_id, plan.item_id])
+        target_receipt_id = self.records.get_kv(caller.home_id, UNDO_NAMESPACE, undo_key) or ""
         digest = compute_payload_digest(
             plan.item_id, plan.ability_id, plan.value, target_receipt_id
         )
@@ -127,8 +129,8 @@ class HomieRuntime:
             patch_id=caller.patch_id,
         )
         result = self.runner.run(decision, plan.ability, run_input)
-        if result.status == "done" and result.receipt_id:
-            self._last_receipt[caller.home_id] = result.receipt_id
+        if result.added and result.receipt_id:
+            self.records.put_kv(caller.home_id, UNDO_NAMESPACE, undo_key, result.receipt_id)
         text = _reply_text(plan.phrase, plan.value, result)
         raw = Answer(
             format="homie.answer/1",
