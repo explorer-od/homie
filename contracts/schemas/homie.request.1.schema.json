@@ -30,8 +30,10 @@
     },
     "language": {
       "type": "string",
-      "description": "Language hint for matching known phrases.",
-      "enum": ["en", "mr", "hi"],
+      "description": "Language tag hint; server checks supported languages.",
+      "minLength": 2,
+      "maxLength": 8,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
       "default": "en"
     }
   }
