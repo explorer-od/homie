@@ -49,7 +49,12 @@ class Registry:
         self._homes[home_id] = loaded
         return loaded
 
-    def _persist(self, home_id: str, item_id: str, entry: _Entry, item_ids: set[str]) -> None:
+    def _persist(self, home_id: str, item_id: str, entry: _Entry, home: dict[str, _Entry]) -> None:
+        """Write the item record, then the index only if membership changes.
+
+        A record that the index does not list is never loaded, so a failure at
+        either write leaves the stored state equal to the unchanged in-memory one.
+        """
         meta = json.dumps(
             {
                 "item": entry.item.model_dump(),
@@ -59,6 +64,10 @@ class Registry:
             }
         )
         self._records.put_kv(home_id, "registry", item_id, meta)
+        if item_id not in home:
+            self._write_index(home_id, set(home) | {item_id})
+
+    def _write_index(self, home_id: str, item_ids: set[str]) -> None:
         self._records.put_kv(home_id, "registry_index", "items", json.dumps(sorted(item_ids)))
 
     def install(self, home_id: str, item: Item) -> str:
@@ -70,7 +79,7 @@ class Registry:
             enabled=False,
             ask_each_time=item.kind == "mcp",
         )
-        self._persist(home_id, item.id, entry, set(home) | {item.id})
+        self._persist(home_id, item.id, entry, home)
         home[item.id] = entry
         return digest
 
@@ -85,7 +94,7 @@ class Registry:
             enabled=True,
             ask_each_time=entry.ask_each_time,
         )
-        self._persist(home_id, item_id, updated, set(home))
+        self._persist(home_id, item_id, updated, home)
         home[item_id] = updated
         return True
 
@@ -100,7 +109,7 @@ class Registry:
             enabled=False,
             ask_each_time=entry.ask_each_time,
         )
-        self._persist(home_id, item_id, updated, set(home))
+        self._persist(home_id, item_id, updated, home)
         home[item_id] = updated
         return True
 
@@ -118,10 +127,10 @@ class Registry:
         home = self._home_map(home_id)
         if item_id not in home:
             return False
-        remaining = set(home) - {item_id}
-        self._records.delete_kv(home_id, "registry", item_id)
-        self._records.put_kv(home_id, "registry_index", "items", json.dumps(sorted(remaining)))
-        home.pop(item_id, None)
+        # One write commits the removal; the unlisted record is never loaded and
+        # is overwritten if the item is installed again.
+        self._write_index(home_id, set(home) - {item_id})
+        home.pop(item_id)
         return True
 
     def is_enabled(self, home_id: str, item_id: str) -> bool:

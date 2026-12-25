@@ -119,7 +119,8 @@ def test_adp1_sqlcipher_hardening_nukta_permissions_and_tombstone(tmp_path: Path
     assert home_key_a not in str(exc_info.value)
     assert home_key_b not in str(exc_info.value)
 
-    # Erase deletes file and persists durable tombstone across restart & backup restore (REC-4).
+    # Erase deletes the file and the mark survives a restart and a single home file put back
+    # from a backup (REC-4). Restoring a backup of the whole data folder comes with restore.
     assert store.erase_home("home-1", deadline_s=2.0)
     assert not store.db_path("home-1").exists()
     store.db_path("home-1").write_bytes(backup_bytes)

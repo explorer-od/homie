@@ -1,5 +1,7 @@
 """Tests for harness/planner (PLA-1 through PLA-4)."""
 
+import pytest
+
 from contracts.generated.homie_item_1 import (
     Item,
     ItemAbilitiesItem,
@@ -96,3 +98,104 @@ def test_pla4_stops_after_six_rounds() -> None:
     stopped = planner.plan("home-alpha", ("mic",), req, rounds=7)
     assert stopped.kind == "unsupported"
     assert "round" in stopped.question.lower()
+
+
+_DONE = {
+    "en": "Added {entry} to the list.",
+    "hi": "{entry} सूची में जोड़ दिया.",
+    "mr": "{entry} यादीत जोडले.",
+}
+_ADD = {
+    "en": r"^(?P<entry>.+?) is over$",
+    "hi": r"^(?P<entry>.+?) खत्म हो गया$",
+    "mr": r"^(?P<entry>.+?) संपली$",
+}
+
+
+def _item_in(item_id: str, language: str, pattern: str) -> Item:
+    phrase = ItemAbilitiesItemPhrasesItem(
+        language=language, pattern=pattern, reply_done=_DONE[language]
+    )
+    ability = ItemAbilitiesItem(
+        id=f"{item_id}.add", action="collection.add", collection="col-1", phrases=[phrase]
+    )
+    return _item(item_id, pattern).model_copy(update={"abilities": [ability]})
+
+
+def _lists_planner() -> Planner:
+    registry = _FakeRegistry()
+    for language, pattern in _ADD.items():
+        registry.add("home-alpha", _item_in(f"demo.{language}", language, pattern))
+    return Planner(registry)
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "entry"),
+    [
+        ("en", "Shampoo is over.", "Shampoo"),
+        ("en", "Shampoo is over!", "Shampoo"),
+        ("en", "Shampoo is over?", "Shampoo"),
+        ("en", "  Shampoo is over . ", "Shampoo"),
+        ("en", "Mr. Clean is over.", "Mr. Clean"),
+        ("hi", "शैम्पू खत्म हो गया।", "शैम्पू"),
+        ("hi", "शैम्पू खत्म हो गया ।", "शैम्पू"),
+        ("hi", "शैम्पू खत्म हो गया॥", "शैम्पू"),
+        ("hi", "शैम्पू खत्म हो गया!", "शैम्पू"),
+        ("mr", "साखर संपली.", "साखर"),
+        ("mr", "साखर संपली ।", "साखर"),
+        ("mr", "साखर संपली॥ ", "साखर"),
+    ],
+)
+def test_pla1_sentence_punctuation_is_ignored_and_never_stored(
+    language: str, text: str, entry: str
+) -> None:
+    req = Request(
+        format="homie.request/1", request_id="r5", text=text, held=True, language=language
+    )
+    outcome = _lists_planner().plan("home-alpha", ("mic",), req)
+    assert outcome.kind == "match"
+    assert outcome.item_id == f"demo.{language}"
+    assert outcome.value == entry
+    assert outcome.phrase is not None
+    assert outcome.phrase.reply_done.format(entry=outcome.value) == _DONE[language].format(
+        entry=entry
+    )
+
+
+def test_pla1_unsupported_reply_is_in_the_request_language() -> None:
+    planner = _lists_planner()
+    expected = {
+        "en": ("Turn on the fan.", "I can't do that yet."),
+        "hi": ("पंखा चालू करो।", "यह अभी संभव नहीं है."),
+        "mr": ("पंखा लाव.", "हे अजून शक्य नाही."),
+        "fr": ("Allume le ventilateur.", "I can't do that yet."),
+    }
+    for language, (text, reply) in expected.items():
+        req = Request(
+            format="homie.request/1", request_id="r6", text=text, held=True, language=language
+        )
+        outcome = planner.plan("home-alpha", ("mic",), req)
+        assert (outcome.kind, outcome.value, outcome.question) == ("unsupported", "", reply)
+        invented = planner.plan("home-alpha", ("mic",), req, model_pick=lambda _a: "fake.ability")
+        assert (invented.kind, invented.value, invented.question) == ("unsupported", "", reply)
+
+
+def test_pla2_question_is_in_the_request_language() -> None:
+    registry = _FakeRegistry()
+    for name in ("demo.one", "demo.two"):
+        registry.add("home-alpha", _item_in(name, "hi", _ADD["hi"]))
+    req = Request(
+        format="homie.request/1",
+        request_id="r7",
+        text="चीनी खत्म हो गया।",
+        held=True,
+        language="hi",
+    )
+    outcome = Planner(registry).plan("home-alpha", ("mic",), req)
+    assert (outcome.kind, outcome.question) == ("ask", "आपका मतलब कौन सा था?")
+
+
+def test_pla4_stop_message_is_in_the_request_language() -> None:
+    req = Request(format="homie.request/1", request_id="r8", text="कुछ भी", held=True, language="mr")
+    stopped = Planner(_FakeRegistry()).plan("home-alpha", ("mic",), req, rounds=7)
+    assert (stopped.kind, stopped.question) == ("unsupported", "जास्तीत जास्त फेऱ्यांनंतर थांबवले.")

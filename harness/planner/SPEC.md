@@ -13,7 +13,8 @@ The rules of [harness](../SPEC.md) apply here too.
 
 ## Owns
 
-- Matching known phrases in Marathi, Hindi and English
+- Matching known phrases in Marathi, Hindi and English. Sentence punctuation and spaces at the end (. ! ? । ॥) are ignored and never stored. Each item file holds its own wording variants
+- Saying its own question, “I can't do that yet” and the stop message in the request's language, from `replies.json`. English when that language has none
 - Requesting model assistance through a port only after the harness supplies an authorized, scoped context. Return a clarification when authorization is absent
 - Asking one short question when it isn’t clear
 

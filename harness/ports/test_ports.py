@@ -13,9 +13,21 @@ from harness.ports.contract_tests import (
     run_patch_link_contract_tests,
     run_store_contract_tests,
 )
-from harness.ports.errors import PortError, PortTimeoutError, StorageFullError
+from harness.ports.errors import (
+    HomeErasedError,
+    PortError,
+    PortTimeoutError,
+    ReceiptConflictError,
+    StorageFullError,
+)
 from harness.ports.patch_link import FakePatchLink, PatchLinkPort
-from harness.ports.storage import AppendRequest, EditRequest, FakeStore, StorePort
+from harness.ports.storage import (
+    AppendRequest,
+    EditRequest,
+    FakeStore,
+    StorePort,
+    WriteOutcome,
+)
 
 PORTS: tuple[type[object], ...] = (StorePort, ClockPort, PatchLinkPort)
 START_TIME = 50.0
@@ -115,3 +127,108 @@ def test_prt1_same_tick_edit_refuses_undo_and_cross_home_isolation() -> None:
     assert store.erase_home("home-1", deadline_s=1.0)
     assert store.is_home_erased("home-1", deadline_s=1.0)
     assert not store.is_home_erased("home-2", deadline_s=1.0)
+
+
+ON_TIME = 1.0
+
+
+def _add(store: FakeStore, home: str, collection: str, value: str, receipt: str) -> None:
+    request = AppendRequest(collection, value, dedupe=False, receipt_id=receipt, now_s=1.0)
+    store.append_entry(home, request, deadline_s=ON_TIME)
+
+
+def test_prt1_a_reused_receipt_with_other_words_is_refused() -> None:
+    store = FakeStore()
+    _add(store, "home-a", "c", "milk", "req-1")
+    with pytest.raises(ReceiptConflictError):
+        _add(store, "home-a", "c", "soap", "req-1")
+    with pytest.raises(ReceiptConflictError):
+        _add(store, "home-a", "other", "milk", "req-1")
+    assert [e.value for e in store.list_entries("home-a", "c", deadline_s=ON_TIME)] == ["milk"]
+
+
+def test_prt1_an_erased_home_takes_no_new_writes() -> None:
+    store = FakeStore()
+    _add(store, "home-a", "c", "milk", "r1")
+    store.erase_home("home-a", deadline_s=ON_TIME)
+    with pytest.raises(HomeErasedError):
+        _add(store, "home-a", "c", "soap", "r2")
+    with pytest.raises(HomeErasedError):
+        store.put_kv("home-a", "ns", "k", "v", deadline_s=ON_TIME)
+    with pytest.raises(HomeErasedError):
+        store.log_event("home-a", "t", "d", now_s=1.0, deadline_s=ON_TIME)
+    assert store.list_entries("home-a", "c", deadline_s=ON_TIME) == []
+    assert store.get_kv("home-a", "ns", "k", deadline_s=ON_TIME) is None
+
+
+class _ErasesNothing(FakeStore):
+    def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        self._guard(deadline_s, writing=True)
+        self._erased.add(home_id)
+        return True
+
+
+class _ErasesOnlyEntries(FakeStore):
+    def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        self._guard(deadline_s, writing=True)
+        self._entries.pop(home_id, None)
+        self._erased.add(home_id)
+        return True
+
+
+class _ErasesOtherHomes(FakeStore):
+    def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        done = super().erase_home(home_id, deadline_s=deadline_s)
+        self._entries.clear()
+        self._kv.clear()
+        self._events.clear()
+        return done
+
+
+class _SkipsChangeLog(FakeStore):
+    def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
+        plain = EditRequest(request.collection, request.entry_id, request.new_value, request.now_s)
+        return super().edit_entry(home_id, plain, deadline_s=deadline_s)
+
+
+class _ExtraLogLine(FakeStore):
+    def log_event(
+        self, home_id: str, event_type: str, detail: str, *, now_s: float, deadline_s: float
+    ) -> None:
+        super().log_event(home_id, event_type, detail, now_s=now_s, deadline_s=deadline_s)
+        super().log_event(home_id, event_type, detail, now_s=now_s, deadline_s=deadline_s)
+
+
+class _ReceiptCoversOtherWords(FakeStore):
+    def append_entry(
+        self, home_id: str, request: AppendRequest, *, deadline_s: float
+    ) -> WriteOutcome:
+        for existing in self._entries.get(home_id, []):
+            if existing.receipt_id == request.receipt_id:
+                return WriteOutcome(False, existing.entry_id, existing.receipt_id)
+        return super().append_entry(home_id, request, deadline_s=deadline_s)
+
+
+class _WritesAfterErase(FakeStore):
+    def append_entry(
+        self, home_id: str, request: AppendRequest, *, deadline_s: float
+    ) -> WriteOutcome:
+        self._erased.discard(home_id)
+        return super().append_entry(home_id, request, deadline_s=deadline_s)
+
+
+BROKEN_STORES: dict[str, type[FakeStore]] = {
+    "erase keeps all the data": _ErasesNothing,
+    "erase keeps settings and log": _ErasesOnlyEntries,
+    "erase also empties other homes": _ErasesOtherHomes,
+    "a change leaves no log line": _SkipsChangeLog,
+    "a log call writes two lines": _ExtraLogLine,
+    "a reused receipt hides other words": _ReceiptCoversOtherWords,
+    "an erased home takes new entries": _WritesAfterErase,
+}
+
+
+@pytest.mark.parametrize("name", sorted(BROKEN_STORES))
+def test_prt1_the_shared_store_tests_refuse_a_broken_store(name: str) -> None:
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        run_store_contract_tests(BROKEN_STORES[name])
