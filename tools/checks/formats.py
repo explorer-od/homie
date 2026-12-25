@@ -37,8 +37,13 @@ ALLOWED = {
     "number": COMMON | {"minimum", "maximum"},
     "boolean": COMMON | {"const"},
 }
-NEEDED = {"integer": {"minimum", "maximum"}, "number": {"minimum", "maximum"}}
-NEEDED |= {"string": {"maxLength"}, "array": {"maxItems", "items"}, "object": {"properties"}}
+NEEDED = {
+    "integer": {"minimum", "maximum"},
+    "number": {"minimum", "maximum"},
+    "string": {"maxLength"},
+    "array": {"maxItems", "items"},
+    "object": {"properties"},
+}
 # Names the made file already uses.
 TAKEN = {"BaseModel", "ConfigDict", "Field", "Literal"}
 # Words that say nothing about which messages are accepted.
@@ -60,7 +65,8 @@ def _check_node(node: Schema, where: str) -> str:
     if not isinstance(text, str) or not 0 < len(text) <= MAX_TEXT:
         raise SchemaError(f"{where}: needs a description of 1 to {MAX_TEXT} characters")
     fixed = "enum" in node or "const" in node
-    missing = set() if fixed else {w for w in NEEDED.get(kind, set()) if node.get(w) in (None, {})}
+    needed: set[str] = set() if fixed else NEEDED.get(kind, set[str]())
+    missing = {word for word in needed if node.get(word) in (None, {})}
     if missing:
         raise SchemaError(f"{where}: needs {sorted(missing)}")
     return kind
@@ -196,7 +202,8 @@ def _compatible(context: Context) -> list[Finding]:
     found: list[Finding] = []
     for path in (p for p in names if p.endswith(SUFFIX)):
         old = _shape(_read(repo.git(root, "show", f"{base}:{path}")))
-        new = _shape(_read((root / path).read_text())) if (root / path).is_file() else {}
+        gone = not (root / path).is_file()
+        new: Schema = {} if gone else _shape(_read((root / path).read_text()))
         if _breaks(old, new):
             fix = "only add optional fields, or add a new major version beside this one"
             found.append(Finding("CON-1", path, "old messages would stop working", fix))

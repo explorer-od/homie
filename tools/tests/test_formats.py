@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from tools.checks import formats
 from tools.checks.result import Context
+from tools.checks.runner import ToolMissingError
 from tools.tests.helpers import commit, new_repo, write
 
 NAME = "contracts/schemas/homie.note.1.schema.json"
@@ -196,3 +197,15 @@ def test_tol1_a_list_that_changes_what_it_holds_is_refused(tmp_path: Path) -> No
     formats.write_all(tmp_path)
 
     assert "CON-1" in found(Context(tmp_path, base))
+
+
+def test_tol2_a_formatter_that_cannot_run_is_reported(tmp_path: Path) -> None:
+    write(tmp_path, {"pyproject.toml": "[tool.ruff]\nline-length = 'wide'\n"})
+
+    with pytest.raises(ToolMissingError):
+        formats.make(tmp_path, schema())
+
+
+def test_tol1_a_message_must_be_an_object(tmp_path: Path) -> None:
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, text_field())
