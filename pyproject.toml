@@ -26,10 +26,36 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C90", "PL", "T20", "ARG", "PT"]
+select = [
+    "E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C90", "PL", "T20", "ARG", "PT",
+    # One predictable style: names, docstrings, safe calls, errors, time, paths, no dead code.
+    "N", "D100", "D101", "D102", "D103", "S", "BLE", "TRY", "PTH", "DTZ", "PIE", "RET",
+    "ASYNC", "PERF", "FURB", "TID", "SLF", "FBT", "ERA", "LOG", "G", "A", "C4", "ISC",
+    "ICN", "PGH", "INP",
+]
+# Long, clear error messages are wanted.
+ignore = ["TRY003"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
 "tools/tests/*" = ["PLR2004"]
+# A test's name says what it proves, and assert is how it proves it. Tests may also
+# start the program they test and make repeatable random data.
+"**/test_*.py" = ["D103", "S101", "S311", "S603", "INP001"]
+"**/tests/**" = ["D103", "S101", "S311", "S603", "INP001"]
+# Each exemption names the one file that needs it: running git or Python on purpose,
+# reading the test report it just wrote, and loading the code it just generated.
+"tools/checks/__main__.py" = ["S603"]
+"tools/checks/formats.py" = ["S102", "S603"]
+"tools/checks/history.py" = ["S314"]
+"tools/checks/quality.py" = ["S603"]
+"tools/checks/repo.py" = ["S603", "S607"]
+"tools/tests/helpers.py" = ["S603"]
+"tools/tests/test_formats.py" = ["S102"]
+# One broken check must be reported, never crash the run or look like a pass.
+"tools/checks/runner.py" = ["BLE001"]
 
 [tool.pyright]
 include = ["tools"]

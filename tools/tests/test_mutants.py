@@ -1,3 +1,5 @@
+"""The deliberate-bug score."""
+
 import json
 import runpy
 import sys
