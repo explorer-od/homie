@@ -1,0 +1,33 @@
+"""Named port failure types (PRT-2)."""
+
+
+class PortError(Exception):
+    """Base error for all harness ports."""
+
+
+class PortTimeoutError(PortError):
+    """Raised when a port call exceeds its deadline."""
+
+
+class StorageError(PortError):
+    """Base error for storage operations."""
+
+
+class StorageFullError(StorageError):
+    """Raised when storage has no space left."""
+
+
+class StorageCorruptError(StorageError):
+    """Raised when stored data is damaged or unreadable."""
+
+
+class ClockError(PortError):
+    """Raised when the clock cannot supply a valid time."""
+
+
+class PatchLinkError(PortError):
+    """Base error for patch communication."""
+
+
+class PatchOfflineError(PatchLinkError):
+    """Raised when a patch is not connected."""
