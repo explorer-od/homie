@@ -1,6 +1,6 @@
 # Constitution
 
-Fifteen rules. Only the owner changes them, in a change that does nothing else.
+Seventeen rules. Only the owner changes them, in a change that does nothing else.
 
 ## What Homie is
 
@@ -22,3 +22,11 @@ Fifteen rules. Only the owner changes them, in a change that does nothing else.
 13. **No real home data and no keys in the repo.** Examples only.
 14. **Say only what was shown.** Built, tested, estimated and assumed are different words. "Not run" is never "passed". Only a qualified person can pass a physical safety check.
 15. **Keep it small.** No new layer until two real uses need it. No dependency without a reason and an owner's yes.
+16. **The core is generic.** The core is everything in the harness except adapters. It never holds code, names or
+    data fields written for one use, item, household, device or vendor, and is never tuned to make one example pass.
+    A new use arrives as an item or an adapter, with no core change. If it can't, specify the missing general
+    ability first. No special cases, however small or temporary. Tests are the place to be specific: each sets up the homes, settings and registry entries for the use it proves.
+17. **Proved for many homes.** A test of anything that touches a home runs with at least two homes set up
+    differently, their requests mixed together, and shows that each gets its own result and nothing crosses over.
+    Where people matter, it does the same with two people in one home. All server code and formats are run by tests,
+    every line and branch.
