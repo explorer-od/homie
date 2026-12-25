@@ -91,3 +91,27 @@ def test_tol1_folder_rule_files_may_travel_with_the_checks(tmp_path: Path) -> No
     commit(tmp_path, "green: x", files)
 
     assert not guard.check_scope(Context(tmp_path, base)).findings
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (("done", "planned"), ("building", "planned")),
+        (("building", "building"), ("building", "blocked")),
+    ],
+)
+def test_tol1_a_demand_already_due_cannot_be_postponed_by_setting_states_back(
+    tmp_path: Path, before: tuple[str, str], after: tuple[str, str]
+) -> None:
+    project(tmp_path, "003/T01", *before)
+    base = new_repo(tmp_path, {})
+    write(tmp_path, {"specs/003-gate/tasks.md": TASKS.format(one=after[0], two=after[1])})
+
+    assert "waits again" in str(history.check_weakened(Context(tmp_path, base)).findings)
+
+
+def test_tol1_the_list_cannot_be_deleted(tmp_path: Path) -> None:
+    base = new_repo(tmp_path, two_folders() | {"tools/planned.json": '{"GATE-1": "later"}'})
+    (tmp_path / "tools/planned.json").unlink()
+
+    assert "was removed" in str(history.check_weakened(Context(tmp_path, base)).findings)
