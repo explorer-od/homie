@@ -2,8 +2,11 @@
 
 from typing import Literal
 
+import pytest
+
 from contracts.generated.homie_item_1 import Item
 from harness.ports.clock import FakeClock
+from harness.ports.errors import StorageFullError
 from harness.ports.storage import FakeStore
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -14,8 +17,7 @@ def _make_item(
     *,
     kind: Literal["skill", "guide", "mcp", "pack", "part"] = "skill",
     title: str = "Demo Tool",
-    needs_parts: list[Literal["mic", "speaker", "screen", "light", "button", "buzzer"]]
-    | None = None,
+    needs_parts: list[str] | None = None,
 ) -> Item:
     return Item(
         format="homie.item/1",
@@ -97,3 +99,47 @@ def test_reg5_ability_offered_only_when_patch_has_required_parts() -> None:
         "demo.screen"
     ]
     assert registry.offered_on("home-beta", ("mic", "screen")) == []
+
+
+def test_reg1_reg2_persistence_tamper_in_find_failed_save_and_two_homes() -> None:
+    store = FakeStore()
+    clock = FakeClock(100.0)
+    records = RecordsService(store, clock)
+    registry = Registry(records)
+
+    alpha_item = _make_item("alpha.skill", needs_parts=["mic"])
+    beta_item = _make_item("beta.mcp", kind="mcp", needs_parts=["mic", "screen"])
+    registry.install("home-alpha", alpha_item)
+    registry.install("home-beta", beta_item)
+    # Disabled items must never appear in offered_on.
+    assert registry.offered_on("home-alpha", ("mic", "screen")) == []
+
+    # Failed save on switch_on must NOT leave the item enabled in memory.
+    store.fail_full = True
+    with pytest.raises(StorageFullError):
+        registry.switch_on("home-alpha", "alpha.skill")
+    store.fail_full = False
+    assert not registry.is_enabled("home-alpha", "alpha.skill")
+
+    assert registry.switch_on("home-alpha", "alpha.skill")
+    assert registry.switch_on("home-beta", "beta.mcp")
+
+    # Brand-new Registry (simulating restart) must reload both homes' items & states.
+    restarted = Registry(records)
+    assert restarted.is_enabled("home-alpha", "alpha.skill")
+    assert not restarted.is_enabled("home-alpha", "beta.mcp")
+    assert restarted.is_enabled("home-beta", "beta.mcp")
+    assert restarted.requires_ask("home-beta", "beta.mcp")
+    assert [i.id for i in restarted.offered_on("home-alpha", ("mic",))] == ["alpha.skill"]
+    assert [i.id for i in restarted.offered_on("home-beta", ("mic", "screen"))] == ["beta.mcp"]
+
+    # Tampering the stored record must cause find() to disable and refuse the item (REG-2).
+    raw = records.get_kv("home-alpha", "registry", "alpha.skill")
+    assert raw is not None
+    records.put_kv("home-alpha", "registry", "alpha.skill", raw.replace("Demo Tool", "Hacked"))
+    after_tamper = Registry(records)
+    assert after_tamper.find("home-alpha", "alpha.skill") is None
+    assert not after_tamper.is_enabled("home-alpha", "alpha.skill")
+
+    records.delete_kv("home-alpha", "registry", "alpha.skill")
+    assert Registry(records).find("home-alpha", "alpha.skill") is None
