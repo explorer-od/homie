@@ -7,7 +7,7 @@ The checks themselves. If these are wrong, everything else can look fine when it
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built, not verified on GitHub |
 
 ## Owns
 

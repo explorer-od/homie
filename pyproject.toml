@@ -40,3 +40,8 @@ pythonpath = ["."]
 [tool.coverage.run]
 branch = true
 source = ["tools/checks"]
+
+[tool.mutmut]
+source_paths = ["tools/checks"]
+also_copy = ["tools"]
+pytest_add_cli_args_test_selection = ["tools/tests"]

@@ -1,4 +1,6 @@
 import json
+import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,3 +32,15 @@ def test_tol2_no_result_is_a_failure(tmp_path: Path, counts: dict[str, int]) -> 
 
 def test_tol2_a_missing_report_is_a_failure(tmp_path: Path) -> None:
     assert mutants.judge(tmp_path) == 1
+
+
+def test_tol2_the_command_passes_its_exit_code_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delitem(sys.modules, "tools.checks.mutants")
+
+    with pytest.raises(SystemExit) as stop:
+        runpy.run_module("tools.checks.mutants", run_name="__main__")
+
+    assert stop.value.code == 1
