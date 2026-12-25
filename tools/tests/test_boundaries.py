@@ -1,0 +1,80 @@
+from pathlib import Path
+
+import pytest
+
+from tools.checks.boundaries import check_boundaries
+from tools.checks.result import Context
+from tools.tests.helpers import spec, two_folders, write
+
+
+def problems(root: Path) -> str:
+    return "\n".join(map(str, check_boundaries(Context(root)).findings))
+
+
+def test_tol1_allowed_import_passes(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"planner/plan.py": "from gate import decide\nimport json\n"})
+
+    assert problems(tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["import planner.plan", "from planner.plan import x", "from planner import plan",
+     "from ..planner import plan", "def f():\n    import planner"],
+)
+def test_tol1_the_gate_may_not_import_the_planner(tmp_path: Path, line: str) -> None:
+    files = two_folders() | {"gate/inner/decide.py": line + "\n", "planner/plan.py": "x = 1\n"}
+
+    text = problems(write(tmp_path, files))
+
+    assert "gate/inner/decide.py" in text
+    assert "gate may not use planner" in text
+    assert "rule CON-11" in text
+
+
+def test_tol1_loading_by_name_is_refused(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"gate/decide.py": "import importlib\n"})
+
+    assert "loads code by name" in problems(tmp_path)
+
+
+def test_tol1_a_folder_missing_from_the_map_is_refused(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"extra/SPEC.md": spec([], ["EXT-1"])})
+
+    assert "extra has a SPEC.md but is not in the map" in problems(tmp_path)
+
+
+def test_tol1_code_outside_every_folder_is_refused(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"stray.py": "x = 1\n"})
+
+    assert "belongs to no mapped folder" in problems(tmp_path)
+
+
+def test_tol1_a_language_without_a_checker_is_refused(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"gate/view.ts": "export {}\n"})
+
+    assert "no boundary checker for .ts" in problems(tmp_path)
+
+
+def test_tol1_a_spec_that_disagrees_with_the_map_is_refused(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"planner/SPEC.md": spec([], ["PLN-1"])})
+
+    assert "differs from the map" in problems(tmp_path)
+
+
+def test_tol1_a_loop_between_folders_is_refused(tmp_path: Path) -> None:
+    from tools.tests.helpers import policy
+
+    files = {
+        "tools/boundaries.json": policy(a=("Standard", ["b"], []), b=("Standard", ["a"], [])),
+        "a/SPEC.md": spec(["b"], []),
+        "b/SPEC.md": spec(["a"], []),
+    }
+
+    assert "loop: a -> b -> a" in problems(write(tmp_path, files))
+
+
+def test_tol1_broken_python_is_refused(tmp_path: Path) -> None:
+    write(tmp_path, two_folders() | {"gate/decide.py": "def (:\n"})
+
+    assert "cannot be read as Python" in problems(tmp_path)
