@@ -10,9 +10,14 @@ class ItemAbilitiesItemPhrasesItem(BaseModel):
 
     model_config = ConfigDict(extra="allow", strict=True, frozen=True, validate_default=True)
 
-    language: Literal["en", "mr", "hi"] = Field(description="Language code for this phrase.")
+    language: str = Field(
+        description="Language tag for this phrase.",
+        max_length=8,
+        min_length=2,
+        pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
+    )
     pattern: str = Field(
-        description="Regular expression pattern with named captures.", max_length=200, min_length=1
+        description="Valid regex pattern checked and bounded on load.", max_length=200, min_length=1
     )
     reply_done: str = Field(
         default="", description="Reply template when the action succeeds.", max_length=200
@@ -31,8 +36,11 @@ class ItemAbilitiesItem(BaseModel):
     model_config = ConfigDict(extra="allow", strict=True, frozen=True, validate_default=True)
 
     id: str = Field(description="Unique identifier for the ability.", max_length=64, min_length=1)
-    action: Literal["collection.add", "collection.list", "collection.undo"] = Field(
-        description="Generic core action invoked by this ability."
+    action: str = Field(
+        description="Core action name; gate allows only known safe actions.",
+        max_length=64,
+        min_length=1,
+        pattern="^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
     )
     collection: str = Field(
         default="", description="Target collection name in records.", max_length=64
@@ -64,14 +72,11 @@ class Item(BaseModel):
     title: str = Field(
         description="Human-readable name for this item.", max_length=80, min_length=1
     )
-    needs_parts: list[Literal["mic", "speaker", "screen", "light", "button", "buzzer"]] = Field(
-        default=[], description="Patch parts required to offer this item.", max_length=16
-    )
+    needs_parts: list[
+        Annotated[str, Field(max_length=32, min_length=1, pattern="^[a-z][a-z0-9_-]*$")]
+    ] = Field(default=[], description="Patch parts required to offer this item.", max_length=16)
     collections: list[Annotated[str, Field(max_length=64, min_length=1)]] = Field(
         default=[], description="Named record collections this item may touch.", max_length=16
-    )
-    forbidden_domains: list[Literal["equipment", "gas", "locks", "money"]] = Field(
-        default=[], description="Forbidden physical or money domains if any.", max_length=4
     )
     abilities: list[ItemAbilitiesItem] = Field(
         default=[], description="Abilities declared by this item.", max_length=32

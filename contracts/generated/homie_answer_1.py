@@ -28,6 +28,10 @@ class Answer(BaseModel):
     receipt_id: str = Field(
         default="", description="Receipt identifier for undoing a saved change.", max_length=64
     )
-    language: Literal["en", "mr", "hi"] = Field(
-        default="en", description="Language code of the wording."
+    language: str = Field(
+        default="en",
+        description="Language tag of the wording.",
+        max_length=8,
+        min_length=2,
+        pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
     )
