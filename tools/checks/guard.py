@@ -29,7 +29,9 @@ SOUND = {".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".aac"}
 
 
 def _branch(root: Path) -> str:
-    return os.environ.get("GITHUB_HEAD_REF") or repo.git(root, "branch", "--show-current").strip()
+    # A pull request runner checks out no branch and names it in the environment.
+    current = repo.git(root, "branch", "--show-current").strip()
+    return current or os.environ.get("GITHUB_HEAD_REF", "")
 
 
 def _spec(root: Path, number: str) -> tuple[str, str, list[str]] | None:
