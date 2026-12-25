@@ -209,3 +209,79 @@ def test_tol2_a_formatter_that_cannot_run_is_reported(tmp_path: Path) -> None:
 def test_tol1_a_message_must_be_an_object(tmp_path: Path) -> None:
     with pytest.raises(formats.SchemaError):
         formats.make(tmp_path, text_field())
+
+
+def listing(items: dict[str, Any]) -> dict[str, Any]:
+    return schema(parts={"type": "array", "description": "P", "maxItems": 2, "items": items})
+
+
+def loaded(tmp_path: Path, content: dict[str, Any]) -> Any:
+    space: dict[str, Any] = {}
+    exec(formats.make(tmp_path, content), space)
+    return space["Note"]
+
+
+@pytest.mark.parametrize(
+    ("items", "bad"),
+    [
+        (text_field(), "x" * 6),
+        (text_field(pattern="^a"), "b"),
+        ({"type": "integer", "description": "N", "minimum": 1, "maximum": 2}, 3),
+    ],
+)
+def test_tol1_limits_on_list_items_are_kept(
+    tmp_path: Path, items: dict[str, Any], bad: object
+) -> None:
+    with pytest.raises(ValidationError):
+        loaded(tmp_path, listing(items)).model_validate({"parts": [bad]})
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        schema(words=text_field(), extra=text_field(default="", minLength=1)),
+        schema(extra=text_field(default="c", enum=["a"])),
+        schema(words=text_field(pattern="(?=a)b")),
+        schema(words=text_field(maxLength="big")),
+        schema(list=text_field(), parts=listing(text_field())["properties"]["parts"]),
+        schema(words={"type": "string", "description": "D", "enum": [1]}),
+        schema(words={"type": "string", "description": "D", "enum": []}),
+        schema() | {"required": ["words", "ghost"]},
+    ],
+)
+def test_tol1_a_format_that_would_not_work_is_refused(
+    tmp_path: Path, content: dict[str, Any]
+) -> None:
+    with pytest.raises(formats.SchemaError):
+        formats.make(tmp_path, content)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "contracts/schemas/homie_note_1.schema.json",
+        "contracts/schemas/homie.note.2.json",
+        "elsewhere/homie.note.1.schema.json",
+    ],
+)
+def test_tol2_a_format_file_that_would_go_unchecked_is_refused(tmp_path: Path, path: str) -> None:
+    project(tmp_path, schema())
+    formats.write_all(tmp_path)
+    write(tmp_path, {path: json.dumps(schema())})
+
+    assert path in found(Context(tmp_path))
+
+
+def test_tol1_hand_written_code_in_the_made_folder_is_refused(tmp_path: Path) -> None:
+    project(tmp_path, schema())
+    formats.write_all(tmp_path)
+    write(tmp_path, {"contracts/generated/__init__.py": "x = 1\n"})
+
+    assert "has no format file" in found(Context(tmp_path))
+
+
+def test_tol2_a_comparison_that_did_not_happen_is_said(tmp_path: Path) -> None:
+    project(tmp_path, schema())
+    formats.write_all(tmp_path)
+
+    assert "not compared" in formats.check(Context(tmp_path)).examined
