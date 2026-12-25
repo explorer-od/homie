@@ -1,8 +1,8 @@
 ---
 id: 000
 title: Foundation
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-25
 folders: [tools, .github, contracts, harness, patch, app, items, hardware, tests, specs, docs]
 contracts: none
 risk: Critical
