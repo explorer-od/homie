@@ -38,6 +38,10 @@ The register uses lowercase dotted keys, comma-separated lists and a dash for an
 
 No decisions have been accepted yet.
 
+### 25 December 2026 · Approved as part of spec 002
+
+The owner [approved spec 002](../../specs/002-first-slice/approval.md), which names 0005, 0007, 0010, 0011 and 0012 and permits building on them. Their State stays proposed until the tests listed in each record exist.
+
 ### 25 December 2026 · Owner agreed the direction
 
 The owner was asked in conversation to approve the stack, closed products under Apache-2.0, and private reminders and notes waiting for the installed phone app. The answer was “yes lets finalise this”.

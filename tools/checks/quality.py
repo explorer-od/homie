@@ -76,7 +76,9 @@ def check_size(context: Context) -> Result:
 def _measure(root: Path, scratch: Path) -> tuple[int, str, dict[str, Any]]:
     data, report = scratch / "data", scratch / "report.json"
     run = ["coverage", "run", "--branch", f"--data-file={data}", "--source=."]
-    done = run_module(root, *run, "-m", "pytest", "-q", "-p", "no:cacheprovider")
+    # "." wins over a testpaths setting, so no folder's tests can be left out.
+    tests = ["pytest", "-q", "-p", "no:cacheprovider", "--ignore=mutants", "."]
+    done = run_module(root, *run, "-m", *tests)
     run_module(root, "coverage", "json", f"--data-file={data}", "-o", str(report))
     measured: dict[str, Any] = json.loads(report.read_text())["files"] if report.exists() else {}
     return done.returncode, done.stdout[-3000:], measured
@@ -110,12 +112,16 @@ def _by_folder(
     return findings, seen
 
 
+def _counted(root: Path, path: str) -> bool:
+    """Server and tool code. Tests, their helpers and empty files have nothing to prove."""
+    helper = Path(path).name == "helpers.py" and "tests" in Path(path).parts
+    return not (repo.is_test(path) or helper or not (root / path).read_text().strip())
+
+
 def check_tests(context: Context) -> Result:
     policy = repo.load_policy(context.root)
     paths = _python(context.root)
-    code = [
-        p for p in paths if not repo.is_test(p) and not p.endswith(("__init__.py", "helpers.py"))
-    ]
+    code = [p for p in paths if _counted(context.root, p)]
     if not code:
         return Result("tests and coverage", not_applicable="no code yet")
     with tempfile.TemporaryDirectory() as scratch:

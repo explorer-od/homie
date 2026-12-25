@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -94,3 +95,28 @@ def test_tol2_no_code_is_not_applicable(tmp_path: Path) -> None:
     result = quality.check_tests(Context(write(tmp_path, two_folders())))
 
     assert result.not_applicable
+
+
+def test_tol2_tests_outside_tools_are_run(tmp_path: Path) -> None:
+    config = '[tool.pytest.ini_options]\ntestpaths = ["only"]\npythonpath = ["."]\n'
+    context = project(tmp_path, gate__test_sum=TEST.replace("== 3", "== 4"), only__test_ok=TEST)
+    write(context.root, {"pyproject.toml": config})
+
+    assert "tests failed" in text(quality.check_tests(context).findings)
+
+
+def test_tol1_every_level_with_code_needs_every_line() -> None:
+    real = Path(__file__).parents[1] / "boundaries.json"
+    levels = json.loads(real.read_text())["levels"]
+
+    assert {level["lines"] for level in levels.values()} == {100, None}
+
+
+@pytest.mark.parametrize("name", ["gate/helpers.py", "gate/__init__.py"])
+def test_tol1_no_file_name_escapes_the_count(tmp_path: Path, name: str) -> None:
+    never_run = "def unused() -> int:\n    return 0\n"
+
+    context = project(tmp_path)
+    write(context.root, {name: never_run})
+
+    assert "needs 100%" in text(quality.check_tests(context).findings)

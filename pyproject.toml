@@ -3,7 +3,11 @@ name = "openhomie"
 version = "0.0.0"
 requires-python = ">=3.13"
 license = "Apache-2.0"
-dependencies = []
+dependencies = [
+    "aiohttp==3.14.5",
+    "pydantic==2.14.4",
+    "sqlcipher3==0.7.0",
+]
 
 [dependency-groups]
 dev = [

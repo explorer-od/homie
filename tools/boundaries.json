@@ -615,11 +615,11 @@
    "deliberate_bugs": 90
   },
   "Core": {
-   "lines": 95,
+   "lines": 100,
    "deliberate_bugs": 80
   },
   "Standard": {
-   "lines": 90,
+   "lines": 100,
    "deliberate_bugs": 70
   },
   "Physical": {

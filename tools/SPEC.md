@@ -39,7 +39,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## Testing
 
-Good and bad samples for each check.
+Good and bad samples for each check. Every test in the repository is run, wherever it sits, and every non-empty
+file that is not a test or a test helper has its lines and branches counted.
 
 ## Changing this file
 

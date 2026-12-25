@@ -1,8 +1,8 @@
 ---
 id: 002
 title: First working slice of the server
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-25
 folders: [tools, pyproject.toml, uv.lock, contracts, harness, items, tests, docs, specs, README.md, Dockerfile, .dockerignore]
 contracts: adds homie.pair/1, homie.hello/1, homie.request/1, homie.answer/1, homie.item/1
 risk: Critical
