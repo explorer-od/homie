@@ -6,7 +6,12 @@ import pytest
 
 from contracts.generated.homie_answer_1 import Answer
 from harness.ports.clock import ClockPort
-from harness.ports.errors import PatchOfflineError, PortTimeoutError
+from harness.ports.errors import (
+    HomeErasedError,
+    PatchOfflineError,
+    PortTimeoutError,
+    ReceiptConflictError,
+)
 from harness.ports.patch_link import PatchLinkPort
 from harness.ports.storage import AppendRequest, EditRequest, StorePort, UndoRequest
 
@@ -28,6 +33,14 @@ def _check_entries_and_isolation(store: StorePort) -> None:
     # Same value in another collection is NOT deduped across collections.
     other = AppendRequest("col-2", "alpha", dedupe=True, receipt_id="r-a3", now_s=102.0)
     assert store.append_entry("home-1", other, deadline_s=1.0).added
+    # A receipt repeated with other words or another collection is refused, not "already there".
+    for reused in (
+        AppendRequest("col-1", "soap", dedupe=False, receipt_id="r-a1", now_s=102.0),
+        AppendRequest("col-3", "alpha", dedupe=False, receipt_id="r-a1", now_s=102.0),
+    ):
+        with pytest.raises(ReceiptConflictError):
+            store.append_entry("home-1", reused, deadline_s=1.0)
+    assert store.list_entries("home-1", "col-3", deadline_s=1.0) == []
     # Strict home isolation on reads and cross-home edits.
     assert [e.value for e in store.list_entries("home-1", "col-1", deadline_s=1.0)] == ["alpha"]
     assert [e.value for e in store.list_entries("home-2", "col-1", deadline_s=1.0)] == ["beta"]
@@ -50,6 +63,7 @@ def _check_edit_and_undo(store: StorePort) -> None:
     )
     assert not wrong_col.undone
     assert wrong_col.reason == "wrong_collection"
+    assert store.list_entries("home-1", "col-other", deadline_s=1.0) == []
     # Expired undo fails.
     expired = store.undo_entry("home-1", "r-u1", now_s=900.0, max_age_s=TEN_MIN_S, deadline_s=1.0)
     assert not expired.undone
@@ -77,6 +91,49 @@ def _check_edit_and_undo(store: StorePort) -> None:
     assert changed.reason == "changed"
 
 
+EXPECTED_HOME_1_LOG = [
+    ("add", "c1 result=added"),
+    ("add", "c1 result=existing"),
+    ("undo", "c1 result=removed"),
+    ("edit", "c1 result=updated"),
+    ("write", "ok"),
+]
+
+
+def _log(store: StorePort, home_id: str) -> list[tuple[str, str]]:
+    return [(e.event_type, e.detail) for e in store.read_events(home_id, deadline_s=1.0)]
+
+
+def _values(store: StorePort, home_id: str, collection: str) -> list[str]:
+    return [e.value for e in store.list_entries(home_id, collection, deadline_s=1.0)]
+
+
+def _check_erase(store: StorePort) -> None:
+    store.put_kv("home-1", "ns", "k2", "kept-until-erase", deadline_s=1.0)
+    store.log_event("home-2", "write", "b", now_s=301.0, deadline_s=1.0)
+    assert _values(store, "home-1", "col-1")
+    assert store.erase_home("home-1", deadline_s=1.0)
+    assert store.is_home_erased("home-1", deadline_s=1.0)
+    assert not store.is_home_erased("home-2", deadline_s=1.0)
+    # Every kind of data in the erased home is gone (REC-4) ...
+    for collection in ("col-1", "col-2"):
+        assert _values(store, "home-1", collection) == []
+    assert store.get_kv("home-1", "ns", "k2", deadline_s=1.0) is None
+    assert _log(store, "home-1") == []
+    # ... and nothing of the other home is touched (REC-1).
+    assert _values(store, "home-2", "col-1") == ["beta"]
+    assert store.get_kv("home-2", "ns", "k", deadline_s=1.0) == "v2"
+    assert _log(store, "home-2") == [("write", "b")]
+    # An erased home takes no new data back.
+    late = AppendRequest("col-1", "late", dedupe=False, receipt_id="r-late", now_s=302.0)
+    with pytest.raises(HomeErasedError):
+        store.append_entry("home-1", late, deadline_s=1.0)
+    with pytest.raises(HomeErasedError):
+        store.put_kv("home-1", "ns", "k3", "v", deadline_s=1.0)
+    assert _values(store, "home-1", "col-1") == []
+    assert store.get_kv("home-1", "ns", "k3", deadline_s=1.0) is None
+
+
 def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
     """Verify multi-home storage, dedupe, undo, KV, deadlines, erase, and audit logs."""
     store = make_store()
@@ -90,14 +147,12 @@ def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
     assert store.get_kv("home-2", "ns", "k", deadline_s=1.0) == "v2"
     assert not store.delete_kv("home-1", "ns", "k", deadline_s=1.0)
     store.log_event("home-1", "write", "ok", now_s=300.0, deadline_s=1.0)
-    assert len(store.read_events("home-1", deadline_s=1.0)) >= 1
-    assert store.read_events("home-2", deadline_s=1.0) == []
+    assert _log(store, "home-1") == EXPECTED_HOME_1_LOG
+    assert _log(store, "home-2") == []
     for bad_deadline in (0.0, -1.0):
         with pytest.raises(PortTimeoutError):
             store.list_entries("home-1", "col-1", deadline_s=bad_deadline)
-    assert store.erase_home("home-1", deadline_s=1.0)
-    assert store.is_home_erased("home-1", deadline_s=1.0)
-    assert not store.is_home_erased("home-2", deadline_s=1.0)
+    _check_erase(store)
 
 
 def run_clock_contract_tests(make_clock: Callable[[], ClockPort]) -> None:
