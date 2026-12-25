@@ -134,3 +134,21 @@ def test_tol1_a_raised_limit_passes(tmp_path: Path) -> None:
     commit(tmp_path, "tidy: limits", {"tools/boundaries.json": more})
 
     assert weak(tmp_path, start) == ""
+
+
+def test_tol1_a_merge_answers_only_for_what_it_adds_itself(tmp_path: Path) -> None:
+    base(tmp_path)
+    git(tmp_path, "checkout", "-qb", "side")
+    commit(tmp_path, "docs: side", {"planner/note.md": "n\n"})
+    git(tmp_path, "checkout", "-q", "main")
+    commit(tmp_path, "green: on main", {"gate/other.py": "x = 1\n"})
+    start = git(tmp_path, "rev-parse", "HEAD").strip()
+    git(tmp_path, "checkout", "-q", "side")
+    git(tmp_path, "merge", "-q", "--no-edit", "main")
+
+    assert red(tmp_path, start) == ""
+
+    git(tmp_path, "checkout", "-qb", "sneaky", "HEAD^")
+    git(tmp_path, "merge", "-q", "--no-commit", "main")
+    commit(tmp_path, "Merge main", {"gate/extra.py": "y = 2\n"})
+    assert "gate/extra.py: code changed but there is no red: commit" in red(tmp_path, start)
