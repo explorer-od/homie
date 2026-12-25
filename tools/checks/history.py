@@ -154,15 +154,32 @@ def _limits(root: Path, base: str) -> list[Finding]:
     return found
 
 
+def _was_due(root: Path, base: str, due: str) -> bool:
+    states: dict[str, str] = {}
+    for tasks in planned.task_lists(root, due):
+        states |= planned.states_of(_at(root, base, tasks.relative_to(root).as_posix()))
+    return planned.is_over(due.partition("/")[2], states)
+
+
 def _postponed(root: Path, base: str) -> list[Finding]:
-    """The list of waiting demands can only get shorter."""
+    """The list of waiting demands can only get shorter, and a due one stays due."""
     before = _at(root, base, planned.LIST)
     if not before:
         return []
-    old = planned.parse(before)
-    moved = sorted(name for name, due in planned.load(root).items() if old.get(name) != due)
+    if not (root / planned.LIST).is_file():
+        fix = "keep it, empty if nothing waits"
+        return [Finding("CON-10", planned.LIST, "the list was removed", fix)]
+    old, new = planned.parse(before), planned.load(root)
     fix = "the list may only shrink; ask the owner"
-    return [Finding("CON-10", planned.LIST, f"{name} now waits longer", fix) for name in moved]
+    moved = sorted(name for name, due in new.items() if old.get(name) != due)
+    found = [Finding("CON-10", planned.LIST, f"{name} now waits longer", fix) for name in moved]
+    for name, due in sorted(new.items()):
+        if name in moved or due == planned.LATER:
+            continue
+        if _was_due(root, base, due) and planned.waiting(root, name):
+            fix = "a task state moved backwards; restore it"
+            found.append(Finding("CON-10", planned.LIST, f"{name} waits again", fix))
+    return found
 
 
 def check_weakened(context: Context) -> Result:

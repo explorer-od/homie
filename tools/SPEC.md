@@ -13,7 +13,7 @@ The checks themselves. If these are wrong, everything else can look fine when it
 
 - The one command that runs every check
 - boundaries.json, made from the folder rules
-- planned.json: the demands that wait for the task building them. It can only shrink
+- planned.json: the demands that wait for the task building them. It can only shrink, can't be deleted, and a demand that is due stays due
 - Every check used in CI
 - Making Python types from the format files, and refusing changes that would break old messages
 
