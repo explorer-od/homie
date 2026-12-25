@@ -33,9 +33,9 @@ def _changed(root: Path, older: str, newer: str) -> list[str]:
 def _own_changes(root: Path, sha: str) -> list[str]:
     """The files a commit changed itself: for a merge, those unlike every parent."""
     parents = repo.git(root, "rev-list", "--parents", "-n", "1", sha).split()[1:]
-    if len(parents) < 2:
-        return _changed(root, f"{sha}^", sha)
-    return repo.git(root, "diff-tree", "-r", "-c", "--no-commit-id", "--name-only", sha).split()
+    if len(parents) > 1:
+        return repo.git(root, "diff-tree", "-r", "-c", "--no-commit-id", "--name-only", sha).split()
+    return _changed(root, f"{sha}^", sha)
 
 
 def _red_tests(root: Path, commits: list[str]) -> dict[tuple[str, str], str]:
