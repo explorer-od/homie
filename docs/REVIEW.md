@@ -81,6 +81,8 @@ enforces them yet.
 - Read the change before running it. Run code from a fork, or from anyone you don't know, only in a
   throwaway machine with no keys or logins.
 - Run every promised scenario, its edge cases and its failures on a computer, not only by reading.
+- Start the product by the command a person would use. A test that builds its own server or switches things on
+  itself does not show that the real start works. The owner asked for this on 26 December 2026.
 - A change with nothing to run (only words or drawings) is checked with a worked example of the new wording, a
   link check and a comparison with the other pages that say the same thing. Say that nothing was run and why.
 - Every pull request gets a comment whose first line says **Automated review: APPROVED** or
