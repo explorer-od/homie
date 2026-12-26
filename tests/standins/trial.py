@@ -41,40 +41,103 @@ class Window:
 
     def say(self, text: str) -> None:
         """Show a line at once."""
-        raise NotImplementedError
+        self.out.write(f"{text}\n")
+        self.out.flush()
 
     def _socket(self, who: StandInPatch) -> Any:
-        raise NotImplementedError
+        headers = {"Authorization": f"Bearer {who.token}"}
+        return self.session.ws_connect(f"{self.url.rstrip('/')}/ws", headers=headers)
 
     async def waiting(self) -> list[Approval]:
         """Ask the server what the phone should show."""
-        raise NotImplementedError
+        found: list[Approval] = []
+        async with self._socket(self.phone) as socket:
+            await socket.send_str(self.phone.build_hello().model_dump_json())
+            await socket.send_str(END_MARK)
+            while True:
+                raw = await socket.receive_str()
+                if '"homie.answer/1"' in raw:
+                    return found
+                found.append(Approval.model_validate_json(raw))
 
     async def answer(self, approval: Approval, *, yes: bool) -> Answer:
         """Send the phone's yes or no and return what comes back."""
-        raise NotImplementedError
+        decided = approval.model_copy(update={"decision": "yes" if yes else "no"})
+        async with self._socket(self.phone) as socket:
+            await socket.send_str(decided.model_dump_json())
+            return Answer.model_validate_json(await socket.receive_str())
 
     async def approve_all(self) -> None:
         """Show each thing that waits and take a yes or no for it."""
-        raise NotImplementedError
+        asked = await self.waiting()
+        if not asked:
+            self.say("phone: nothing is waiting.")
+        for approval in asked:
+            undo = "can be undone" if approval.undoable else "cannot be undone"
+            self.say(f"phone: {approval.title}")
+            self.say(f"phone:   sends exactly: {approval.details}")
+            self.say(f"phone:   to: {approval.receiver or 'nobody outside'}; {undo}")
+            self.say("phone: yes or no? (anything else leaves it waiting)")
+            typed = self.read().strip().lower()
+            if typed in ("yes", "no"):
+                answer = await self.answer(approval, yes=typed == "yes")
+                self.say(f"phone: {present_answer(answer, ['screen'])}")
 
     async def ask(self, words: str, language: Language) -> None:
         """Say something at the patch, and show the phone if a yes is awaited."""
-        raise NotImplementedError
+        self.patch.language = language
+        self.patch.hold_talk()
+        try:
+            answer = await self.patch.send_over_ws(
+                self.url, f"trial-{secrets.token_hex(6)}", words, session=self.session
+            )
+        finally:
+            self.patch.release_talk()
+        self.say(f"kitchen: {present_answer(answer, self.patch.working_parts)}")
+        if answer.waiting:
+            await self.approve_all()
 
     async def line(self, typed: str) -> None:
         """Do what one typed line asks."""
-        raise NotImplementedError
+        if typed == "waiting":
+            await self.approve_all()
+            return
+        first, _, rest = typed.partition(" ")
+        language: Language = "en"
+        words = typed
+        for known in LANGUAGES:
+            if first == known and rest.strip():
+                language, words = known, rest.strip()
+        await self.ask(words, language)
 
 
 async def run_trial_async(argv: Sequence[str], *, read: ReadLine, out: TextIO) -> None:
     """Pair both and take lines until there are no more."""
-    raise NotImplementedError
+    parser = argparse.ArgumentParser(prog="homie-trial")
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--code", required=True, help="the patch's pairing code")
+    parser.add_argument("--approver-code", required=True, help="the phone's pairing code")
+    args = parser.parse_args(list(argv))
+    async with aiohttp.ClientSession() as session:
+        patch, phone = StandInPatch("kitchen"), StandInPatch("fridge", label="phone")
+        await patch.pair_http(str(args.url), str(args.code), session=session)
+        await phone.pair_http(str(args.url), str(args.approver_code), session=session)
+        window = Window(str(args.url), patch, phone, session, read, out)
+        window.say(NOTICE.rstrip())
+        while typed := read():
+            if typed.strip() == "stop":
+                return
+            if not typed.strip():
+                continue
+            try:
+                await window.line(typed.strip())
+            except (aiohttp.ClientError, TypeError, ValueError):
+                window.say("No answer. Is the server running?")
 
 
 def run_trial_cli(argv: Sequence[str]) -> None:
     """Command line entry point for `python -m tests.standins.trial`."""
-    raise NotImplementedError
+    asyncio.run(run_trial_async(argv, read=sys.stdin.readline, out=sys.stdout))
 
 
 if __name__ == "__main__":

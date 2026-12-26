@@ -52,6 +52,23 @@ Press Ctrl-D to stop. The list is still there the next time you start. It lives 
 | Plant deliberate bugs, which is slow | `tests/standins/local.sh check deep` |
 | Erase the list for good | `docker volume rm homie_data` |
 
+## Try the engine (a trial)
+
+The engine works out what to do when a request is not a known phrase. It uses an online AI, so **everything you type in the trial goes to Google**. Type invented words only. It runs in a trial home of its own, with its own data.
+
+```sh
+gcloud auth application-default login          # once: your own sign-in, no key
+tests/standins/local.sh trial YOUR_PROJECT     # the Google project, with Vertex AI switched on
+```
+
+Then try:
+
+1. `we're out of shampoo and soap`, then `show list`, then `undo`.
+2. `what does shampoo cost at the shop?` The pretend phone shows exactly what would be sent. Type `yes` or `no`.
+3. In another window run `docker compose --profile trial restart trial` while a question waits, then type `waiting`.
+
+Spending stops at ₹200 a day and ₹1,000 in total, counted from a price set on purpose above the real one. Google's bill is the real number: check it. The shop is pretend, runs with no internet and has no access to Homie's data.
+
 ## First contribution
 
 Start with [contribution paths](CONTRIBUTING.md), [governance](GOVERNANCE.md) and [security reporting](SECURITY.md). Publication, licensing and delegated ownership remain open decisions. [Foundation](specs/000-foundation/spec.md) describes how to prove the workflow before building features.
