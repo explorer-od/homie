@@ -40,7 +40,7 @@ from harness.front_door.door import (
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
-from harness.ports.errors import PortError, StorageCorruptError
+from harness.ports.errors import PortError, StorageCorruptError, StorageError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -48,6 +48,12 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
 KEY_MARK_NAMESPACE = "key_mark"
 KEY_MARK = "main_key"
+KEY_CHECK_S = 2.0
+WRONG_KEY = "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
+UNPROVED_KEY = (
+    "HOMIE_MASTER_KEY cannot be checked against the data already in HOMIE_DATA_DIR: "
+    "name one of its homes with HOMIE_BOOTSTRAP_HOME or --issue-code"
+)
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
@@ -120,9 +126,15 @@ class HomieRuntime:
         store: StorePort | None = None,
         clock: ClockPort | None = None,
         handler: RequestHandler | None = None,
+        homes: Sequence[str] = (),
     ) -> None:
         self.settings = settings
-        self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
+        self._homes = (SYSTEM_HOME, settings.bootstrap_home, *homes)
+        try:
+            self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
+        except StorageError:
+            # An earlier version's erase list that does not open under this key.
+            raise ConfigError(WRONG_KEY) from None
         self._clock: ClockPort = clock or SystemClock()
         self._custom_handler = handler
         self.in_flight = 0
@@ -267,15 +279,22 @@ class HomieRuntime:
         """Refuse to start when the main key does not open the data already stored (APP-1).
 
         The first start writes a key mark before anything else is stored, so every later start
-        reads it and a different key is refused before any home is touched.
+        reads it and a different key is refused before any home is touched. A folder from an
+        earlier version has no mark but may hold homes: the key must open the files of the
+        homes this start names before the mark is written, and nothing changes if it does not.
         """
         try:
             if self.records.get_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK) is None:
+                self._prove_key()
                 self.records.put_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK, "1")
         except StorageCorruptError:
-            raise ConfigError(
-                "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
-            ) from None
+            raise ConfigError(WRONG_KEY) from None
+
+    def _prove_key(self) -> None:
+        if isinstance(self._store, SqlCipherStore) and not self._store.check_key(
+            [home for home in self._homes if home], deadline_s=KEY_CHECK_S
+        ):
+            raise ConfigError(UNPROVED_KEY)
 
     def stop(self) -> None:
         """Refuse new requests from now on."""
@@ -363,12 +382,13 @@ def run_cli(
     parser.add_argument("--switch-on", dest="switch_on", default="", metavar="ITEM_ID")
     args = parser.parse_args(list(argv))
     settings = load_settings(env)
-    runtime = HomieRuntime(settings)
+    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
+    named = tuple(filter(None, (*homes, str(args.home or "").strip())))
+    runtime = HomieRuntime(settings, homes=named)
     runtime.check_master_key()
     if args.install or args.switch_on:
         _owner_change(parser, args, runtime)
         return
-    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     for home_id in filter(None, homes):
         code = runtime.front_door.issue_code(home_id)
         sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
