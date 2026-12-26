@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import logging
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from typing import cast
@@ -28,6 +27,7 @@ from harness.app.settings import Settings, load_settings
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     FrontDoor,
+    FrontDoorError,
     FrontDoorUnavailableError,
     RateLimitedError,
     UnauthorizedError,
@@ -44,7 +44,6 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
 UNDO_NAMESPACE = "undo_target"
-_logger = logging.getLogger(__name__)
 
 
 def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
@@ -55,6 +54,18 @@ def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunRes
     else:
         template = phrase.reply_done
     return template.replace("{entry}", value)
+
+
+class HandlerCrashError(Exception):
+    """The request handler broke; the request still gets one failure answer (HAR-3)."""
+
+
+def _run_handler(handler: RequestHandler, caller: VerifiedCaller, request: Request) -> Answer:
+    """Run the handler, turning any way it breaks into HandlerCrashError."""
+    try:
+        return handler(caller, request)
+    except Exception as exc:
+        raise HandlerCrashError from exc
 
 
 def _translate_auth_error(exc: Exception) -> HttpAuthError:
@@ -150,7 +161,7 @@ class HomieRuntime:
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
-        """Answer every request, turning any failure inside the pipeline into a failed answer."""
+        """Answer every request once, with a failure answer when stopping or anything breaks."""
         if self.stopped:
             return Answer(
                 format="homie.answer/1",
@@ -164,9 +175,8 @@ class HomieRuntime:
         self.in_flight += 1
         try:
             handler = self._custom_handler or self._run_pipeline
-            return handler(caller, request)
-        except Exception:
-            _logger.exception("request %s failed", request.request_id)
+            return _run_handler(handler, caller, request)
+        except HandlerCrashError:
             return Answer(
                 format="homie.answer/1",
                 request_id=request.request_id,
@@ -180,7 +190,7 @@ class HomieRuntime:
             self.in_flight -= 1
 
     def stop(self) -> None:
-        """Refuse every new request from now on."""
+        """Refuse new requests from now on."""
         self.stopped = True
 
     def _pair_cb(self, msg: Pair, source: str) -> tuple[str, str]:
@@ -197,15 +207,18 @@ class HomieRuntime:
             raise _translate_auth_error(exc) from None
 
     def _hello_cb(self, caller: object, hello: Hello) -> object:
-        return self.front_door.update_parts(
-            cast("VerifiedCaller", caller), list(hello.working_parts)
-        )
+        try:
+            return self.front_door.update_parts(
+                cast("VerifiedCaller", caller), list(hello.working_parts)
+            )
+        except FrontDoorError as exc:
+            raise _translate_auth_error(exc) from None
 
     def _request_cb(self, caller: object, req: Request) -> Answer:
         return self.handle_request(cast("VerifiedCaller", caller), req)
 
     def web_app(self) -> web.Application:
-        """Build the web app that serves pairing, sign-in and requests through this runtime."""
+        """Build the web application that serves pairing, health and the patch socket."""
         callbacks = WebCallbacks(
             pair=self._pair_cb,
             verify=self._verify_cb,

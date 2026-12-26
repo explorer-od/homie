@@ -71,6 +71,7 @@ class Registry:
         self._records.put_kv(home_id, "registry_index", "items", json.dumps(sorted(item_ids)))
 
     def install(self, home_id: str, item: Item) -> str:
+        """Store the item for the home, switched off, and return its digest."""
         home = self._home_map(home_id)
         digest = self._digest(item)
         entry = _Entry(
@@ -84,6 +85,7 @@ class Registry:
         return digest
 
     def switch_on(self, home_id: str, item_id: str) -> bool:
+        """Turn the item on for the home; return False if it is not installed."""
         home = self._home_map(home_id)
         entry = home.get(item_id)
         if entry is None:
@@ -99,6 +101,7 @@ class Registry:
         return True
 
     def switch_off(self, home_id: str, item_id: str) -> bool:
+        """Turn the item off for the home; return False if it is not installed."""
         home = self._home_map(home_id)
         entry = home.get(item_id)
         if entry is None:
@@ -114,6 +117,7 @@ class Registry:
         return True
 
     def verify_integrity(self, home_id: str, item: Item) -> bool:
+        """Return True only if the item matches its installed digest, switching it off otherwise."""
         home = self._home_map(home_id)
         entry = home.get(item.id)
         if entry is None:
@@ -124,6 +128,7 @@ class Registry:
         return True
 
     def remove(self, home_id: str, item_id: str) -> bool:
+        """Take the item out of the home; return False if it was not installed."""
         home = self._home_map(home_id)
         if item_id not in home:
             return False
@@ -134,14 +139,22 @@ class Registry:
         return True
 
     def is_enabled(self, home_id: str, item_id: str) -> bool:
+        """Return True only if the item is installed and switched on for the home."""
         entry = self._home_map(home_id).get(item_id)
         return entry is not None and entry.enabled
 
     def requires_ask(self, home_id: str, item_id: str) -> bool:
+        """Return True if each use of the item needs the person's approval."""
         entry = self._home_map(home_id).get(item_id)
         return entry is not None and entry.ask_each_time
 
+    def digest(self, home_id: str, item_id: str) -> str:
+        """Return the digest the item was installed with, or "" if it is not installed."""
+        entry = self._home_map(home_id).get(item_id)
+        return "" if entry is None else entry.digest
+
     def find(self, home_id: str, item_id: str) -> Item | None:
+        """Return the unchanged installed item, or switch a changed one off and return None."""
         entry = self._home_map(home_id).get(item_id)
         if entry is None:
             return None
@@ -151,6 +164,7 @@ class Registry:
         return entry.item
 
     def offered_on(self, home_id: str, working_parts: tuple[str, ...]) -> list[Item]:
+        """Return the switched-on items whose needed parts the patch has working."""
         parts = set(working_parts)
         return [
             entry.item

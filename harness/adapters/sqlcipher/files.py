@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS entries (
     entry_id TEXT PRIMARY KEY,
     collection TEXT NOT NULL,
     value TEXT NOT NULL,
-    value_fold TEXT NOT NULL,
+    value_fold TEXT NOT NULL,  -- the words now, folded: dedupe compares these
+    first_fold TEXT NOT NULL,  -- the words first sent with the receipt: a repeat is judged by these
     receipt_id TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
     modified_at REAL NOT NULL,
@@ -45,11 +46,13 @@ CREATE TABLE IF NOT EXISTS events (
 
 
 def check_deadline(deadline_s: float) -> None:
+    """Raise PortTimeoutError when no time is left for a storage call."""
     if deadline_s <= 0:
         raise PortTimeoutError("storage deadline exceeded")
 
 
 def map_db_error(exc: Exception) -> PortError:
+    """Name a database library error as the port's error, never echoing its text."""
     msg = str(exc).lower()
     if "full" in msg:
         return StorageFullError("storage full")
@@ -59,6 +62,7 @@ def map_db_error(exc: Exception) -> PortError:
 
 
 def delete_files(path: Path) -> None:
+    """Delete a home file and its WAL and shared-memory files, if they are there."""
     for suffix in FILE_SUFFIXES:
         Path(f"{path}{suffix}").unlink(missing_ok=True)
 
