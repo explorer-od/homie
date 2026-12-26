@@ -255,6 +255,7 @@ Run the same local checks in CI. The trusted gate separately verifies remote gra
 | **Test-first** | New tests that didn't fail before the code | Tests written to match the code |
 | **Weakened tests** | A test removed, skipped, loosened or edited after red. A lower limit or a new ignore comment | Making the light green |
 | **Tests and coverage** | A failing test, or less proof than the folder's level | Untested corners |
+| **Container** | The server image does not build, runs as another user, starts without its key, logs the key or loses a home's items over a restart | A server that is up and does not work |
 | **Deliberate bugs** | Too many planted mistakes that no test noticed, in the lines changed | Tests that check nothing |
 | **Formats** | A contract change that breaks an older version | Patches that stop talking to the harness |
 | **Journeys and tricks** | Any everyday use broken, any private word in the wrong place, any send without a yes | Parts that work alone but not together |
