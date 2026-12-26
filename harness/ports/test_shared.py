@@ -16,6 +16,7 @@ from harness.ports.patch_link import PatchLinkPort
 from harness.ports.storage import (
     AppendRequest,
     EditRequest,
+    PutIfRequest,
     StorePort,
     UndoRequest,
     WriteOutcome,
@@ -229,8 +230,43 @@ def _check_replay_after_undo_in_two_homes(store: StorePort) -> None:
     ]
 
 
+def _check_conditional_put(store: StorePort) -> None:
+    """A setting is written only over the value the writer read, in its own home only."""
+
+    def put(home_id: str, expected: str | None, value: str, namespace: str = "ns") -> bool:
+        request = PutIfRequest(namespace, "index", expected=expected, value=value)
+        return store.put_kv_if(home_id, request, deadline_s=1.0)
+
+    def now(home_id: str, namespace: str = "ns") -> str | None:
+        return store.get_kv(home_id, namespace, "index", deadline_s=1.0)
+
+    assert put("home-7", None, "a"), "a first write over no value was refused"
+    assert now("home-7") == "a"
+    for stale in (None, "", "b"):
+        assert not put("home-7", stale, "lost"), f"a write over {stale!r} replaced 'a'"
+    assert not put("home-7", "a", "lost", namespace="ns-2")
+    assert not put("home-7", "", "lost", namespace="ns-2")
+    assert now("home-7", "ns-2") is None
+    assert not put("home-8", "a", "lost")
+    assert now("home-8") is None
+    assert put("home-8", None, "b")
+    assert put("home-7", "a", "c")
+    assert (now("home-7"), now("home-8")) == ("c", "b")
+    for bad_deadline in (0.0, -1.0):
+        with pytest.raises(PortTimeoutError):
+            store.put_kv_if(
+                "home-7", PutIfRequest("ns", "index", "c", "d"), deadline_s=bad_deadline
+            )
+    assert now("home-7") == "c"
+    # home-1 is erased by now: neither a first value nor a change goes in.
+    for expected in (None, "v1"):
+        with pytest.raises(HomeErasedError):
+            put("home-1", expected, "late")
+    assert now("home-1") is None
+
+
 def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
-    """Verify multi-home storage, dedupe, undo, KV, deadlines, erase, and audit logs."""
+    """Verify multi-home storage, dedupe, undo, KV and conditional KV, deadlines, erase, logs."""
     store = make_store()
     _check_entries_and_isolation(store)
     _check_edit_and_undo(store)
@@ -250,6 +286,7 @@ def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
     _check_replay_after_undo(store)
     _check_replay_after_undo_in_two_homes(store)
     _check_erase(store)
+    _check_conditional_put(store)
 
 
 def run_clock_contract_tests(make_clock: Callable[[], ClockPort]) -> None:

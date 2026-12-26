@@ -138,7 +138,8 @@ class StorePort(Protocol):
     raise ``ReceiptConflictError``, and only a request with a fresh receipt adds the words
     again. After ``erase_home`` adding, editing, settings and log writes to that home
     raise ``HomeErasedError``, undo answers ``missing``, deleting a setting answers ``False``,
-    and nothing of the home can be read back.
+    and nothing of the home can be read back. ``put_kv_if`` looks and writes in one step, so
+    of two writers that read the same value only the first writes; no value is not an empty one.
     """
 
     ERRORS: tuple[type[PortError], ...] = (
@@ -373,8 +374,13 @@ class FakeStore:
 
     def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
         """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
-        del home_id, request, deadline_s
-        return False
+        self._guard(deadline_s, writing=True)
+        self._live(home_id)
+        settings = self._kv.setdefault(home_id, {})
+        if settings.get((request.namespace, request.key)) != request.expected:
+            return False
+        settings[request.namespace, request.key] = request.value
+        return True
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""
