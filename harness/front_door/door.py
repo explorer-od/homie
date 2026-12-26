@@ -146,7 +146,7 @@ class FrontDoor:
     def _take_code(self, code: str, now: float) -> _CodeEntry | None:
         with self._codes_lock:
             entry = self._codes.pop(code, None)
-        if entry is None or now > entry.expires_at:
+        if entry is None or now >= entry.expires_at:
             return None
         return entry
 

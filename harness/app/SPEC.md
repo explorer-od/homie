@@ -35,7 +35,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
-| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored |
+| APP-1 | A wrong setting stops the start and names the setting. The first start marks the data folder with the main key before storing anything else, so a later start with another key is refused before it serves, issues a code or writes. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored, before and after the first pairing |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
 ## Testing

@@ -144,6 +144,31 @@ class Runner:
             reason=undo.reason,
         )
 
+    def _refusal(
+        self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
+    ) -> str:
+        """Return why the run is refused, or "" when the decision covers it."""
+        item = self._registry.find(run_input.home_id, run_input.item_id)
+        if (
+            item is None
+            or not self._registry.is_enabled(run_input.home_id, run_input.item_id)
+            or ability.collection not in item.collections
+        ):
+            return "undeclared_collection"
+        # Bind the decision to the item version the gate reviewed: a replacement
+        # installed and switched on since then needs a new decision.
+        installed = self._registry.digest(run_input.home_id, run_input.item_id)
+        if not decision.item_digest or decision.item_digest != installed:
+            return "changed_item"
+        # Bind the decision to the ability registered now under the approved ID:
+        # a plan whose action, collection or options differ is refused.
+        registered = next((a for a in item.abilities if a.id == decision.ability_id), None)
+        if registered != ability:
+            return "changed_ability"
+        if not self._valid_decision(decision, ability, run_input):
+            return "invalid_decision"
+        return ""
+
     def run(
         self,
         decision: GateDecision,
@@ -151,20 +176,9 @@ class Runner:
         run_input: RunInput,
     ) -> RunResult:
         """Carry out the ability once, only under a fresh, matching gate decision."""
-        item = self._registry.find(run_input.home_id, run_input.item_id)
-        if (
-            item is None
-            or not self._registry.is_enabled(run_input.home_id, run_input.item_id)
-            or ability.collection not in item.collections
-        ):
-            return RunResult(status="refused", reason="undeclared_collection")
-        # Bind the decision to the ability registered now under the approved ID:
-        # a plan whose action, collection or options differ is refused.
-        registered = next((a for a in item.abilities if a.id == decision.ability_id), None)
-        if registered != ability:
-            return RunResult(status="refused", reason="changed_ability")
-        if not self._valid_decision(decision, ability, run_input):
-            return RunResult(status="refused", reason="invalid_decision")
+        refusal = self._refusal(decision, ability, run_input)
+        if refusal:
+            return RunResult(status="refused", reason=refusal)
         self._used_decisions.add(decision.decision_id)
         try:
             return self._execute(ability, run_input)
