@@ -1,13 +1,19 @@
-"""Rows the SQLCipher store writes inside a write: log lines, undo, conditional settings.
+"""Rows the SQLCipher store reads and writes: log lines, undo and settings (ADP-1).
 
-Each runs inside a write the store has already begun; nothing here opens a connection or
-commits (ADP-3).
+Each runs on a connection the store has opened, inside its write when it writes; nothing
+here opens a connection or commits (ADP-3).
 """
 
 import uuid
 from typing import TYPE_CHECKING
 
-from harness.ports.storage import PutIfRequest, UndoOutcome, UndoRequest, audit_detail
+from harness.ports.storage import (
+    AuditEvent,
+    PutIfRequest,
+    UndoOutcome,
+    UndoRequest,
+    audit_detail,
+)
 
 if TYPE_CHECKING:
     from sqlite3 import Connection
@@ -53,16 +59,39 @@ def undo_row(conn: "Connection", request: UndoRequest) -> UndoOutcome:
     return UndoOutcome(undone=True, reason="removed")
 
 
-def put_kv_row_if(conn: "Connection", request: PutIfRequest) -> bool:
-    """Write one setting only if it holds the value expected (None: no row); True if written."""
+def kv_row(conn: "Connection", namespace: str, key: str) -> str | None:
+    """Return one setting, or None when there is no row."""
     row = conn.execute(
-        "SELECT value FROM kv WHERE namespace = ? AND key = ?", (request.namespace, request.key)
+        "SELECT value FROM kv WHERE namespace = ? AND key = ?", (namespace, key)
     ).fetchone()
-    if (None if row is None else str(row[0])) != request.expected:
-        return False
+    return None if row is None else str(row[0])
+
+
+def put_kv_row(conn: "Connection", namespace: str, key: str, value: str) -> None:
+    """Write one setting over whatever it holds."""
     conn.execute(
         "INSERT INTO kv (namespace, key, value) VALUES (?, ?, ?) "
         "ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value",
-        (request.namespace, request.key, request.value),
+        (namespace, key, value),
     )
+
+
+def put_kv_row_if(conn: "Connection", request: PutIfRequest) -> bool:
+    """Write one setting only if it holds the value expected (None: no row); True if written."""
+    if kv_row(conn, request.namespace, request.key) != request.expected:
+        return False
+    put_kv_row(conn, request.namespace, request.key, request.value)
     return True
+
+
+def event_rows(conn: "Connection") -> list[AuditEvent]:
+    """Return the home's log lines, oldest first."""
+    rows = conn.execute(
+        "SELECT event_id, event_type, detail, created_at FROM events ORDER BY rowid ASC"
+    ).fetchall()
+    return [
+        AuditEvent(
+            event_id=str(r[0]), event_type=str(r[1]), detail=str(r[2]), created_at=float(r[3])
+        )
+        for r in rows
+    ]
