@@ -77,6 +77,7 @@ class Gate:
         self._approvals: dict[str, _Approval] = {}
 
     def issue_approval(self, grant: ApprovalGrant) -> str:
+        """Record a single-use approval for exactly this grant and return its id."""
         approval_id = f"apr-{secrets.token_hex(6)}"
         self._approvals[approval_id] = _Approval(grant=grant)
         return approval_id
@@ -139,5 +140,6 @@ class Gate:
         return verdict, reason
 
     def decide(self, request: GateRequest) -> GateDecision:
+        """Return yes, no or ask for the request, using up a matching approval at most once."""
         verdict, reason = self._evaluate(request)
         return self._decision(request, verdict, reason)
