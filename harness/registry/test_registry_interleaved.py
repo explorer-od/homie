@@ -12,10 +12,18 @@ from typing import Literal
 
 import pytest
 
-from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
+from contracts.generated.homie_item_1 import Item
 from harness.ports.clock import FakeClock
 from harness.ports.errors import StorageFullError
-from harness.ports.storage import AppendRequest, EditRequest, FakeStore, WriteOutcome
+from harness.ports.storage import (
+    AppendRequest,
+    EditRequest,
+    FakeStore,
+    PutIfRequest,
+    StoredEntry,
+    UndoOutcome,
+    WriteOutcome,
+)
 from harness.records.service import RecordsService
 from harness.registry import registry as registry_module
 from harness.registry.registry import Registry
@@ -86,6 +94,10 @@ class _InterleavedStore(FakeStore):
     ) -> None:
         self._tick()
         super().put_kv(home_id, namespace, key, value, deadline_s=deadline_s)
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        self._tick()
+        return super().put_kv_if(home_id, request, deadline_s=deadline_s)
 
     def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
         self._tick()
@@ -191,28 +203,41 @@ def test_reg1_reg4_change_from_another_process_mid_change_survives_success_or_fa
             assert (name, fail_at, after) == (name, fail_at, only_other)
 
 
+class _CountingRecords(RecordsService):
+    """Records service that notes every collection call: the only way an item reaches records."""
+
+    def __init__(self, store: FakeStore, clock: FakeClock) -> None:
+        super().__init__(store, clock)
+        self.collection_calls: list[str] = []
+
+    def add(
+        self, home_id: str, collection: str, value: str, *, dedupe: bool, receipt_id: str
+    ) -> WriteOutcome:
+        self.collection_calls.append("add")
+        return super().add(home_id, collection, value, dedupe=dedupe, receipt_id=receipt_id)
+
+    def read(self, home_id: str, collection: str) -> list[StoredEntry]:
+        self.collection_calls.append("read")
+        return super().read(home_id, collection)
+
+    def edit(self, home_id: str, collection: str, entry_id: str, new_value: str) -> bool:
+        self.collection_calls.append("edit")
+        return super().edit(home_id, collection, entry_id, new_value)
+
+    def undo(self, home_id: str, receipt_id: str, *, collection: str = "") -> UndoOutcome:
+        self.collection_calls.append("undo")
+        return super().undo(home_id, receipt_id, collection=collection)
+
+
 def test_reg1_membership_is_kept_where_no_item_may_write() -> None:
-    records = RecordsService(FakeStore(), FakeClock(100.0))
+    records = _CountingRecords(FakeStore(), FakeClock(100.0))
     registry = Registry(records)
     registry.install(_ALPHA, _item("demo.skill"))
     assert registry.remove(_ALPHA, "demo.skill")
     registry.install(_ALPHA, _item("demo.skill"))
-    details = [e.detail for e in records.audit_events(_ALPHA)]
-    named = {d.split("collection=", 1)[1].rsplit(" result=", 1)[0] for d in details}
-    assert [d.rsplit(" result=", 1)[1] for d in details] == ["added", "updated", "added"]
-    assert len(named) == 1
-    assert all("demo" not in detail for detail in details)
-    for collection in named:
-        with pytest.raises(ValueError, match="collection"):
-            Item(
-                format="homie.item/1",
-                id="sneaky.skill",
-                kind="skill",
-                version="1.0.0",
-                title="Sneaky",
-                collections=[collection],
-            )
-        with pytest.raises(ValueError, match="collection"):
-            ItemAbilitiesItem(id="add", action="collection.add", collection=collection)
+    # An item reaches records only through a collection. Membership is kept in none, so no
+    # item can list, hide or count another, and no log line names one.
+    assert records.collection_calls == []
+    assert records.audit_events(_ALPHA) == []
     assert registry.find(_ALPHA, "demo.skill") is not None
     assert not registry.is_enabled(_ALPHA, "demo.skill")

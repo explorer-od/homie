@@ -9,11 +9,13 @@ import json
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 from contracts.generated.homie_item_1 import Item
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.ports.clock import FakeClock
+from harness.ports.storage import StoredEntry
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
@@ -34,7 +36,7 @@ from harness.registry.registry import Registry
 
 data_dir, key, home, action, argument, pause, mark, go = sys.argv[1:9]
 real = SqlCipherStore(Path(data_dir), key)
-WRITES = {"put_kv", "delete_kv", "append_entry", "edit_entry"}
+WRITES = {"put_kv", "put_kv_if", "delete_kv", "append_entry", "edit_entry"}
 
 
 def hold():
@@ -218,3 +220,55 @@ def test_reg4_removal_switch_and_install_from_separate_processes_all_survive(
     # Installing the removed item again in another process brings it back, off.
     _run(data_dir, _installing(ALPHA, _item("gone.skill")))
     assert _state(_fresh(data_dir), ALPHA, ids[:1]) == [("gone.skill", "Demo Tool", False)]
+
+
+class _ReadSpy(RecordsService):
+    """Records service that notes each collection read."""
+
+    def __init__(self, data_dir: Path) -> None:
+        super().__init__(SqlCipherStore(data_dir, KEY), FakeClock(100.0))
+        self.reads: list[str] = []
+
+    def read(self, home_id: str, collection: str) -> list[StoredEntry]:
+        self.reads.append(home_id)
+        return super().read(home_id, collection)
+
+
+def _write_collection_way(data_dir: Path, home: str, item: Item) -> None:
+    """Store one switched-on item as the collection version did: record, entry and switch."""
+    records = RecordsService(SqlCipherStore(data_dir, KEY), FakeClock(100.0))
+    canonical = json.dumps(item.model_dump(), sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    install_id = uuid.uuid4().hex
+    record = {"item": item.model_dump(), "digest": digest, "enabled": False}
+    record |= {"ask_each_time": False, "install_id": install_id}
+    records.put_kv(home, "registry", item.id, json.dumps(record))
+    members = "registry/installed-items: a name longer than the 64 characters any item may give"
+    records.add(home, members, item.id, dedupe=False, receipt_id=f"registry:{item.id}:0")
+    switch = json.dumps({"install_id": install_id, "on": True})
+    records.put_kv(home, "registry_switch", item.id, switch)
+
+
+def test_reg4_two_owner_processes_upgrading_one_collection_listing_keep_every_item(
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / "data"
+    _write_collection_way(data_dir, ALPHA, _item("listed.skill"))
+    _write_collection_way(data_dir, BETA, _item("beta.skill"))
+    procs = [
+        _start(data_dir, "first", _installing(ALPHA, _item("first.skill")), "membership"),
+        _start(data_dir, "second", _installing(ALPHA, _item("second.skill")), "membership"),
+    ]
+    _wait_paused(data_dir, procs)
+    _release(data_dir, procs)
+    records = _ReadSpy(data_dir)
+    reopened = Registry(records)
+    ids = ["listed.skill", "first.skill", "second.skill", "beta.skill"]
+    alpha = [("listed.skill", "Demo Tool", True), ("first.skill", "Demo Tool", False)]
+    alpha += [("second.skill", "Demo Tool", False), ("beta.skill", None, False)]
+    assert _state(reopened, ALPHA, ids) == alpha
+    assert records.reads == []
+    assert _run(data_dir, (ALPHA, "remove", "listed.skill")) is True
+    assert _state(Registry(records), ALPHA, ids[:1]) == [("listed.skill", None, False)]
+    assert _state(Registry(records), BETA, ids[3:]) == [("beta.skill", "Demo Tool", True)]
+    assert set(records.reads) == {BETA}

@@ -36,7 +36,15 @@ from harness.adapters.sqlcipher.files import (
     map_db_error,
     write_mark,
 )
-from harness.adapters.sqlcipher.rows import insert_event, insert_raw_event, undo_row
+from harness.adapters.sqlcipher.rows import (
+    event_rows,
+    insert_event,
+    insert_raw_event,
+    kv_row,
+    put_kv_row,
+    put_kv_row_if,
+    undo_row,
+)
 from harness.adapters.sqlcipher.schema import (
     OLD_ERASE_LIST,
     OLD_ERASE_LIST_SCOPE,
@@ -56,6 +64,7 @@ from harness.ports.storage import (
     AppendRequest,
     AuditEvent,
     EditRequest,
+    PutIfRequest,
     StoredEntry,
     StorePort,
     UndoOutcome,
@@ -346,22 +355,19 @@ class SqlCipherStore:
     ) -> None:
         """Save one setting of this home, replacing any value under the same key."""
         with self._write(home_id, deadline_s) as conn:
-            conn.execute(
-                "INSERT INTO kv (namespace, key, value) VALUES (?, ?, ?) "
-                "ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value",
-                (namespace, key, value),
-            )
+            put_kv_row(conn, namespace, key, value)
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
+        with self._write(home_id, deadline_s) as conn:
+            return put_kv_row_if(conn, request)
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""
         if not self._readable(home_id, deadline_s):
             return None
         with self._read(home_id, deadline_s) as conn:
-            row = conn.execute(
-                "SELECT value FROM kv WHERE namespace = ? AND key = ?",
-                (namespace, key),
-            ).fetchone()
-            return None if row is None else str(row[0])
+            return kv_row(conn, namespace, key)
 
     def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
         """Delete one setting of this home; False if it was not there."""
@@ -386,15 +392,4 @@ class SqlCipherStore:
         if not self._readable(home_id, deadline_s):
             return []
         with self._read(home_id, deadline_s) as conn:
-            rows = conn.execute(
-                "SELECT event_id, event_type, detail, created_at FROM events ORDER BY rowid ASC"
-            ).fetchall()
-            return [
-                AuditEvent(
-                    event_id=str(r[0]),
-                    event_type=str(r[1]),
-                    detail=str(r[2]),
-                    created_at=float(r[3]),
-                )
-                for r in rows
-            ]
+            return event_rows(conn)
