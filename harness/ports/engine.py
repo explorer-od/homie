@@ -89,4 +89,20 @@ class FakeEngine:
         self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
     ) -> BurstResult:
         """Play the next turns of the script, as a model would choose them."""
-        raise NotImplementedError
+        if deadline_s <= 0:
+            raise PortTimeoutError("engine deadline exceeded")
+        if self.fail is not None:
+            raise self.fail
+        self.goals.append(goal)
+        rounds = 0
+        while self.script:
+            if rounds == max_rounds:
+                return BurstResult("limit", rounds=rounds)
+            turn = self.script.pop(0)
+            rounds += 1
+            if isinstance(turn, str):
+                return BurstResult("finished", turn, rounds)
+            for ability_id, value in turn:
+                if perform(ability_id, value).status == "waiting":
+                    return BurstResult("waiting", rounds=rounds)
+        return BurstResult("finished", rounds=rounds)
