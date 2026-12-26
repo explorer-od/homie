@@ -7,11 +7,6 @@ first, then waits for the home's writer and deletes its files; the mark is check
 connecting and again inside each write. The mark keeps a home erased across restarts and
 when a single home file is put back from a backup. Restoring a backup of the whole data
 folder brings the marks back with it, so that case belongs to the restore slice.
-
-Each entry keeps the words first sent with its receipt (folded) beside its words now. A
-repeated receipt is judged by those first words, which an edit never changes; dedupe
-compares the words now. The first words go with the entry on undo and with the file on
-erase.
 """
 
 import hashlib

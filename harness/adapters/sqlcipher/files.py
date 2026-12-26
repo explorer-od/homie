@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS entries (
     entry_id TEXT PRIMARY KEY,
     collection TEXT NOT NULL,
     value TEXT NOT NULL,
-    value_fold TEXT NOT NULL,
-    first_fold TEXT NOT NULL,
+    value_fold TEXT NOT NULL,  -- the words now, folded: dedupe compares these
+    first_fold TEXT NOT NULL,  -- the words first sent with the receipt: a repeat is judged by these
     receipt_id TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
     modified_at REAL NOT NULL,
