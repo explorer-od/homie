@@ -46,8 +46,9 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | An item file has something unknown in it | Reject it and say which line |
-| A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the index that lists it, and the index is rewritten only when the set of items changes |
-| Two registries on the same store change items at the same time | Neither loses the other's change. Nothing is kept in memory: every call reads what is stored, and each change reads the stored index and writes the merged result while holding one lock that every registry in the process shares |
+| A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the entry that lists it, a removal is one edit of that entry, and a switch is one write of its own |
+| Two registries, in one process or in two, change the same home’s items at the same time | Neither loses the other’s change. Nothing is kept in memory: every call reads what is stored. Each install adds its own entry to a collection no item can name (longer than any name an item may give), and a removal edits only that entry, so no change rewrites what another wrote. A switch names the install it was set for, so it never carries over to a later install of the item. Each of these writes has a log line naming only that collection |
+| Items were stored by the previous version, in one index | They stay installed, switched as they were. The first install or removal in that home gives each its own entry, then deletes the old index |
 
 ## Testing
 
