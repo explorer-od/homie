@@ -77,6 +77,8 @@ services:
     build: {context: ., target: checks}
     profiles: [trial]
     read_only: true
+    mem_limit: 256m
+    pids_limit: 64
     entrypoint: [/app/.venv/bin/python, -m, tests.standins.shop, --host, "0.0.0.0"]
     networks: [shops]
 
