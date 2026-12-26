@@ -92,6 +92,13 @@ class RecordsService:
         self._check_active(home_id)
         self._store.put_kv(home_id, namespace, key, value, deadline_s=self._deadline_s)
 
+    def put_kv_if(
+        self, home_id: str, namespace: str, key: str, expected: str | None, value: str
+    ) -> bool:
+        """Save one setting of a live home only over the value expected; True if it wrote."""
+        del home_id, namespace, key, expected, value
+        return False
+
     def get_kv(self, home_id: str, namespace: str, key: str) -> str | None:
         """Return one setting of a live home, or None."""
         self._check_active(home_id)

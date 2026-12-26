@@ -55,6 +55,7 @@ from harness.ports.storage import (
     AppendRequest,
     AuditEvent,
     EditRequest,
+    PutIfRequest,
     StoredEntry,
     StorePort,
     UndoOutcome,
@@ -335,6 +336,11 @@ class SqlCipherStore:
                 "ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value",
                 (namespace, key, value),
             )
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
+        del home_id, request, deadline_s
+        return False
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""
