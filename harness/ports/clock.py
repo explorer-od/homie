@@ -10,7 +10,9 @@ class ClockPort(Protocol):
 
     ERRORS: tuple[type[PortError], ...] = (ClockError, PortTimeoutError)
 
-    def now(self, *, deadline_s: float) -> float: ...
+    def now(self, *, deadline_s: float) -> float:
+        """Return the current time in seconds; never earlier than a previous read."""
+        ...
 
 
 class FakeClock:
@@ -23,9 +25,11 @@ class FakeClock:
         self.fail_timeout = False
 
     def advance(self, seconds: float) -> None:
+        """Move the fake time forward by the given seconds."""
         self.current += seconds
 
     def now(self, *, deadline_s: float) -> float:
+        """Return the current time in seconds; never earlier than a previous read."""
         if deadline_s <= 0 or self.fail_timeout:
             raise PortTimeoutError("clock deadline exceeded")
         return self.current

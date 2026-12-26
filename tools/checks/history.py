@@ -88,6 +88,7 @@ def _replay(root: Path, sha: str, tests: list[tuple[str, str]]) -> list[Finding]
 
 
 def check_red(context: Context) -> Result:
+    """Each red commit was seen to fail."""
     if not context.base:
         return Result("test-first", not_applicable="no base revision given (--base)")
     root = context.root
@@ -155,6 +156,7 @@ def _limits(root: Path, base: str) -> list[Finding]:
 
 
 def check_weakened(context: Context) -> Result:
+    """No test, limit or check was loosened."""
     if not context.base:
         return Result("weakened tests", not_applicable="no base revision given (--base)")
     root, base = context.root, context.base
