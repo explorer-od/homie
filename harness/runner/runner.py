@@ -12,6 +12,7 @@ from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
+TOOL_DEADLINE_S = 10.0
 RunStatus = Literal["done", "refused", "failed", "uncertain"]
 
 
@@ -132,6 +133,8 @@ class Runner:
             return RunResult(
                 status="done", reason=reason, added=out.added, receipt_id=out.receipt_id
             )
+        if ability.action == "tool.call":
+            return self._call_tool(ability, run_input)
         if ability.action == "collection.list":
             entries = self._records.read(run_input.home_id, ability.collection)
             return RunResult(
@@ -147,7 +150,15 @@ class Runner:
             reason=undo.reason,
         )
 
-    def _checked(
+    def _call_tool(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
+        if self._tools is None:
+            return RunResult(status="failed", reason="no_tools")
+        reply = self._tools.call(
+            ability.connection, ability.tool, run_input.value, deadline_s=TOOL_DEADLINE_S
+        )
+        return RunResult(status="done", reason="called", lines=(reply,))
+
+    def _refusal(
         self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
     ) -> ItemAbilitiesItem | str:
         """Return the ability to run, or why the run is refused.
@@ -159,7 +170,7 @@ class Runner:
         if (
             item is None
             or not self._registry.is_enabled(run_input.home_id, run_input.item_id)
-            or ability.collection not in item.collections
+            or (ability.action != "tool.call" and ability.collection not in item.collections)
         ):
             return "undeclared_collection"
         # Bind the decision to the item version the gate reviewed: a replacement

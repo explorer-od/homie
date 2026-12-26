@@ -63,56 +63,82 @@ class Job:
 
 def dump(job: Job) -> str:
     """Turn a job into the text that is stored."""
-    raise NotImplementedError
+    return json.dumps(asdict(job), ensure_ascii=False)
 
 
 def parse(raw: str) -> Job:
     """Read a stored job."""
-    raise NotImplementedError
+    data: dict[str, Any] = json.loads(raw)
+    waiting = data.pop("waiting")
+    saved: list[dict[str, Any]] = data.pop("steps")
+    steps: list[Step] = [Step(**step) for step in saved]
+    parts = tuple(data.pop("patch_parts"))
+    return Job(
+        **data,
+        patch_parts=parts,
+        steps=steps,
+        waiting=None if waiting is None else Waiting(**waiting),
+    )
 
 
 class JobStore:
     """Jobs kept in each home's own records, so they are encrypted and erased with the home."""
 
     def __init__(self, records: RecordsService) -> None:
-        raise NotImplementedError
+        self._records = records
 
     def save(self, job: Job) -> None:
         """Write the whole job in one change."""
-        raise NotImplementedError
+        self._records.put_kv(job.home_id, JOBS, job.job_id, dump(job))
 
     def load(self, home_id: str, job_id: str) -> Job | None:
         """Return one job of this home, or None."""
-        raise NotImplementedError
+        raw = self._records.get_kv(home_id, JOBS, job_id)
+        return None if raw is None else parse(raw)
 
     def waiting_ids(self, home_id: str) -> list[str]:
         """Approval ids this home has not answered yet."""
-        raise NotImplementedError
+        raw = self._records.get_kv(home_id, PENDING, "ids")
+        return [] if raw is None else [str(i) for i in json.loads(raw)]
 
     def ask(self, job: Job, approval_id: str) -> None:
         """Remember which job an approval belongs to and list it for the home."""
-        raise NotImplementedError
+        self._records.put_kv(job.home_id, APPROVALS, approval_id, job.job_id)
+        ids = [*self.waiting_ids(job.home_id), approval_id]
+        self._records.put_kv(job.home_id, PENDING, "ids", json.dumps(ids))
 
     def take(self, home_id: str, approval_id: str) -> str | None:
         """Use an approval request once; return its job id, or None if already used."""
-        raise NotImplementedError
+        job_id = self._records.get_kv(home_id, APPROVALS, approval_id)
+        if job_id is None:
+            return None
+        self._records.delete_kv(home_id, APPROVALS, approval_id)
+        ids = [i for i in self.waiting_ids(home_id) if i != approval_id]
+        self._records.put_kv(home_id, PENDING, "ids", json.dumps(ids))
+        return job_id
 
     def job_of(self, home_id: str, approval_id: str) -> str | None:
         """Return the job an unanswered approval belongs to."""
-        raise NotImplementedError
+        return self._records.get_kv(home_id, APPROVALS, approval_id)
 
     def set_last(self, home_id: str, patch_id: str, job_id: str) -> None:
         """Note the last job from this patch that changed something."""
-        raise NotImplementedError
+        self._records.put_kv(home_id, LAST, patch_id, job_id)
 
     def last(self, home_id: str, patch_id: str) -> str:
         """Return the last job from this patch that changed something, or ""."""
-        raise NotImplementedError
+        return self._records.get_kv(home_id, LAST, patch_id) or ""
 
     def spent(self, home_id: str, day: int) -> tuple[float, float]:
         """Cost and engine seconds this home used on one day."""
-        raise NotImplementedError
+        raw = self._records.get_kv(home_id, SPENT, str(day))
+        if raw is None:
+            return 0.0, 0.0
+        cost, seconds = json.loads(raw)
+        return float(cost), float(seconds)
 
     def add_spent(self, home_id: str, day: int, cost: float, seconds: float) -> None:
         """Add to what this home used on one day."""
-        raise NotImplementedError
+        old_cost, old_seconds = self.spent(home_id, day)
+        total = json.dumps([old_cost + cost, old_seconds + seconds])
+        self._records.put_kv(home_id, SPENT, str(day), total)
