@@ -1,8 +1,8 @@
 ---
 id: 009
 title: Turn skills on and off, and let Homie only suggest changes
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-26
 folders: [contracts, harness, items, tests, docs, specs, README.md]
 contracts: none
 risk: Core
