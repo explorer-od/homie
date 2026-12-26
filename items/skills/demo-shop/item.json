@@ -1,0 +1,21 @@
+{
+  "format": "homie.item/1",
+  "id": "demo.shop",
+  "kind": "skill",
+  "version": "1.0.0",
+  "title": "Pretend shop",
+  "abilities": [
+    {
+      "id": "demo.shop.price",
+      "action": "tool.call",
+      "description": "Ask the pretend shop what one thing costs. The value is the thing, in English.",
+      "connection": "shop",
+      "tool": "price",
+      "about": "home",
+      "effect": "looks",
+      "leaves": "yes",
+      "receiver": "Pretend shop",
+      "undo": "no"
+    }
+  ]
+}
