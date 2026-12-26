@@ -5,6 +5,7 @@ Nothing here touches the database library: the store owns every connection (ADP-
 
 import os
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 from harness.ports.errors import (
@@ -40,6 +41,16 @@ def delete_files(path: Path) -> None:
     """Delete a home file and its WAL and shared-memory files, if they are there."""
     for suffix in FILE_SUFFIXES:
         Path(f"{path}{suffix}").unlink(missing_ok=True)
+
+
+def home_files(data_dir: Path) -> set[str]:
+    """The names of the home files that hold data: no draft, empty file or erased home's file."""
+    names: set[str] = set()
+    for path in data_dir.glob("[!.]*.db"):
+        with suppress(FileNotFoundError):  # a home erased meanwhile holds no data
+            if path.stat().st_size and not path.with_suffix(".erased").exists():
+                names.add(path.name)
+    return names
 
 
 def _fsync(path: Path, flags: int) -> None:

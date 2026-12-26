@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+*.pyc
+mutants
+tests
+tools
+docs
+specs

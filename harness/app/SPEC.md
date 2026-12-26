@@ -7,7 +7,7 @@ Joins the parts into one program.
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Designed, not built |
+| State | Built (settings, runtime, HTTP/WebSocket server, `python -m harness.app` CLI) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -35,7 +35,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
-| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range |
+| APP-1 | A wrong setting stops the start and names the setting. The first start marks the data folder with the main key before storing anything else, so a later start with another key is refused before it serves, issues a code or writes. A folder from an earlier version has no mark but may hold homes: before the mark is written, the key must open the file of a home the start names (`HOMIE_BOOTSTRAP_HOME` or `--issue-code`), and a folder holding homes none of which is named is refused until one is. A refused start leaves the folder exactly as it was. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored, before and after the first pairing, and over folders of earlier versions (one home, two homes, the first erase list), comparing every file before and after |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
 ## Testing
