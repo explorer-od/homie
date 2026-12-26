@@ -1,5 +1,6 @@
 """Secret files, the settings file and a start that gives a working home (APP-1, REG-1)."""
 
+import json
 import stat
 from collections.abc import Callable
 from pathlib import Path
@@ -198,3 +199,20 @@ def test_app1_a_wrong_number_of_codes_is_refused(tmp_path: Path, count: str) -> 
 
     with pytest.raises(ConfigError, match="--codes"):
         run_cli(["--issue-code", "home-a", "--codes", count], env, serve=lambda *_a, **_k: None)
+
+
+def test_app1_a_missing_settings_file_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="HOMIE_CONFIG_FILE"):
+        load_settings({"HOMIE_CONFIG_FILE": str(tmp_path / "none.toml"), "HOMIE_MASTER_KEY": KEY})
+
+
+@pytest.mark.parametrize("value", ["/nowhere/item.json", "BROKEN"])
+def test_app1_an_item_that_cannot_be_read_stops_the_start(tmp_path: Path, value: str) -> None:
+    if value == "BROKEN":
+        broken = tmp_path / "item.json"
+        broken.write_text(json.dumps({"id": "x"}), encoding="utf-8")
+        value = str(broken)
+    env = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": KEY, "HOMIE_SWITCH_ON": value}
+
+    with pytest.raises(ConfigError, match="HOMIE_SWITCH_ON"):
+        run_cli(["--issue-code", "home-a"], env, serve=_keep([]))
