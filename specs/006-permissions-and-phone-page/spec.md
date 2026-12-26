@@ -1,8 +1,8 @@
 ---
 id: 006
 title: Say yes once, until a time or always, on a phone page
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-26
 folders: [contracts, harness, items, tests, docs, specs, compose.yaml, README.md]
 contracts: adds patch ownership and members, and a length to homie.approval/1; adds homie.grant/1
 risk: Critical

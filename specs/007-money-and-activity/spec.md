@@ -1,8 +1,8 @@
 ---
 id: 007
 title: See what Homie did and cost, and decide what happens at the limit
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-26
 folders: [contracts, harness, tests, docs, specs, pyproject.toml, uv.lock, compose.yaml, README.md]
 contracts: adds homie.activity/1
 risk: Critical

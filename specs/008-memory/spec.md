@@ -1,8 +1,8 @@
 ---
 id: 008
 title: Remember recent talk for a while, and lasting facts after a yes
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-26
 folders: [contracts, harness, tests, docs, specs, README.md]
 contracts: adds homie.fact/1
 risk: Critical
