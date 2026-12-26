@@ -73,6 +73,11 @@ services:
   # The pretend shop: on a network of its own with no way out, and none of Homie's data.
   shop:
     <<: *owner
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
     image: homie-checks
     build: {context: ., target: checks}
     profiles: [trial]
@@ -99,7 +104,14 @@ services:
     <<: *owner
     depends_on:
       trial-disk: {condition: service_completed_successfully}
-      shop: {condition: service_started}
+      shop: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    mem_limit: 512m
+    pids_limit: 256
     image: homie-server
     build: {context: ., target: server}
     profiles: [trial]
@@ -107,7 +119,7 @@ services:
     command: [--make-trial, --issue-code, home-trial, --approver-code, home-trial]
     environment:
       HOME: /tmp
-      HOMIE_MASTER_KEY_FILE: /run/secrets/master_key
+      HOMIE_MASTER_KEY_FILE: /run/secrets/trial_key
       HOMIE_SWITCH_ON: /app/items/skills/lists/item.json,/app/items/skills/demo-shop/item.json
       HOMIE_ENGINE: adk
       HOMIE_ENGINE_MODEL: "${TRIAL_MODEL:-gemini-3.8-flash}"
@@ -119,12 +131,25 @@ services:
       HOMIE_ENGINE_TOTAL_COST: "1000"
       HOMIE_MCP_SERVERS: shop=http://shop:8000/mcp
       GOOGLE_APPLICATION_CREDENTIALS: /run/google/adc.json
-    secrets: [master_key]
+    secrets: [trial_key]
     volumes:
       - {type: volume, source: trial-data, target: /data, volume: {nocopy: true}}
       - "${TRIAL_SIGN_IN:-/dev/null}:/run/google/adc.json:ro"
     tmpfs: [/tmp]
     networks: [default, shops]
+
+  # The trial's own key: the house's key never goes near a server that is on the internet.
+  trial-setup:
+    <<: *owner
+    image: homie-server
+    build: {context: ., target: server}
+    profiles: [trial]
+    network_mode: none
+    command: [--setup]
+    environment:
+      HOMIE_MASTER_KEY_FILE: "${LOCAL_FOLDER:?start with tests/standins/local.sh}/trial_key"
+    volumes:
+      - "${LOCAL_FOLDER}:${LOCAL_FOLDER}"
 
   trial-window:
     <<: *owner
@@ -180,3 +205,5 @@ volumes:
 secrets:
   master_key:
     file: "${LOCAL_FOLDER}/master_key"
+  trial_key:
+    file: "${LOCAL_FOLDER}/trial_key"
