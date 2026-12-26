@@ -209,6 +209,20 @@ class _ReceiptCoversOtherWords(FakeStore):
         return super().append_entry(home_id, request, deadline_s=deadline_s)
 
 
+class _JudgesRepeatsByEditedWords(FakeStore):
+    def append_entry(
+        self, home_id: str, request: AppendRequest, *, deadline_s: float
+    ) -> WriteOutcome:
+        for existing in self._entries.get(home_id, []):
+            if existing.receipt_id != request.receipt_id:
+                continue
+            if existing.collection == request.collection and existing.value == request.value:
+                self._audit(home_id, request.audit_event, "existing", request.now_s)
+                return WriteOutcome(False, existing.entry_id, existing.receipt_id)
+            raise ReceiptConflictError("receipt already used for another entry")
+        return super().append_entry(home_id, request, deadline_s=deadline_s)
+
+
 class _WritesAfterErase(FakeStore):
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
@@ -227,8 +241,36 @@ BROKEN_STORES: dict[str, type[FakeStore]] = {
     "an erased home takes new entries": _WritesAfterErase,
 }
 
+REPEAT_BROKEN_STORES: dict[str, type[FakeStore]] = {
+    "a repeat is judged by edited words": _JudgesRepeatsByEditedWords,
+}
+
 
 @pytest.mark.parametrize("name", sorted(BROKEN_STORES))
 def test_prt1_the_shared_store_tests_refuse_a_broken_store(name: str) -> None:
     with pytest.raises((AssertionError, pytest.fail.Exception)):
         run_store_contract_tests(BROKEN_STORES[name])
+
+
+def test_prt1_a_repeat_is_judged_by_the_words_first_sent() -> None:
+    store = FakeStore()
+    _add(store, "home-a", "c", "milk", "r1")
+    [entry] = store.list_entries("home-a", "c", deadline_s=ON_TIME)
+    edit = EditRequest("c", entry.entry_id, "milk, 2 litres", now_s=2.0)
+    assert store.edit_entry("home-a", edit, deadline_s=ON_TIME)
+    # The first request, sent again after a time-out, is the same request: already there.
+    repeat = AppendRequest("c", "milk", dedupe=False, receipt_id="r1", now_s=3.0)
+    assert not store.append_entry("home-a", repeat, deadline_s=ON_TIME).added
+    # Other words under that receipt are another request, even if they match the edit.
+    with pytest.raises(ReceiptConflictError):
+        _add(store, "home-a", "c", "milk, 2 litres", "r1")
+    values = [e.value for e in store.list_entries("home-a", "c", deadline_s=ON_TIME)]
+    assert values == ["milk, 2 litres"]
+
+
+@pytest.mark.parametrize("name", sorted(REPEAT_BROKEN_STORES))
+def test_prt1_the_shared_store_tests_refuse_a_store_that_judges_repeats_by_edits(
+    name: str,
+) -> None:
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        run_store_contract_tests(REPEAT_BROKEN_STORES[name])
