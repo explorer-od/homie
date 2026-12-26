@@ -24,7 +24,9 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
+from harness.app.list_reply import LINE_MAX, SPOKEN_MAX, fit_list
 from harness.app.settings import ConfigError, Settings, load_settings
+from harness.app.undo_notes import UndoNotes
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -49,9 +51,6 @@ KEY_MARK = "main_key"
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
-UNDO_NAMESPACE = "undo_target"
-LINE_MAX = 200  # homie.answer/1 lines item max_length
-SPOKEN_MAX = 300  # homie.answer/1 spoken max_length
 # Said instead of saving an entry too long to show; English when the language has none.
 _TOO_LONG = {
     "en": "That is too long to save.",
@@ -75,11 +74,6 @@ def _fits(phrase: ItemAbilitiesItemPhrasesItem, value: str) -> bool:
     replies = (phrase.reply_done, phrase.reply_exists, phrase.reply_failed)
     longest = max(len(reply.replace("{entry}", value)) for reply in replies)
     return len(value) <= LINE_MAX and longest <= SPOKEN_MAX
-
-
-def _shown_line(value: str) -> str:
-    """Cut a stored value longer than one list line, so a list from older data still shows."""
-    return value if len(value) <= LINE_MAX else value[: LINE_MAX - 1] + "\u2026"
 
 
 def _too_long(request: Request, target: DeliveryTarget) -> Answer:
@@ -140,6 +134,7 @@ class HomieRuntime:
         self.gate = Gate(self.registry)
         self.runner = Runner(self.records, self.registry, self._clock)
         self.planner = Planner(self.registry)
+        self.undo_notes = UndoNotes(self.records)
 
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
         """Whether this patch's request already saved its entry, so it is a repeat."""
@@ -155,24 +150,28 @@ class HomieRuntime:
         run_input: RunInput,
         undo_key: str,
     ) -> RunResult:
-        """Run the ability; a new add is noted as the undo target before it is saved."""
+        """Run the ability; a new add is noted before it is saved, an undo target taken first."""
+        home_id = caller.home_id
+        if ability.action == "collection.undo" and run_input.target_receipt_id:
+            try:
+                self.undo_notes.take(home_id, undo_key, run_input.target_receipt_id)
+            except PortError:
+                return RunResult(status="failed", reason="execution_error")
         if ability.action != "collection.add" or self._is_replay(
             caller, ability.collection, run_input.request_id
         ):
             return self.runner.run(decision, ability, run_input)
         # If the note fails, nothing is saved. If the add then saves nothing, the note goes
-        # back; should that fail too, the note names a change that is not there, so undo
-        # takes nothing rather than an older entry.
-        own = receipt_for(caller.home_id, caller.patch_id, run_input.request_id)
+        # again; should that fail, or the process stop before the add, the note names a
+        # change that is not there, and undo passes over it.
+        own = receipt_for(home_id, caller.patch_id, run_input.request_id)
         try:
-            self.records.put_kv(caller.home_id, UNDO_NAMESPACE, undo_key, own)
+            noted = self.undo_notes.note(home_id, undo_key, own)
         except PortError:
             return RunResult(status="failed", reason="execution_error")
         result = self.runner.run(decision, ability, run_input)
-        if not result.added and result.status != "uncertain":
-            self.records.put_kv(
-                caller.home_id, UNDO_NAMESPACE, undo_key, run_input.target_receipt_id
-            )
+        if noted and not result.added and result.status != "uncertain":
+            self.undo_notes.drop(home_id, undo_key, own)
         return result
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
@@ -192,7 +191,11 @@ class HomieRuntime:
         if plan.ability.action == "collection.add" and not _fits(plan.phrase, plan.value):
             return _too_long(request, target)
         undo_key = json.dumps([caller.patch_id, plan.item_id])
-        previous = self.records.get_kv(caller.home_id, UNDO_NAMESPACE, undo_key) or ""
+        previous = ""
+        if plan.ability.action == "collection.undo":
+            entries = self.records.read(caller.home_id, plan.ability.collection)
+            receipts = (entry.receipt_id for entry in entries)
+            previous = self.undo_notes.target(caller.home_id, undo_key, receipts)
         digest = compute_payload_digest(plan.item_id, plan.ability_id, plan.value, previous)
         now = self._clock.now(deadline_s=1.0)
         decision = self.gate.decide(
@@ -217,13 +220,13 @@ class HomieRuntime:
             patch_id=caller.patch_id,
         )
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
-        lines = [_shown_line(line) for line in result.lines]
         text = _reply_text(plan.phrase, plan.value, result)
+        spoken, lines = fit_list(text, result.lines, request.language, caller.parts)
         raw = Answer(
             format="homie.answer/1",
             request_id=request.request_id,
             status="done" if result.status == "done" else "failed",
-            spoken=text,
+            spoken=spoken,
             shown=text,
             lines=lines,
             receipt_id=result.receipt_id,
