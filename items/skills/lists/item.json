@@ -9,7 +9,7 @@
   "abilities": [
     {
       "id": "homie.lists.add",
-      "description": "Add one thing to the home's shopping list. The value is the thing.",
+      "description": "Add one thing to the home's shopping list. The value is the thing. Read the list first. Do not add a thing that is already there, even in another spelling or language.",
       "about": "home",
       "effect": "changes",
       "leaves": "no",

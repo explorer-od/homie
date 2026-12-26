@@ -1,5 +1,7 @@
 """Passes requests, approvals and undo between a verified caller and the saved jobs (HAR-3)."""
 
+import threading
+
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_request_1 import Request
@@ -34,10 +36,12 @@ class Desk:
         self.jobs = jobs
         # Held in memory only, so no words are saved; a restart drops them.
         self._held: dict[tuple[str, str], list[Answer]] = {}
+        self._held_lock = threading.Lock()  # sockets are served by several threads
 
     def held(self, caller: VerifiedCaller) -> list[Answer]:
         """Hand a patch, once, the answers that became ready after it stopped listening."""
-        return self._held.pop((caller.home_id, caller.patch_id), [])
+        with self._held_lock:
+            return self._held.pop((caller.home_id, caller.patch_id), [])
 
     def start(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Give a request no phrase knows to the engine."""
@@ -78,6 +82,7 @@ class Desk:
         if outcome is None:
             return plain(asked, "en", "failed", NOTHING_WAITS)
         key = (caller.home_id, outcome.patch_id)
-        later = [*self._held.get(key, []), job_answer(outcome, outcome.request_id)]
-        self._held[key] = later[-MAX_HELD:]
+        with self._held_lock:
+            later = [*self._held.get(key, []), job_answer(outcome, outcome.request_id)]
+            self._held[key] = later[-MAX_HELD:]
         return job_answer(outcome, asked)

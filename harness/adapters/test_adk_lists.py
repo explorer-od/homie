@@ -17,3 +17,11 @@ def test_adp1_the_model_is_told_to_read_a_list_before_adding_to_it() -> None:
     told = model.instructions[0]
     assert "read the list first" in told
     assert "another spelling or language" in told
+
+
+def test_adp1_the_rule_the_model_is_told_forbids_repeating() -> None:
+    model = WrittenModel(seen=[])
+    AdkEngine(lambda: model).burst(
+        Goal("we need soap", "en", OFFERS), _done, max_rounds=6, deadline_s=5.0
+    )
+    assert "Do not add a thing that is already there" in model.instructions[0]

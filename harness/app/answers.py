@@ -3,6 +3,8 @@
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_item_1 import ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_request_1 import Request
+from harness.app.fixed_replies import TOO_LONG, UNDONE, fixed_reply
+from harness.app.list_reply import LINE_MAX, fit_list, shown_line
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.runner.job_record import Step
 from harness.runner.job_types import JobOutcome
@@ -10,18 +12,15 @@ from harness.runner.runner import RunResult
 
 SHOWN_MAX = 2000  # homie.answer/1 shown max_length
 LINES_MAX = 100  # homie.answer/1 lines max_length
-LINE_MAX = 200  # homie.answer/1 lines item max_length
 SPOKEN_MAX = 300  # homie.answer/1 spoken max_length
-# Said instead of saving an entry too long to show; English when the language has none.
-_TOO_LONG = {
-    "en": "That is too long to save.",
-    "hi": "यह सहेजने के लिए बहुत लंबा है.",
-    "mr": "हे जतन करण्यासाठी खूप लांब आहे.",
-}
 
 
-def reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
+def reply_text(
+    phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult, language: str
+) -> str:
     """The reply of a known phrase that matches what happened."""
+    if result.status == "done" and result.reason == "undone":
+        return fixed_reply(UNDONE, language)
     if result.status != "done":
         template = phrase.reply_failed
     elif result.reason == "exists":
@@ -38,15 +37,9 @@ def fits(phrase: ItemAbilitiesItemPhrasesItem, value: str) -> bool:
     return len(value) <= LINE_MAX and longest <= SPOKEN_MAX
 
 
-def shown_line(value: str) -> str:
-    """Cut a stored value longer than one list line, so a list from older data still shows."""
-    return value if len(value) <= LINE_MAX else value[: LINE_MAX - 1] + "\u2026"
-
-
 def too_long(request: Request, target: DeliveryTarget) -> Answer:
     """The answer for an entry too long to show."""
-    language = request.language.split("-", maxsplit=1)[0]
-    text = _TOO_LONG.get(language, _TOO_LONG["en"])
+    text = fixed_reply(TOO_LONG, request.language)
     raw = Answer(
         format="homie.answer/1",
         request_id=request.request_id,
@@ -75,6 +68,11 @@ _JOB_WORDS = {
         "hi": "मैं यह नहीं कर पाया.",
         "mr": "मला हे जमले नाही.",
     },
+    "uncertain": {
+        "en": "I'm not sure that happened. Please check before asking again.",
+        "hi": "पक्का नहीं कि यह हुआ. दोबारा कहने से पहले जाँच लें.",
+        "mr": "हे झाले की नाही नक्की नाही. पुन्हा सांगण्याआधी तपासा.",
+    },
     "busy": {
         "en": "I'm still working on that.",
         "hi": "मैं अभी इस पर काम कर रहा हूँ.",
@@ -90,17 +88,22 @@ _JOB_WORDS = {
 
 
 def phrase_answer(
-    request: Request, phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult
+    request: Request,
+    phrase: ItemAbilitiesItemPhrasesItem,
+    value: str,
+    result: RunResult,
+    parts: tuple[str, ...],
 ) -> Answer:
-    """The answer to a known phrase."""
-    text = reply_text(phrase, value, result)
+    """The answer to a known phrase, a long list fitted to the patch that asked."""
+    text = reply_text(phrase, value, result, request.language)
+    spoken, lines = fit_list(text, result.lines, request.language, parts)
     return Answer(
         format="homie.answer/1",
         request_id=request.request_id,
         status="done" if result.status == "done" else "failed",
-        spoken=text,
+        spoken=spoken,
         shown=text,
-        lines=[shown_line(line) for line in result.lines],
+        lines=lines,
         receipt_id=result.receipt_id,
         language=request.language,
     )
@@ -150,7 +153,14 @@ def job_answer(outcome: JobOutcome, request_id: str) -> Answer:
         "finished": outcome.text or _words("done", outcome.language),
     }
     status = "ask" if outcome.status == "busy" else _status(outcome)
-    answer = plain(request_id, outcome.language, status, words[outcome.status])
+    said = words[outcome.status]
+    if outcome.status not in ("waiting", "busy"):
+        # What the model says never overrides what Homie knows, or does not know.
+        if any(step.status == "uncertain" for step in outcome.steps):
+            said = _words("uncertain", outcome.language)
+        elif not (outcome.text or outcome.steps) and status == "done":
+            status, said = "failed", _words("failed", outcome.language)
+    answer = plain(request_id, outcome.language, status, said)
     told = [_line(s) for s in outcome.steps if s.changes or s.status != "done"]
     return answer.model_copy(
         update={

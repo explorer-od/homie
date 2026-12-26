@@ -1,12 +1,12 @@
 # Tasks for 005 · The engine, end to end
 
-One builder, in order. All eight are built on local branches. Nothing is reviewed, pushed or merged.
+One builder, in order. All eight are built and opened as pull requests; an independent review asked for changes, which are being made.
 
 Evidence, 26 December 2026:
 - `./check all` passes for each task on this Mac, and in Docker without internet for T08.
 - A real trial with the owner's Google sign-in and invented words: two things added and undone; a shop question
   approved on the pretend phone; the server restarted while a question waited; Marathi and Hindi requests.
-- Not run: the deliberate-bug check on the new code, a journey test with the engine under tests/journeys, and
+- Not run: the deliberate-bug check on the new code, a journey test with the engine under tests/journeys (the folder may not import the server, so changing that needs the owner; an offline journey is in harness/app/test_engine_journey.py, with the shop in memory), and
   an independent review.
 
 The two new packages are a change of their own (branch `005/T09-packages`), because package files may not change

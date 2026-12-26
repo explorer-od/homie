@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import cast
 
 from aiohttp import web
@@ -26,10 +27,11 @@ from harness.adapters.web.http_server import (
 )
 from harness.app.answers import fits, phrase_answer, plain, too_long
 from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
-from harness.app.keys import ConfigError, confirm_key
+from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
-from harness.app.wiring import EngineLinks, build_links
+from harness.app.undo_notes import UndoNotes
+from harness.app.wiring import EngineLinks, build_links, log_line
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -43,7 +45,7 @@ from harness.front_door.door import (
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
-from harness.ports.errors import PortError, StorageCorruptError
+from harness.ports.errors import PortError, StorageCorruptError, StorageError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -54,13 +56,19 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 KEY_MARK_NAMESPACE = "key_mark"
 KEY_MARK = "main_key"
 TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
+KEY_CHECK_S = 2.0
+WRONG_KEY = "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
+UNPROVED_KEY = (
+    "HOMIE_MASTER_KEY cannot be checked against the data already in HOMIE_DATA_DIR: "
+    "name one of its homes with HOMIE_BOOTSTRAP_HOME or --issue-code"
+)
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
 
 ServeFn = Callable[..., None]
-UNDO_NAMESPACE = "undo_target"
 MAX_CODES = 20
+OUTPUT_PARTS = {"screen", "speaker", "light", "buzzer"}
 
 
 class HandlerCrashError(Exception):
@@ -77,12 +85,6 @@ def _run_handler(work: Callable[[], Answer]) -> Answer:
 
 def _error(request_id: str, language: str, text: str) -> Answer:
     return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
-
-
-def _log_line(line: str) -> None:
-    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
-    sys.stdout.write(f"ENGINE {line}\n")
-    sys.stdout.flush()
 
 
 def _translate_auth_error(exc: Exception) -> HttpAuthError:
@@ -106,7 +108,12 @@ class HomieRuntime:
         links: EngineLinks | None = None,
     ) -> None:
         self.settings = settings
-        self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
+        self._homes = (SYSTEM_HOME, settings.bootstrap_home, *settings.named_homes)
+        try:
+            self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
+        except StorageError:
+            # An earlier version's erase list that does not open under this key.
+            raise ConfigError(WRONG_KEY) from None
         self._clock: ClockPort = clock or SystemClock()
         self._custom_handler = handler
         self.in_flight = 0
@@ -117,6 +124,7 @@ class HomieRuntime:
         self.registry = Registry(self.records)
         self.gate = Gate(self.registry)
         self.planner = Planner(self.registry)
+        self.undo_notes = UndoNotes(self.records)
         links = links or EngineLinks()
         self._engine_on = settings.engine.kind != "off"
         if self._engine_on and links.engine is None:
@@ -129,7 +137,7 @@ class HomieRuntime:
             runner=self.runner,
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
-            log=_log_line,
+            log=log_line,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
 
@@ -147,6 +155,8 @@ class HomieRuntime:
 
     def held_answers(self, caller: VerifiedCaller) -> list[Answer]:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
+        if not set(caller.parts) & OUTPUT_PARTS:
+            return []  # keep them until the patch can show or say something
         target = DeliveryTarget(working_parts=caller.parts)
         return [deliver(answer, target).patch_answer for answer in self.desk.held(caller)]
 
@@ -170,24 +180,28 @@ class HomieRuntime:
         run_input: RunInput,
         undo_key: str,
     ) -> RunResult:
-        """Run the ability; a new add is noted as the undo target before it is saved."""
+        """Run the ability; a new add is noted before it is saved, an undo target taken first."""
+        home_id = caller.home_id
+        if ability.action == "collection.undo" and run_input.target_receipt_id:
+            try:
+                self.undo_notes.take(home_id, undo_key, run_input.target_receipt_id)
+            except PortError:
+                return RunResult(status="failed", reason="execution_error")
         if ability.action != "collection.add" or self._is_replay(
             caller, ability.collection, run_input.request_id
         ):
             return self.runner.run(decision, ability, run_input)
         # If the note fails, nothing is saved. If the add then saves nothing, the note goes
-        # back; should that fail too, the note names a change that is not there, so undo
-        # takes nothing rather than an older entry.
-        own = receipt_for(caller.home_id, caller.patch_id, run_input.request_id)
+        # again; should that fail, or the process stop before the add, the note names a
+        # change that is not there, and undo passes over it.
+        own = receipt_for(home_id, caller.patch_id, run_input.request_id)
         try:
-            self.records.put_kv(caller.home_id, UNDO_NAMESPACE, undo_key, own)
+            noted = self.undo_notes.note(home_id, undo_key, own)
         except PortError:
             return RunResult(status="failed", reason="execution_error")
         result = self.runner.run(decision, ability, run_input)
-        if not result.added and result.status != "uncertain":
-            self.records.put_kv(
-                caller.home_id, UNDO_NAMESPACE, undo_key, run_input.target_receipt_id
-            )
+        if noted and not result.added and result.status != "uncertain":
+            self.undo_notes.drop(home_id, undo_key, own)
         return result
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
@@ -215,7 +229,11 @@ class HomieRuntime:
         if plan.ability.action == "collection.add" and not fits(plan.phrase, plan.value):
             return too_long(request, target)
         undo_key = json.dumps([caller.patch_id, plan.item_id])
-        previous = self.records.get_kv(caller.home_id, UNDO_NAMESPACE, undo_key) or ""
+        previous = ""
+        if plan.ability.action == "collection.undo":
+            entries = self.records.read(caller.home_id, plan.ability.collection)
+            receipts = (entry.receipt_id for entry in entries)
+            previous = self.undo_notes.target(caller.home_id, undo_key, receipts)
         digest = compute_payload_digest(plan.item_id, plan.ability_id, plan.value, previous)
         now = self._clock.now(deadline_s=1.0)
         decision = self.gate.decide(
@@ -242,7 +260,7 @@ class HomieRuntime:
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
         if result.added:
             self.desk.changed_without_a_job(caller)
-        raw = phrase_answer(request, plan.phrase, plan.value, result)
+        raw = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
@@ -267,15 +285,22 @@ class HomieRuntime:
         """Refuse to start when the main key does not open the data already stored (APP-1).
 
         The first start writes a key mark before anything else is stored, so every later start
-        reads it and a different key is refused before any home is touched.
+        reads it and a different key is refused before any home is touched. A folder from an
+        earlier version has no mark but may hold homes: the key must open the files of the
+        homes this start names before the mark is written, and nothing changes if it does not.
         """
         try:
             if self.records.get_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK) is None:
+                self._prove_key()
                 self.records.put_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK, "1")
         except StorageCorruptError:
-            raise ConfigError(
-                "HOMIE_MASTER_KEY is not the key that opens the data in HOMIE_DATA_DIR"
-            ) from None
+            raise ConfigError(WRONG_KEY) from None
+
+    def _prove_key(self) -> None:
+        if isinstance(self._store, SqlCipherStore) and not self._store.check_key(
+            [home for home in self._homes if home], deadline_s=KEY_CHECK_S
+        ):
+            raise ConfigError(UNPROVED_KEY)
 
     def stop(self) -> None:
         """Refuse new requests from now on."""
@@ -352,10 +377,10 @@ def run_cli(
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     empty = not any(settings.data_dir.iterdir())
-    runtime = HomieRuntime(settings, links=build_links(settings.engine))
-    # Look at the stored data first: the mark must never be made from a key that can't open it.
+    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
+    named = tuple(filter(None, (*homes, str(args.home or "").strip())))
+    runtime = HomieRuntime(replace(settings, named_homes=named), links=build_links(settings.engine))
     runtime.check_master_key()
-    confirm_key(settings.data_dir, settings.master_key)
     if args.install or args.switch_on:
         owner_change(parser, args, runtime.registry, settings.bootstrap_home)
         return
@@ -363,7 +388,6 @@ def run_cli(
         if not (empty or runtime.is_trial()):
             raise ConfigError("--make-trial needs an empty data folder")
         runtime.make_trial()
-    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     for home_id in filter(None, homes):
         switch_on(runtime.registry, home_id, settings.switch_on)
         for _ in range(args.codes):

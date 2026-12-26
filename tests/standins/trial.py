@@ -5,6 +5,7 @@ Type words as at the patch. When a yes is awaited, what the phone shows appears 
 
 import argparse
 import asyncio
+import json
 import secrets
 import sys
 from collections.abc import Callable, Sequence
@@ -26,6 +27,11 @@ NOTICE = (
 END_MARK = "{}"
 
 ReadLine = Callable[[], str]
+
+
+def _shown(words: str) -> str:
+    """Line breaks are written out, so a value cannot draw lines of its own."""
+    return "\\n".join(words.splitlines())
 
 
 @dataclass
@@ -56,7 +62,8 @@ class Window:
             await socket.send_str(END_MARK)
             while True:
                 raw = await socket.receive_str()
-                if '"homie.answer/1"' in raw:
+                # Read the format itself: what waits may hold any words.
+                if json.loads(raw).get("format") == "homie.answer/1":
                     return found
                 found.append(Approval.model_validate_json(raw))
 
@@ -68,22 +75,29 @@ class Window:
             return Answer.model_validate_json(await socket.receive_str())
 
     async def approve_all(self) -> None:
-        """Show each thing that waits and take a yes or no for it."""
+        """Show each thing that waits and take a yes or no for it, and what follows from that."""
         asked = await self.waiting()
         if not asked:
             self.say("phone: nothing is waiting.")
+        more = False
         for approval in asked:
             undo = "can be undone" if approval.undoable else "cannot be undone"
-            self.say(f"phone: {approval.title}")
-            self.say(f"phone:   sends exactly: {approval.details}")
-            self.say(f"phone:   to: {approval.receiver or 'nobody outside'}; {undo}")
+            self.say(f"phone: {_shown(approval.title)}")
+            self.say(f"phone:   sends exactly: {_shown(approval.details)}")
+            receiver = _shown(approval.receiver or "receiver not stated")
+            self.say(f"phone:   to: {receiver}; {undo}")
             self.say("phone: yes or no? (anything else leaves it waiting)")
             typed = self.read().strip().lower()
             if typed in ("yes", "no"):
                 answer = await self.answer(approval, yes=typed == "yes")
                 self.say(f"phone: {present_answer(answer, ['screen'])}")
-        for later in await self.patch.collect(self.url, session=self.session):
-            self.say(f"kitchen: {present_answer(later, self.patch.working_parts)}")
+                more = more or bool(answer.waiting)
+        if more:
+            await self.approve_all()
+        # This patch has been running all along, so it knows whether anything is on its way.
+        if self.patch.awaiting or self.patch.later:
+            for later in await self.patch.collect(self.url, session=self.session):
+                self.say(f"kitchen: {present_answer(later, self.patch.working_parts)}")
 
     async def ask(self, words: str, language: Language) -> None:
         """Say something at the patch, and show the phone if a yes is awaited."""
@@ -108,7 +122,9 @@ class Window:
         language: Language = "en"
         words = typed
         for known in LANGUAGES:
-            if first == known and rest.strip():
+            # "hi homie ..." is a greeting: Hindi only when what follows is not plain English.
+            greeting = known == "hi" and rest.isascii()
+            if first == known and rest.strip() and not greeting:
                 language, words = known, rest.strip()
         await self.ask(words, language)
 
@@ -122,8 +138,12 @@ async def run_trial_async(argv: Sequence[str], *, read: ReadLine, out: TextIO) -
     args = parser.parse_args(list(argv))
     async with aiohttp.ClientSession() as session:
         patch, phone = StandInPatch("kitchen"), StandInPatch("fridge", label="phone")
-        await patch.pair_http(str(args.url), str(args.code), session=session)
-        await phone.pair_http(str(args.url), str(args.approver_code), session=session)
+        try:
+            await patch.pair_http(str(args.url), str(args.code), session=session)
+            await phone.pair_http(str(args.url), str(args.approver_code), session=session)
+        except (aiohttp.ClientError, TypeError, ValueError):
+            out.write("No answer. Is the server running?\n")
+            return
         window = Window(str(args.url), patch, phone, session, read, out)
         window.say(NOTICE.rstrip())
         while typed := read():

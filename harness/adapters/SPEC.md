@@ -7,7 +7,7 @@ The real things behind the plugs, such as SQLite, a speech service or an MCP con
 | Level | **Standard** |
 | Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (SQLCipher store; web server; ADK engine: the session is held in memory for one burst, the libraries are kept from logging, and only Homie performs a call; MCP tool connection: a tool takes one text argument, `value`, and replies with text; any failure after the request left is reported as not known, never as not done) |
+| State | Built (SQLCipher store; web server; ADK engine: the session is held in memory for one burst, the libraries are kept from logging, and only Homie performs a call; MCP tool connection: a tool takes one text argument, `value`, and replies with text; any failure after the request left is reported as not known, never as not done; at most five pages of a server's tool list are read; a cut reply says so; the libraries that would log addresses or words are silenced) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -44,6 +44,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|
 | The service changes its replies | Fail with a clear error. Never guess the shape |
 | A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
+| A start must prove the main key before it writes | Open the named homes' files read-only, as immutable, so that no file is made or changed whatever the key; a file that does not open is a named error |
 
 ## Testing
 
