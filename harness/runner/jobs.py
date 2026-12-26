@@ -131,18 +131,17 @@ class Jobs:
         except PortError:
             return None
         finally:
-            self._spend(job, used, self._now() - started)
-            self._budget.release(job.home_id, hold)
+            self._spend(job, hold, used, self._now() - started)
         return used
 
-    def _spend(self, job: Job, result: BurstResult, seconds: float) -> None:
+    def _spend(self, job: Job, hold: Hold, result: BurstResult, seconds: float) -> None:
         cost = (
             result.input_tokens * self._config.price_in_per_million
             + result.output_tokens * self._config.price_out_per_million
         ) / 1_000_000
         job.cost += cost
         job.seconds += seconds
-        self._store.add_spent(job.home_id, int(self._now() // DAY_S), cost, seconds)
+        self._budget.settle(job.home_id, hold, cost, seconds)
         self._log(
             f"job={job.job_id} burst={result.status} rounds={result.rounds} "
             f"tokens_in={result.input_tokens} tokens_out={result.output_tokens} "
