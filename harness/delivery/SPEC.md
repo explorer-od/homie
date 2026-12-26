@@ -15,6 +15,8 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - Choosing how to answer from what the patch has
 - Short spoken wording and longer shown wording
+- Reading a list aloud where there is no screen: its first three entries, then how many more, in the answer’s language
+- Saying a long list is on the screen, in the answer’s language (English, Hindi or Marathi; a regional tag such as hi-IN uses its language; any other language gets English)
 - Moving a private answer to the phone
 
 ## Must never
