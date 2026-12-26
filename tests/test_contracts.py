@@ -149,3 +149,19 @@ def test_con1_extensible_languages_parts_and_actions() -> None:
     assert "scale" in hello.working_parts
     item_schema = json.loads((SCHEMAS / "homie.item.1.schema.json").read_text())
     assert "forbidden_domains" not in item_schema["properties"]
+
+
+def test_con2_the_examples_follow_one_another_pair_hello_request_answer() -> None:
+    """The basic examples form one exchange: the answer answers the example request."""
+
+    def example(fmt: str, name: str) -> Any:
+        return MODELS[fmt].model_validate(json.loads((EXAMPLES / fmt / name).read_text()))
+
+    pair = example("homie.pair.1", "valid-basic.json")
+    hello = example("homie.hello.1", "valid-basic.json")
+    request = example("homie.request.1", "valid-english.json")
+    answer = example("homie.answer.1", "valid-done.json")
+    assert pair.parts
+    assert hello.working_parts
+    assert request.held is True
+    assert answer.request_id == request.request_id
