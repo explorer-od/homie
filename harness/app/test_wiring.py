@@ -33,3 +33,29 @@ def test_app1_a_tool_connection_is_built_only_when_one_is_named() -> None:
     assert build_links(EngineSettings()).tools is None
     links = build_links(EngineSettings(servers=(("shop", "http://shop:8000/mcp"),)))
     assert isinstance(links.tools, McpTools)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "shop=https://first.invalid/mcp,shop=https://second.invalid/mcp",
+        "shop=http://",
+        "shop=http:///mcp",
+        "shop =http://shop:8000/mcp",
+        "shop=http://user:secret@host.invalid/mcp",
+        "shop=http://host.invalid/mcp?api_key=secret",
+        "shop=http://host.invalid/mcp#secret",
+        "shop=http://host.invalid:port/mcp",
+        "shop=http://host .invalid/mcp",
+    ],
+)
+def test_app1_a_tool_server_setting_that_could_mislead_or_leak_stops_the_start(bad: str) -> None:
+    with pytest.raises(ConfigError, match="HOMIE_MCP_SERVERS") as error:
+        load_engine(ON | {"HOMIE_MCP_SERVERS": bad})
+    assert "secret" not in str(error.value)
+
+
+def test_app1_tool_servers_are_checked_even_while_the_engine_is_off() -> None:
+    with pytest.raises(ConfigError, match="HOMIE_MCP_SERVERS"):
+        load_engine({"HOMIE_MCP_SERVERS": "not-a-url"})
+    assert load_engine({"HOMIE_MCP_SERVERS": "shop=http://shop:8000/mcp"}).servers == ()

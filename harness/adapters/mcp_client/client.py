@@ -1,6 +1,7 @@
 """The tool port over MCP: one tool call to one server the owner named (ADP-1)."""
 
 import asyncio
+import logging
 from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any
@@ -11,6 +12,11 @@ from harness.ports.errors import PortError, PortTimeoutError, ToolError
 from harness.ports.tools import ToolPort
 
 MAX_REPLY = 4000
+CUT = " [cut short]"
+MAX_PAGES = 5
+# These write whole addresses and messages to the log, keys and words included (ADP-2).
+for _noisy in ("mcp", "httpx", "httpx2", "httpcore", "httpcore2"):
+    logging.getLogger(_noisy).setLevel(logging.CRITICAL + 1)
 
 
 class McpTools:
@@ -44,12 +50,25 @@ class McpTools:
 
     async def _exchange(self, server: Any, tool: str, value: str, sent: list[bool]) -> str:
         async with Client(server) as client:
-            listed = await client.list_tools()
-            if tool not in [t.name for t in listed.tools]:
+            if not await _offers(client, tool):
                 raise ToolError("no such tool")
             sent.append(True)
             result = await client.call_tool(tool, {"value": value})
             texts = [block.text for block in result.content if block.type == "text"]
             if result.is_error or len(texts) != len(result.content):
                 raise PortTimeoutError("the tool did not answer clearly")
-            return "\n".join(texts)[:MAX_REPLY]
+            reply = "\n".join(texts)
+            return reply if len(reply) <= MAX_REPLY else reply[: MAX_REPLY - len(CUT)] + CUT
+
+
+async def _offers(client: Client, tool: str) -> bool:
+    """Whether the server lists the tool, reading a few pages at most."""
+    cursor: str | None = None
+    for _ in range(MAX_PAGES):
+        listed = await client.list_tools(cursor=cursor)
+        if tool in [t.name for t in listed.tools]:
+            return True
+        cursor = listed.next_cursor
+        if cursor is None:
+            break
+    return False
