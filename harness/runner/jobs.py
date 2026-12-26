@@ -8,7 +8,7 @@ from dataclasses import replace
 from contracts.generated.homie_approval_1 import Approval
 from harness.gate.gate import ApprovalGrant, GateRequest, compute_payload_digest
 from harness.ports.engine import BurstResult, Goal, Offer, Outcome, PastStep
-from harness.ports.errors import EngineError, PortError
+from harness.ports.errors import PortError
 from harness.runner.job_asking import approval_for, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
 from harness.runner.job_record import Job, JobStore, Step, Waiting
@@ -139,12 +139,10 @@ class Jobs:
             used = self._engine.burst(
                 goal, perform, max_rounds=self._config.max_rounds, deadline_s=hold.seconds
             )
-        except EngineError as exc:
+        except PortError as exc:
             used = BurstResult(
                 "limit", input_tokens=exc.input_tokens, output_tokens=exc.output_tokens
             )
-            return None
-        except PortError:
             return None
         finally:
             self._spend(job, hold, used, self._now() - started)
