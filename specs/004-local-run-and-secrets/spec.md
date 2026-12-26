@@ -1,8 +1,8 @@
 ---
 id: 004
 title: Run it all locally, with clear settings and safe secrets
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-26
 folders: [harness, tests, tools, .github, docs, specs, README.md, Dockerfile, .dockerignore, .gitignore, compose.yaml]
 contracts: none
 risk: Critical
