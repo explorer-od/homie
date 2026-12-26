@@ -1,5 +1,6 @@
 """Settings keep their types, and the environment wins over the file (APP-1)."""
 
+import os
 import stat
 from pathlib import Path
 
@@ -90,3 +91,10 @@ def test_app1_the_folder_made_for_a_key_is_the_owners_alone(tmp_path: Path) -> N
     create_key_file(tmp_path / "new" / "master_key")
 
     assert stat.S_IMODE((tmp_path / "new").stat().st_mode) == OWNER_ONLY_FOLDER
+
+
+def test_app1_a_pipe_in_place_of_the_key_is_refused_without_waiting_for_it(tmp_path: Path) -> None:
+    os.mkfifo(tmp_path / "master_key", 0o600)
+
+    with pytest.raises(ConfigError, match="not found as a file"):
+        read_key_file(tmp_path / "master_key", tmp_path / "data")
