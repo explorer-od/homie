@@ -66,6 +66,7 @@ class ApprovalGrant:
 @dataclass
 class _Approval:
     grant: ApprovalGrant
+    item_digest: str
     used: bool = False
 
 
@@ -77,9 +78,14 @@ class Gate:
         self._approvals: dict[str, _Approval] = {}
 
     def issue_approval(self, grant: ApprovalGrant) -> str:
-        """Record a single-use approval for exactly this grant and return its id."""
+        """Record a single-use approval for exactly this grant and return its id.
+
+        The approval covers the item as installed now: a changed item installed later is not
+        covered, so the person is asked again.
+        """
         approval_id = f"apr-{secrets.token_hex(6)}"
-        self._approvals[approval_id] = _Approval(grant=grant)
+        item_digest = self._registry.digest(grant.home_id, grant.item_id)
+        self._approvals[approval_id] = _Approval(grant=grant, item_digest=item_digest)
         return approval_id
 
     def _decision(self, req: GateRequest, verdict: Verdict, reason: str) -> GateDecision:
@@ -106,6 +112,7 @@ class Gate:
             and g.receiver == req.receiver
             and g.payload_digest == req.payload_digest
             and req.now_s <= g.expires_at
+            and approval.item_digest == self._registry.digest(req.home_id, req.item_id)
         )
         if not matches:
             return False

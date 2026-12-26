@@ -148,6 +148,11 @@ class Registry:
         entry = self._home_map(home_id).get(item_id)
         return entry is not None and entry.ask_each_time
 
+    def digest(self, home_id: str, item_id: str) -> str:
+        """Return the digest the item was installed with, or "" if it is not installed."""
+        entry = self._home_map(home_id).get(item_id)
+        return "" if entry is None else entry.digest
+
     def find(self, home_id: str, item_id: str) -> Item | None:
         """Return the unchanged installed item, or switch a changed one off and return None."""
         entry = self._home_map(home_id).get(item_id)
