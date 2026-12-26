@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
-from harness.gate.gate import GateDecision, compute_payload_digest
+from harness.gate.gate import GateDecision, compute_payload_digest, item_digest
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, PortTimeoutError
 from harness.records.service import RecordsService
@@ -123,11 +123,11 @@ class Runner:
                 dedupe=ability.dedupe,
                 receipt_id=receipt_id,
             )
+            # A replayed request whose entry was undone comes back with no entry: it is not
+            # on the list, so it is reported as undone, never as already there.
+            reason = "added" if out.added else "exists" if out.entry_id else "undone"
             return RunResult(
-                status="done",
-                reason="added" if out.added else "exists",
-                added=out.added,
-                receipt_id=out.receipt_id,
+                status="done", reason=reason, added=out.added, receipt_id=out.receipt_id
             )
         if ability.action == "collection.list":
             entries = self._records.read(run_input.home_id, ability.collection)
@@ -144,10 +144,14 @@ class Runner:
             reason=undo.reason,
         )
 
-    def _refusal(
+    def _checked(
         self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
-    ) -> str:
-        """Return why the run is refused, or "" when the decision covers it."""
+    ) -> ItemAbilitiesItem | str:
+        """Return the ability to run, or why the run is refused.
+
+        One read of the item gives both the version checked against the decision and the
+        ability that runs, so a replacement in between can never borrow the decision.
+        """
         item = self._registry.find(run_input.home_id, run_input.item_id)
         if (
             item is None
@@ -157,17 +161,16 @@ class Runner:
             return "undeclared_collection"
         # Bind the decision to the item version the gate reviewed: a replacement
         # installed and switched on since then needs a new decision.
-        installed = self._registry.digest(run_input.home_id, run_input.item_id)
-        if not decision.item_digest or decision.item_digest != installed:
+        if not decision.item_digest or decision.item_digest != item_digest(item):
             return "changed_item"
         # Bind the decision to the ability registered now under the approved ID:
         # a plan whose action, collection or options differ is refused.
         registered = next((a for a in item.abilities if a.id == decision.ability_id), None)
-        if registered != ability:
+        if registered is None or registered != ability:
             return "changed_ability"
         if not self._valid_decision(decision, ability, run_input):
             return "invalid_decision"
-        return ""
+        return registered
 
     def run(
         self,
@@ -176,12 +179,12 @@ class Runner:
         run_input: RunInput,
     ) -> RunResult:
         """Carry out the ability once, only under a fresh, matching gate decision."""
-        refusal = self._refusal(decision, ability, run_input)
-        if refusal:
-            return RunResult(status="refused", reason=refusal)
+        checked = self._checked(decision, ability, run_input)
+        if isinstance(checked, str):
+            return RunResult(status="refused", reason=checked)
         self._used_decisions.add(decision.decision_id)
         try:
-            return self._execute(ability, run_input)
+            return self._execute(checked, run_input)
         except PortTimeoutError:
             return RunResult(status="uncertain", reason="timeout")
         except PortError:

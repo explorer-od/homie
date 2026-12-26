@@ -5,7 +5,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from harness.app.keys import ConfigError, read_key_file
 
@@ -24,6 +24,7 @@ KNOWN_KEYS = frozenset(
 )
 # What the settings file may hold. A secret never goes in it, only the path of one.
 FILE_KEYS = ("bootstrap_home", "data_dir", "host", "master_key_file", "mode", "port", "switch_on")
+KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
 MIN_PORT = 1
 MAX_PORT = 65535
 MIN_MASTER_KEY_LEN = 16
@@ -54,7 +55,31 @@ def _from_file(env: Mapping[str, str]) -> dict[str, str]:
     for key in sorted(found):
         if key not in FILE_KEYS:
             raise ConfigError(f"unknown setting in the settings file: {key}")
-    return {f"HOMIE_{key.upper()}": str(value) for key, value in found.items()}
+    return {f"HOMIE_{key.upper()}": _as_text(key, value) for key, value in found.items()}
+
+
+def _as_text(key: str, value: object) -> str:
+    """One settings file value as the environment would write it, refused if of the wrong type."""
+    if key == "port":
+        if type(value) is int:
+            return str(value)
+        raise ConfigError("port in the settings file must be a whole number")
+    if key == "switch_on" and isinstance(value, list):
+        parts = cast("list[object]", value)
+        if all(isinstance(part, str) and "," not in part for part in parts):
+            return ",".join(cast("list[str]", parts))
+    if isinstance(value, str):
+        return value
+    wanted = "text or a list of texts" if key == "switch_on" else "text"
+    raise ConfigError(f"{key} in the settings file must be {wanted}")
+
+
+def _layered(environment: Mapping[str, str]) -> dict[str, str]:
+    """The settings file under the environment. A key named there replaces the file's."""
+    stored = _from_file(environment)
+    if any(environment.get(name, "").strip() for name in KEY_SOURCES):
+        stored = {name: value for name, value in stored.items() if name not in KEY_SOURCES}
+    return {**stored, **environment}
 
 
 def _master_key(env: Mapping[str, str], data_dir: Path) -> str:
@@ -94,7 +119,7 @@ def load_settings(environment: Mapping[str, str]) -> Settings:
     for key in sorted(environment):
         if key.startswith("HOMIE_") and key not in KNOWN_KEYS:
             raise ConfigError(f"unknown setting: {key}")
-    env = {**_from_file(environment), **environment}
+    env = _layered(environment)
 
     data_dir = _validate_data_dir(env.get("HOMIE_DATA_DIR", "").strip())
     master_key = _master_key(env, data_dir)
