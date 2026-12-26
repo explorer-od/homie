@@ -57,6 +57,9 @@ class StandInPatch:
         self.talk_held = False
         self.working_parts: list[Part] = list(PRESETS[preset])
         self.last_answer: Answer | None = None
+        # Requests told to wait, whose real answer is still to come.
+        self.awaiting: set[str] = set()
+        self.later: list[Answer] = []
 
     def hold_talk(self) -> None:
         """Hold the talk control down so words can be sent."""
@@ -154,10 +157,35 @@ class StandInPatch:
         async with session.ws_connect(ws_url, headers=headers) as ws:
             await ws.send_str(self.build_hello().model_dump_json())
             await ws.send_str(req.model_dump_json())
-            raw = await ws.receive_str()
-        answer = Answer.model_validate_json(raw)
+            answer = Answer.model_validate_json(await ws.receive_str())
+            while answer.request_id != request_id and answer.request_id in self.awaiting:
+                self._arrived(answer)
+                answer = Answer.model_validate_json(await ws.receive_str())
+        if answer.waiting:
+            self.awaiting.add(request_id)
         self.receive_answer(answer)
         return answer
+
+    def _arrived(self, answer: Answer) -> None:
+        self.awaiting.discard(answer.request_id)
+        self.later.append(answer)
+
+    async def collect(self, base_url: str, *, session: aiohttp.ClientSession) -> list[Answer]:
+        """Take the answers Homie held for this patch, including any already read."""
+        if self.awaiting:
+            headers = {"Authorization": f"Bearer {self.token}"}
+            url = f"{base_url.rstrip('/')}/ws"
+            async with session.ws_connect(url, headers=headers) as ws:
+                await ws.send_str(self.build_hello().model_dump_json())
+                # The failure answer to this marks the end of what was held.
+                await ws.send_str("{}")
+                while True:
+                    answer = Answer.model_validate_json(await ws.receive_str())
+                    if answer.request_id not in self.awaiting:
+                        break
+                    self._arrived(answer)
+        taken, self.later = self.later, []
+        return taken
 
 
 def present_answer(answer: Answer, parts: Iterable[Part]) -> str:

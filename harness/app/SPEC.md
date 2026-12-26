@@ -41,7 +41,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 ## The engine, approvals and trial homes
 
 - A request no phrase knows goes to a saved job when `HOMIE_ENGINE` is on (HAR-3). A known phrase never uses the engine. With it off, the answer is `unsupported`.
-- The patch is told a yes is awaited. An approving phone, paired with a code from `--approver-code HOME`, is shown what waits when it says hello, and sends back yes or no. The answer goes to that phone. A patch cannot approve; an approving phone cannot ask for things.
+- The patch is told a yes is awaited. An approving phone, paired with a code from `--approver-code HOME`, is shown what waits when it says hello, and sends back yes or no. The answer goes to that phone, and to the patch that asked the next time it says hello (held in memory only, the latest five, so a restart drops them). A patch cannot approve; an approving phone cannot ask for things.
 - Undo takes back the last change of that patch, whether a phrase made it or a job. For a job it takes back every change that can be, and names what stays.
 - An online engine serves only a trial home: a data folder that was empty when `--make-trial` marked it (APP-1). Prices are required so the cost limits work.
 - Settings: `HOMIE_ENGINE` (`off` or `adk`), `HOMIE_ENGINE_MODEL`, `HOMIE_GOOGLE_PROJECT`, `HOMIE_ENGINE_PRICE_IN` and `_OUT` (rupees for a million tokens), `HOMIE_ENGINE_DAY_COST`, `HOMIE_ENGINE_TOTAL_COST`, `HOMIE_ENGINE_PROFILE`, `HOMIE_MCP_SERVERS` (`name=http://address`, comma separated).
