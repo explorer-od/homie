@@ -39,6 +39,7 @@ class VerifiedCaller:
     patch_id: str
     label: str
     parts: tuple[str, ...]
+    approver: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,7 +95,7 @@ class FrontDoor:
         """Name every source that currently has failed attempts on record."""
         return tuple(self._failures)
 
-    def issue_code(self, home_id: str) -> str:
+    def issue_code(self, home_id: str, *, approver: bool = False) -> str:
         """Hand out a fresh pairing code for the home that expires after the code lifetime."""
         now = self._clock.now(deadline_s=1.0)
         code = f"PAIR-{secrets.token_hex(4).upper()}"
