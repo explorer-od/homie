@@ -326,6 +326,10 @@ class Jobs:
         """The last job from this patch that changed something, or ""."""
         return self._store.last(home_id, patch_id)
 
+    def forget_last(self, home_id: str, patch_id: str) -> None:
+        """A later change was made another way, so undo no longer means a job."""
+        raise NotImplementedError
+
     def undo(self, home_id: str, job_id: str) -> tuple[int, list[str]]:
         """Take back every change of a job that can be; name the abilities that can't."""
         with self._lock(home_id):
