@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/gate](../gate/SPEC.md), [harness/runner](../runner/SPEC.md), [harness/planner](../planner/SPEC.md), [harness/delivery](../delivery/SPEC.md), [harness/app](../app/SPEC.md)
-- **What others see:** check, switch_on, switch_off, find, offered_on
+- **What others see:** check, switch_on, switch_off, find, digest, offered_on
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 

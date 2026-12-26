@@ -5,6 +5,7 @@ import hmac
 import os
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -26,26 +27,21 @@ SHORT_WAIT_S = 0.2
 def _at_once(count: int, work: Callable[[int], object]) -> tuple[list[object], list[str]]:
     """Run work(0..count-1) on threads released together; return results and error names."""
     ready = threading.Barrier(count)
-    guard = threading.Lock()
+
+    def run(index: int) -> object:
+        ready.wait()
+        return work(index)
+
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        futures = [pool.submit(run, i) for i in range(count)]
     results: list[object] = []
     errors: list[str] = []
-
-    def run(index: int) -> None:
-        ready.wait()
-        try:
-            out = work(index)
-        except Exception as exc:
-            with guard:
-                errors.append(type(exc).__name__)
+    for future in futures:
+        error = future.exception()
+        if error is None:
+            results.append(future.result())
         else:
-            with guard:
-                results.append(out)
-
-    threads = [threading.Thread(target=run, args=(i,)) for i in range(count)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+            errors.append(type(error).__name__)
     return results, errors
 
 

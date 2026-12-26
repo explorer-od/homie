@@ -27,7 +27,9 @@ def _reply(language: str, key: str) -> str:
 class OfferedSource(Protocol):
     """Source of enabled items offered for a home and working parts."""
 
-    def offered_on(self, home_id: str, working_parts: tuple[str, ...]) -> list[Item]: ...
+    def offered_on(self, home_id: str, working_parts: tuple[str, ...]) -> list[Item]:
+        """Return the enabled items the home offers on a patch with these working parts."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ class Planner:
         model_pick: Callable[[list[str]], str] | None = None,
         rounds: int = 1,
     ) -> PlanOutcome:
+        """Pick one offered ability for the request, or say why none fits."""
         language = request.language
         if rounds > self._max_rounds:
             return PlanOutcome(kind="unsupported", question=_reply(language, "rounds"))
