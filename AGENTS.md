@@ -21,6 +21,8 @@ Use the [change table](docs/HOW-WE-WORK.md#test-first). Red and green apply to n
 2. **Green.** Write the least code that passes. Commit as `green: …`.
 3. **Tidy.** Clean up while everything stays green. Commit as `tidy: …`.
 4. Run `./check fast` after each step and `./check` before you open a pull request.
+
+Write code and tests to [one shared style](docs/STYLE.md), and cover each scenario there that applies.
 5. If behaviour changed, update the folder's `SPEC.md` in the same change.
 
 ## Never
@@ -66,3 +68,6 @@ Use the [Superpowers](https://github.com/obra/superpowers) skills if your tool s
 - `./check` passes and you paste its summary.
 - You list anything you did not run.
 - A different agent has reviewed it. You never approve your own work.
+- The pull request says how to try the change on a computer, with commands you ran.
+- The review is [in depth](docs/REVIEW.md#depth-no-shallow-reviews), not a reading of the diff. A new request from the owner about reviews is added to that page.
+- The review ran it, posted its verdict as a comment and set the review label, as in [Reviews](docs/REVIEW.md#run-it-then-say-how-to-run-it). A new commit means a new review.

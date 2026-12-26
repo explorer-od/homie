@@ -1,3 +1,5 @@
+"""Spec, link and wording checks."""
+
 from pathlib import Path
 
 import pytest
