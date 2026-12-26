@@ -3,10 +3,22 @@
 import hashlib
 import json
 import threading
+import uuid
 from dataclasses import dataclass
 
 from contracts.generated.homie_item_1 import Item
+from harness.ports.storage import StoredEntry
 from harness.records.service import RecordsService
+
+# Which items a home has is kept as one entry per install in this collection, so two
+# processes never overwrite each other's change: the store adds each entry in one write.
+# Items name at most 64 characters for a collection they touch, so none can name this one.
+_MEMBERS = "registry/installed-items: a name longer than the 64 characters any item may give"
+_REMOVED = "removed:"
+# The previous version listed every item in one value; it is read until it is carried over.
+_OLD_INDEX = ("registry_index", "items")
+_RECORDS = "registry"
+_SWITCHES = "registry_switch"
 
 
 @dataclass
@@ -15,10 +27,21 @@ class _Entry:
     digest: str
     enabled: bool
     ask_each_time: bool
+    install_id: str
 
 
-# Every change reads the stored index and writes the merged result while holding
-# this lock, so registries sharing a store in one process never write a stale index.
+@dataclass(frozen=True)
+class _Members:
+    """What the store says a home has installed."""
+
+    listed: frozenset[str]
+    entries: dict[str, list[StoredEntry]]
+    old_index: bool
+    only_in_old_index: tuple[str, ...]
+
+
+# Changes in one process take turns; across processes each write is the store's own step
+# and no change rewrites what another one wrote.
 _CHANGES = threading.Lock()
 
 
@@ -37,74 +60,87 @@ class Registry:
         canonical = json.dumps(item.model_dump(), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-    def _index(self, home_id: str) -> set[str]:
-        raw_index = self._records.get_kv(home_id, "registry_index", "items")
-        return set() if raw_index is None else {str(item_id) for item_id in json.loads(raw_index)}
+    def _members(self, home_id: str) -> _Members:
+        # The old index is read first: once it is gone, every item it listed has an entry.
+        raw_index = self._records.get_kv(home_id, *_OLD_INDEX)
+        entries: dict[str, list[StoredEntry]] = {}
+        for entry in self._records.read(home_id, _MEMBERS):
+            entries.setdefault(entry.value.removeprefix(_REMOVED), []).append(entry)
+        old = [] if raw_index is None else [str(item_id) for item_id in json.loads(raw_index)]
+        only_old = tuple(sorted({item_id for item_id in old if item_id not in entries}))
+        live = {item_id for item_id, found in entries.items() if _live(item_id, found)}
+        return _Members(frozenset(live.union(only_old)), entries, raw_index is not None, only_old)
+
+    def _list(self, home_id: str, item_id: str, count: int) -> str:
+        """Add the entry that lists an item; a repeat of the same install adds nothing."""
+        receipt = f"registry:{item_id}:{count}"
+        out = self._records.add(home_id, _MEMBERS, item_id, dedupe=False, receipt_id=receipt)
+        return out.entry_id
+
+    def _carry_over(self, home_id: str, members: _Members) -> dict[str, str]:
+        """Give each item only the old index lists its own entry, then delete that index."""
+        carried = {
+            item_id: self._list(home_id, item_id, 0) for item_id in members.only_in_old_index
+        }
+        if members.old_index:
+            self._records.delete_kv(home_id, *_OLD_INDEX)
+        return carried
 
     def _entry(self, home_id: str, item_id: str) -> _Entry | None:
-        if item_id not in self._index(home_id):
+        if item_id not in self._members(home_id).listed:
             return None
         return self._load(home_id, item_id)
 
     def _load(self, home_id: str, item_id: str) -> _Entry | None:
-        raw = self._records.get_kv(home_id, "registry", item_id)
+        raw = self._records.get_kv(home_id, _RECORDS, item_id)
         if raw is None:
             return None
         data = json.loads(raw)
+        install_id = str(data.get("install_id", ""))
+        enabled = bool(data["enabled"])
+        raw_switch = self._records.get_kv(home_id, _SWITCHES, item_id)
+        if raw_switch is not None:
+            switch = json.loads(raw_switch)
+            # A switch set for an earlier install of this item does not carry over (REG-1).
+            if switch["install_id"] == install_id:
+                enabled = bool(switch["on"])
         return _Entry(
             item=Item.model_validate(data["item"]),
             digest=str(data["digest"]),
-            enabled=bool(data["enabled"]),
+            enabled=enabled,
             ask_each_time=bool(data["ask_each_time"]),
+            install_id=install_id,
         )
-
-    def _persist(self, home_id: str, item_id: str, entry: _Entry, listed: set[str]) -> None:
-        """Write the item record, then the index only if membership changes.
-
-        A record that the index does not list is never loaded, so a failure at
-        either write leaves the stored state unchanged.
-        """
-        meta = json.dumps(
-            {
-                "item": entry.item.model_dump(),
-                "digest": entry.digest,
-                "enabled": entry.enabled,
-                "ask_each_time": entry.ask_each_time,
-            }
-        )
-        self._records.put_kv(home_id, "registry", item_id, meta)
-        if item_id not in listed:
-            self._write_index(home_id, listed | {item_id})
-
-    def _write_index(self, home_id: str, item_ids: set[str]) -> None:
-        self._records.put_kv(home_id, "registry_index", "items", json.dumps(sorted(item_ids)))
 
     def install(self, home_id: str, item: Item) -> str:
-        """Store the item for the home, switched off, and return its digest."""
+        """Store the item for the home, switched off, and return its digest.
+
+        The item's record is written first under a new install id, so no earlier switch
+        applies to it; an item not yet listed becomes visible only with its entry.
+        """
         digest = self._digest(item)
-        entry = _Entry(
-            item=item,
-            digest=digest,
-            enabled=False,
-            ask_each_time=item.kind == "mcp",
-        )
+        record = {
+            "item": item.model_dump(),
+            "digest": digest,
+            "enabled": False,
+            "ask_each_time": item.kind == "mcp",
+            "install_id": uuid.uuid4().hex,
+        }
         with _CHANGES:
-            self._persist(home_id, item.id, entry, self._index(home_id))
+            members = self._members(home_id)
+            self._records.put_kv(home_id, _RECORDS, item.id, json.dumps(record))
+            if item.id not in members.listed:
+                self._carry_over(home_id, members)
+                self._list(home_id, item.id, len(members.entries.get(item.id, [])))
         return digest
 
     def _switch(self, home_id: str, item_id: str, *, enabled: bool) -> bool:
         with _CHANGES:
-            listed = self._index(home_id)
-            entry = self._load(home_id, item_id) if item_id in listed else None
+            entry = self._entry(home_id, item_id)
             if entry is None:
                 return False
-            updated = _Entry(
-                item=entry.item,
-                digest=entry.digest,
-                enabled=enabled,
-                ask_each_time=entry.ask_each_time,
-            )
-            self._persist(home_id, item_id, updated, listed)
+            switch = {"install_id": entry.install_id, "on": enabled}
+            self._records.put_kv(home_id, _SWITCHES, item_id, json.dumps(switch))
             return True
 
     def switch_on(self, home_id: str, item_id: str) -> bool:
@@ -128,12 +164,16 @@ class Registry:
     def remove(self, home_id: str, item_id: str) -> bool:
         """Take the item out of the home; return False if it was not installed."""
         with _CHANGES:
-            listed = self._index(home_id)
-            if item_id not in listed:
+            members = self._members(home_id)
+            if item_id not in members.listed:
                 return False
-            # One write commits the removal; the unlisted record is never loaded and
-            # is overwritten if the item is installed again.
-            self._write_index(home_id, listed - {item_id})
+            carried = self._carry_over(home_id, members)
+            found = members.entries.get(item_id, [])
+            # An item lists by its own entry, or by the one just carried over from the old index.
+            listing = [e.entry_id for e in found if e.value == item_id] or [carried[item_id]]
+            # One edit commits the removal; the record stays and is replaced on reinstall.
+            for entry_id in listing:
+                self._records.edit(home_id, _MEMBERS, entry_id, _REMOVED + item_id)
             return True
 
     def is_enabled(self, home_id: str, item_id: str) -> bool:
@@ -164,8 +204,13 @@ class Registry:
     def offered_on(self, home_id: str, working_parts: tuple[str, ...]) -> list[Item]:
         """Return the switched-on items whose needed parts the patch has working."""
         parts = set(working_parts)
+        listed = sorted(self._members(home_id).listed)
         return [
             entry.item
-            for entry in (self._load(home_id, item_id) for item_id in sorted(self._index(home_id)))
+            for entry in (self._load(home_id, item_id) for item_id in listed)
             if entry is not None and entry.enabled and set(entry.item.needs_parts).issubset(parts)
         ]
+
+
+def _live(item_id: str, entries: list[StoredEntry]) -> bool:
+    return any(entry.value == item_id for entry in entries)
