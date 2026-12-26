@@ -83,3 +83,30 @@ with product code.
 - **Merge receipt:**
 - **Rule:** from R14
 - **Folder:** tests
+
+## T09 · Add the two packages
+- **State:** review
+- **Holder:** builder
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** from R3
+- **Folder:** pyproject.toml, uv.lock
+
+## T10 · The answer also reaches the patch that asked
+- **State:** review
+- **Holder:** builder
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** HAR-3, PAT-2
+- **Folder:** harness/app, tests
+
+## T11 · Read the list before adding to it
+- **State:** review
+- **Holder:** builder
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** ADP-1 (best effort: it is an instruction to the model)
+- **Folder:** harness/adapters
