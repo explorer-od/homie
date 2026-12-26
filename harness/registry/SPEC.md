@@ -7,7 +7,7 @@ The list of everything Homie can do, who switched it on and exactly what it may 
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (install, switch_on/off, persistence, integrity check, offered_on) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/gate](../gate/SPEC.md), [harness/runner](../runner/SPEC.md), [harness/planner](../planner/SPEC.md), [harness/delivery](../delivery/SPEC.md), [harness/app](../app/SPEC.md)
-- **What others see:** check, switch_on, switch_off, find, offered_on
+- **What others see:** check, switch_on, switch_off, find, digest, offered_on
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
@@ -46,6 +46,10 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | An item file has something unknown in it | Reject it and say which line |
+| A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the index lists it, a removal is one write of the index, and a switch is one write of its own |
+| Two registries, in one process or in two, change the same home’s items at the same time | Neither loses the other’s change. Nothing is kept in memory: every call reads what is stored. The home’s items are listed in one index, written only over the value that change read (`put_kv_if`); a change that finds another wrote first reads again and merges itself in. A switch names the install it was set for, so it never carries over to a later install of the item. No registry call touches a records collection, so no item can see or change the list, and none writes a log line |
+| Other registries win every one of 20 tries in a row | Stop with `RegistryBusyError` (a storage error) and change nothing |
+| Items were stored by an earlier version: one plain index, or one entry per install in a collection no item can name | They stay installed, switched as they were. That collection is read only while the home has no index and its log shows that version wrote it, and never written; the first install or removal in the home writes the index with every item listed |
 
 ## Testing
 
