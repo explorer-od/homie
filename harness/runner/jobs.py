@@ -27,6 +27,7 @@ from harness.runner.runner import RunInput, RunResult
 DAY_S = 86400
 MAX_DETAIL = 1000
 MAX_VALUE = 1500
+MAX_ENTRY = 200  # one list line of homie.answer/1
 
 
 class Jobs:
@@ -43,8 +44,7 @@ class Jobs:
         self._log = parts.log
         self._config = config or JobConfig()
         self._locks: dict[str, threading.RLock] = {}
-        self._job_locks: dict[tuple[str, str], threading.RLock] = {}
-        self._budget = Budget(self._store, self._config)
+        self._running: set[tuple[str, str]] = set()
 
     def _lock(self, home_id: str) -> threading.RLock:
         """One lock for each home, so jobs that change the same home take turns."""
@@ -60,14 +60,8 @@ class Jobs:
     def start(self, request: JobRequest) -> JobOutcome:
         """Start a job for the home, or return where the same request already stands."""
         home_id = request.home_id
-        # A digest, so that a long id stays distinct and no caller text reaches the log.
-        said = f"{request.patch_id}\0{request.request_id}"
-        job_id = f"job-{hashlib.sha256(said.encode()).hexdigest()[:32]}"
-        with self._job_lock(home_id, job_id):
-            return self._start(request, job_id)
-
-    def _start(self, request: JobRequest, job_id: str) -> JobOutcome:
-        home_id = request.home_id
+        source = f"{request.patch_id}\x1f{request.request_id}".encode()
+        job_id = f"job-{hashlib.sha256(source).hexdigest()[:32]}"
         with self._lock(home_id):
             job = self._store.load(home_id, job_id)
             if job is None:
@@ -84,10 +78,28 @@ class Jobs:
                 )
                 self._store.save(job)
             elif job.status != "active":
-                if job.waiting is not None and job.waiting.expires_at <= self._now():
-                    return self._expire(job, job.waiting)
-                return self._outcome(job, "waiting" if job.waiting else job.ended)
-        return self._work(job)
+                return self._outcome(job, "waiting" if job.waiting else "finished")
+            if (home_id, job_id) in self._running:
+                return self._outcome(job, "busy")
+            self._running.add((home_id, job_id))
+        return self._finish_burst(job)
+
+    def _finish_burst(self, job: Job) -> JobOutcome:
+        try:
+            return self._work(job)
+        finally:
+            self._running.discard((job.home_id, job.job_id))
+
+    def _over_limit(self, job: Job) -> bool:
+        cost, seconds = self._store.spent(job.home_id, int(self._now() // DAY_S))
+        limits = self._config
+        return (
+            job.cost >= limits.job_cost
+            or job.seconds >= limits.job_seconds
+            or cost >= limits.day_cost
+            or self._store.total_cost() >= limits.total_cost
+            or seconds >= limits.day_seconds
+        )
 
     def _work(self, job: Job) -> JobOutcome:
         """One burst of the engine, then save what it cost and where the job stands."""
@@ -108,6 +120,7 @@ class Jobs:
         offers = tuple(
             Offer(ability_id, choice.ability.description or ability_id)
             for ability_id, choice in sorted(choices(self._registry, job).items())
+            if choice.ability.action != "collection.undo"
         )
         past = tuple(
             PastStep(s.ability_id, s.value, Outcome(_told(s.status), s.detail)) for s in job.steps
@@ -180,13 +193,10 @@ class Jobs:
             if earlier is not None and earlier.status != "running":
                 return Outcome(_told(earlier.status), earlier.detail)
             choice = choices(self._registry, job).get(ability_id)
-            if earlier is not None and choice is not None and choice.ability.action == "tool.call":
-                # It was sent before a restart and no reply was kept: never send it again.
-                earlier.status, earlier.detail = "uncertain", "not known whether it happened"
-                self._store.save(job)
-                return Outcome("uncertain", earlier.detail)
-            if choice is None or len(value) > MAX_VALUE:
+            if choice is None or choice.ability.action == "collection.undo":
                 return Outcome("refused", "not available")
+            if len(value) > MAX_VALUE:
+                return Outcome("refused", "too long")
             return self._decide(job, choice, value, approval_id="", earlier=earlier)
 
     def _request(self, job: Job, choice: Choice, value: str, approval_id: str) -> GateRequest:
@@ -233,7 +243,12 @@ class Jobs:
             if outside
             else (choice.ability.action != "collection.list")
         )
-        if decision.verdict == "no":
+        unfit = choice.ability.action == "collection.add" and not (
+            value.strip() and len(value) <= MAX_ENTRY
+        )
+        if unfit:
+            step.status, step.detail = "refused", "not a list entry"
+        elif decision.verdict == "no":
             step.status, step.detail = "refused", decision.reason
         else:
             previous = self._store.last(job.home_id, job.patch_id)
@@ -316,31 +331,16 @@ class Jobs:
     def answer(self, home_id: str, approval_id: str, *, yes: bool) -> JobOutcome | None:
         """Use a person's answer once. None if there is nothing waiting for it."""
         with self._lock(home_id):
-            job_id = self._store.job_of(home_id, approval_id)
-        if job_id is None:
-            return None
-        with self._job_lock(home_id, job_id):
-            with self._lock(home_id):
-                job = self._store.load(home_id, job_id)
-                waiting = None if job is None else job.waiting
-                if job is None or waiting is None or waiting.approval_id != approval_id:
-                    return None
-                job.waiting = None
-                job.status = "active"
-                # The answer counts once the job says so; the list is tidied after.
-                self._store.save(job)
-                self._store.drop(home_id, approval_id)
-                self._carry_out(job, waiting, yes=yes)
-            return self._work(job)
-
-    def _expire(self, job: Job, waiting: Waiting) -> JobOutcome:
-        """Close a job nobody answered in time: no answer means no."""
-        job.steps.append(
-            Step(waiting.ability_id, waiting.item_id, waiting.value, "refused", "expired")
-        )
-        job.waiting = None
-        self._store.drop(job.home_id, waiting.approval_id)
-        return self._end(job, "finished", "")
+            job_id = self._store.take(home_id, approval_id)
+            job = None if job_id is None else self._store.load(home_id, job_id)
+            waiting = None if job is None else job.waiting
+            if job is None or waiting is None:
+                return None
+            job.waiting = None
+            job.status = "active"
+            self._running.add((home_id, job.job_id))
+            self._carry_out(job, waiting, yes=yes)
+        return self._finish_burst(job)
 
     def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool) -> None:
         """Run exactly what was shown, or record that it was not allowed."""
@@ -374,7 +374,7 @@ class Jobs:
 
     def forget_last(self, home_id: str, patch_id: str) -> None:
         """A later change was made another way, so undo no longer means a job."""
-        raise NotImplementedError
+        self._store.set_last(home_id, patch_id, "")
 
     def undo(self, home_id: str, job_id: str) -> tuple[int, list[str]]:
         """Take back every change of a job that can be; name the abilities that can't."""
