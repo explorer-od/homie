@@ -5,10 +5,11 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Literal
 
+from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from harness.registry.registry import Registry
 
 Verdict = Literal["yes", "no", "ask"]
-SAFE_ACTIONS = frozenset({"collection.add", "collection.list", "collection.undo"})
+SAFE_ACTIONS = frozenset({"collection.add", "collection.list", "collection.undo", "tool.call"})
 
 
 def compute_payload_digest(
@@ -17,6 +18,22 @@ def compute_payload_digest(
     """Compute a deterministic digest binding item, ability, value, and undo target."""
     raw = f"{item_id}\0{ability_id}\0{value}\0{target_receipt_id}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _sends_or_unknown(ability: ItemAbilitiesItem) -> bool:
+    """Whether an ability could send something out, or says too little about itself.
+
+    The core knows what its own list actions do. An outside tool has to state it: whose
+    information it uses, whether it changes something, whether anything leaves the home
+    and, for a change, whether it can be undone.
+    """
+    if ability.leaves == "yes":
+        return True
+    if ability.action != "tool.call":
+        return False
+    stays = ability.about == "home" and ability.leaves == "no"
+    harmless = ability.effect == "looks" or (ability.effect == "changes" and ability.undo == "yes")
+    return not (stays and harmless)
 
 
 @dataclass(frozen=True)
@@ -144,6 +161,7 @@ class Gate:
             verdict, reason = "no", "private_to_phone"
         elif (
             request.after_outside_text
+            or _sends_or_unknown(ability)
             or self._registry.requires_ask(request.home_id, request.item_id)
         ) and not self._consume_approval(request):
             verdict, reason = "ask", "needs_approval"
