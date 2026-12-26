@@ -1,0 +1,10 @@
+{
+  "format": "homie.approval/1",
+  "approval_id": "apr-1",
+  "job_id": "job-1",
+  "title": "Search the demo shop",
+  "receiver": "demo shop",
+  "details": "shampoo",
+  "undoable": false,
+  "expires_at": 2000
+}

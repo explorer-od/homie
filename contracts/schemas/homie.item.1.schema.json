@@ -4,7 +4,13 @@
   "title": "Item",
   "description": "Manifest describing an installable item and its abilities.",
   "type": "object",
-  "required": ["format", "id", "kind", "version", "title"],
+  "required": [
+    "format",
+    "id",
+    "kind",
+    "version",
+    "title"
+  ],
   "properties": {
     "format": {
       "type": "string",
@@ -21,7 +27,13 @@
     "kind": {
       "type": "string",
       "description": "Category of installable item.",
-      "enum": ["skill", "guide", "mcp", "pack", "part"]
+      "enum": [
+        "skill",
+        "guide",
+        "mcp",
+        "pack",
+        "part"
+      ]
     },
     "version": {
       "type": "string",
@@ -68,7 +80,10 @@
       "items": {
         "type": "object",
         "description": "One ability offered by an item.",
-        "required": ["id", "action"],
+        "required": [
+          "id",
+          "action"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -102,7 +117,10 @@
             "items": {
               "type": "object",
               "description": "One phrase template and its reply templates.",
-              "required": ["language", "pattern"],
+              "required": [
+                "language",
+                "pattern"
+              ],
               "properties": {
                 "language": {
                   "type": "string",
@@ -137,6 +155,70 @@
                 }
               }
             }
+          },
+          "description": {
+            "type": "string",
+            "description": "What the ability does, for the engine to read.",
+            "maxLength": 300,
+            "default": ""
+          },
+          "connection": {
+            "type": "string",
+            "description": "Name of the configured tool server, if it uses one.",
+            "maxLength": 64,
+            "default": ""
+          },
+          "tool": {
+            "type": "string",
+            "description": "Name of the tool on that server.",
+            "maxLength": 64,
+            "default": ""
+          },
+          "about": {
+            "type": "string",
+            "description": "Whose information it uses.",
+            "enum": [
+              "unstated",
+              "person",
+              "home"
+            ],
+            "default": "unstated"
+          },
+          "effect": {
+            "type": "string",
+            "description": "Whether it only looks or changes something.",
+            "enum": [
+              "unstated",
+              "looks",
+              "changes"
+            ],
+            "default": "unstated"
+          },
+          "leaves": {
+            "type": "string",
+            "description": "Whether anything leaves the home.",
+            "enum": [
+              "unstated",
+              "no",
+              "yes"
+            ],
+            "default": "unstated"
+          },
+          "receiver": {
+            "type": "string",
+            "description": "Who receives what leaves the home.",
+            "maxLength": 100,
+            "default": ""
+          },
+          "undo": {
+            "type": "string",
+            "description": "Whether a change can be undone.",
+            "enum": [
+              "unstated",
+              "yes",
+              "no"
+            ],
+            "default": "unstated"
           }
         }
       }

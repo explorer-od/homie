@@ -51,6 +51,28 @@ class ItemAbilitiesItem(BaseModel):
         description="Known phrase templates for matching without a model.",
         max_length=64,
     )
+    description: str = Field(
+        default="", description="What the ability does, for the engine to read.", max_length=300
+    )
+    connection: str = Field(
+        default="", description="Name of the configured tool server, if it uses one.", max_length=64
+    )
+    tool: str = Field(default="", description="Name of the tool on that server.", max_length=64)
+    about: Literal["unstated", "person", "home"] = Field(
+        default="unstated", description="Whose information it uses."
+    )
+    effect: Literal["unstated", "looks", "changes"] = Field(
+        default="unstated", description="Whether it only looks or changes something."
+    )
+    leaves: Literal["unstated", "no", "yes"] = Field(
+        default="unstated", description="Whether anything leaves the home."
+    )
+    receiver: str = Field(
+        default="", description="Who receives what leaves the home.", max_length=100
+    )
+    undo: Literal["unstated", "yes", "no"] = Field(
+        default="unstated", description="Whether a change can be undone."
+    )
 
 
 class Item(BaseModel):

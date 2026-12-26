@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.approval/1",
+  "title": "Approval",
+  "description": "One action a person is asked to approve, and their answer.",
+  "type": "object",
+  "required": [
+    "format",
+    "approval_id",
+    "job_id",
+    "title",
+    "details",
+    "undoable",
+    "expires_at"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.approval/1"
+    },
+    "approval_id": {
+      "type": "string",
+      "description": "Identifier of this request for a yes.",
+      "maxLength": 64,
+      "minLength": 1
+    },
+    "job_id": {
+      "type": "string",
+      "description": "Job that is waiting.",
+      "maxLength": 64,
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "description": "What would be done, written by the harness.",
+      "maxLength": 200,
+      "minLength": 1
+    },
+    "receiver": {
+      "type": "string",
+      "description": "Who would receive it; empty if nothing leaves.",
+      "maxLength": 100,
+      "default": ""
+    },
+    "details": {
+      "type": "string",
+      "description": "The exact details that would be used.",
+      "maxLength": 2000,
+      "minLength": 1
+    },
+    "undoable": {
+      "type": "boolean",
+      "description": "Whether it can be undone afterwards."
+    },
+    "expires_at": {
+      "type": "integer",
+      "description": "Second after which the answer no longer counts.",
+      "minimum": 0,
+      "maximum": 4102444800
+    },
+    "decision": {
+      "type": "string",
+      "description": "The person's answer.",
+      "enum": [
+        "pending",
+        "yes",
+        "no"
+      ],
+      "default": "pending"
+    }
+  }
+}
