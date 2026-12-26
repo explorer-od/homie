@@ -149,3 +149,23 @@ def test_con1_extensible_languages_parts_and_actions() -> None:
     assert "scale" in hello.working_parts
     item_schema = json.loads((SCHEMAS / "homie.item.1.schema.json").read_text())
     assert "forbidden_domains" not in item_schema["properties"]
+
+
+FACTS = ("about", "effect", "leaves", "undo")
+
+
+def test_con1_ability_facts_are_optional_and_read_as_unstated() -> None:
+    item = Item.model_validate_json((EXAMPLES / "homie.item.1" / "valid-skill.json").read_text())
+    ability = item.abilities[0].model_dump()
+    assert {name: ability.get(name) for name in FACTS} == dict.fromkeys(FACTS, "unstated")
+    assert ability.get("description") == ""
+
+
+def test_con1_an_answer_is_not_waiting_unless_it_says_so() -> None:
+    answer = Answer(format="homie.answer/1", request_id="r-1", status="done")
+    assert answer.model_dump().get("waiting") is False
+
+
+def test_con2_an_approval_has_a_format_of_its_own() -> None:
+    assert (SCHEMAS / "homie.approval.1.schema.json").is_file()
+    assert len(list((EXAMPLES / "homie.approval.1").glob("invalid-*.json"))) >= MIN_INVALID
