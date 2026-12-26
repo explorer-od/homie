@@ -7,7 +7,7 @@ import tokenize
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from tools.checks import quality, repo
+from tools.checks import planned, quality, repo
 from tools.checks.repo import GitError
 from tools.checks.result import Context, Finding, Result
 
@@ -155,13 +155,47 @@ def _limits(root: Path, base: str) -> list[Finding]:
     return found
 
 
+def _was_due(root: Path, base: str, due: str) -> bool:
+    folder = f"specs/{due.partition('/')[0]}-"
+    paths = repo.git(root, "ls-tree", "-r", "--name-only", base, "specs/").splitlines()
+    lists = [p for p in paths if p.startswith(folder) and p.endswith("/tasks.md")]
+    states = planned.combine([_at(root, base, path) for path in lists])
+    return planned.is_over(due.partition("/")[2], states)
+
+
+def _postponed(root: Path, base: str) -> list[Finding]:
+    """The list of waiting demands can only get shorter, and a due one stays due."""
+    current = root / planned.LIST
+    if current.is_file() and not current.read_text().strip():
+        return [
+            Finding("CON-10", planned.LIST, "the list file is empty", "write {} if nothing waits")
+        ]
+    before = _at(root, base, planned.LIST)
+    if not before:
+        return []
+    if not current.is_file():
+        fix = "keep it, empty if nothing waits"
+        return [Finding("CON-10", planned.LIST, "the list was removed", fix)]
+    old, new = planned.parse(before), planned.load(root)
+    fix = "the list may only shrink; ask the owner"
+    moved = sorted(name for name, due in new.items() if old.get(name) != due)
+    found = [Finding("CON-10", planned.LIST, f"{name} now waits longer", fix) for name in moved]
+    for name, due in sorted(new.items()):
+        if name in moved or due == planned.LATER:
+            continue
+        if _was_due(root, base, due) and planned.waiting(root, name):
+            fix = "a task state moved backwards; restore it"
+            found.append(Finding("CON-10", planned.LIST, f"{name} waits again", fix))
+    return found
+
+
 def check_weakened(context: Context) -> Result:
     """No test, limit or check was loosened."""
     if not context.base:
         return Result("weakened tests", not_applicable="no base revision given (--base)")
     root, base = context.root, context.base
     repo.git(root, "rev-parse", "--verify", f"{base}^{{commit}}")
-    findings = _limits(root, base)
+    findings = _limits(root, base) + _postponed(root, base)
     changed = repo.git(root, "diff", "--name-only", "--no-renames", base).split()
     changed = sorted({*changed, *repo.git(root, "ls-files", "-o", "--exclude-standard").split()})
     for path in (p for p in changed if p.endswith(".py")):
