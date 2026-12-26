@@ -216,3 +216,11 @@ def test_app1_an_item_that_cannot_be_read_stops_the_start(tmp_path: Path, value:
 
     with pytest.raises(ConfigError, match="HOMIE_SWITCH_ON"):
         run_cli(["--issue-code", "home-a"], env, serve=_keep([]))
+
+
+def test_app1_something_that_is_not_a_file_is_refused_unread(tmp_path: Path) -> None:
+    folder = tmp_path / "secrets" / "master_key"
+    folder.mkdir(parents=True, mode=0o700)
+
+    with pytest.raises(ConfigError, match="not found as a file"):
+        read_key_file(folder, tmp_path / "data")
