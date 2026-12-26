@@ -134,7 +134,6 @@ def _lists_planner() -> Planner:
     [
         ("en", "Shampoo is over.", "Shampoo"),
         ("en", "Shampoo is over!", "Shampoo"),
-        ("en", "Shampoo is over?", "Shampoo"),
         ("en", "  Shampoo is over . ", "Shampoo"),
         ("en", "Mr. Clean is over.", "Mr. Clean"),
         ("hi", "शैम्पू खत्म हो गया।", "शैम्पू"),
@@ -160,6 +159,9 @@ def test_pla1_sentence_punctuation_is_ignored_and_never_stored(
     assert outcome.phrase.reply_done.format(entry=outcome.value) == _DONE[language].format(
         entry=entry
     )
+    asked = req.model_copy(update={"text": text.rstrip(" .!\u0964\u0965") + "?"})
+    question = _lists_planner().plan("home-alpha", ("mic",), asked)
+    assert (question.kind, question.value, question.ability_id) == ("ask", "", "")
 
 
 def test_pla1_unsupported_reply_is_in_the_request_language() -> None:
