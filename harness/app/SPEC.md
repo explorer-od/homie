@@ -35,13 +35,18 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
-| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range |
+| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
 ## Undo and first run
 
 - Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add or a list read never moves it. The one exception is the same patch retrying its own request after its answer was lost: that is still its own change, so undo means it. Receipts are opaque.
 - A fresh home has no items, so every request gets "unsupported". The owner installs an item and then switches it on; until then it stays off (REG-1). The test `test_rec3_first_run_install_and_enable_then_undo_survives_restart` walks this path from an empty home.
+- The owner does this with the real command, which makes the one change and exits without starting the server:
+  - `python -m harness.app --home HOME --install PATH/item.json` checks the file against `homie.item/1` and installs it for that home, switched off. It prints `INSTALLED home=HOME item=ID state=off`.
+  - `python -m harness.app --home HOME --switch-on ID` switches an installed item on for that home and prints `SWITCHED_ON home=HOME item=ID`. Installing never switches on by itself.
+  - Without `--home`, `HOMIE_BOOTSTRAP_HOME` names the home. A file that cannot be read, a file that is not an item, an item id that is not installed in that home, no home, or mixing these with `--issue-code` stops with an error naming the option and a non-zero exit. Errors never repeat the file's contents.
+- `python -m harness.app --issue-code HOME` starts the server and prints one `PAIRING_CODE home=HOME code=...` line per `--issue-code`; it may be given more than once, for more patches or homes. The journey in `tests/journeys/test_shampoo.py` sets up both homes and starts the server only through these commands.
 
 ## Testing
 
