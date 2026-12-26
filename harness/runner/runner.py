@@ -7,7 +7,7 @@ from typing import Literal
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from harness.gate.gate import GateDecision, compute_payload_digest
 from harness.ports.clock import ClockPort
-from harness.ports.errors import PortTimeoutError
+from harness.ports.errors import PortError, PortTimeoutError
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
@@ -150,6 +150,7 @@ class Runner:
         ability: ItemAbilitiesItem,
         run_input: RunInput,
     ) -> RunResult:
+        """Carry out the ability once, only under a fresh, matching gate decision."""
         item = self._registry.find(run_input.home_id, run_input.item_id)
         if (
             item is None
@@ -169,5 +170,5 @@ class Runner:
             return self._execute(ability, run_input)
         except PortTimeoutError:
             return RunResult(status="uncertain", reason="timeout")
-        except Exception:
+        except PortError:
             return RunResult(status="failed", reason="execution_error")
