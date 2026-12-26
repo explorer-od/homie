@@ -154,3 +154,26 @@ def test_tol1_a_declared_package_may_be_imported_by_its_own_name(tmp_path: Path,
     clean(tmp_path, ADK, {"gate/a.py": f"{line}\n"})
 
     assert security(tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from google.cloud import storage",
+        "from google import auth",
+        "import google",
+        "import google.adkother",
+    ],
+)
+def test_tol1_the_shared_google_name_does_not_let_other_packages_in(
+    tmp_path: Path, line: str
+) -> None:
+    clean(tmp_path, ADK, {"gate/a.py": f"{line}\n"})
+
+    assert "imports google, which is not a declared package" in security(tmp_path)
+
+
+def test_tol1_google_adk_must_still_be_declared(tmp_path: Path) -> None:
+    clean(tmp_path, "", {"gate/a.py": "from google.adk import agents\n"})
+
+    assert "imports google, which is not a declared package" in security(tmp_path)
