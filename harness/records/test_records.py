@@ -171,3 +171,23 @@ def test_rec4_erase_persists_across_restart_and_blocks_writes() -> None:
     with pytest.raises(StorageError):
         restarted.add("home-alpha", "c1", "new-after-erase", dedupe=False, receipt_id="r-3")
     assert [e.value for e in restarted.read("home-beta", "c1")] == ["stays"]
+
+
+def test_rec1_rec2_a_setting_changes_only_over_the_value_read_in_a_live_home() -> None:
+    store, clock = FakeStore(), FakeClock(300.0)
+    records = RecordsService(store, clock)
+    assert records.put_kv_if("home-alpha", "cfg", "index", None, "[a]")
+    assert not records.put_kv_if("home-alpha", "cfg", "index", None, "[b]")
+    assert not records.put_kv_if("home-alpha", "cfg", "index", "[b]", "[c]")
+    assert records.get_kv("home-alpha", "cfg", "index") == "[a]"
+    assert records.put_kv_if("home-beta", "cfg", "index", None, "[beta]")
+    assert records.put_kv_if("home-alpha", "cfg", "index", "[a]", "[a, b]")
+    assert records.get_kv("home-alpha", "cfg", "index") == "[a, b]"
+    store.fail_full = True
+    with pytest.raises(StorageFullError):
+        records.put_kv_if("home-alpha", "cfg", "index", "[a, b]", "[lost]")
+    store.fail_full = False
+    records.erase_home("home-alpha")
+    with pytest.raises(StorageError, match="erased"):
+        records.put_kv_if("home-alpha", "cfg", "index", None, "[late]")
+    assert records.get_kv("home-beta", "cfg", "index") == "[beta]"
