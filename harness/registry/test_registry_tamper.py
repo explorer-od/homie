@@ -60,3 +60,13 @@ def test_reg2_one_changed_byte_switches_off_without_find_first(check: str) -> No
     records.put_kv(_HOME, "registry", "changed.skill", original)
     assert not Registry(records).is_enabled(_HOME, "changed.skill")
     assert Registry(records).is_enabled(_HOME, "kept.skill")
+
+
+def test_reg3_mcp_still_asks_each_time_after_its_stored_flag_is_turned_off() -> None:
+    records = RecordsService(FakeStore(), FakeClock(100.0))
+    _installed_on(records, _item("demo.mcp", "mcp"))
+    _changed_record(records, "demo.mcp", '"ask_each_time": true', '"ask_each_time": false')
+
+    restarted = Registry(records)
+    assert restarted.is_enabled(_HOME, "demo.mcp")
+    assert restarted.requires_ask(_HOME, "demo.mcp")
