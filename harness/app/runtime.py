@@ -145,6 +145,10 @@ class HomieRuntime:
         """What an approving phone is asked."""
         return self.desk.waiting(caller)
 
+    def held_answers(self, caller: VerifiedCaller) -> list[Answer]:
+        """Answers that became ready after the patch stopped listening."""
+        raise NotImplementedError
+
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
         return self._answered(

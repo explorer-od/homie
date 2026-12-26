@@ -159,6 +159,10 @@ class StandInPatch:
         self.receive_answer(answer)
         return answer
 
+    async def collect(self, base_url: str, *, session: aiohttp.ClientSession) -> list[Answer]:
+        """Take the answers Homie held for this patch."""
+        raise NotImplementedError
+
 
 def present_answer(answer: Answer, parts: Iterable[Part]) -> str:
     """Render what a patch with these working parts presents for an answer (R10).
