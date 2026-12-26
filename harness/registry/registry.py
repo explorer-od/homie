@@ -78,7 +78,7 @@ class Registry:
         return out.entry_id
 
     def _carry_over(self, home_id: str, members: _Members) -> dict[str, str]:
-        """Give each item only the old index lists its own entry, then delete that index."""
+        """Give each item listed only in the old index an entry of its own, then delete it."""
         carried = {
             item_id: self._list(home_id, item_id, 0) for item_id in members.only_in_old_index
         }
