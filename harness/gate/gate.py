@@ -49,6 +49,7 @@ class GateDecision:
     payload_digest: str
     decided_at: float
     decision_id: str = field(default="", compare=False)
+    item_digest: str = ""
 
 
 @dataclass(frozen=True)
