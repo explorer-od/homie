@@ -9,6 +9,8 @@ The checks themselves. If these are wrong, everything else can look fine when it
 | Who approves a change | Another agent, and the owner |
 | State | Built, not verified on GitHub |
 
+Secret files are refused by name (`.env`, `*.env`, `master_key`, `*.key`), whatever they hold. Commit `.env.example`.
+
 ## Owns
 
 - The one command that runs every check

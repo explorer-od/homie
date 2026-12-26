@@ -4,3 +4,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 mutants/
+# Secrets stay outside the repo. These are the names a mistake would use.
+.env
+*.env
+!.env.example
+master_key
+*.key
+.homie/
