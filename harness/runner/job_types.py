@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate
@@ -11,6 +12,8 @@ from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_record import Ended, Job, Step
 from harness.runner.runner import Runner
+
+Ended = Literal["finished", "waiting", "limit", "failed", "busy"]
 
 
 def quiet(_line: str) -> None:
@@ -66,6 +69,7 @@ class JobConfig:
     approval_ttl_s: float = 3600.0
     job_cost: float = 10.0
     day_cost: float = 50.0
+    total_cost: float = 1000.0
     job_seconds: float = 120.0
     day_seconds: float = 900.0
     price_in_per_million: float = 0.0
