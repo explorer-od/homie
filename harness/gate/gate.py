@@ -135,8 +135,10 @@ class Gate:
         elif not set(item.needs_parts).issubset(set(request.patch_parts)):
             verdict, reason = "no", "missing_parts"
         elif request.private and (
-            (request.patch_shared and not request.shared_this_answer)
-            or ability.action == "collection.list"
+            not request.shared_this_answer
+            if request.patch_shared
+            # A patch set as theirs may save it but never reads it back.
+            else ability.action == "collection.list"
         ):
             verdict, reason = "no", "private_to_phone"
         elif (
