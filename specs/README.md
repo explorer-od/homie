@@ -56,5 +56,6 @@ The speech test comes before all of this. It needs people and a phone, not this 
 | 012 Phone app | The five screens | 010 |
 | 013 to 018 | Lists, reminders, timers, chores, routines, questions. These can be built at the same time | 011 |
 | 019 Spare phone as the bathroom patch | The first real use in a room | 012, 013 to 018, speech test passed |
+| [010 Permission rule](010-permission-rule/spec.md) | Who may give a lasting yes | Owner merge |
 
 Specs for the four devices, music, recipes and outside services come after two people have used 019 for two weeks.
