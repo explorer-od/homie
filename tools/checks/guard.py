@@ -87,7 +87,7 @@ def _secrets(root: Path, paths: list[str]) -> list[Finding]:
 
 # Packages that share one import name. Only these dotted names count as the package,
 # so declaring one never lets the others under the same name in.
-PROVIDED = {"google.adk": "google_adk", "google.genai": "google_adk"}
+PROVIDED = {"google.adk": "google_adk", "google.genai": "google_genai"}
 
 
 def _package(module: str) -> str:
@@ -111,7 +111,7 @@ def _packages(root: Path, paths: list[str]) -> list[Finding]:
     if not (root / "uv.lock").is_file():
         found.append(Finding("CON-15", "uv.lock", "uv.lock is missing", "run `uv lock`"))
     declared = {re.split(r"[\[=<>~!]", d)[0].lower().replace("-", "_") for d in wanted}
-    local = {p.split("/")[0].removesuffix(".py") for p in paths}
+    local = {p.split("/")[0].removesuffix(".py") for p in paths if p.endswith(".py")}
     for path in (p for p in paths if p.endswith(".py") and not p.startswith("docs/")):
         known = sys.stdlib_module_names | local
         imported = _imported(root / path)
@@ -134,7 +134,21 @@ def _imported(path: Path) -> set[str]:
             names |= {n.name for n in node.names}
         elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
             names |= {f"{node.module}.{n.name}" for n in node.names}
+        elif isinstance(node, ast.Call) and (named := _by_name(node)):
+            names.add(named)
     return names
+
+
+def _by_name(call: ast.Call) -> str:
+    """The module a call imports by a written name, or nothing."""
+    target = call.func
+    called = target.id if isinstance(target, ast.Name) else getattr(target, "attr", "")
+    if called not in {"__import__", "import_module"} or not call.args:
+        return ""
+    first = call.args[0]
+    if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+        return ""
+    return "" if first.value.startswith(".") else first.value
 
 
 def check_security(context: Context) -> Result:
