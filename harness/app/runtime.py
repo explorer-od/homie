@@ -23,7 +23,6 @@ from harness.adapters.web.http_server import (
 )
 from harness.app.settings import ConfigError, Settings, load_settings
 from harness.front_door.door import (
-    KEY_LIST,
     SYSTEM_HOME,
     FrontDoor,
     FrontDoorError,
@@ -95,6 +94,7 @@ class HomieRuntime:
         self.stopped = False
         self.records = RecordsService(self._store, self._clock)
         self.front_door = FrontDoor(self.records, self._clock)
+        self.check_master_key()
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Answer the request once, with a failure answer when stopping or the handler breaks."""
@@ -125,9 +125,14 @@ class HomieRuntime:
             self.in_flight -= 1
 
     def check_master_key(self) -> None:
-        """Refuse to start when the main key does not open the data already stored (APP-1)."""
+        """Refuse to start when the main key does not open the data already stored (APP-1).
+
+        The first start writes a key mark before anything else is stored, so every later start
+        reads it and a different key is refused before any home is touched.
+        """
         try:
-            self.records.get_kv(SYSTEM_HOME, KEY_LIST, "")
+            if self.records.get_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK) is None:
+                self.records.put_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK, "1")
         except StorageCorruptError:
             raise ConfigError(
                 "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
