@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS entries (
     collection TEXT NOT NULL,
     value TEXT NOT NULL,
     value_fold TEXT NOT NULL,
+    first_fold TEXT NOT NULL,
     receipt_id TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
     modified_at REAL NOT NULL,

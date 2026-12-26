@@ -7,6 +7,11 @@ first, then waits for the home's writer and deletes its files; the mark is check
 connecting and again inside each write. The mark keeps a home erased across restarts and
 when a single home file is put back from a backup. Restoring a backup of the whole data
 folder brings the marks back with it, so that case belongs to the restore slice.
+
+Each entry keeps the words first sent with its receipt (folded) beside its words now. A
+repeated receipt is judged by those first words, which an edit never changes; dedupe
+compares the words now. The first words go with the entry on undo and with the file on
+erase.
 """
 
 import hashlib
@@ -203,7 +208,7 @@ class SqlCipherStore:
         folded = normalize_fold(request.value)
         with self._write(home_id, deadline_s) as conn:
             row = conn.execute(
-                "SELECT entry_id, receipt_id, collection, value_fold "
+                "SELECT entry_id, receipt_id, collection, first_fold "
                 "FROM entries WHERE receipt_id = ?",
                 (request.receipt_id,),
             ).fetchone()
@@ -224,13 +229,14 @@ class SqlCipherStore:
             entry_id = f"e-{uuid.uuid4().hex[:12]}"
             conn.execute(
                 "INSERT INTO entries "
-                "(entry_id, collection, value, value_fold, receipt_id, "
+                "(entry_id, collection, value, value_fold, first_fold, receipt_id, "
                 "created_at, modified_at, revision) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
                 (
                     entry_id,
                     request.collection,
                     request.value,
+                    folded,
                     folded,
                     request.receipt_id,
                     request.now_s,
