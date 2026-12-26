@@ -1,3 +1,5 @@
+"""Settings of the hosted repository."""
+
 from pathlib import Path
 
 import pytest

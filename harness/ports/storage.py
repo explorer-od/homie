@@ -25,10 +25,20 @@ def audit_detail(detail: str, result: str) -> str:
     return f"{detail} result={result}"
 
 
-def same_entry(entry: "StoredEntry", request: "AppendRequest") -> bool:
-    """Whether a repeated receipt asks for the very entry it already made."""
-    same_words = normalize_fold(entry.value) == normalize_fold(request.value)
-    return entry.collection == request.collection and same_words
+def same_request(collection: str, first_value: str, request: "AppendRequest") -> bool:
+    """Whether a repeated receipt asks for what it first asked for.
+
+    A store keeps the words first sent with each receipt and compares a repeat with those,
+    never with the entry's words now, which a later edit may have changed.
+    """
+    same_words = normalize_fold(first_value) == normalize_fold(request.value)
+    return collection == request.collection and same_words
+
+
+def same_words(entry: "StoredEntry", request: "AppendRequest") -> bool:
+    """Whether an entry on the list now says what a new request says (for dedupe)."""
+    same_col = entry.collection == request.collection
+    return same_col and normalize_fold(entry.value) == normalize_fold(request.value)
 
 
 @dataclass(frozen=True)
@@ -110,9 +120,11 @@ class StorePort(Protocol):
 
     Every request that carries an audit event writes exactly one log line, in the same
     write as its outcome: the given detail followed by ``audit_detail``'s result. A receipt
-    repeated with other words or another collection raises ``ReceiptConflictError``. After
-    ``erase_home`` every write to that home raises ``HomeErasedError`` and nothing of the
-    home can be read back.
+    repeated with other words or another collection than it first carried raises
+    ``ReceiptConflictError``; a later edit of the entry does not change what a repeat is
+    compared with. After ``erase_home`` adding, editing, settings and log writes to that home
+    raise ``HomeErasedError``, undo answers ``missing``, deleting a setting answers ``False``,
+    and nothing of the home can be read back.
     """
 
     ERRORS: tuple[type[PortError], ...] = (
@@ -126,13 +138,19 @@ class StorePort(Protocol):
 
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
-    ) -> WriteOutcome: ...
+    ) -> WriteOutcome:
+        """Add one entry in one write with its log line, or report the entry already there."""
+        ...
 
     def list_entries(
         self, home_id: str, collection: str, *, deadline_s: float
-    ) -> list[StoredEntry]: ...
+    ) -> list[StoredEntry]:
+        """Return one collection of one home, oldest first; nothing of other homes."""
+        ...
 
-    def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool: ...
+    def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
+        """Change one entry of this home and raise its revision; False if it is not there."""
+        ...
 
     def undo_entry(
         self,
@@ -142,31 +160,45 @@ class StorePort(Protocol):
         now_s: float,
         max_age_s: float,
         deadline_s: float,
-    ) -> UndoOutcome: ...
+    ) -> UndoOutcome:
+        """Undo by receipt within max_age_s, as undo_request with no collection."""
+        ...
 
-    def undo_request(
-        self, home_id: str, request: UndoRequest, *, deadline_s: float
-    ) -> UndoOutcome: ...
+    def undo_request(self, home_id: str, request: UndoRequest, *, deadline_s: float) -> UndoOutcome:
+        """Remove the entry a receipt made, unless it changed, expired or is elsewhere."""
+        ...
 
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
-    ) -> None: ...
+    ) -> None:
+        """Save one setting of this home, replacing any value under the same key."""
+        ...
 
-    def get_kv(
-        self, home_id: str, namespace: str, key: str, *, deadline_s: float
-    ) -> str | None: ...
+    def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
+        """Return one setting of this home, or None."""
+        ...
 
-    def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool: ...
+    def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
+        """Delete one setting of this home; False if it was not there."""
+        ...
 
     def log_event(
         self, home_id: str, event_type: str, detail: str, *, now_s: float, deadline_s: float
-    ) -> None: ...
+    ) -> None:
+        """Write one log line for this home."""
+        ...
 
-    def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]: ...
+    def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]:
+        """Return this home's log lines, oldest first."""
+        ...
 
-    def erase_home(self, home_id: str, *, deadline_s: float) -> bool: ...
+    def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        """Erase everything of one home for good; True if there was anything."""
+        ...
 
-    def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool: ...
+    def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool:
+        """Tell whether this home has been erased."""
+        ...
 
 
 class FakeStore:
@@ -181,6 +213,7 @@ class FakeStore:
         self._kv: dict[str, dict[tuple[str, str], str]] = {}
         self._events: dict[str, list[AuditEvent]] = {}
         self._erased: set[str] = set()
+        self._first: dict[str, dict[str, tuple[str, str]]] = {}
         self._seq = 0
 
     def _guard(self, deadline_s: float, *, writing: bool = False) -> None:
@@ -209,16 +242,17 @@ class FakeStore:
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
     ) -> WriteOutcome:
+        """Add one entry in one write with its log line, or report the entry already there."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         bucket = self._entries.setdefault(home_id, [])
+        firsts = self._first.setdefault(home_id, {})
+        first = firsts.get(request.receipt_id)
+        if first is not None and not same_request(first[0], first[1], request):
+            raise ReceiptConflictError("receipt already used for another entry")
         for existing in bucket:
-            if existing.receipt_id == request.receipt_id and not same_entry(existing, request):
-                raise ReceiptConflictError("receipt already used for another entry")
-        for existing in bucket:
-            same_col = existing.collection == request.collection
             repeat = existing.receipt_id == request.receipt_id
-            if repeat or (request.dedupe and same_col and same_entry(existing, request)):
+            if repeat or (request.dedupe and same_words(existing, request)):
                 self._audit(home_id, request.audit_event, "existing", request.now_s)
                 return WriteOutcome(
                     added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
@@ -235,16 +269,19 @@ class FakeStore:
             revision=1,
         )
         bucket.append(entry)
+        firsts[request.receipt_id] = (request.collection, request.value)
         self._audit(home_id, request.audit_event, "added", request.now_s)
         return WriteOutcome(added=True, entry_id=entry_id, receipt_id=request.receipt_id)
 
     def list_entries(
         self, home_id: str, collection: str, *, deadline_s: float
     ) -> list[StoredEntry]:
+        """Return one collection of one home, oldest first; nothing of other homes."""
         self._guard(deadline_s)
         return [e for e in self._entries.get(home_id, []) if e.collection == collection]
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
+        """Change one entry of this home and raise its revision; False if it is not there."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         bucket = self._entries.get(home_id, [])
@@ -273,6 +310,7 @@ class FakeStore:
         max_age_s: float,
         deadline_s: float,
     ) -> UndoOutcome:
+        """Undo by receipt within max_age_s, as undo_request with no collection."""
         return self.undo_request(
             home_id,
             UndoRequest(receipt_id=receipt_id, now_s=now_s, max_age_s=max_age_s),
@@ -280,6 +318,7 @@ class FakeStore:
         )
 
     def undo_request(self, home_id: str, request: UndoRequest, *, deadline_s: float) -> UndoOutcome:
+        """Remove the entry a receipt made, unless it changed, expired or is elsewhere."""
         self._guard(deadline_s, writing=True)
         bucket = self._entries.get(home_id, [])
         outcome = UndoOutcome(undone=False, reason="missing")
@@ -296,6 +335,7 @@ class FakeStore:
                 outcome = UndoOutcome(undone=False, reason="changed")
                 break
             bucket.pop(idx)
+            self._first.get(home_id, {}).pop(entry.receipt_id, None)
             outcome = UndoOutcome(undone=True, reason="removed")
             break
         if home_id not in self._erased:
@@ -305,38 +345,46 @@ class FakeStore:
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
+        """Save one setting of this home, replacing any value under the same key."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         self._kv.setdefault(home_id, {})[namespace, key] = value
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
+        """Return one setting of this home, or None."""
         self._guard(deadline_s)
         return self._kv.get(home_id, {}).get((namespace, key))
 
     def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
+        """Delete one setting of this home; False if it was not there."""
         self._guard(deadline_s, writing=True)
         return self._kv.get(home_id, {}).pop((namespace, key), None) is not None
 
     def log_event(
         self, home_id: str, event_type: str, detail: str, *, now_s: float, deadline_s: float
     ) -> None:
+        """Write one log line for this home."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         self._record_event(home_id, event_type, detail, now_s)
 
     def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]:
+        """Return this home's log lines, oldest first."""
         self._guard(deadline_s)
         return list(self._events.get(home_id, []))
 
     def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        """Erase everything of one home for good; True if there was anything."""
         self._guard(deadline_s, writing=True)
         existed = home_id in self._entries or home_id in self._kv or home_id in self._events
         self._entries.pop(home_id, None)
+        self._first.pop(home_id, None)
         self._kv.pop(home_id, None)
         self._events.pop(home_id, None)
         self._erased.add(home_id)
         return existed
 
     def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool:
+        """Tell whether this home has been erased."""
         self._guard(deadline_s)
         return home_id in self._erased
