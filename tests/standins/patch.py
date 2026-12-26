@@ -59,6 +59,7 @@ class StandInPatch:
         self.last_answer: Answer | None = None
         # Requests told to wait, whose real answer is still to come.
         self.awaiting: set[str] = set()
+        self.sent = False
         self.later: list[Answer] = []
 
     def hold_talk(self) -> None:
@@ -154,6 +155,7 @@ class StandInPatch:
         ws_url = f"{base_url.rstrip('/')}/ws"
         headers = {"Authorization": f"Bearer {self.token}"}
         req = self.build_request(request_id, text)
+        self.sent = True
         async with session.ws_connect(ws_url, headers=headers) as ws:
             await ws.send_str(self.build_hello().model_dump_json())
             await ws.send_str(req.model_dump_json())
@@ -172,7 +174,9 @@ class StandInPatch:
 
     async def collect(self, base_url: str, *, session: aiohttp.ClientSession) -> list[Answer]:
         """Take the answers Homie held for this patch, including any already read."""
-        if self.awaiting:
+        # A patch that just started does not know what it was waiting for, so it asks.
+        fresh = not self.sent
+        if self.awaiting or fresh:
             headers = {"Authorization": f"Bearer {self.token}"}
             url = f"{base_url.rstrip('/')}/ws"
             async with session.ws_connect(url, headers=headers) as ws:
@@ -181,7 +185,9 @@ class StandInPatch:
                 await ws.send_str("{}")
                 while True:
                     answer = Answer.model_validate_json(await ws.receive_str())
-                    if answer.request_id not in self.awaiting:
+                    # "invalid" answers our end mark, so everything held has arrived.
+                    ended = not fresh and answer.request_id not in self.awaiting
+                    if ended or answer.request_id == "invalid":
                         break
                     self._arrived(answer)
         taken, self.later = self.later, []
@@ -232,6 +238,8 @@ async def run_standin_cli_async(
                 ans = await patch.send_over_ws(str(args.url), f"cli-{idx}", text, session=session)
             finally:
                 patch.release_talk()
+            held, patch.later = patch.later, []
+            out.writelines(f"{present_answer(e, patch.working_parts)}\n" for e in held)
             out.write(f"{present_answer(ans, patch.working_parts)}\n")
 
 

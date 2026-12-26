@@ -68,6 +68,7 @@ RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
 ServeFn = Callable[..., None]
 MAX_CODES = 20
+OUTPUT_PARTS = {"screen", "speaker", "light", "buzzer"}
 
 
 class HandlerCrashError(Exception):
@@ -154,6 +155,8 @@ class HomieRuntime:
 
     def held_answers(self, caller: VerifiedCaller) -> list[Answer]:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
+        if not set(caller.parts) & OUTPUT_PARTS:
+            return []  # keep them until the patch can show or say something
         target = DeliveryTarget(working_parts=caller.parts)
         return [deliver(answer, target).patch_answer for answer in self.desk.held(caller)]
 
