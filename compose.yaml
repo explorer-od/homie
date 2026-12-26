@@ -1,0 +1,112 @@
+# The whole house on one computer. Start it with tests/standins/local.sh, which sets these:
+#   LOCAL_UID, LOCAL_GID   your user, so your files stay yours
+#   LOCAL_FOLDER           where the key lives, ~/.homie unless you change it
+#   LOCAL_GIT, LOCAL_BRANCH, LOCAL_REV   the history that the checks read
+name: homie
+
+x-owner: &owner
+  user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  setup:
+    <<: *owner
+    image: homie-server
+    build: {context: ., target: server}
+    profiles: [tools]
+    network_mode: none
+    command: [--setup]
+    environment:
+      HOMIE_MASTER_KEY_FILE: "${LOCAL_FOLDER:?start with tests/standins/local.sh}/master_key"
+    volumes:
+      # The same path inside, so the message says where the key really is.
+      - "${LOCAL_FOLDER}:${LOCAL_FOLDER}"
+
+  # The store keeps its folder to itself, so the server's user must own it. The only step with
+  # administrator rights: it may change an owner and nothing else.
+  # nocopy, or Docker would hand a still-empty volume back to the image's user.
+  disk:
+    image: homie-server
+    build: {context: ., target: server}
+    user: "0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    network_mode: none
+    entrypoint: [chown, "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}", /data]
+    volumes:
+      - {type: volume, source: data, target: /data, volume: {nocopy: true}}
+
+  server:
+    <<: *owner
+    depends_on:
+      disk: {condition: service_completed_successfully}
+    image: homie-server
+    build: {context: ., target: server}
+    read_only: true
+    command: [--codes, "4"]
+    environment:
+      HOMIE_MASTER_KEY_FILE: /run/secrets/master_key
+      HOMIE_BOOTSTRAP_HOME: home-local
+      HOMIE_SWITCH_ON: /app/items/skills/lists/item.json
+    secrets: [master_key]
+    volumes:
+      # Docker's own disk, not a folder of this computer: SQLite's shared memory crashes the
+      # server now and then on the folders Docker Desktop shares from a Mac.
+      - {type: volume, source: data, target: /data, volume: {nocopy: true}}
+    tmpfs: [/tmp]
+    ports:
+      # This computer only.
+      - "127.0.0.1:${LOCAL_PORT:-8080}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - "import urllib.request as r; r.urlopen('http://127.0.0.1:8080/health', timeout=2)"
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  house:
+    <<: *owner
+    image: homie-checks
+    build: {context: ., target: checks}
+    profiles: [tools]
+    entrypoint: [/app/.venv/bin/python, -m, tests.standins.house]
+
+  checks:
+    <<: *owner
+    image: homie-checks
+    build: {context: ., target: checks}
+    profiles: [tools]
+    # Tests may not reach the internet (TST-3).
+    network_mode: none
+    environment:
+      LOCAL_BRANCH: "${LOCAL_BRANCH:-}"
+      LOCAL_REV: "${LOCAL_REV:-}"
+    volumes:
+      - "${LOCAL_GIT:-./.git}:/history.git:ro"
+    # Copy the history in, then compare this folder with it, uncommitted changes included.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        git config --global --add safe.directory '*'
+        git init -q -b no-branch-yet .
+        git fetch -q /history.git '+refs/*:refs/*'
+        if [ -n "$$LOCAL_BRANCH" ]; then
+          git symbolic-ref HEAD "refs/heads/$$LOCAL_BRANCH"
+        else
+          git update-ref --no-deref HEAD "$$LOCAL_REV"
+        fi
+        git reset -q
+        exec ./check "$$@"
+      - checks
+
+volumes:
+  data:
+
+secrets:
+  master_key:
+    file: "${LOCAL_FOLDER}/master_key"

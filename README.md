@@ -25,6 +25,33 @@ A home assistant for your household. One harness holds all the intelligence. Pat
 
 Each mapped folder has a `SPEC.md` with its purpose, limits, numbered rules and the test that proves each rule.
 
+## Try it on one computer
+
+You need Docker and nothing else: no account, no key and, once the images are built, no internet. Four stand-ins play the patches, so you type what you would say.
+
+```
+tests/standins/local.sh
+```
+
+The first run builds the images and makes your main key at `~/.homie/master_key`. Keep a copy of it somewhere else, because the stored data can't be read without it. Then type a patch, a language if it isn't English, and the words:
+
+```
+bathroom shampoo is over
+kitchen mr साखर संपली
+nightstand hi चाय खत्म हो गई
+fridge show list
+```
+
+Press Ctrl-D to stop. The list is still there the next time you start. It lives in the Docker volume `homie_data`, not in a folder: the database can crash the server on folders that Docker Desktop shares from a Mac.
+
+| To do this | Run |
+|---|---|
+| Use another port than 8080 | `LOCAL_PORT=9000 tests/standins/local.sh` |
+| Run the checks in Docker | `tests/standins/local.sh check` |
+| Compare with a base branch too | `tests/standins/local.sh check all --base origin/main` |
+| Plant deliberate bugs, which is slow | `tests/standins/local.sh check deep` |
+| Erase the list for good | `docker volume rm homie_data` |
+
 ## First contribution
 
 Start with [contribution paths](CONTRIBUTING.md), [governance](GOVERNANCE.md) and [security reporting](SECURITY.md). Publication, licensing and delegated ownership remain open decisions. [Foundation](specs/000-foundation/spec.md) describes how to prove the workflow before building features.
