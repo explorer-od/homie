@@ -136,3 +136,12 @@ def test_tol1_the_checked_out_branch_wins_over_the_runner(
 
     git(tmp_path, "checkout", "-q", "--detach")
     assert "009/T01-none: no spec" in scope(tmp_path, rev)
+
+
+@pytest.mark.parametrize(
+    "path", [".env", "deploy/.env", "prod.env", "master_key", "ops/master_key", "server.key"]
+)
+def test_tol1_a_committed_secret_file_is_refused(tmp_path: Path, path: str) -> None:
+    clean(tmp_path, files={path: "anything\n"})
+
+    assert f"{path}: is a secret file" in security(tmp_path)
