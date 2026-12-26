@@ -68,6 +68,16 @@ services:
       timeout: 3s
       retries: 15
 
+  # The pretend shop: on a network of its own with no way out, and none of Homie's data.
+  shop:
+    <<: *owner
+    image: homie-checks
+    build: {context: ., target: checks}
+    profiles: [trial]
+    read_only: true
+    entrypoint: [/app/.venv/bin/python, -m, tests.standins.shop, --host, "0.0.0.0"]
+    networks: [shops]
+
   house:
     <<: *owner
     image: homie-checks
@@ -103,6 +113,10 @@ services:
         git reset -q
         exec ./check "$$@"
       - checks
+
+networks:
+  shops:
+    internal: true
 
 volumes:
   data:

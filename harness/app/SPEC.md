@@ -44,7 +44,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 - The patch is told a yes is awaited. An approving phone, paired with a code from `--approver-code HOME`, is shown what waits when it says hello, and sends back yes or no. The answer goes to that phone. A patch cannot approve; an approving phone cannot ask for things.
 - Undo takes back the last change of that patch, whether a phrase made it or a job. For a job it takes back every change that can be, and names what stays.
 - An online engine serves only a trial home: a data folder that was empty when `--make-trial` marked it (APP-1). Prices are required so the cost limits work.
-- Settings: `HOMIE_ENGINE` (`off` or `adk`), `HOMIE_ENGINE_MODEL`, `HOMIE_GOOGLE_PROJECT`, `HOMIE_ENGINE_PRICE_IN` and `_OUT` (rupees for a million tokens), `HOMIE_ENGINE_DAY_COST`, `HOMIE_ENGINE_TOTAL_COST`, `HOMIE_ENGINE_PROFILE`.
+- Settings: `HOMIE_ENGINE` (`off` or `adk`), `HOMIE_ENGINE_MODEL`, `HOMIE_GOOGLE_PROJECT`, `HOMIE_ENGINE_PRICE_IN` and `_OUT` (rupees for a million tokens), `HOMIE_ENGINE_DAY_COST`, `HOMIE_ENGINE_TOTAL_COST`, `HOMIE_ENGINE_PROFILE`, `HOMIE_MCP_SERVERS` (`name=http://address`, comma separated).
 - Switching on an item prints, for each tool ability, the facts the owner is accepting.
 - The developer log has job, step, decision, size, cost and time, and no words anyone said.
 

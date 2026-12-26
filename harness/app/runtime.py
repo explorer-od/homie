@@ -4,7 +4,6 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from typing import cast
 
 from aiohttp import web
@@ -30,6 +29,7 @@ from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
 from harness.app.keys import ConfigError, confirm_key
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
+from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -43,10 +43,8 @@ from harness.front_door.door import (
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
-from harness.ports.engine import EnginePort
 from harness.ports.errors import PortError, StorageCorruptError
 from harness.ports.storage import StorePort
-from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts
@@ -58,14 +56,6 @@ KEY_MARK = "main_key"
 TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
-
-
-@dataclass(frozen=True)
-class EngineLinks:
-    """The engine and the tool connections, when the server has them."""
-
-    engine: EnginePort | None = None
-    tools: ToolPort | None = None
 
 
 ServeFn = Callable[..., None]
@@ -356,7 +346,7 @@ def run_cli(
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     empty = not any(settings.data_dir.iterdir())
-    runtime = HomieRuntime(settings)
+    runtime = HomieRuntime(settings, links=build_links(settings.engine))
     # Look at the stored data first: the mark must never be made from a key that can't open it.
     runtime.check_master_key()
     confirm_key(settings.data_dir, settings.master_key)
