@@ -43,6 +43,12 @@ Anything not listed is refused by the boundary check. To add a line, change this
 - Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add or a list read never moves it. The one exception is the same patch retrying its own request after its answer was lost: that is still its own change, so undo means it. Receipts are opaque.
 - A fresh home has no items, so every request gets "unsupported". The owner installs an item and then switches it on; until then it stays off (REG-1). The test `test_rec3_first_run_install_and_enable_then_undo_survives_restart` walks this path from an empty home.
 
+## Settings and keys
+
+- A key file that is missing, readable by others, weak, an example or inside the data folder stops the start. So does a key the stored data was not written with. No message shows the key.
+- Settings come from defaults, then the settings file, then the environment. A secret is never read from the settings file.
+- The start command alone gives a home that works, with the items the owner's settings switch on.
+
 ## Testing
 
 Start it for real in each setup.
