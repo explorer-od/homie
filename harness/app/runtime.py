@@ -12,7 +12,7 @@ from aiohttp import web
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_hello_1 import Hello
-from contracts.generated.homie_item_1 import ItemAbilitiesItem, ItemAbilitiesItemPhrasesItem
+from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
@@ -28,6 +28,9 @@ from harness.adapters.web.http_server import (
 from harness.app.fixed_replies import TOO_LONG, UNDONE, fixed_reply
 from harness.app.keys import ConfigError
 from harness.app.list_reply import LINE_MAX, SPOKEN_MAX, fit_list
+from harness.app.answers import fits, phrase_answer, plain, too_long
+from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
+from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
@@ -51,16 +54,20 @@ from harness.ports.storage import StorePort
 from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
+from harness.runner.job_types import JobParts
+from harness.runner.jobs import Jobs
 from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
-KEY_MARK_NAMESPACE = "key_mark"
-KEY_MARK = "main_key"
-KEY_CHECK_S = 2.0
 WRONG_KEY = "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
+KEY_CHECK_S = 2.0
 UNPROVED_KEY = (
     "HOMIE_MASTER_KEY cannot be checked against the data already in HOMIE_DATA_DIR: "
     "name one of its homes with HOMIE_BOOTSTRAP_HOME or --issue-code"
 )
+
+KEY_MARK_NAMESPACE = "key_mark"
+KEY_MARK = "main_key"
+TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
@@ -77,50 +84,26 @@ ServeFn = Callable[..., None]
 MAX_CODES = 20
 
 
-def _reply_text(
-    phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult, language: str
-) -> str:
-    if result.status == "done" and result.reason == "undone":
-        return fixed_reply(UNDONE, language)
-    if result.status != "done":
-        template = phrase.reply_failed
-    elif result.reason == "exists":
-        template = phrase.reply_exists
-    else:
-        template = phrase.reply_done
-    return template.replace("{entry}", value)
-
-
-def _fits(phrase: ItemAbilitiesItemPhrasesItem, value: str) -> bool:
-    """Whether an entry can be shown as one list line and said in every reply it gets."""
-    replies = (phrase.reply_done, phrase.reply_exists, phrase.reply_failed)
-    longest = max(len(reply.replace("{entry}", value)) for reply in replies)
-    return len(value) <= LINE_MAX and longest <= SPOKEN_MAX
-
-
-def _too_long(request: Request, target: DeliveryTarget) -> Answer:
-    text = fixed_reply(TOO_LONG, request.language)
-    raw = Answer(
-        format="homie.answer/1",
-        request_id=request.request_id,
-        status="failed",
-        spoken=text,
-        shown=text,
-        language=request.language,
-    )
-    return deliver(raw, target).patch_answer
-
-
 class HandlerCrashError(Exception):
     """The request handler broke; the request still gets one failure answer (HAR-3)."""
 
 
-def _run_handler(handler: RequestHandler, caller: VerifiedCaller, request: Request) -> Answer:
+def _run_handler(work: Callable[[], Answer]) -> Answer:
     """Run the handler, turning any way it breaks into HandlerCrashError."""
     try:
-        return handler(caller, request)
+        return work()
     except Exception as exc:
         raise HandlerCrashError from exc
+
+
+def _error(request_id: str, language: str, text: str) -> Answer:
+    return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
+
+
+def _log_line(line: str) -> None:
+    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
+    sys.stdout.write(f"ENGINE {line}\n")
+    sys.stdout.flush()
 
 
 def _translate_auth_error(exc: Exception) -> HttpAuthError:
@@ -159,21 +142,40 @@ class HomieRuntime:
         self.check_master_key()
         self.registry = Registry(self.records)
         self.gate = Gate(self.registry)
-        self.runner = Runner(self.records, self.registry, self._clock)
         self.planner = Planner(self.registry)
-        self._links = links or EngineLinks()
+        links = links or EngineLinks()
+        self._engine_on = settings.engine.kind != "off"
+        if self._engine_on and links.engine is None:
+            raise ConfigError("HOMIE_ENGINE is on but this server has no engine to use")
+        self.runner = Runner(self.records, self.registry, self._clock, tools=links.tools)
+        parts = JobParts(
+            records=self.records,
+            registry=self.registry,
+            gate=self.gate,
+            runner=self.runner,
+            engine=(links.engine if self._engine_on else None) or NoEngine(),
+            clock=self._clock,
+            log=_log_line,
+        )
+        self.desk = Desk(Jobs(parts, settings.engine.config))
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
-        raise NotImplementedError
+        self.records.put_kv(SYSTEM_HOME, TRIAL_NAMESPACE, TRIAL_MARK, "1")
+
+    def is_trial(self) -> bool:
+        """Whether the trial command made this data folder."""
+        return self.records.get_kv(SYSTEM_HOME, TRIAL_NAMESPACE, TRIAL_MARK) == "1"
 
     def waiting_approvals(self, caller: VerifiedCaller) -> list[Approval]:
         """What an approving phone is asked."""
-        raise NotImplementedError
+        return self.desk.waiting(caller)
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
-        """Use a person's answer."""
-        raise NotImplementedError
+        """Use a person's answer, and always answer the phone."""
+        return self._answered(
+            approval.approval_id, "en", lambda: self.desk.decide(caller, approval)
+        )
 
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
         """Whether this patch's request already saved its entry, so it is a repeat."""
@@ -215,7 +217,15 @@ class HomieRuntime:
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
+        if caller.approver:
+            return plain(request.request_id, request.language, "refused", ONLY_APPROVES)
         plan = self.planner.plan(caller.home_id, caller.parts, request)
+        undoing = plan.ability is not None and plan.ability.action == "collection.undo"
+        engine_wanted = plan.kind == "unsupported" and self._engine_on and request.text.strip()
+        answer = self.desk.start(caller, request) if engine_wanted else None
+        answer = self.desk.undo(caller, request) if undoing else answer
+        if answer is not None:
+            return deliver(answer, target).patch_answer
         if plan.kind != "match" or plan.ability is None or plan.phrase is None:
             raw = Answer(
                 format="homie.answer/1",
@@ -227,8 +237,8 @@ class HomieRuntime:
             )
             return deliver(raw, target).patch_answer
 
-        if plan.ability.action == "collection.add" and not _fits(plan.phrase, plan.value):
-            return _too_long(request, target)
+        if plan.ability.action == "collection.add" and not fits(plan.phrase, plan.value):
+            return too_long(request, target)
         undo_key = json.dumps([caller.patch_id, plan.item_id])
         previous = ""
         if plan.ability.action == "collection.undo":
@@ -259,46 +269,26 @@ class HomieRuntime:
             patch_id=caller.patch_id,
         )
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
-        text = _reply_text(plan.phrase, plan.value, result, request.language)
-        spoken, lines = fit_list(text, result.lines, request.language, caller.parts)
-        raw = Answer(
-            format="homie.answer/1",
-            request_id=request.request_id,
-            status="done" if result.status == "done" else "failed",
-            spoken=spoken,
-            shown=text,
-            lines=lines,
-            receipt_id=result.receipt_id,
-            language=request.language,
-        )
+        if result.added:
+            self.desk.changed_without_a_job(caller)
+        raw = phrase_answer(request, plan.phrase, plan.value, result)
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Answer every request once, with a failure answer when stopping or anything breaks."""
+        handler = self._custom_handler or self._run_pipeline
+        return self._answered(
+            request.request_id, request.language, lambda: handler(caller, request)
+        )
+
+    def _answered(self, request_id: str, language: str, work: Callable[[], Answer]) -> Answer:
         if self.stopped:
-            return Answer(
-                format="homie.answer/1",
-                request_id=request.request_id,
-                status="failed",
-                spoken="Server is stopping.",
-                shown="Server is stopping.",
-                signal="error",
-                language=request.language,
-            )
+            return _error(request_id, language, "Server is stopping.")
         self.in_flight += 1
         try:
-            handler = self._custom_handler or self._run_pipeline
-            return _run_handler(handler, caller, request)
+            return _run_handler(work)
         except HandlerCrashError:
-            return Answer(
-                format="homie.answer/1",
-                request_id=request.request_id,
-                status="failed",
-                spoken="I couldn't do that.",
-                shown="I couldn't do that.",
-                signal="error",
-                language=request.language,
-            )
+            return _error(request_id, language, "I couldn't do that.")
         finally:
             self.in_flight -= 1
 
@@ -351,14 +341,24 @@ class HomieRuntime:
     def _request_cb(self, caller: object, req: Request) -> Answer:
         return self.handle_request(cast("VerifiedCaller", caller), req)
 
+    def _approval_cb(self, caller: object, approval: Approval) -> Answer:
+        return self.handle_approval(cast("VerifiedCaller", caller), approval)
+
+    def _waiting_cb(self, caller: object) -> list[Approval]:
+        return self.waiting_approvals(cast("VerifiedCaller", caller))
+
     def web_app(self) -> web.Application:
         """Build the web application that serves pairing, health and the patch socket."""
+        if self._engine_on and not self.is_trial():
+            raise ConfigError("an online HOMIE_ENGINE serves only a trial home")
         callbacks = WebCallbacks(
             pair=self._pair_cb,
             verify=self._verify_cb,
             on_hello=self._hello_cb,
             on_request=self._request_cb,
             on_stop=self.stop,
+            on_approval=self._approval_cb,
+            waiting=self._waiting_cb,
         )
         return build_web_app(callbacks)
 
@@ -373,6 +373,8 @@ def run_cli(
     parser = argparse.ArgumentParser(prog="homie")
     parser.add_argument("--setup", action="store_true", help="make the main key file, then stop")
     parser.add_argument("--issue-code", dest="issue_codes", action="append", default=[])
+    parser.add_argument("--approver-code", dest="approver_codes", action="append", default=[])
+    parser.add_argument("--make-trial", action="store_true", help="only for an empty data folder")
     parser.add_argument("--codes", type=int, default=1, help="how many codes for each home named")
     parser.add_argument("--home", default="")
     parser.add_argument("--install", default="", metavar="ITEM_JSON")
@@ -384,17 +386,25 @@ def run_cli(
     if not 1 <= args.codes <= MAX_CODES:
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
-    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
-    named = tuple(filter(None, (*homes, str(args.home or "").strip())))
-    runtime = HomieRuntime(settings, homes=named)
+    empty = not any(settings.data_dir.iterdir())
+    runtime = HomieRuntime(settings)
+    # Look at the stored data first: the mark must never be made from a key that can't open it.
     runtime.check_master_key()
     if args.install or args.switch_on:
         owner_change(parser, args, runtime.registry, settings.bootstrap_home)
         return
+    if args.make_trial:
+        if not (empty or runtime.is_trial()):
+            raise ConfigError("--make-trial needs an empty data folder")
+        runtime.make_trial()
+    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     for home_id in filter(None, homes):
         switch_on(runtime.registry, home_id, settings.switch_on)
         for _ in range(args.codes):
             code = runtime.front_door.issue_code(home_id)
             sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
+    for home_id in filter(None, (str(home).strip() for home in args.approver_codes)):
+        code = runtime.front_door.issue_code(home_id, approver=True)
+        sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")
     sys.stdout.flush()
     (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)

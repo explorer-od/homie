@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
-from harness.app.engine_settings import EngineSettings
+from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
+
+KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
 
 KNOWN_KEYS = frozenset(
     {
@@ -22,10 +24,18 @@ KNOWN_KEYS = frozenset(
         "HOMIE_MASTER_KEY_FILE",
         "HOMIE_SWITCH_ON",
     }
-)
+) | {f"HOMIE_{key.upper()}" for key in ENGINE_KEYS}
 # What the settings file may hold. A secret never goes in it, only the path of one.
-FILE_KEYS = ("bootstrap_home", "data_dir", "host", "master_key_file", "mode", "port", "switch_on")
-KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
+FILE_KEYS = (
+    "bootstrap_home",
+    "data_dir",
+    "host",
+    "master_key_file",
+    "mode",
+    "port",
+    "switch_on",
+    *ENGINE_KEYS,
+)
 MIN_PORT = 1
 MAX_PORT = 65535
 MIN_MASTER_KEY_LEN = 16
@@ -150,4 +160,5 @@ def load_settings(environment: Mapping[str, str]) -> Settings:
         switch_on=tuple(
             Path(part.strip()) for part in env.get("HOMIE_SWITCH_ON", "").split(",") if part.strip()
         ),
+        engine=load_engine(env),
     )

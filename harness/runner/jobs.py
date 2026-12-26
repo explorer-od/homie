@@ -111,6 +111,7 @@ class Jobs:
             return self._end(job, "failed", "")
         if job.waiting is not None:
             job.status = "waiting"
+            self._note_changes(job)
             self._store.save(job)
             return self._outcome(job, "waiting")
         return self._end(job, "limit" if result.status == "limit" else "finished", result.text)
@@ -162,14 +163,17 @@ class Jobs:
     def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
         outcome = self._outcome(job, status, text)
-        if any(step.changes and step.status in ("done", "uncertain") for step in job.steps):
-            self._store.set_last(job.home_id, job.patch_id, job.job_id)
-        job.status, job.ended = "finished", status
+        self._note_changes(job)
+        job.status = "finished"
         job.text = ""
         job.waiting = None
         job.steps = [replace(step, value="", detail="") for step in job.steps]
         self._store.save(job)
         return outcome
+
+    def _note_changes(self, job: Job) -> None:
+        if any(step.changes and step.status == "done" for step in job.steps):
+            self._store.set_last(job.home_id, job.patch_id, job.job_id)
 
     def _outcome(self, job: Job, status: Ended, text: str = "") -> JobOutcome:
         return JobOutcome(

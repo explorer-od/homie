@@ -25,6 +25,17 @@ def set_up(env: Mapping[str, str]) -> None:
         sys.stdout.write(f"A main key already exists at {path}. It was not changed.\n")
 
 
+def _say_facts(item: Item) -> None:
+    """Show the owner what each tool may do, as they switch it on (R5)."""
+    for ability in item.abilities:
+        if ability.action == "tool.call":
+            sys.stdout.write(
+                f"ABILITY {ability.id} about={ability.about} effect={ability.effect} "
+                f"leaves={ability.leaves} receiver={ability.receiver or 'none'} "
+                f"undo={ability.undo}\n"
+            )
+
+
 def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
     """Install and switch on for this home what the owner's settings name (REG-1)."""
     for path in paths:
@@ -33,6 +44,7 @@ def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
         except (OSError, ValueError):
             raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
         registry.install(home_id, item)
+        _say_facts(item)
         registry.switch_on(home_id, item.id)
 
 
@@ -62,6 +74,9 @@ def owner_change(
         registry.install(home_id, item)
         sys.stdout.write(f"INSTALLED home={home_id} item={item.id} state=off\n")
     if args.switch_on:
+        found = registry.find(home_id, args.switch_on)
+        if found is not None:
+            _say_facts(found)
         if not registry.switch_on(home_id, args.switch_on):
             parser.error(f"--switch-on: no item {args.switch_on} is installed in home {home_id}")
         sys.stdout.write(f"SWITCHED_ON home={home_id} item={args.switch_on}\n")
