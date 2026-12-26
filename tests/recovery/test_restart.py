@@ -170,8 +170,8 @@ class CutStore:
         if request.value != cut_value:
             return real.append_entry(home_id, request, deadline_s=deadline_s)
         if when == "inside":
-            # The entry row is written; the power goes before its audit row and the commit.
-            sqlcipher_store._insert_event = _power_cut
+            # The entry row is written; the power goes before its log row and the commit.
+            sqlcipher_store.insert_event = _power_cut
         real.append_entry(home_id, request, deadline_s=deadline_s)
         _power_cut()
 
