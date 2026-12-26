@@ -1,3 +1,5 @@
+"""The one command that runs the checks."""
+
 from pathlib import Path
 
 import pytest

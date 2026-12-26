@@ -1,3 +1,5 @@
+"""Message formats and the types made from them."""
+
 import copy
 import json
 import runpy

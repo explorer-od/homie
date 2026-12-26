@@ -1,0 +1,10 @@
+{
+  "format": "homie.hello/1",
+  "working_parts": [
+    "mic",
+    "speaker",
+    "screen",
+    "light"
+  ],
+  "language": "mr"
+}

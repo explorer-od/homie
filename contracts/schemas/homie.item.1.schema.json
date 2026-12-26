@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.item/1",
+  "title": "Item",
+  "description": "Manifest describing an installable item and its abilities.",
+  "type": "object",
+  "required": ["format", "id", "kind", "version", "title"],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.item/1"
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique identifier for this item.",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "kind": {
+      "type": "string",
+      "description": "Category of installable item.",
+      "enum": ["skill", "guide", "mcp", "pack", "part"]
+    },
+    "version": {
+      "type": "string",
+      "description": "Version string for this item.",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "title": {
+      "type": "string",
+      "description": "Human-readable name for this item.",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "needs_parts": {
+      "type": "array",
+      "description": "Patch parts required to offer this item.",
+      "maxItems": 16,
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "Required hardware part name.",
+        "minLength": 1,
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9_-]*$"
+      }
+    },
+    "collections": {
+      "type": "array",
+      "description": "Named record collections this item may touch.",
+      "maxItems": 16,
+      "default": [],
+      "items": {
+        "type": "string",
+        "description": "One collection name.",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "abilities": {
+      "type": "array",
+      "description": "Abilities declared by this item.",
+      "maxItems": 32,
+      "default": [],
+      "items": {
+        "type": "object",
+        "description": "One ability offered by an item.",
+        "required": ["id", "action"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the ability.",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "action": {
+            "type": "string",
+            "description": "Core action name; gate allows only known safe actions.",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+          },
+          "collection": {
+            "type": "string",
+            "description": "Target collection name in records.",
+            "maxLength": 64,
+            "default": ""
+          },
+          "dedupe": {
+            "type": "boolean",
+            "description": "Whether duplicate entries are skipped.",
+            "default": false
+          },
+          "phrases": {
+            "type": "array",
+            "description": "Known phrase templates for matching without a model.",
+            "maxItems": 64,
+            "default": [],
+            "items": {
+              "type": "object",
+              "description": "One phrase template and its reply templates.",
+              "required": ["language", "pattern"],
+              "properties": {
+                "language": {
+                  "type": "string",
+                  "description": "Language tag for this phrase.",
+                  "minLength": 2,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$"
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "Valid regex pattern checked and bounded on load.",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "reply_done": {
+                  "type": "string",
+                  "description": "Reply template when the action succeeds.",
+                  "maxLength": 200,
+                  "default": ""
+                },
+                "reply_exists": {
+                  "type": "string",
+                  "description": "Reply template when the entry already exists.",
+                  "maxLength": 200,
+                  "default": ""
+                },
+                "reply_failed": {
+                  "type": "string",
+                  "description": "Reply template when saving fails.",
+                  "maxLength": 200,
+                  "default": ""
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

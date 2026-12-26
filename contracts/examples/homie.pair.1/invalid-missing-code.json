@@ -1,0 +1,7 @@
+{
+  "format": "homie.pair/1",
+  "label": "Room A Patch",
+  "parts": [
+    "mic"
+  ]
+}

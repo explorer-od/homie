@@ -7,6 +7,8 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Finding:
+    """One thing to repair: which rule, where, what and how."""
+
     rule: str
     where: str
     problem: str
@@ -18,6 +20,8 @@ class Finding:
 
 @dataclass(frozen=True)
 class Result:
+    """The outcome of one check."""
+
     name: str
     findings: tuple[Finding, ...] = ()
     examined: str = ""
@@ -25,6 +29,7 @@ class Result:
 
     @property
     def passed(self) -> bool:
+        """True when there is nothing to repair."""
         return not self.findings
 
     def __str__(self) -> str:
@@ -38,6 +43,8 @@ class Result:
 
 @dataclass(frozen=True)
 class Context:
+    """What a check is told: the repository and what to compare with."""
+
     root: Path
     base: str | None = None
 

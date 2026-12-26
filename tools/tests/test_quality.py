@@ -1,3 +1,5 @@
+"""Lint, size and coverage checks."""
+
 import json
 from pathlib import Path
 

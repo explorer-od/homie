@@ -1,3 +1,5 @@
+"""Running and reporting checks."""
+
 from pathlib import Path
 
 import pytest
@@ -5,7 +7,7 @@ import pytest
 from tools.checks.result import Context, Finding, Result
 from tools.checks.runner import ToolMissingError, report, run
 
-CONTEXT = Context(Path("."))
+CONTEXT = Context(Path())
 
 
 def test_tol2_a_missing_tool_fails_the_check() -> None:

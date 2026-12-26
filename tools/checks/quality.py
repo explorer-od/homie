@@ -18,6 +18,7 @@ NO_TESTS = 5  # pytest's exit code
 
 
 def run_module(root: Path, *args: str) -> "subprocess.CompletedProcess[str]":
+    """Run a Python tool, and say clearly when it is missing."""
     command = [PYTHON, "-m", *args]
     try:
         done = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
@@ -33,6 +34,7 @@ def _python(root: Path) -> list[str]:
 
 
 def check_tidy(context: Context) -> Result:
+    """Lint, format and types are clean."""
     paths = _python(context.root)
     if not paths:
         return Result("tidy", not_applicable="no Python files")
@@ -51,6 +53,7 @@ def check_tidy(context: Context) -> Result:
 
 
 def check_size(context: Context) -> Result:
+    """Files and functions stay small."""
     findings: list[Finding] = []
     paths = _python(context.root)
     for path in paths:
@@ -119,6 +122,7 @@ def _counted(root: Path, path: str) -> bool:
 
 
 def check_tests(context: Context) -> Result:
+    """Tests pass and run enough of each folder."""
     policy = repo.load_policy(context.root)
     paths = _python(context.root)
     code = [p for p in paths if _counted(context.root, p)]

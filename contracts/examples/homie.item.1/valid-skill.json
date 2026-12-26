@@ -1,0 +1,30 @@
+{
+  "format": "homie.item/1",
+  "id": "demo.lists",
+  "kind": "skill",
+  "version": "1.0.0",
+  "title": "Household Lists",
+  "needs_parts": [
+    "mic"
+  ],
+  "collections": [
+    "list.main"
+  ],
+  "abilities": [
+    {
+      "id": "demo.lists.add",
+      "action": "collection.add",
+      "collection": "list.main",
+      "dedupe": true,
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?P<entry>.+?) is over$",
+          "reply_done": "Added {entry}.",
+          "reply_exists": "{entry} is already on the list.",
+          "reply_failed": "I couldn't save that."
+        }
+      ]
+    }
+  ]
+}

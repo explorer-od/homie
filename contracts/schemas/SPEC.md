@@ -7,7 +7,7 @@ The formats themselves, as JSON Schema files.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (first slice: five formats) |
 
 The rules of [contracts](../SPEC.md) apply here too.
 

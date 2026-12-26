@@ -6,7 +6,7 @@ from tools.checks.result import Check, Context, Finding, Result
 
 
 class ToolMissingError(Exception):
-    pass
+    """A tool a check needs is not installed."""
 
 
 def _failed(name: str, problem: str) -> Result:
@@ -15,6 +15,7 @@ def _failed(name: str, problem: str) -> Result:
 
 
 def run(checks: Mapping[str, Check], context: Context) -> list[Result]:
+    """Run every check; one that breaks counts as failed."""
     results: list[Result] = []
     for name, check in checks.items():
         try:
@@ -27,6 +28,7 @@ def run(checks: Mapping[str, Check], context: Context) -> list[Result]:
 
 
 def report(results: list[Result]) -> tuple[str, int]:
+    """Turn results into the printed summary and exit code."""
     if not results:
         return "FAILED: no check ran", 1
     failed = [r.name for r in results if not r.passed]

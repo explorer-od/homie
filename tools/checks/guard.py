@@ -1,7 +1,6 @@
 """Scope of a change, keys, recordings and packages."""
 
 import ast
-import os
 import re
 import sys
 import tomllib
@@ -21,6 +20,8 @@ PROTECTED = (
     "AGENTS.md",
 )
 FREE = ("specs/", "docs/")
+# A folder's own rule files are not product code, so they may travel with the checks.
+RULE_FILES = ("/SPEC.md", "/AGENTS.md")
 KEYS = re.compile(
     r"BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}"
     r"|\bAKIA[0-9A-Z]{16}|\bsk-[A-Za-z0-9_-]{32,}|\bAIza[0-9A-Za-z_-]{35}"
@@ -28,49 +29,45 @@ KEYS = re.compile(
 SOUND = {".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".aac"}
 
 
-def _branch(root: Path) -> str:
-    # A pull request runner checks out no branch and names it in the environment.
-    current = repo.git(root, "branch", "--show-current").strip()
-    return current or os.environ.get("GITHUB_HEAD_REF", "")
-
-
 def _spec(root: Path, number: str) -> tuple[str, str, list[str]] | None:
     for path in root.glob(f"specs/{number}-*/spec.md"):
         head = path.read_text().split("---")[1]
-        status = re.search(r"^status: *(\w+)", head, re.M)
-        folders = re.search(r"^folders: *\[(.*)\]", head, re.M)
+        status = re.search(r"^status: *(\w+)", head, re.MULTILINE)
+        folders = re.search(r"^folders: *\[(.*)\]", head, re.MULTILINE)
         listed = [f.strip() for f in folders[1].split(",")] if folders else []
         return path.parent.relative_to(root).as_posix(), status[1] if status else "", listed
     return None
 
 
 def check_scope(context: Context) -> Result:
+    """A change stays inside the folders its spec lists."""
     if not context.base:
         return Result("scope", not_applicable="no base revision given (--base)")
     root = context.root
-    branch = _branch(root)
-    number = re.match(r"(\d{3})/T\d+", branch)
-    spec = _spec(root, number[1]) if number else None
-    if not number or not spec:
+    branch = repo.branch(root)
+    number = repo.task_of(branch).partition("/")[0]
+    spec = _spec(root, number) if number else None
+    if not spec:
         finding = Finding("CON-9", branch, "no spec for this branch", "name it NNN/TNN-short-name")
         return Result("scope", (finding,))
     folder, status, listed = spec
     findings: list[Finding] = []
     if status != "approved":
-        problem = f"spec {number[1]} is not approved"
+        problem = f"spec {number} is not approved"
         findings.append(Finding("CON-9", folder, problem, "ask the owner to approve it"))
     changed = repo.git(root, "diff", "--name-only", "--no-renames", context.base).split()
     allowed = tuple(f"{f}/" for f in [*listed, folder])
     for path in changed:
         if path not in listed and not path.startswith(allowed):
-            problem = f"outside the folders of spec {number[1]}"
+            problem = f"outside the folders of spec {number}"
             findings.append(Finding("CON-9", path, problem, "remove it or write a spec for it"))
     others = [p for p in changed if not p.startswith((*PROTECTED, *FREE))]
+    others = [p for p in others if not p.endswith(RULE_FILES)]
     if others and any(p.startswith(PROTECTED) for p in changed):
         problem = "checks and product code changed together"
         fix = "change tools/, .github/ and rules in a change of its own"
         findings.append(Finding("CON-10", branch, problem, fix))
-    return Result("scope", tuple(findings), f"{len(changed)} files against spec {number[1]}")
+    return Result("scope", tuple(findings), f"{len(changed)} files against spec {number}")
 
 
 def _secrets(root: Path, paths: list[str]) -> list[Finding]:
@@ -125,6 +122,7 @@ def _imported(path: Path) -> set[str]:
 
 
 def check_security(context: Context) -> Result:
+    """No keys or unlisted packages get in."""
     paths = repo.files(context.root)
     findings = _secrets(context.root, paths) + _packages(context.root, paths)
     return Result("keys and packages", tuple(findings), f"{len(paths)} files")

@@ -1,3 +1,5 @@
+"""Scope and security checks."""
+
 from pathlib import Path
 
 import pytest
