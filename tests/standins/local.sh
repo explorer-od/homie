@@ -52,25 +52,25 @@ docker compose run --rm -T setup </dev/null
 if [ -n "$TRIAL_PROJECT" ]; then
   trap 'docker compose --profile trial down --timeout 10 >/dev/null 2>&1' EXIT
   trap 'exit 130' INT TERM
-  if ! said=$(docker compose --profile trial up -d --force-recreate trial 2>&1); then
+  docker compose --profile trial run --rm -T trial-setup </dev/null
+  if ! said=$(docker compose --profile trial up -d --force-recreate --wait trial 2>&1); then
     echo "The trial did not start:" >&2
     echo "$said" | tail -n 1 >&2
     exit 1
   fi
   code= approver= tries=0
-  while [ -z "$approver" ] && [ $tries -lt 60 ]; do
+  while { [ -z "$code" ] || [ -z "$approver" ]; } && [ $tries -lt 60 ]; do
     sleep 1
     tries=$((tries + 1))
     said=$(docker compose --profile trial logs --no-log-prefix trial)
     code=$(echo "$said" | sed -n 's/^PAIRING_CODE .*code=//p' | tail -n 1)
     approver=$(echo "$said" | sed -n 's/^APPROVER_CODE .*code=//p' | tail -n 1)
   done
-  if [ -z "$approver" ]; then
+  if [ -z "$code" ] || [ -z "$approver" ]; then
     echo "The trial did not start:" >&2
     docker compose --profile trial logs --no-log-prefix trial | tail -n 3 >&2
     exit 1
   fi
-  sleep 2
   set -- --url http://trial:8080 --code "$code" --approver-code "$approver"
   if [ -t 0 ]; then
     docker compose --profile trial run --rm --no-deps trial-window "$@"
