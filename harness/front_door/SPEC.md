@@ -49,6 +49,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | Saving a new patch fails half way | Undo what was saved, keep the code usable and say the harness needs attention |
 | A source is slowed down | Refuse its pairing codes too, even the right one, with the same slowed answer |
 | Many patches send one code at once | The code is taken before anything is saved, so only one pairs |
+| A code is used at the very moment it runs out, or later | Refuse it, as a code that has run out; another home’s codes are unaffected |
 | A home is erased | Erase it through the front door, which first removes its lines from the shared key list. A key of an erased home gets the same answer as an unknown key |
 
 ## Testing
