@@ -20,6 +20,14 @@ The rules of [harness](../SPEC.md) apply here too.
 - A finished job keeps receipts and outcomes, not the words said
 - Limits on rounds, and on cost and engine time for each job and each home's day (RUN-2)
 
+## Saved jobs
+
+- A change sent before a restart is marked uncertain before anything else is asked or sent.
+- The job's record is the truth about a waiting approval, so a crash never leaves one nobody can answer.
+- An unanswered approval closes its job once it expires: no answer means no.
+- One job is worked on by one caller at a time. Each burst sets its share of the limits aside first.
+- A tool call is never shown as undoable: Homie has no way to take one back.
+
 ## Must never
 
 - Run anything without a decision from the gate
