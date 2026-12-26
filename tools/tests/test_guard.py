@@ -138,7 +138,8 @@ def test_tol1_the_checked_out_branch_wins_over_the_runner(
     assert "009/T01-none: no spec" in scope(tmp_path, rev)
 
 
-ADK = '"google-adk==1.0"'
+ADK = '"google-adk==1.0", "google-genai==1.0"'
+ADK_ONLY = '"google-adk==1.0"'
 
 
 @pytest.mark.parametrize(
@@ -177,3 +178,34 @@ def test_tol1_google_adk_must_still_be_declared(tmp_path: Path) -> None:
     clean(tmp_path, "", {"gate/a.py": "from google.adk import agents\n"})
 
     assert "imports google, which is not a declared package" in security(tmp_path)
+
+
+@pytest.mark.parametrize("line", ["from google.genai import types", "from google import genai"])
+def test_tol1_google_genai_needs_its_own_declared_package(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, ADK_ONLY, {"gate/a.py": f"{line}\n"})
+
+    assert "imports google, which is not a declared package" in security(tmp_path)
+
+
+def test_tol1_folders_without_python_do_not_hide_an_undeclared_import(tmp_path: Path) -> None:
+    files = {"check": "#!/bin/sh\n", "specs/readme.md": "x\n", "gate/a.py": "import check, specs\n"}
+    clean(tmp_path, "", files)
+
+    found = security(tmp_path)
+
+    assert "imports check," in found
+    assert "imports specs," in found
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "import importlib\nimportlib.import_module('requests')",
+        "from importlib import import_module\nimport_module('requests.auth')",
+        "__import__('requests')",
+    ],
+)
+def test_tol1_an_import_by_name_is_checked_too(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, "", {"gate/a.py": f"{line}\n"})
+
+    assert "imports requests, which is not a declared package" in security(tmp_path)
