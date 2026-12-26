@@ -24,9 +24,11 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
-from harness.app.settings import Settings, load_settings
+from harness.app.settings import ConfigError, Settings, load_settings
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
+    KEY_LIST,
+    SYSTEM_HOME,
     FrontDoor,
     FrontDoorError,
     FrontDoorUnavailableError,
@@ -37,6 +39,7 @@ from harness.front_door.door import (
 from harness.gate.gate import Gate, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
+from harness.ports.errors import StorageCorruptError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -190,6 +193,15 @@ class HomieRuntime:
         finally:
             self.in_flight -= 1
 
+    def check_master_key(self) -> None:
+        """Refuse to start when the main key does not open the data already stored (APP-1)."""
+        try:
+            self.records.get_kv(SYSTEM_HOME, KEY_LIST, "")
+        except StorageCorruptError:
+            raise ConfigError(
+                "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
+            ) from None
+
     def stop(self) -> None:
         """Refuse new requests from now on."""
         self.stopped = True
@@ -277,6 +289,7 @@ def run_cli(
     args = parser.parse_args(list(argv))
     settings = load_settings(env)
     runtime = HomieRuntime(settings)
+    runtime.check_master_key()
     if args.install or args.switch_on:
         _owner_change(parser, args, runtime)
         return

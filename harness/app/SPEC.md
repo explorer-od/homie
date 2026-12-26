@@ -35,7 +35,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
-| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range |
+| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
 ## Undo and first run
