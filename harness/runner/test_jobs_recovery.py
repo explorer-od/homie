@@ -215,3 +215,18 @@ def test_run1_an_answer_to_something_no_longer_waiting_is_ignored() -> None:
     world.saved().save(stored)
     assert world.jobs.answer("home-a", asked.approval_id, yes=True) is None
     assert world.tools.calls == []
+
+
+def test_run2_a_bursts_share_is_written_down_before_it_runs() -> None:
+    engine = HeldEngine()
+    engine.script = ["a"]
+    world = World(engine=engine)
+    first = threading.Thread(target=world.ask)
+    first.start()
+    assert engine.entered.wait(WAIT_S)
+    cost, seconds = world.saved().spent("home-a", 0)
+    engine.release.set()
+    first.join(WAIT_S)
+    assert cost == JobConfig().job_cost
+    assert seconds == JobConfig().burst_deadline_s
+    assert world.saved().spent("home-a", 0) == (0, 0)
