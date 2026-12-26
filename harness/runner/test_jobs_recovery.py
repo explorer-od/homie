@@ -11,7 +11,7 @@ from harness.ports.errors import EngineError, StorageError
 from harness.ports.storage import FakeStore
 from harness.runner.job_record import Step
 from harness.runner.job_types import JobConfig, JobOutcome
-from harness.runner.test_jobs_support import FIND, TTL, World, shop_item
+from harness.runner.test_jobs_support import FIND, TTL, PricedEngine, World, shop_item
 
 WAIT_S = 5.0
 USED = 5
@@ -191,3 +191,27 @@ def test_run1_a_yes_that_comes_while_the_engine_is_working_is_not_lost() -> None
     assert world.tools.calls == [("demo", "find", "soap")]
     assert world.jobs.pending("home-a") == []
     assert world.ask().status == "finished"
+
+
+def test_run2_a_job_at_its_own_limit_gets_no_more_bursts() -> None:
+    config = replace(JobConfig(approval_ttl_s=TTL), job_cost=1, price_in_per_million=1_000_000)
+    engine = PricedEngine()
+    engine.script = [[(FIND, "soap")], "More."]
+    world = World(config, engine=engine)
+    asked = world.ask()
+    done = world.jobs.answer("home-a", asked.approval_id, yes=True)
+    assert done is not None
+    assert done.status == "limit"
+    assert len(engine.goals) == 1
+
+
+def test_run1_an_answer_to_something_no_longer_waiting_is_ignored() -> None:
+    world = World()
+    world.engine.script = [[(FIND, "soap")]]
+    asked = world.ask()
+    stored = world.saved().load("home-a", asked.job_id)
+    assert stored is not None
+    stored.status, stored.waiting = "finished", None
+    world.saved().save(stored)
+    assert world.jobs.answer("home-a", asked.approval_id, yes=True) is None
+    assert world.tools.calls == []
