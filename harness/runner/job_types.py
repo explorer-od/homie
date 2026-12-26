@@ -87,3 +87,4 @@ class JobOutcome:
     approval_id: str = ""
     request_id: str = ""
     language: str = "en"
+    patch_id: str = ""

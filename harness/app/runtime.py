@@ -146,8 +146,9 @@ class HomieRuntime:
         return self.desk.waiting(caller)
 
     def held_answers(self, caller: VerifiedCaller) -> list[Answer]:
-        """Answers that became ready after the patch stopped listening."""
-        raise NotImplementedError
+        """Answers that became ready after the patch stopped listening, fitted to it now."""
+        target = DeliveryTarget(working_parts=caller.parts)
+        return [deliver(answer, target).patch_answer for answer in self.desk.held(caller)]
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
@@ -307,8 +308,9 @@ class HomieRuntime:
     def _approval_cb(self, caller: object, approval: Approval) -> Answer:
         return self.handle_approval(cast("VerifiedCaller", caller), approval)
 
-    def _waiting_cb(self, caller: object) -> list[Approval]:
-        return self.waiting_approvals(cast("VerifiedCaller", caller))
+    def _waiting_cb(self, caller: object) -> list[Answer | Approval]:
+        known = cast("VerifiedCaller", caller)
+        return [*self.held_answers(known), *self.waiting_approvals(known)]
 
     def web_app(self) -> web.Application:
         """Build the web application that serves pairing, health and the patch socket."""

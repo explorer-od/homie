@@ -170,6 +170,7 @@ class Jobs:
             approval_id=job.waiting.approval_id if job.waiting else "",
             request_id=job.request_id,
             language=job.language,
+            patch_id=job.patch_id,
         )
 
     def _perform(self, job: Job, ability_id: str, value: str) -> Outcome:
