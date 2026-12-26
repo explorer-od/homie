@@ -48,7 +48,9 @@ def _needed(env: Mapping[str, str], name: str) -> str:
     return value
 
 
-def load_engine(env: Mapping[str, str]) -> EngineSettings:
+def load_engine(
+    env: Mapping[str, str], kinds: Mapping[str, tuple[str, ...]] | None = None
+) -> EngineSettings:
     """Read the engine's settings, naming any that is wrong or missing."""
     kind = env.get("HOMIE_ENGINE", "off").strip() or "off"
     if kind == "off":
