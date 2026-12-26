@@ -12,6 +12,7 @@ class SystemClock:
     ERRORS: tuple[type[PortError], ...] = ClockPort.ERRORS
 
     def now(self, *, deadline_s: float) -> float:
+        """Return the wall-clock time in seconds, or time out when no time is left."""
         if deadline_s <= 0:
             raise PortTimeoutError("clock deadline exceeded")
         return time.time()
