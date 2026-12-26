@@ -6,16 +6,20 @@ import pytest
 
 from contracts.generated.homie_answer_1 import Answer
 from harness.ports.clock import ClockPort
+from harness.ports.engine import EnginePort, Goal, Outcome
 from harness.ports.errors import (
     HomeErasedError,
     PatchOfflineError,
     PortTimeoutError,
     ReceiptConflictError,
+    ToolError,
 )
 from harness.ports.patch_link import PatchLinkPort
 from harness.ports.storage import AppendRequest, EditRequest, StorePort, UndoRequest
+from harness.ports.tools import ToolPort
 
 TEN_MIN_S = 600.0
+ROUNDS = 3
 
 
 def _check_entries_and_isolation(store: StorePort) -> None:
@@ -235,3 +239,47 @@ def run_patch_link_contract_tests(
     for bad_deadline in (0.0, -1.0):
         with pytest.raises(PortTimeoutError):
             link.is_connected("patch-1", deadline_s=bad_deadline)
+
+
+def run_engine_contract_tests(make: Callable[[str], tuple[EnginePort, Goal]]) -> None:
+    """``make`` gives an engine whose model will call the offered ability once, or forever."""
+    engine, goal = make("once")
+    asked: list[tuple[str, str]] = []
+
+    def done(ability_id: str, value: str) -> Outcome:
+        asked.append((ability_id, value))
+        return Outcome("done", "saved")
+
+    result = engine.burst(goal, done, max_rounds=6, deadline_s=5.0)
+    assert result.status == "finished"
+    assert asked == [(goal.offers[0].ability_id, "shampoo")]
+
+    engine, goal = make("once")
+
+    def wait(_ability_id: str, _value: str) -> Outcome:
+        return Outcome("waiting")
+
+    waited = engine.burst(goal, wait, max_rounds=6, deadline_s=5.0)
+    assert waited.status == "waiting"
+
+    engine, goal = make("forever")
+    asked.clear()
+    limited = engine.burst(goal, done, max_rounds=ROUNDS, deadline_s=5.0)
+    assert limited.status == "limit"
+    assert limited.rounds == ROUNDS
+    assert len(asked) == ROUNDS
+
+    engine, goal = make("once")
+    with pytest.raises(PortTimeoutError):
+        engine.burst(goal, done, max_rounds=6, deadline_s=0.0)
+
+
+def run_tool_contract_tests(make: Callable[[], ToolPort]) -> None:
+    """``make`` gives servers holding tool ``echo`` on connection ``demo``."""
+    tools = make()
+    assert tools.call("demo", "echo", "shampoo", deadline_s=5.0) == "shampoo"
+    for connection, tool in (("demo", "missing"), ("nowhere", "echo")):
+        with pytest.raises(ToolError):
+            tools.call(connection, tool, "x", deadline_s=5.0)
+    with pytest.raises(PortTimeoutError):
+        tools.call("demo", "echo", "x", deadline_s=0.0)

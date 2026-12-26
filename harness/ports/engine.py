@@ -1,0 +1,92 @@
+"""Engine port and scripted fake (PRT-1, PRT-2): chooses abilities until a job is finished."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from harness.ports.errors import EngineError, PortError, PortTimeoutError
+
+OutcomeStatus = Literal["done", "refused", "waiting", "failed", "uncertain"]
+BurstStatus = Literal["finished", "waiting", "limit"]
+
+
+@dataclass(frozen=True)
+class Offer:
+    """One ability the engine may ask for."""
+
+    ability_id: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What the harness says happened when the engine asked for an ability."""
+
+    status: OutcomeStatus
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class PastStep:
+    """A step already taken in this job, so a later burst needs nothing kept."""
+
+    ability_id: str
+    value: str
+    outcome: Outcome
+
+
+@dataclass(frozen=True)
+class Goal:
+    """Everything the engine is given for one burst."""
+
+    text: str
+    language: str
+    offers: tuple[Offer, ...]
+    past: tuple[PastStep, ...] = ()
+
+
+@dataclass(frozen=True)
+class BurstResult:
+    """How one burst ended, and what it cost."""
+
+    status: BurstStatus
+    text: str = ""
+    rounds: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+Perform = Callable[[str, str], Outcome]
+
+
+class EnginePort(Protocol):
+    """Chooses abilities for one goal. It can act only through ``perform``.
+
+    A burst stops at once when ``perform`` answers ``waiting``, and after
+    ``max_rounds`` model turns. Nothing is kept between bursts.
+    """
+
+    ERRORS: tuple[type[PortError], ...] = (EngineError, PortTimeoutError)
+
+    def burst(
+        self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
+    ) -> BurstResult:
+        """Work on the goal until finished, waiting or at the limit."""
+        ...
+
+
+class FakeEngine:
+    """Plays a written script: each turn is a list of calls, or the final words."""
+
+    ERRORS: tuple[type[PortError], ...] = EnginePort.ERRORS
+
+    def __init__(self) -> None:
+        self.script: list[list[tuple[str, str]] | str] = []
+        self.goals: list[Goal] = []
+        self.fail: PortError | None = None
+
+    def burst(
+        self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
+    ) -> BurstResult:
+        """Play the next turns of the script, as a model would choose them."""
+        raise NotImplementedError

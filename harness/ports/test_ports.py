@@ -8,7 +8,9 @@ import pytest
 
 from contracts.generated.homie_answer_1 import Answer
 from harness.ports.clock import ClockPort, FakeClock
+from harness.ports.engine import BurstResult, EnginePort, FakeEngine, Goal, Offer, Outcome
 from harness.ports.errors import (
+    EngineError,
     HomeErasedError,
     PortError,
     PortTimeoutError,
@@ -27,11 +29,14 @@ from harness.ports.storage import (
 )
 from harness.ports.test_shared import (
     run_clock_contract_tests,
+    run_engine_contract_tests,
     run_patch_link_contract_tests,
     run_store_contract_tests,
+    run_tool_contract_tests,
 )
+from harness.ports.tools import FakeTools, ToolPort
 
-PORTS: tuple[type[object], ...] = (StorePort, ClockPort, PatchLinkPort)
+PORTS: tuple[type[object], ...] = (StorePort, ClockPort, PatchLinkPort, EnginePort, ToolPort)
 START_TIME = 50.0
 ADVANCE_BY = 5.0
 EXPECTED_TIME = 55.0
@@ -312,3 +317,44 @@ def test_prt1_a_request_redelivered_after_its_undo_adds_nothing() -> None:
 def test_prt1_the_shared_store_tests_refuse_a_store_that_forgets_receipts_on_undo() -> None:
     with pytest.raises((AssertionError, pytest.fail.Exception)):
         run_store_contract_tests(_ForgetsReceiptsOnUndo)
+
+
+def _make_engine(mode: str) -> tuple[EnginePort, Goal]:
+    engine = FakeEngine()
+    turn = [("demo.add", "shampoo")]
+    engine.script = [turn, "Done."] if mode == "once" else [turn] * 10
+    return engine, Goal("say so", "en", (Offer("demo.add", "adds"),))
+
+
+def _make_tools() -> FakeTools:
+    tools = FakeTools()
+    tools.replies[("demo", "echo")] = "shampoo"
+    return tools
+
+
+def test_prt1_the_engine_and_tool_fakes_pass_their_shared_tests() -> None:
+    run_engine_contract_tests(_make_engine)
+    run_tool_contract_tests(_make_tools)
+
+
+def test_prt2_a_broken_engine_or_slow_tool_fails_by_name() -> None:
+    asked: list[str] = []
+
+    def perform(ability_id: str, value: str) -> Outcome:
+        asked.append(ability_id + value)
+        return Outcome("done")
+
+    engine = FakeEngine()
+    engine.fail = EngineError("no model")
+    with pytest.raises(EngineError):
+        engine.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
+    tools = _make_tools()
+    tools.fail_timeout = True
+    with pytest.raises(PortTimeoutError):
+        tools.call("demo", "echo", "x", deadline_s=1.0)
+    empty = FakeEngine()
+    result = empty.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
+    assert result == BurstResult("finished")
+    empty.script = [[("demo.add", "soap")]]
+    empty.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
+    assert asked == ["demo.addsoap"]
