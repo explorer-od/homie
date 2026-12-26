@@ -7,7 +7,7 @@ Runs one ability at a time in its own closed-off process.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (saved jobs an engine works on through the gate, approvals that wait and survive a restart, undo of a whole job, tool calls through a port, limits on cost and time; in-process built-in collection actions with single-use gate verification; runs only the ability registered now under the approved ID and refuses a changed plan before touching records; refuses a decision that names no item digest or one other than the item installed now, so a replacement reinstalled and switched on needs a new decision; receipts are a short hash of home, patch and request that fits the answer's 64-character receipt; child-process/container isolation for extensions in a later slice) |
+| State | Built (saved jobs an engine works on through the gate, approvals that wait and survive a restart, undo of a whole job, tool calls through a port, limits on cost and time; in-process built-in collection actions with single-use gate verification; runs only the ability registered now under the approved ID and refuses a changed plan before touching records; refuses a decision that names no item digest or one other than the item installed now, so a replacement reinstalled and switched on needs a new decision; one read of the item gives both the version checked against the decision and the ability that runs; a replayed add whose entry was undone is reported done with reason undone and its own receipt, while reason exists is kept for an entry that is really there; receipts are a short hash of home, patch and request that fits the answer's 64-character receipt; child-process/container isolation for extensions in a later slice) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -19,6 +19,14 @@ The rules of [harness](../SPEC.md) apply here too.
 - A waiting job asks a person with words the harness wrote. The answer is used once. No answer before it expires means no
 - A finished job keeps receipts and outcomes, not the words said
 - Limits on rounds, and on cost and engine time for each job and each home's day (RUN-2)
+
+## Saved jobs
+
+- A change sent before a restart is marked uncertain before anything else is asked or sent.
+- The job's record is the truth about a waiting approval, so a crash never leaves one nobody can answer.
+- An unanswered approval closes its job once it expires: no answer means no.
+- One job is worked on by one caller at a time. Each burst sets its share of the limits aside first.
+- A tool call is never shown as undoable: Homie has no way to take one back.
 
 ## Must never
 

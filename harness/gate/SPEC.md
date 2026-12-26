@@ -7,7 +7,7 @@ The only part that says yes, no or ask first.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (allowlist gate, single-use approvals, fail-closed missing facts; each decision names the digest of the installed item it reviewed) |
+| State | Built (allowlist gate, single-use approvals, fail-closed missing facts; each decision is built from one read of the item and names that version's digest; a yes or an ask for a version replaced while the gate was deciding becomes a no with reason changed_item, and an approval is checked against the version read) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -15,7 +15,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - The rules for what is allowed, for whom and where
 - Approvals: who may give them, for exactly what, until when
-- Asking first when an ability could send something out of the home, or is an outside tool that doesn't state whose information it uses, whether it changes something, whether anything leaves and whether a change can be undone (GATE-2)
+- Asking first when an ability could send something out of the home or names a receiver, or is an outside tool that doesn't state whose information it uses, whether it changes something, whether anything leaves and whether a change can be undone (GATE-2)
 
 ## Must never
 
