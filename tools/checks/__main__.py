@@ -28,6 +28,7 @@ SLOW = {"tests", "scope", "test-first", "weakened tests"}
 
 
 def select(word: str) -> dict[str, Check]:
+    """Pick the checks that the word on the command line names."""
     return {n: c for n, c in CHECKS.items() if word == "all" or n not in SLOW}
 
 
@@ -44,6 +45,7 @@ def _deep(root: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the chosen checks and return the exit code."""
     parser = argparse.ArgumentParser(prog="./check")
     parser.add_argument("word", nargs="?", default="all")
     parser.add_argument("--base", help="compare with this revision")

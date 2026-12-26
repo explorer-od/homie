@@ -41,6 +41,7 @@ def _check_entries_and_isolation(store: StorePort) -> None:
         with pytest.raises(ReceiptConflictError):
             store.append_entry("home-1", reused, deadline_s=1.0)
     assert store.list_entries("home-1", "col-3", deadline_s=1.0) == []
+    _check_repeat_after_edit(store)
     # Strict home isolation on reads and cross-home edits.
     assert [e.value for e in store.list_entries("home-1", "col-1", deadline_s=1.0)] == ["alpha"]
     assert [e.value for e in store.list_entries("home-2", "col-1", deadline_s=1.0)] == ["beta"]
@@ -48,6 +49,26 @@ def _check_entries_and_isolation(store: StorePort) -> None:
         "home-2", EditRequest("col-1", out_a1.entry_id, "hijack", now_s=103.0), deadline_s=1.0
     )
     assert [e.value for e in store.list_entries("home-1", "col-1", deadline_s=1.0)] == ["alpha"]
+
+
+def _check_repeat_after_edit(store: StorePort) -> None:
+    """A repeat is judged by the words first sent with its receipt, not by a later edit."""
+    first = AppendRequest("col-4", "milk", dedupe=False, receipt_id="r-m1", now_s=103.0)
+    made = store.append_entry("home-1", first, deadline_s=1.0)
+    edit = EditRequest("col-4", made.entry_id, "milk, 2 litres", now_s=104.0)
+    assert store.edit_entry("home-1", edit, deadline_s=1.0)
+    try:
+        again = store.append_entry("home-1", first, deadline_s=1.0)
+    except ReceiptConflictError:
+        pytest.fail("an honest repeat after an edit was refused")
+    assert not again.added
+    assert again.entry_id == made.entry_id
+    edited = AppendRequest("col-4", "milk, 2 litres", dedupe=False, receipt_id="r-m1", now_s=105.0)
+    with pytest.raises(ReceiptConflictError):
+        store.append_entry("home-1", edited, deadline_s=1.0)
+    assert [e.value for e in store.list_entries("home-1", "col-4", deadline_s=1.0)] == [
+        "milk, 2 litres"
+    ]
 
 
 def _check_edit_and_undo(store: StorePort) -> None:
