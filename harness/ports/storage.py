@@ -1,7 +1,6 @@
 """Storage port and in-memory fake (PRT-1, PRT-2)."""
 
 import unicodedata
-from dataclasses import dataclass
 from typing import Protocol
 
 from harness.ports.errors import (
@@ -12,6 +11,16 @@ from harness.ports.errors import (
     StorageCorruptError,
     StorageError,
     StorageFullError,
+)
+from harness.ports.storage_types import (
+    AppendRequest,
+    AuditEvent,
+    EditRequest,
+    PutIfRequest,
+    StoredEntry,
+    UndoOutcome,
+    UndoRequest,
+    WriteOutcome,
 )
 
 
@@ -25,7 +34,7 @@ def audit_detail(detail: str, result: str) -> str:
     return f"{detail} result={result}"
 
 
-def same_request(collection: str, first_value: str, request: "AppendRequest") -> bool:
+def same_request(collection: str, first_value: str, request: AppendRequest) -> bool:
     """Whether a repeated receipt asks for what it first asked for.
 
     A store keeps the words first sent with each receipt and compares a repeat with those,
@@ -35,94 +44,10 @@ def same_request(collection: str, first_value: str, request: "AppendRequest") ->
     return collection == request.collection and same_words
 
 
-def same_words(entry: "StoredEntry", request: "AppendRequest") -> bool:
+def same_words(entry: StoredEntry, request: AppendRequest) -> bool:
     """Whether an entry on the list now says what a new request says (for dedupe)."""
     same_col = entry.collection == request.collection
     return same_col and normalize_fold(entry.value) == normalize_fold(request.value)
-
-
-@dataclass(frozen=True)
-class AppendRequest:
-    """Parameters for appending one entry to a collection."""
-
-    collection: str
-    value: str
-    dedupe: bool
-    receipt_id: str
-    now_s: float
-    audit_event: tuple[str, str] | None = None
-
-
-@dataclass(frozen=True)
-class EditRequest:
-    """Parameters for editing an existing entry."""
-
-    collection: str
-    entry_id: str
-    new_value: str
-    now_s: float
-    audit_event: tuple[str, str] | None = None
-
-
-@dataclass(frozen=True)
-class UndoRequest:
-    """Parameters for undoing an entry with optional collection scope and atomic audit."""
-
-    receipt_id: str
-    now_s: float
-    max_age_s: float
-    collection: str = ""
-    audit_event: tuple[str, str] | None = None
-
-
-@dataclass(frozen=True)
-class PutIfRequest:
-    """One setting to write only over the value the writer read (None: no value yet)."""
-
-    namespace: str
-    key: str
-    expected: str | None
-    value: str
-
-
-@dataclass(frozen=True)
-class StoredEntry:
-    """One stored entry in a home collection."""
-
-    entry_id: str
-    collection: str
-    value: str
-    receipt_id: str
-    created_at: float
-    modified_at: float
-    revision: int = 1
-
-
-@dataclass(frozen=True)
-class WriteOutcome:
-    """Result of appending an entry to a collection."""
-
-    added: bool
-    entry_id: str
-    receipt_id: str
-
-
-@dataclass(frozen=True)
-class UndoOutcome:
-    """Result of undoing an entry by receipt."""
-
-    undone: bool
-    reason: str
-
-
-@dataclass(frozen=True)
-class AuditEvent:
-    """One non-private audit log event."""
-
-    event_id: str
-    event_type: str
-    detail: str
-    created_at: float
 
 
 class StorePort(Protocol):
