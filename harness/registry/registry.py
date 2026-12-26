@@ -124,11 +124,13 @@ class Registry:
             # A switch set for an earlier install of this item does not carry over (REG-1).
             if switch["install_id"] == install_id:
                 enabled = bool(switch["on"])
+        item = Item.model_validate(data["item"])
         return _Entry(
-            item=Item.model_validate(data["item"]),
+            item=item,
             digest=str(data["digest"]),
             enabled=enabled,
-            ask_each_time=bool(data["ask_each_time"]),
+            # Taken from the kind, which the digest covers, never from a stored flag (REG-3).
+            ask_each_time=item.kind == "mcp",
             install_id=install_id,
         )
 
@@ -187,7 +189,7 @@ class Registry:
     def is_enabled(self, home_id: str, item_id: str) -> bool:
         """Return True only if the item is installed and switched on for the home."""
         entry = self._entry(home_id, item_id)
-        return entry is not None and entry.enabled
+        return entry is not None and entry.enabled and self._intact(home_id, item_id, entry)
 
     def requires_ask(self, home_id: str, item_id: str) -> bool:
         """Return True if each use of the item needs the person's approval."""
@@ -202,12 +204,16 @@ class Registry:
     def find(self, home_id: str, item_id: str) -> Item | None:
         """Return the unchanged installed item, or switch a changed one off and return None."""
         entry = self._entry(home_id, item_id)
-        if entry is None:
-            return None
-        if self._digest(entry.item) != entry.digest:
-            self.switch_off(home_id, item_id)
+        if entry is None or not self._intact(home_id, item_id, entry):
             return None
         return entry.item
+
+    def _intact(self, home_id: str, item_id: str, entry: _Entry) -> bool:
+        """Return True if the stored item matches its digest; switch a changed one off (REG-2)."""
+        if self._digest(entry.item) == entry.digest:
+            return True
+        self.switch_off(home_id, item_id)
+        return False
 
     def offered_on(self, home_id: str, working_parts: tuple[str, ...]) -> list[Item]:
         """Return the switched-on items whose needed parts the patch has working."""
@@ -215,6 +221,9 @@ class Registry:
         listed = sorted(self._index(home_id).listed)
         return [
             entry.item
-            for entry in (self._load(home_id, item_id) for item_id in listed)
-            if entry is not None and entry.enabled and set(entry.item.needs_parts).issubset(parts)
+            for item_id, entry in ((i, self._load(home_id, i)) for i in listed)
+            if entry is not None
+            and entry.enabled
+            and self._intact(home_id, item_id, entry)
+            and set(entry.item.needs_parts).issubset(parts)
         ]
