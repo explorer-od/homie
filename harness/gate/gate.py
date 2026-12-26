@@ -6,8 +6,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Literal
 
-from contracts.generated.homie_item_1 import Item
-from contracts.generated.homie_item_1 import ItemAbilitiesItem
+from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.registry.registry import Registry
 
 Verdict = Literal["yes", "no", "ask"]
@@ -37,6 +36,12 @@ def _sends_or_unknown(ability: ItemAbilitiesItem) -> bool:
     stays = ability.about == "home" and ability.leaves == "no"
     harmless = ability.effect == "looks" or (ability.effect == "changes" and ability.undo == "yes")
     return not (stays and harmless)
+
+
+def item_digest(item: Item) -> str:
+    """Digest of one item version, the same value the registry stores when it installs it."""
+    canonical = json.dumps(item.model_dump(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
