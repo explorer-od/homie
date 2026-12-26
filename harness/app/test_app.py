@@ -16,9 +16,9 @@ from harness.app import runtime as runtime_mod
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import ConfigError, Settings, load_settings
 from harness.front_door.door import VerifiedCaller
-from harness.ports.contract_tests import run_clock_contract_tests
 from harness.ports.errors import PortTimeoutError
 from harness.ports.storage import FakeStore
+from harness.ports.test_shared import run_clock_contract_tests
 
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400

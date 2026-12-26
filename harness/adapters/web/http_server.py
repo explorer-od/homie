@@ -12,6 +12,7 @@ from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
+from harness.ports.errors import PortError
 
 HTTP_BAD_REQUEST = 400
 HTTP_UNAUTHORIZED = 401
@@ -62,22 +63,31 @@ def _failure_answer(raw_id: object) -> Answer:
         return Answer.model_validate({**fields, "request_id": FALLBACK_REQUEST_ID})
 
 
+# A message that cannot be read: bad JSON, nesting too deep, not an object, or a wrong shape.
+UNREADABLE_ERRORS: tuple[type[Exception], ...] = (ValueError, TypeError, RecursionError)
+
+
+def _read_object(raw: str) -> dict[str, object]:
+    """Read the text as one JSON object, or raise an error from UNREADABLE_ERRORS."""
+    payload: object = json.loads(raw)
+    if not isinstance(payload, dict):
+        raise TypeError("payload must be a JSON object")
+    return cast("dict[str, object]", payload)
+
+
 def _dispatch_text(
     callbacks: WebCallbacks, caller: object, raw: str
 ) -> tuple[object, Answer | None]:
     raw_id: object = FALLBACK_REQUEST_ID
     try:
-        payload: object = json.loads(raw)
-        if not isinstance(payload, dict):
-            raise TypeError("payload must be a JSON object")
-        data = cast("dict[str, object]", payload)
+        data = _read_object(raw)
         raw_id = data.get("request_id")
         if data.get("format") == "homie.hello/1":
             hello = Hello.model_validate(data)
             return callbacks.on_hello(caller, hello), None
         req = Request.model_validate(data)
         return caller, callbacks.on_request(caller, req)
-    except Exception:
+    except (*UNREADABLE_ERRORS, PortError, HttpAuthError):
         return caller, _failure_answer(raw_id)
 
 
@@ -85,7 +95,7 @@ async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Res
     try:
         body: Any = await request.json()
         msg = Pair.model_validate(body)
-    except Exception:
+    except (*UNREADABLE_ERRORS, web.HTTPRequestEntityTooLarge):
         return web.json_response({"error": "invalid_pair"}, status=HTTP_BAD_REQUEST)
     source = request.remote or "unknown"
     try:
