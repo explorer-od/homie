@@ -26,8 +26,8 @@ from harness.ports.storage import (
     UndoOutcome,
     UndoRequest,
     WriteOutcome,
-    same_request,
 )
+from harness.ports.test_broken_stores import CROSS_HOME_RECEIPT_STORES
 from harness.ports.test_shared import (
     run_clock_contract_tests,
     run_engine_contract_tests,
@@ -359,3 +359,11 @@ def test_prt2_a_broken_engine_or_slow_tool_fails_by_name() -> None:
     empty.script = [[("demo.add", "soap")]]
     empty.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
     assert asked == ["demo.addsoap"]
+
+
+@pytest.mark.parametrize("name", sorted(CROSS_HOME_RECEIPT_STORES))
+def test_prt1_the_shared_store_tests_refuse_a_store_that_mixes_receipts_across_homes(
+    name: str,
+) -> None:
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        run_store_contract_tests(CROSS_HOME_RECEIPT_STORES[name])
