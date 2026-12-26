@@ -1,7 +1,6 @@
 """Storage port and in-memory fake (PRT-1, PRT-2)."""
 
 import unicodedata
-from dataclasses import dataclass
 from typing import Protocol
 
 from harness.ports.errors import (
@@ -12,6 +11,16 @@ from harness.ports.errors import (
     StorageCorruptError,
     StorageError,
     StorageFullError,
+)
+from harness.ports.storage_types import (
+    AppendRequest,
+    AuditEvent,
+    EditRequest,
+    PutIfRequest,
+    StoredEntry,
+    UndoOutcome,
+    UndoRequest,
+    WriteOutcome,
 )
 
 
@@ -25,7 +34,7 @@ def audit_detail(detail: str, result: str) -> str:
     return f"{detail} result={result}"
 
 
-def same_request(collection: str, first_value: str, request: "AppendRequest") -> bool:
+def same_request(collection: str, first_value: str, request: AppendRequest) -> bool:
     """Whether a repeated receipt asks for what it first asked for.
 
     A store keeps the words first sent with each receipt and compares a repeat with those,
@@ -35,84 +44,10 @@ def same_request(collection: str, first_value: str, request: "AppendRequest") ->
     return collection == request.collection and same_words
 
 
-def same_words(entry: "StoredEntry", request: "AppendRequest") -> bool:
+def same_words(entry: StoredEntry, request: AppendRequest) -> bool:
     """Whether an entry on the list now says what a new request says (for dedupe)."""
     same_col = entry.collection == request.collection
     return same_col and normalize_fold(entry.value) == normalize_fold(request.value)
-
-
-@dataclass(frozen=True)
-class AppendRequest:
-    """Parameters for appending one entry to a collection."""
-
-    collection: str
-    value: str
-    dedupe: bool
-    receipt_id: str
-    now_s: float
-    audit_event: tuple[str, str] | None = None
-
-
-@dataclass(frozen=True)
-class EditRequest:
-    """Parameters for editing an existing entry."""
-
-    collection: str
-    entry_id: str
-    new_value: str
-    now_s: float
-    audit_event: tuple[str, str] | None = None
-
-
-@dataclass(frozen=True)
-class UndoRequest:
-    """Parameters for undoing an entry with optional collection scope and atomic audit."""
-
-    receipt_id: str
-    now_s: float
-    max_age_s: float
-    collection: str = ""
-    audit_event: tuple[str, str] | None = None
-
-
-@dataclass(frozen=True)
-class StoredEntry:
-    """One stored entry in a home collection."""
-
-    entry_id: str
-    collection: str
-    value: str
-    receipt_id: str
-    created_at: float
-    modified_at: float
-    revision: int = 1
-
-
-@dataclass(frozen=True)
-class WriteOutcome:
-    """Result of appending an entry to a collection."""
-
-    added: bool
-    entry_id: str
-    receipt_id: str
-
-
-@dataclass(frozen=True)
-class UndoOutcome:
-    """Result of undoing an entry by receipt."""
-
-    undone: bool
-    reason: str
-
-
-@dataclass(frozen=True)
-class AuditEvent:
-    """One non-private audit log event."""
-
-    event_id: str
-    event_type: str
-    detail: str
-    created_at: float
 
 
 class StorePort(Protocol):
@@ -128,7 +63,8 @@ class StorePort(Protocol):
     raise ``ReceiptConflictError``, and only a request with a fresh receipt adds the words
     again. After ``erase_home`` adding, editing, settings and log writes to that home
     raise ``HomeErasedError``, undo answers ``missing``, deleting a setting answers ``False``,
-    and nothing of the home can be read back.
+    and nothing of the home can be read back. ``put_kv_if`` looks and writes in one step, so
+    of two writers that read the same value only the first writes; no value is not an empty one.
     """
 
     ERRORS: tuple[type[PortError], ...] = (
@@ -176,6 +112,10 @@ class StorePort(Protocol):
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
         """Save one setting of this home, replacing any value under the same key."""
+        ...
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
         ...
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
@@ -356,6 +296,16 @@ class FakeStore:
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         self._kv.setdefault(home_id, {})[namespace, key] = value
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
+        self._guard(deadline_s, writing=True)
+        self._live(home_id)
+        settings = self._kv.setdefault(home_id, {})
+        if settings.get((request.namespace, request.key)) != request.expected:
+            return False
+        settings[request.namespace, request.key] = request.value
+        return True
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""

@@ -3,7 +3,7 @@
 One pull request each, in this order. After **T07** you can start the server and talk to it from a stand-in.
 
 ## T01 · Checks cover server code
-- **State:** building
+- **State:** done
 - **Holder:** Claude (builder)
 - **Owner question:**
 - **Blocker:**

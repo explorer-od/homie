@@ -49,6 +49,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|
 | The disk is full | Refuse the change, say so, keep reading |
 | The file is damaged | Stop writing and offer the last good backup |
+| Two writers, in one process or in two, each change one setting from the value they read | Only the first writes over that value (`put_kv_if`); the other is told no, changes nothing and reads again. No value is not the same as an empty one |
 
 ## Testing
 
