@@ -4,13 +4,14 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import cast
 
 from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
-from contracts.generated.homie_item_1 import ItemAbilitiesItemPhrasesItem
+from contracts.generated.homie_item_1 import Item, ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
@@ -23,6 +24,7 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
+from harness.app.keys import ConfigError, confirm_key, create_key_file
 from harness.app.settings import Settings, load_settings
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
@@ -44,6 +46,7 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
 UNDO_NAMESPACE = "undo_target"
+MAX_CODES = 20
 
 
 def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
@@ -229,21 +232,56 @@ class HomieRuntime:
         return build_web_app(callbacks)
 
 
+def _set_up(env: Mapping[str, str]) -> None:
+    """Make the main key file if it isn't there yet."""
+    path = env.get("HOMIE_MASTER_KEY_FILE", "").strip()
+    if not path:
+        raise ConfigError("HOMIE_MASTER_KEY_FILE must say where the key goes")
+    if create_key_file(Path(path)):
+        sys.stdout.write(
+            f"Made a new main key at {path}. Keep a copy somewhere else: "
+            "without it the stored data cannot be read.\n"
+        )
+    else:
+        sys.stdout.write(f"A main key already exists at {path}. It was not changed.\n")
+
+
+def _switch_on(runtime: HomieRuntime, home_id: str, paths: Sequence[Path]) -> None:
+    """Install and switch on for this home what the owner's settings name (REG-1)."""
+    for path in paths:
+        try:
+            item = Item.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
+        runtime.registry.install(home_id, item)
+        runtime.registry.switch_on(home_id, item.id)
+
+
 def run_cli(
     argv: Sequence[str],
     env: Mapping[str, str],
     *,
     serve: ServeFn | None = None,
 ) -> None:
-    """Start the Homie server, optionally issuing a bootstrap pairing code."""
+    """Start the Homie server, optionally issuing bootstrap pairing codes."""
     parser = argparse.ArgumentParser(prog="homie")
+    parser.add_argument("--setup", action="store_true", help="make the main key file, then stop")
     parser.add_argument("--issue-code", dest="issue_code", default="")
+    parser.add_argument("--codes", type=int, default=1, help="how many pairing codes to issue")
     args = parser.parse_args(list(argv))
+    if args.setup:
+        _set_up(env)
+        return
+    if not 1 <= args.codes <= MAX_CODES:
+        raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
+    confirm_key(settings.data_dir, settings.master_key)
     runtime = HomieRuntime(settings)
     home_id = str(args.issue_code).strip() or settings.bootstrap_home
     if home_id:
-        code = runtime.front_door.issue_code(home_id)
-        sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
+        _switch_on(runtime, home_id, settings.switch_on)
+        for _ in range(args.codes):
+            code = runtime.front_door.issue_code(home_id)
+            sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
         sys.stdout.flush()
     (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)

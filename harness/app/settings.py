@@ -1,10 +1,13 @@
 """Server settings loader (APP-1)."""
 
 import socket
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
+
+from harness.app.keys import ConfigError, read_key_file
 
 KNOWN_KEYS = frozenset(
     {
@@ -14,15 +17,16 @@ KNOWN_KEYS = frozenset(
         "HOMIE_MASTER_KEY",
         "HOMIE_MODE",
         "HOMIE_BOOTSTRAP_HOME",
+        "HOMIE_CONFIG_FILE",
+        "HOMIE_MASTER_KEY_FILE",
+        "HOMIE_SWITCH_ON",
     }
 )
+# What the settings file may hold. A secret never goes in it, only the path of one.
+FILE_KEYS = ("bootstrap_home", "data_dir", "host", "master_key_file", "mode", "port", "switch_on")
 MIN_PORT = 1
 MAX_PORT = 65535
 MIN_MASTER_KEY_LEN = 16
-
-
-class ConfigError(ValueError):
-    """Raised when a required or optional setting is invalid."""
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,34 @@ class Settings:
     master_key: str = field(repr=False)
     mode: Literal["home", "cloud"] = "home"
     bootstrap_home: str = ""
+    switch_on: tuple[Path, ...] = ()
+
+
+def _from_file(env: Mapping[str, str]) -> dict[str, str]:
+    """The settings file's values, named like the environment's."""
+    path = env.get("HOMIE_CONFIG_FILE", "").strip()
+    if not path:
+        return {}
+    try:
+        found = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        raise ConfigError("HOMIE_CONFIG_FILE is missing or is not valid TOML") from None
+    for key in sorted(found):
+        if key not in FILE_KEYS:
+            raise ConfigError(f"unknown setting in the settings file: {key}")
+    return {f"HOMIE_{key.upper()}": str(value) for key, value in found.items()}
+
+
+def _master_key(env: Mapping[str, str], data_dir: Path) -> str:
+    given = env.get("HOMIE_MASTER_KEY", "").strip()
+    path = env.get("HOMIE_MASTER_KEY_FILE", "").strip()
+    if given and path:
+        raise ConfigError("set only one of HOMIE_MASTER_KEY and HOMIE_MASTER_KEY_FILE")
+    if path:
+        return read_key_file(Path(path), data_dir)
+    if len(given) < MIN_MASTER_KEY_LEN:
+        raise ConfigError("HOMIE_MASTER_KEY is required and must be at least 16 characters")
+    return given
 
 
 def _validate_data_dir(raw_dir: str) -> Path:
@@ -57,17 +89,15 @@ def _validate_host(raw_host: str, port: int) -> str:
     return host
 
 
-def load_settings(env: Mapping[str, str]) -> Settings:
-    """Validate environment settings and fail naming any bad setting."""
-    for key in sorted(env):
+def load_settings(environment: Mapping[str, str]) -> Settings:
+    """Validate the settings file and environment, and fail naming any bad setting."""
+    for key in sorted(environment):
         if key.startswith("HOMIE_") and key not in KNOWN_KEYS:
             raise ConfigError(f"unknown setting: {key}")
-
-    master_key = env.get("HOMIE_MASTER_KEY", "").strip()
-    if len(master_key) < MIN_MASTER_KEY_LEN:
-        raise ConfigError("HOMIE_MASTER_KEY is required and must be at least 16 characters")
+    env = {**_from_file(environment), **environment}
 
     data_dir = _validate_data_dir(env.get("HOMIE_DATA_DIR", "").strip())
+    master_key = _master_key(env, data_dir)
 
     raw_port = env.get("HOMIE_PORT", "8080").strip()
     try:
@@ -90,4 +120,7 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         master_key=master_key,
         mode=mode,
         bootstrap_home=env.get("HOMIE_BOOTSTRAP_HOME", "").strip(),
+        switch_on=tuple(
+            Path(part.strip()) for part in env.get("HOMIE_SWITCH_ON", "").split(",") if part.strip()
+        ),
     )
