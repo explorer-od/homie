@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -100,8 +100,15 @@ def _from_model(
 class Planner:
     """Matches known phrases from offered items, or validates model picks."""
 
-    def __init__(self, registry: OfferedSource, *, max_rounds: int = 6) -> None:
+    def __init__(
+        self,
+        registry: OfferedSource,
+        *,
+        max_rounds: int = 6,
+        replies: Mapping[str, Mapping[str, str]] | None = None,
+    ) -> None:
         self._registry = registry
+        self._extra_replies = replies
         self._max_rounds = max_rounds
 
     def plan(
