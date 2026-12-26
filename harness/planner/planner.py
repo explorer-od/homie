@@ -16,8 +16,15 @@ PlanKind = Literal["match", "ask", "unsupported"]
 _REPLIES: dict[str, dict[str, str]] = json.loads(
     (Path(__file__).resolve().parent / "replies.json").read_text(encoding="utf-8")
 )
-# Sentence punctuation and spaces at the end of a request: . ! ? and the Devanagari danda.
-_SENTENCE_END = re.compile(r"[\s.!?\u0964\u0965]+$")
+# Closing punctuation and spaces: . ! ? (also full width) and the Devanagari danda.
+_SENTENCE_END = re.compile(r"[\s.!?\uff1f\u0964\u0965]+$")
+# A request whose closing punctuation holds a question mark asks; it never runs a change.
+_QUESTION = re.compile(r"[?\uff1f]")
+
+
+def _base_language(tag: str) -> str:
+    """The primary subtag of a language tag, so en-IN reads as en."""
+    return tag.split("-", maxsplit=1)[0].lower()
 
 
 def _reply(language: str, key: str) -> str:
@@ -107,16 +114,21 @@ class Planner:
         rounds: int = 1,
     ) -> PlanOutcome:
         """Pick one offered ability for the request, or say why none fits."""
-        language = request.language
+        language = _base_language(request.language)
         if rounds > self._max_rounds:
             return PlanOutcome(kind="unsupported", question=_reply(language, "rounds"))
         items = self._registry.offered_on(home_id, working_parts)
-        text = _SENTENCE_END.sub("", request.text.strip())
+        ending = _SENTENCE_END.search(request.text)
+        text = request.text[: ending.start()] if ending else request.text
+        text = text.strip()
         hits = _phrase_matches(items, text, language)
-        if len(hits) == 1:
-            return hits[0]
         if len(hits) > 1:
             return PlanOutcome(kind="ask", question=_reply(language, "ask"))
-        if model_pick is not None:
-            return _from_model(items, model_pick, text, language)
-        return PlanOutcome(kind="unsupported", question=_reply(language, "unsupported"))
+        outcome = hits[0] if hits else None
+        if outcome is None and model_pick is not None:
+            outcome = _from_model(items, model_pick, text, language)
+        if outcome is None:
+            return PlanOutcome(kind="unsupported", question=_reply(language, "unsupported"))
+        if outcome.kind == "match" and ending and _QUESTION.search(ending.group()):
+            return PlanOutcome(kind="ask", question=_reply(language, "question"))
+        return outcome

@@ -35,12 +35,14 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
-| APP-1 | A wrong setting stops the start and names the setting. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored |
+| APP-1 | A wrong setting stops the start and names the setting. The first start marks the data folder with the main key before storing anything else, so a later start with another key is refused before it serves, issues a code or writes. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored, before and after the first pairing |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
 ## Undo and first run
 
-- Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add or a list read never moves it. The one exception is the same patch retrying its own request after its answer was lost: that is still its own change, so undo means it. Receipts are opaque.
+- Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add, a list read or a late repeat of the patch's own older request never moves it. Receipts are opaque.
+- The runtime notes a new add as the undo target before the add is saved. If that note cannot be written, nothing is saved and the answer is the item's failure reply. If the add then saves nothing (a duplicate, a refusal or a failure), the earlier target is put back; if even that fails, the note names a change that is not there, so undo takes nothing rather than an older entry. After a time-out the add may have been saved, so the note stays and undo can take it back. A repeat of a request whose entry is already saved changes no note, so a retry after a lost answer is still undone by the next undo.
+- An entry is refused before anything is saved when it is longer than one list line of `homie.answer/1` (200 characters) or would make one of its replies longer than the spoken limit (300). The answer is `failed` with "That is too long to save." in English, Hindi or Marathi (English for other languages). A list read cuts a longer value saved by older data to 199 characters and "…", so showing the list never fails.
 - A fresh home has no items, so every request gets "unsupported". The owner installs an item and then switches it on; until then it stays off (REG-1). The test `test_rec3_first_run_install_and_enable_then_undo_survives_restart` walks this path from an empty home.
 - The owner does this with the real command, which makes the one change and exits without starting the server:
   - `python -m harness.app --home HOME --install PATH/item.json` checks the file against `homie.item/1` and installs it for that home, switched off. It prints `INSTALLED home=HOME item=ID state=off`.

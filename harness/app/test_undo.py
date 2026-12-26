@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem, ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_request_1 import Request
@@ -10,8 +12,8 @@ from harness.app.runtime import HomieRuntime
 from harness.app.settings import Settings
 from harness.front_door.door import VerifiedCaller
 from harness.ports.clock import FakeClock
-from harness.ports.errors import StorageFullError
-from harness.ports.storage import FakeStore
+from harness.ports.errors import PortTimeoutError, StorageFullError
+from harness.ports.storage import AppendRequest, FakeStore, WriteOutcome
 
 UNDO_WINDOW_S = 600.0
 LISTS_MANIFEST = Path(__file__).resolve().parents[2] / "items" / "skills" / "lists" / "item.json"
@@ -49,6 +51,12 @@ def _notes_item() -> Item:
                 action="collection.undo",
                 collection="notes",
                 phrases=[phrase(r"^undo$", "Undone.")],
+            ),
+            ItemAbilitiesItem(
+                id="demo.notes.list",
+                action="collection.list",
+                collection="notes",
+                phrases=[phrase(r"^show$", "Here.")],
             ),
         ],
     )
@@ -164,7 +172,7 @@ def test_rec3_first_run_install_and_enable_then_undo_survives_restart(tmp_path: 
 
 
 class _LosesUndoTargetOnce(FakeStore):
-    """Saves the entry, then fails once to note it as the undo target, like a cut power line."""
+    """Fails once to note the undo target, like a cut power line."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -185,7 +193,7 @@ def test_rec3_a_retried_request_whose_answer_was_lost_can_be_undone(tmp_path: Pa
     assert _say(runtime, "patch-a", "r1", "save soap").status == "done"
     store.cut = True
     assert _say(runtime, "patch-a", "r2", "save milk").status == "failed"
-    assert _notes(runtime) == ["soap", "milk"]
+    assert _notes(runtime) == ["soap"]
 
     retry = _say(runtime, "patch-a", "r2", "save milk")
     assert retry.status == "done"
@@ -193,3 +201,130 @@ def test_rec3_a_retried_request_whose_answer_was_lost_can_be_undone(tmp_path: Pa
     undo = _say(runtime, "patch-a", "r4", "undo")
     assert undo.status == "done"
     assert _notes(runtime) == ["soap"]
+
+
+def test_retry_preserves_newer_undo_target(tmp_path: Path) -> None:
+    """A late repeat of an older request never moves undo off the newer change (REC-3)."""
+    runtime = _notes_runtime(tmp_path, FakeStore(), FakeClock(100.0))
+    assert _say(runtime, "patch-a", "r1", "save milk").status == "done"
+    assert _say(runtime, "patch-a", "r2", "save soap").status == "done"
+    replay = _say(runtime, "patch-a", "r1", "save milk")
+    assert replay.spoken == "milk already saved."
+
+    undo = _say(runtime, "patch-a", "r3", "undo")
+    assert undo.status == "done"
+    assert _notes(runtime) == ["milk"]
+
+
+def test_undo_after_target_write_failure(tmp_path: Path) -> None:
+    """A failed answer means nothing was saved, and undo still takes back the newest change."""
+    store = _LosesUndoTargetOnce()
+    runtime = _notes_runtime(tmp_path, store, FakeClock(100.0))
+    assert _say(runtime, "patch-a", "r1", "save soap").status == "done"
+    store.cut = True
+    failed = _say(runtime, "patch-a", "r2", "save milk")
+    assert failed.status == "failed"
+    assert _notes(runtime) == ["soap"]
+
+    assert _say(runtime, "patch-a", "r3", "save milk").status == "done"
+    assert _say(runtime, "patch-a", "r4", "undo").status == "done"
+    assert _notes(runtime) == ["soap"]
+
+
+class _TimesOutAfterSaving(FakeStore):
+    """Saves the entry, then reports a time-out once, so the caller cannot tell it was saved."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.slow = False
+
+    def append_entry(
+        self, home_id: str, request: AppendRequest, *, deadline_s: float
+    ) -> WriteOutcome:
+        outcome = super().append_entry(home_id, request, deadline_s=deadline_s)
+        if self.slow:
+            self.slow = False
+            raise PortTimeoutError("saved, but the answer came too late")
+        return outcome
+
+
+def test_undo_after_an_uncertain_add_takes_back_that_add(tmp_path: Path) -> None:
+    store = _TimesOutAfterSaving()
+    runtime = _notes_runtime(tmp_path, store, FakeClock(100.0))
+    assert _say(runtime, "patch-a", "r1", "save soap").status == "done"
+    store.slow = True
+    assert _say(runtime, "patch-a", "r2", "save milk").status == "failed"
+    assert _notes(runtime) == ["soap", "milk"]
+
+    assert _say(runtime, "patch-a", "r3", "undo").status == "done"
+    assert _notes(runtime) == ["soap"]
+
+
+def test_oversize_entry_before_commit(tmp_path: Path) -> None:
+    """An entry too long for a list line is refused unsaved; older long values still show."""
+    runtime = _notes_runtime(tmp_path, FakeStore(), FakeClock(100.0))
+    longest = "a" * 200
+    assert _say(runtime, "patch-a", "r1", f"save {longest}").status == "done"
+    too_long = _say(runtime, "patch-a", "r2", "save " + "b" * 201)
+    assert too_long.status == "failed"
+    assert too_long.spoken == "That is too long to save."
+    assert _notes(runtime) == [longest]
+    assert _say(runtime, "patch-a", "r3", "undo").status == "done"
+
+    older = "c" * 450
+    runtime.records.add("home-a", "notes", older, dedupe=True, receipt_id="rc-older")
+    runtime.records.add("home-a", "notes", "soap", dedupe=True, receipt_id="rc-soap")
+    shown = _say(runtime, "patch-a", "r4", "show")
+    assert shown.status == "done"
+    assert shown.lines == ["c" * 199 + "\u2026", "soap"]
+    assert _notes(runtime) == [older, "soap"]
+
+
+@pytest.mark.parametrize(
+    ("language", "ending", "reply"),
+    [
+        ("hi", " ख़त्म हो गया", "यह सहेजने के लिए बहुत लंबा है."),
+        ("mr", " संपले", "हे जतन करण्यासाठी खूप लांब आहे."),
+    ],
+)
+def test_oversize_entry_is_refused_in_its_own_language(
+    tmp_path: Path, language: str, ending: str, reply: str
+) -> None:
+    runtime = HomieRuntime(
+        Settings("127.0.0.1", 8080, tmp_path, "secret-key-for-tests"),
+        store=FakeStore(),
+        clock=FakeClock(100.0),
+    )
+    item = Item.model_validate(json.loads(LISTS_MANIFEST.read_text(encoding="utf-8")))
+    runtime.registry.install("home-a", item)
+    runtime.registry.switch_on("home-a", item.id)
+    caller = VerifiedCaller("home-a", "patch-a", "Bath", ("mic", "speaker"))
+    text = "क" * 201 + ending
+    request = Request(
+        format="homie.request/1", request_id="r1", text=text, held=True, language=language
+    )
+    answer = runtime.handle_request(caller, request)
+    assert (answer.status, answer.spoken) == ("failed", reply)
+    assert runtime.records.read("home-a", item.collections[0]) == []
+
+
+def test_entry_whose_reply_would_not_fit_is_refused_unsaved(tmp_path: Path) -> None:
+    runtime = _notes_runtime(tmp_path, FakeStore(), FakeClock(100.0))
+    add = _notes_item().abilities[0]
+    long_reply = add.phrases[0].model_copy(
+        update={"pattern": r"^keep (?P<entry>.+)$", "reply_done": "Kept " + "x" * 150 + " {entry}."}
+    )
+    keeper = _notes_item().model_copy(
+        update={
+            "id": "demo.keeper",
+            "abilities": [
+                add.model_copy(update={"id": "demo.keeper.add", "phrases": [long_reply]})
+            ],
+        }
+    )
+    runtime.registry.install("home-a", keeper)
+    runtime.registry.switch_on("home-a", keeper.id)
+    assert _say(runtime, "patch-a", "r1", "keep " + "d" * 140).status == "done"
+    refused = _say(runtime, "patch-a", "r2", "keep " + "e" * 150)
+    assert (refused.status, refused.spoken) == ("failed", "That is too long to save.")
+    assert _notes(runtime) == ["d" * 140]
