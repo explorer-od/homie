@@ -41,7 +41,7 @@ class WebCallbacks:
     on_request: Callable[[object, Request], Answer]
     on_stop: Callable[[], None]
     on_approval: Callable[[object, Approval], Answer]
-    waiting: Callable[[object], list[Approval]]
+    waiting: Callable[[object], list[Answer | Approval]]
 
 
 def _extract_bearer(header: str) -> str:

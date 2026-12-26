@@ -13,6 +13,7 @@ from harness.runner.jobs import Jobs
 ONLY_APPROVES = "This phone only approves."
 NOT_AN_APPROVER = "Only an approving phone can say yes."
 NOTHING_WAITS = "Nothing is waiting for that."
+MAX_HELD = 5
 
 
 class NoEngine(EnginePort):
@@ -31,6 +32,12 @@ class Desk:
 
     def __init__(self, jobs: Jobs) -> None:
         self.jobs = jobs
+        # Held in memory only, so no words are saved; a restart drops them.
+        self._held: dict[tuple[str, str], list[Answer]] = {}
+
+    def held(self, caller: VerifiedCaller) -> list[Answer]:
+        """Hand a patch, once, the answers that became ready after it stopped listening."""
+        return self._held.pop((caller.home_id, caller.patch_id), [])
 
     def start(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Give a request no phrase knows to the engine."""
@@ -70,4 +77,7 @@ class Desk:
         outcome = self.jobs.answer(caller.home_id, asked, yes=approval.decision == "yes")
         if outcome is None:
             return plain(asked, "en", "failed", NOTHING_WAITS)
+        key = (caller.home_id, outcome.patch_id)
+        later = [*self._held.get(key, []), job_answer(outcome, outcome.request_id)]
+        self._held[key] = later[-MAX_HELD:]
         return job_answer(outcome, asked)
