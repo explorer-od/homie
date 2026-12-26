@@ -35,7 +35,12 @@ from harness.adapters.sqlcipher.files import (
     map_db_error,
     write_mark,
 )
-from harness.adapters.sqlcipher.rows import insert_event, insert_raw_event, undo_row
+from harness.adapters.sqlcipher.rows import (
+    insert_event,
+    insert_raw_event,
+    put_kv_row_if,
+    undo_row,
+)
 from harness.adapters.sqlcipher.schema import (
     OLD_ERASE_LIST,
     OLD_ERASE_LIST_SCOPE,
@@ -339,8 +344,8 @@ class SqlCipherStore:
 
     def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
         """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
-        del home_id, request, deadline_s
-        return False
+        with self._write(home_id, deadline_s) as conn:
+            return put_kv_row_if(conn, request)
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""

@@ -1,4 +1,4 @@
-"""The rows more than one request of the SQLCipher store writes: log lines and undo (ADP-1).
+"""Rows the SQLCipher store writes inside a write: log lines, undo, conditional settings.
 
 Each runs inside a write the store has already begun; nothing here opens a connection or
 commits (ADP-3).
@@ -7,7 +7,7 @@ commits (ADP-3).
 import uuid
 from typing import TYPE_CHECKING
 
-from harness.ports.storage import UndoOutcome, UndoRequest, audit_detail
+from harness.ports.storage import PutIfRequest, UndoOutcome, UndoRequest, audit_detail
 
 if TYPE_CHECKING:
     from sqlite3 import Connection
@@ -51,3 +51,18 @@ def undo_row(conn: "Connection", request: UndoRequest) -> UndoOutcome:
     )
     conn.execute("DELETE FROM entries WHERE receipt_id = ?", (request.receipt_id,))
     return UndoOutcome(undone=True, reason="removed")
+
+
+def put_kv_row_if(conn: "Connection", request: PutIfRequest) -> bool:
+    """Write one setting only if it holds the value expected (None: no row); True if written."""
+    row = conn.execute(
+        "SELECT value FROM kv WHERE namespace = ? AND key = ?", (request.namespace, request.key)
+    ).fetchone()
+    if (None if row is None else str(row[0])) != request.expected:
+        return False
+    conn.execute(
+        "INSERT INTO kv (namespace, key, value) VALUES (?, ?, ?) "
+        "ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value",
+        (request.namespace, request.key, request.value),
+    )
+    return True

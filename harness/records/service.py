@@ -6,6 +6,7 @@ from harness.ports.storage import (
     AppendRequest,
     AuditEvent,
     EditRequest,
+    PutIfRequest,
     StoredEntry,
     StorePort,
     UndoOutcome,
@@ -96,8 +97,9 @@ class RecordsService:
         self, home_id: str, namespace: str, key: str, expected: str | None, value: str
     ) -> bool:
         """Save one setting of a live home only over the value expected; True if it wrote."""
-        del home_id, namespace, key, expected, value
-        return False
+        self._check_active(home_id)
+        request = PutIfRequest(namespace, key, expected=expected, value=value)
+        return self._store.put_kv_if(home_id, request, deadline_s=self._deadline_s)
 
     def get_kv(self, home_id: str, namespace: str, key: str) -> str | None:
         """Return one setting of a live home, or None."""
