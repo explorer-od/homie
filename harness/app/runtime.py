@@ -37,6 +37,9 @@ from harness.ports.errors import StorageCorruptError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 
+KEY_MARK_NAMESPACE = "key_mark"
+KEY_MARK = "main_key"
+
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
 
