@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass
 
 from contracts.generated.homie_item_1 import Item
+from harness.ports.errors import StorageError
 from harness.ports.storage import StoredEntry
 from harness.records.service import RecordsService
 
@@ -19,6 +20,10 @@ _REMOVED = "removed:"
 _OLD_INDEX = ("registry_index", "items")
 _RECORDS = "registry"
 _SWITCHES = "registry_switch"
+
+
+class RegistryBusyError(StorageError):
+    """Other registries kept changing the home's list of items, so this change was not made."""
 
 
 @dataclass

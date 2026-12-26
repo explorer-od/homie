@@ -8,7 +8,7 @@ import pytest
 from contracts.generated.homie_item_1 import Item
 from harness.ports.clock import FakeClock
 from harness.ports.errors import StorageFullError
-from harness.ports.storage import FakeStore
+from harness.ports.storage import FakeStore, PutIfRequest
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
@@ -164,6 +164,10 @@ class _FailAtWriteStore(FakeStore):
     ) -> None:
         self._tick()
         super().put_kv(home_id, namespace, key, value, deadline_s=deadline_s)
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        self._tick()
+        return super().put_kv_if(home_id, request, deadline_s=deadline_s)
 
     def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
         self._tick()
