@@ -3,6 +3,7 @@
 import asyncio
 import io
 import os
+import runpy
 import socket
 import subprocess
 import sys
@@ -23,7 +24,9 @@ HELP_SHOWN = 3
 
 
 @contextmanager
-def _server(data: Path, codes: int) -> Generator[tuple[str, list[str]]]:
+def _server(
+    data: Path, codes: int, started: list[subprocess.Popen[str]] | None = None
+) -> Generator[tuple[str, list[str]]]:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -37,6 +40,8 @@ def _server(data: Path, codes: int) -> Generator[tuple[str, list[str]]]:
     }
     command = [sys.executable, "-m", "harness.app", "--issue-code", "home-a", "--codes", str(codes)]
     with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True) as server:
+        if started is not None:
+            started.append(server)
         try:
             assert server.stdout is not None
             found = [server.stdout.readline().split("code=")[1].strip() for _ in range(codes)]
@@ -91,3 +96,31 @@ def test_tst1_one_standin_can_speak_another_language(
         asyncio.run(run_standin_cli_async(argv, lines=[words], out=out))
 
     assert "[done]" in out.getvalue(), out.getvalue()
+
+
+def test_tst1_a_server_that_has_stopped_is_reported_and_the_house_carries_on(
+    tmp_path: Path,
+) -> None:
+    out = io.StringIO()
+    started: list[subprocess.Popen[str]] = []
+    with _server(tmp_path, 4, started) as (url, codes):
+
+        def typed() -> Generator[str]:
+            started[0].terminate()
+            started[0].wait(timeout=10)
+            yield "bathroom shampoo is over"
+            yield "fridge show list"
+
+        argv = ["--url", url, *(part for code in codes for part in ("--code", code))]
+        asyncio.run(run_house_async(argv, lines=typed(), out=out))
+
+    assert "bathroom: no answer. Is the server running?" in out.getvalue()
+    assert "fridge: no answer. Is the server running?" in out.getvalue()
+
+
+def test_tst1_the_house_runs_as_a_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["house"])
+    monkeypatch.delitem(sys.modules, "tests.standins.house", raising=False)
+
+    with pytest.raises(SystemExit):
+        runpy.run_module("tests.standins.house", run_name="__main__")
