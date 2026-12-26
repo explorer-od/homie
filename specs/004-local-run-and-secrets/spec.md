@@ -25,8 +25,8 @@ the repo, a log or an image. Asked for by the owner on 26 December 2026.
 - **R5** A secret is read from a file that the settings point to. On a laptop it is outside the repo and
   handed to the container read-only. In a cloud the provider's secret store supplies the file, and the server needs no code of that provider.
 - **R6** A set-up command creates a missing main key, readable only by its owner, and never overwrites one.
-- **R7** The server refuses to start when a secret file is missing, readable by others, too weak, an example value
-  or inside the data folder.
+- **R7** The server refuses to start when a secret file is missing, readable by others, too weak, an example value,
+  inside the data folder or not the key the stored data was written with.
 - **R8** No secret appears in a log, an error, the image or the repo. Git and Docker ignore local secret files, and
   a check refuses one that is committed anyway.
 - **R9** The main key can be changed. If that stops halfway, every home still opens with the old key or the new one.
@@ -34,12 +34,17 @@ the repo, a log or an image. Asked for by the owner on 26 December 2026.
   checks is built from the same file, base and locked packages, and adds only the test tools.
 - **R11** A test that calls a real provider runs only when someone asks for it, signs in as that person with no key
   file, sends invented words only, and reports "not run" when it can't run. It never counts as passed.
+- **R12** The documented start command gives a home that works: the items it needs are switched on by a setting or a
+  command, never by test code. The end-to-end journey starts the server with that same command.
+- **R13** Each stand-in can speak English, Marathi or Hindi.
 
 ## Examples
 | Given | When | Then |
 |---|---|---|
 | A fresh clone | The set-up and start commands are run | All four stand-ins connect, and "shampoo is over" reaches the fridge |
 | A settings file with a misspelt name | The server starts | It stops and names the setting |
+| A fresh home started as documented | "shampoo is over" from a stand-in | The list has shampoo |
+| Stored data and a different main key | The server starts | It refuses before issuing a pairing code |
 | A main key file anyone can read | The server starts | It refuses and says how to fix the permissions |
 | A key change stopped halfway | The server starts again | Every home opens, and the change can be finished |
 | No Google sign-in | The real-provider test is asked for | It reports "not run" |
