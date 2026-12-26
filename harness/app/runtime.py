@@ -24,6 +24,7 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
+from harness.app.fixed_replies import TOO_LONG, UNDONE, fixed_reply
 from harness.app.list_reply import LINE_MAX, SPOKEN_MAX, fit_list
 from harness.app.settings import ConfigError, Settings, load_settings
 from harness.app.undo_notes import UndoNotes
@@ -57,15 +58,13 @@ UNPROVED_KEY = (
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
-# Said instead of saving an entry too long to show; English when the language has none.
-_TOO_LONG = {
-    "en": "That is too long to save.",
-    "hi": "यह सहेजने के लिए बहुत लंबा है.",
-    "mr": "हे जतन करण्यासाठी खूप लांब आहे.",
-}
 
 
-def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
+def _reply_text(
+    phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult, language: str
+) -> str:
+    if result.status == "done" and result.reason == "undone":
+        return fixed_reply(UNDONE, language)
     if result.status != "done":
         template = phrase.reply_failed
     elif result.reason == "exists":
@@ -83,8 +82,7 @@ def _fits(phrase: ItemAbilitiesItemPhrasesItem, value: str) -> bool:
 
 
 def _too_long(request: Request, target: DeliveryTarget) -> Answer:
-    language = request.language.split("-", maxsplit=1)[0]
-    text = _TOO_LONG.get(language, _TOO_LONG["en"])
+    text = fixed_reply(TOO_LONG, request.language)
     raw = Answer(
         format="homie.answer/1",
         request_id=request.request_id,
@@ -232,7 +230,7 @@ class HomieRuntime:
             patch_id=caller.patch_id,
         )
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
-        text = _reply_text(plan.phrase, plan.value, result)
+        text = _reply_text(plan.phrase, plan.value, result, request.language)
         spoken, lines = fit_list(text, result.lines, request.language, caller.parts)
         raw = Answer(
             format="homie.answer/1",
