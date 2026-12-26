@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import replace
 from typing import cast
 
 from aiohttp import web
@@ -26,7 +26,7 @@ from harness.adapters.web.http_server import (
     build_web_app,
 )
 from harness.app.answers import fits, phrase_answer, plain, too_long
-from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
+from harness.app.desk import ONLY_APPROVES, Desk, EngineLinks, NoEngine
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
@@ -44,10 +44,8 @@ from harness.front_door.door import (
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
-from harness.ports.engine import EnginePort
 from harness.ports.errors import PortError, StorageCorruptError, StorageError
 from harness.ports.storage import StorePort
-from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts
@@ -65,14 +63,6 @@ UNPROVED_KEY = (
 )
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
-
-
-@dataclass(frozen=True)
-class EngineLinks:
-    """The engine and the tool connections, when the server has them."""
-
-    engine: EnginePort | None = None
-    tools: ToolPort | None = None
 
 
 ServeFn = Callable[..., None]
@@ -120,10 +110,9 @@ class HomieRuntime:
         clock: ClockPort | None = None,
         handler: RequestHandler | None = None,
         links: EngineLinks | None = None,
-        homes: Sequence[str] = (),
     ) -> None:
         self.settings = settings
-        self._homes = (SYSTEM_HOME, settings.bootstrap_home, *homes)
+        self._homes = (SYSTEM_HOME, settings.bootstrap_home, *settings.named_homes)
         try:
             self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
         except StorageError:
@@ -386,7 +375,7 @@ def run_cli(
     empty = not any(settings.data_dir.iterdir())
     homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     named = tuple(filter(None, (*homes, str(args.home or "").strip())))
-    runtime = HomieRuntime(settings, homes=named)
+    runtime = HomieRuntime(replace(settings, named_homes=named))
     runtime.check_master_key()
     if args.install or args.switch_on:
         owner_change(parser, args, runtime.registry, settings.bootstrap_home)
