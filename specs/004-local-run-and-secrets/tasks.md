@@ -26,4 +26,4 @@ from a Mac. Three of three stress runs crashed there, and none of three on a vol
 
 `./check deep` ran to the end in Docker and failed: 72% of planted mistakes caught, 90% needed (2,446 of 3,378, plus one
 that timed out). It tests only `tools/`, which this task doesn't change. [000](../000-foundation/tasks.md) already
-records that it fails until those tests improve.
+records that it fails until those tests improve. The branch `000/T16-deliberate-bugs` adds them and reaches 95%.
