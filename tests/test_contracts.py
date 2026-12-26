@@ -151,17 +151,21 @@ def test_con1_extensible_languages_parts_and_actions() -> None:
     assert "forbidden_domains" not in item_schema["properties"]
 
 
-def test_con2_the_examples_follow_one_another_pair_hello_request_answer() -> None:
-    """The basic examples form one exchange: the answer answers the example request."""
+FACTS = ("about", "effect", "leaves", "undo")
 
-    def example(fmt: str, name: str) -> Any:
-        return MODELS[fmt].model_validate(json.loads((EXAMPLES / fmt / name).read_text()))
 
-    pair = example("homie.pair.1", "valid-basic.json")
-    hello = example("homie.hello.1", "valid-basic.json")
-    request = example("homie.request.1", "valid-english.json")
-    answer = example("homie.answer.1", "valid-done.json")
-    assert pair.parts
-    assert hello.working_parts
-    assert request.held is True
-    assert answer.request_id == request.request_id
+def test_con1_ability_facts_are_optional_and_read_as_unstated() -> None:
+    item = Item.model_validate_json((EXAMPLES / "homie.item.1" / "valid-skill.json").read_text())
+    ability = item.abilities[0].model_dump()
+    assert {name: ability.get(name) for name in FACTS} == dict.fromkeys(FACTS, "unstated")
+    assert ability.get("description") == ""
+
+
+def test_con1_an_answer_is_not_waiting_unless_it_says_so() -> None:
+    answer = Answer(format="homie.answer/1", request_id="r-1", status="done")
+    assert answer.model_dump().get("waiting") is False
+
+
+def test_con2_an_approval_has_a_format_of_its_own() -> None:
+    assert (SCHEMAS / "homie.approval.1.schema.json").is_file()
+    assert len(list((EXAMPLES / "homie.approval.1").glob("invalid-*.json"))) >= MIN_INVALID
