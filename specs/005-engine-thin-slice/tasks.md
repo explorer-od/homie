@@ -1,9 +1,19 @@
 # Tasks for 005 · The engine, end to end
 
-One builder, in order. Nothing here is reviewed or merged.
+One builder, in order. All eight are built on local branches. Nothing is reviewed, pushed or merged.
+
+Evidence, 26 December 2026:
+- `./check all` passes for each task on this Mac, and in Docker without internet for T08.
+- A real trial with the owner's Google sign-in and invented words: two things added and undone; a shop question
+  approved on the pretend phone; the server restarted while a question waited; Marathi and Hindi requests.
+- Not run: the deliberate-bug check on the new code, a journey test with the engine under tests/journeys, and
+  an independent review.
+
+The two new packages are a change of their own (branch `005/T09-packages`), because package files may not change
+with product code.
 
 ## T01 · Formats: ability facts, waiting answers, approvals
-- **State:** active
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -12,7 +22,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** contracts
 
 ## T02 · Engine and tool ports with fakes
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -21,7 +31,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** harness/ports
 
 ## T03 · One permission rule from ability facts
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -30,7 +40,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** harness/gate
 
 ## T04 · Saved jobs, guarded steps, approval, undo and limits
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -39,7 +49,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** harness/runner
 
 ## T05 · Settings, approver phone and wiring
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -48,7 +58,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** harness/app
 
 ## T06 · MCP connection and a pretend shop
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -57,7 +67,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** harness/adapters
 
 ## T07 · ADK engine adapter
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -66,7 +76,7 @@ One builder, in order. Nothing here is reviewed or merged.
 - **Folder:** harness/adapters
 
 ## T08 · Trial command, Docker and journey
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
