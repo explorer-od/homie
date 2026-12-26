@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Iterable, Sequence
-from typing import Literal, TextIO
+from typing import Literal, TextIO, cast, get_args
 
 import aiohttp
 
@@ -184,8 +184,9 @@ async def run_standin_cli_async(
     parser.add_argument("preset", choices=sorted(PRESETS))
     parser.add_argument("--url", required=True)
     parser.add_argument("--code", required=True)
+    parser.add_argument("--language", choices=get_args(Language), default="en")
     args = parser.parse_args(list(argv))
-    patch = StandInPatch(str(args.preset))
+    patch = StandInPatch(str(args.preset), language=cast("Language", args.language))
     async with aiohttp.ClientSession() as session:
         await patch.pair_http(str(args.url), str(args.code), session=session)
         for idx, raw_line in enumerate(lines, start=1):
