@@ -8,8 +8,9 @@ from typing import Any
 
 import pytest
 
-from harness.app.keys import confirm_key, create_key_file, read_key_file
-from harness.app.runtime import run_cli
+from contracts.generated.homie_pair_1 import Pair
+from harness.app.keys import MARK, confirm_key, create_key_file, read_key_file
+from harness.app.runtime import HomieRuntime, run_cli
 from harness.app.settings import ConfigError, load_settings
 
 ITEM = Path(__file__).resolve().parents[2] / "items" / "skills" / "lists" / "item.json"
@@ -139,6 +140,23 @@ def test_app1_a_wrong_key_stops_the_start_before_a_code_is_issued(
 
     assert served == []
     assert "PAIRING_CODE" not in capsys.readouterr().out
+
+
+def test_app1_a_wrong_key_on_data_with_no_mark_does_not_lock_the_right_key_out(
+    tmp_path: Path,
+) -> None:
+    env = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": KEY}
+    door = HomieRuntime(load_settings(env)).front_door
+    code = door.issue_code("home-a")
+    door.pair(Pair(format="homie.pair/1", code=code, label="p-a", parts=["mic"]), source="test")
+    assert not (tmp_path / MARK).exists()
+
+    with pytest.raises(ConfigError, match="not the key"):
+        run_cli([], {**env, "HOMIE_MASTER_KEY": OTHER}, serve=_keep([]))
+    apps: list[Any] = []
+    run_cli([], env, serve=_keep(apps))
+
+    assert len(apps) == 1
 
 
 def test_app1_the_environment_wins_over_the_settings_file(tmp_path: Path) -> None:
