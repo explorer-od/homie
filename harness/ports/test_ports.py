@@ -8,11 +8,6 @@ import pytest
 
 from contracts.generated.homie_answer_1 import Answer
 from harness.ports.clock import ClockPort, FakeClock
-from harness.ports.contract_tests import (
-    run_clock_contract_tests,
-    run_patch_link_contract_tests,
-    run_store_contract_tests,
-)
 from harness.ports.errors import (
     HomeErasedError,
     PortError,
@@ -27,6 +22,11 @@ from harness.ports.storage import (
     FakeStore,
     StorePort,
     WriteOutcome,
+)
+from harness.ports.test_shared import (
+    run_clock_contract_tests,
+    run_patch_link_contract_tests,
+    run_store_contract_tests,
 )
 
 PORTS: tuple[type[object], ...] = (StorePort, ClockPort, PatchLinkPort)
@@ -205,7 +205,9 @@ class _ReceiptCoversOtherWords(FakeStore):
     ) -> WriteOutcome:
         for existing in self._entries.get(home_id, []):
             if existing.receipt_id == request.receipt_id:
-                return WriteOutcome(False, existing.entry_id, existing.receipt_id)
+                return WriteOutcome(
+                    added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
+                )
         return super().append_entry(home_id, request, deadline_s=deadline_s)
 
 
@@ -218,7 +220,9 @@ class _JudgesRepeatsByEditedWords(FakeStore):
                 continue
             if existing.collection == request.collection and existing.value == request.value:
                 self._audit(home_id, request.audit_event, "existing", request.now_s)
-                return WriteOutcome(False, existing.entry_id, existing.receipt_id)
+                return WriteOutcome(
+                    added=False, entry_id=existing.entry_id, receipt_id=existing.receipt_id
+                )
             raise ReceiptConflictError("receipt already used for another entry")
         return super().append_entry(home_id, request, deadline_s=deadline_s)
 
