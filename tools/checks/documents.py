@@ -4,7 +4,7 @@ import posixpath
 import re
 from pathlib import Path
 
-from tools.checks import repo
+from tools.checks import planned, repo
 from tools.checks.result import Context, Finding, Result
 
 CLAIM = re.compile(r"\b(is safe|are safe|waterproof|fully tested|has been tested)\b", re.IGNORECASE)
@@ -67,10 +67,13 @@ def _coverage_of_rules(policy: repo.Policy, root: Path) -> list[Finding]:
             if rule not in known:
                 problem = f"{name} names {rule}, which no SPEC.md defines"
                 found.append(Finding("CON-10", path, problem, "use a rule that exists"))
+    for rule in sorted(set(planned.load(root)) - known - {"journeys"}):
+        problem = f"{rule} waits, but no SPEC.md defines it"
+        found.append(Finding("CON-10", planned.LIST, problem, "remove the entry"))
     code = {policy.owner(p) for p in paths if not repo.is_test(p) and Path(p).name != "__init__.py"}
     for folder in sorted(f for f in code if f):
         for rule in policy.folders[folder].rules:
-            if rule not in tested.get(folder, set()):
+            if rule not in tested.get(folder, set()) and not planned.waiting(root, rule):
                 fix = f"add test_{rule.lower().replace('-', '')}_… in {folder}"
                 found.append(Finding("CON-10", folder, f"{rule} has code but no test", fix))
     return found
