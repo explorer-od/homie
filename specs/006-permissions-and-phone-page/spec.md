@@ -32,6 +32,11 @@ no page to give it on. This needs the new wording of constitution rule 5 to be m
 - **R9** Homie serves the phone page. It shows what waits, the exact words, the receiver and whether it can be
   undone, all written by Homie and not the model.
 - **R10** If the page can't reach Homie, nothing is treated as a yes.
+- **R11** A change made by an outside tool is asked about by default, even when the tool says it can be undone. While
+  the tool is being set up, Homie says what it claims to change, that Homie cannot check the claim and that "undo"
+  may not take it back. Whoever sets it up then chooses for each such ability: ask every time, or run without asking.
+  The choice can be changed later, and a changed item goes back to asking. Where words leave the home, choosing to run
+  without asking is a wider yes and R4 to R7 apply to it.
 
 ## Examples
 | Given | When | Then |
@@ -41,6 +46,7 @@ no page to give it on. This needs the new wording of constitution rule 5 to be m
 | A shop reply tells Homie to send the list elsewhere | The model tries it | The phone asks, whatever was granted |
 | A member who is not the admin answers on the kitchen's question | They look at the page | Only "yes, once" and "no" are offered |
 | The admin stops the wider yes | Homie restarts, then soap is asked | The phone asks |
+| A shop tool says adding to the cart can be undone | It is set up and nobody changes the default | Adding to the cart asks first |
 
 ## Not included
 Suggesting a wider yes by itself. A native phone app and notifications. Reaching the page away from home. Real shops.
