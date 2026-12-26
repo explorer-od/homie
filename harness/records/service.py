@@ -43,6 +43,7 @@ class RecordsService:
         dedupe: bool,
         receipt_id: str,
     ) -> WriteOutcome:
+        """Add one entry to a live home with its log line, or report the entry already there."""
         self._check_active(home_id)
         now = self._clock.now(deadline_s=self._deadline_s)
         req = AppendRequest(
@@ -56,10 +57,12 @@ class RecordsService:
         return self._store.append_entry(home_id, req, deadline_s=self._deadline_s)
 
     def read(self, home_id: str, collection: str) -> list[StoredEntry]:
+        """Return one collection of a live home, oldest first."""
         self._check_active(home_id)
         return self._store.list_entries(home_id, collection, deadline_s=self._deadline_s)
 
     def edit(self, home_id: str, collection: str, entry_id: str, new_value: str) -> bool:
+        """Change one entry of a live home with its log line; False if it is not there."""
         self._check_active(home_id)
         now = self._clock.now(deadline_s=self._deadline_s)
         req = EditRequest(
@@ -72,6 +75,7 @@ class RecordsService:
         return self._store.edit_entry(home_id, req, deadline_s=self._deadline_s)
 
     def undo(self, home_id: str, receipt_id: str, *, collection: str = "") -> UndoOutcome:
+        """Undo what a receipt added within the undo window, with its log line."""
         self._check_active(home_id)
         now = self._clock.now(deadline_s=self._deadline_s)
         req = UndoRequest(
@@ -84,23 +88,29 @@ class RecordsService:
         return self._store.undo_request(home_id, req, deadline_s=self._deadline_s)
 
     def put_kv(self, home_id: str, namespace: str, key: str, value: str) -> None:
+        """Save one setting of a live home."""
         self._check_active(home_id)
         self._store.put_kv(home_id, namespace, key, value, deadline_s=self._deadline_s)
 
     def get_kv(self, home_id: str, namespace: str, key: str) -> str | None:
+        """Return one setting of a live home, or None."""
         self._check_active(home_id)
         return self._store.get_kv(home_id, namespace, key, deadline_s=self._deadline_s)
 
     def delete_kv(self, home_id: str, namespace: str, key: str) -> bool:
+        """Delete one setting of a live home; False if it was not there."""
         self._check_active(home_id)
         return self._store.delete_kv(home_id, namespace, key, deadline_s=self._deadline_s)
 
     def audit_events(self, home_id: str) -> list[AuditEvent]:
+        """Return a live home's log lines, oldest first."""
         self._check_active(home_id)
         return self._store.read_events(home_id, deadline_s=self._deadline_s)
 
     def erase_home(self, home_id: str) -> None:
+        """Erase everything of one home for good."""
         self._store.erase_home(home_id, deadline_s=self._deadline_s)
 
     def is_erased(self, home_id: str) -> bool:
+        """Tell whether this home has been erased."""
         return self._store.is_home_erased(home_id, deadline_s=self._deadline_s)
