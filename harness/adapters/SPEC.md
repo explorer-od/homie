@@ -7,7 +7,7 @@ The real things behind the plugs, such as SQLite, a speech service or an MCP con
 | Level | **Standard** |
 | Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (SQLCipher store; web server; MCP tool connection: a tool takes one text argument, `value`, and replies with text; any failure after the request left is reported as not known, never as not done) |
+| State | Built (SQLCipher store; web server; ADK engine: the session is held in memory for one burst, the libraries are kept from logging, and only Homie performs a call; MCP tool connection: a tool takes one text argument, `value`, and replies with text; any failure after the request left is reported as not known, never as not done) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
