@@ -7,7 +7,7 @@ Runs one ability at a time in its own closed-off process.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (in-process built-in collection actions with single-use gate verification; runs only the ability registered now under the approved ID and refuses a changed plan before touching records; refuses a decision that names no item digest or one other than the item installed now, so a replacement reinstalled and switched on needs a new decision; receipts are a short hash of home, patch and request that fits the answer's 64-character receipt; child-process/container isolation for extensions in a later slice) |
+| State | Built (saved jobs an engine works on through the gate, approvals that wait and survive a restart, undo of a whole job, tool calls through a port, limits on cost and time; in-process built-in collection actions with single-use gate verification; runs only the ability registered now under the approved ID and refuses a changed plan before touching records; refuses a decision that names no item digest or one other than the item installed now, so a replacement reinstalled and switched on needs a new decision; receipts are a short hash of home, patch and request that fits the answer's 64-character receipt; child-process/container isolation for extensions in a later slice) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -15,6 +15,10 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - Starting, limiting and stopping an ability
 - Carrying out a send exactly once, or saying it isn’t sure
+- Saved jobs. The engine chooses; every step gets its own gate decision. A step is recorded before it runs, never repeated after an unclear result, and after a tool reply a change needs a yes (RUN-1, RUN-3)
+- A waiting job asks a person with words the harness wrote. The answer is used once. No answer before it expires means no
+- A finished job keeps receipts and outcomes, not the words said
+- Limits on rounds, and on cost and engine time for each job and each home's day (RUN-2)
 
 ## Must never
 
@@ -26,7 +30,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/gate](../gate/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** run(decision, ability, input) → result
+- **What others see:** run(decision, ability, input) → result; Jobs: start, answer, pending, undo
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
