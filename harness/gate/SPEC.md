@@ -7,7 +7,7 @@ The only part that says yes, no or ask first.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (allowlist gate, single-use approvals, fail-closed missing facts) |
+| State | Built (allowlist gate, single-use approvals, fail-closed missing facts; each decision is built from one read of the item and names that version's digest; a yes or an ask for a version replaced while the gate was deciding becomes a no with reason changed_item, and an approval is checked against the version read) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
