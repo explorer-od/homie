@@ -72,7 +72,7 @@ def _source_files(policy: repo.Policy, root: Path) -> list[Finding]:
 
 
 def _declared(text: str, folder: str) -> set[str] | None:
-    line = re.search(r"^- \*\*May use:\*\* (.*)$", text, re.M)
+    line = re.search(r"^- \*\*May use:\*\* (.*)$", text, re.MULTILINE)
     if not line:
         return None
     links = re.findall(r"\]\(([^)]+)/SPEC\.md\)", line[1])
@@ -82,8 +82,8 @@ def _declared(text: str, folder: str) -> set[str] | None:
 def _specs(policy: repo.Policy, root: Path) -> list[Finding]:
     found: list[Finding] = []
     mapped = {p[: -len("/SPEC.md")] for p in repo.files(root) if p.endswith("/SPEC.md")}
-    for folder in sorted(mapped - set(policy.folders)):
-        found.append(_finding(folder, f"{folder} has a SPEC.md but is not in the map"))
+    unmapped = sorted(mapped - set(policy.folders))
+    found.extend(_finding(f, f"{f} has a SPEC.md but is not in the map") for f in unmapped)
     for folder, entry in policy.folders.items():
         path = root / folder / "SPEC.md"
         if not path.is_file():
@@ -115,6 +115,7 @@ def _loops(policy: repo.Policy) -> list[Finding]:
 
 
 def check_boundaries(context: Context) -> Result:
+    """Folders use only what their rule files allow."""
     policy = repo.load_policy(context.root)
     findings = [*_specs(policy, context.root), *_loops(policy)]
     findings += _source_files(policy, context.root)

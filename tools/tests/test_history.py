@@ -1,3 +1,5 @@
+"""Test-first and weakened-test checks."""
+
 from pathlib import Path
 
 import pytest

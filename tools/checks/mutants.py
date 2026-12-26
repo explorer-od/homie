@@ -9,6 +9,7 @@ REPORT = "mutants/mutmut-cicd-stats.json"
 
 
 def judge(root: Path) -> int:
+    """Decide whether enough deliberate bugs were caught."""
     path = root / REPORT
     counts: dict[str, int] = json.loads(path.read_text()) if path.is_file() else {}
     tried = counts.get("total", 0) - counts.get("skipped", 0)
