@@ -34,6 +34,7 @@ class WrittenModel(BaseLlm):
     turns: int = 0
     calls: int = 1
     seen: list[str] = Field(default_factory=list[str])
+    instructions: list[str] = Field(default_factory=list[str])
 
     @override
     async def generate_content_async(
@@ -42,6 +43,7 @@ class WrittenModel(BaseLlm):
         """Answer the way the mode says."""
         del stream
         self.turns += 1
+        self.instructions.append(llm_request.config.model_dump_json(include={"system_instruction"}))
         self.seen.append(str(llm_request.contents[0].parts))
         if self.mode == "breaks":
             raise RuntimeError(SAID)
