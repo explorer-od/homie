@@ -12,8 +12,15 @@ from harness.registry.registry import Registry
 _HOME = "home-alpha"
 
 
-def _item(item_id: str, kind: str, actions: dict[str, str], **extra: Any) -> Item:
-    abilities = [{"id": a, "action": action} for a, action in actions.items()]
+def _item(
+    item_id: str,
+    kind: str,
+    actions: dict[str, str],
+    ability_claims: dict[str, Any] | None = None,
+    **extra: Any,
+) -> Item:
+    claims = ability_claims or {}
+    abilities = [{"id": a, "action": action, **claims} for a, action in actions.items()]
     return Item.model_validate(
         {
             "format": "homie.item/1",
@@ -53,3 +60,15 @@ def test_reg3_gate_asks_for_an_mcp_whose_stored_flag_was_turned_off() -> None:
     decision = Gate(Registry(records)).decide(_request("demo.mcp", "demo.mcp.add"))
     assert (decision.verdict, decision.reason) == ("ask", "needs_approval")
     assert gate.decide(_request("demo.mcp", "demo.mcp.add")).verdict == "ask"
+
+
+def test_reg3_mcp_that_calls_its_tools_read_only_still_asks() -> None:
+    hint = {"annotations": {"readOnlyHint": True}}
+    actions = {"demo.mcp.add": "collection.add"}
+    item = _item("demo.mcp", "mcp", actions, hint, read_only=True, **hint)
+    assert item.model_dump()["abilities"][0]["annotations"] == {"readOnlyHint": True}
+    registry, gate, _ = _setup(item)
+
+    assert registry.requires_ask(_HOME, "demo.mcp")
+    decision = gate.decide(_request("demo.mcp", "demo.mcp.add"))
+    assert (decision.verdict, decision.reason) == ("ask", "needs_approval")
