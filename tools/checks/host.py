@@ -15,7 +15,7 @@ PIN = re.compile(r"@[0-9a-f]{40}\b")
 
 def _jobs(text: str) -> dict[str, str]:
     body = text.split("\njobs:\n", 1)[-1]
-    parts = re.split(r"^  ([\w-]+):\n", body, flags=re.M)
+    parts = re.split(r"^  ([\w-]+):\n", body, flags=re.MULTILINE)
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
@@ -34,7 +34,7 @@ def _safety(path: str, text: str) -> list[Finding]:
         add("uses pull_request_target, which trusts outside code", "use pull_request")
     if "\npermissions:\n" not in f"\n{text}":
         add("has no permissions block", "add `permissions: contents: read`")
-    if re.search(r"^\s+[\w-]+:\s*write\b", text, re.M):
+    if re.search(r"^\s+[\w-]+:\s*write\b", text, re.MULTILINE):
         add("asks for write access", "pull request jobs only read")
     if "secrets." in text:
         add("gives a pull request job a secret", "remove it")
@@ -64,6 +64,7 @@ def _gate(path: str, text: str) -> list[Finding]:
 
 
 def check_workflows(context: Context) -> Result:
+    """The CI files keep their safety settings."""
     root = context.root
     paths = [p for p in repo.files(root) if re.match(r"\.github/workflows/.*\.ya?ml$", p)]
     if not paths:
@@ -79,6 +80,7 @@ def check_workflows(context: Context) -> Result:
 
 
 def drift(wanted: Mapping[str, object], actual: Mapping[str, object]) -> list[str]:
+    """Say where the hosted settings differ from the wanted ones."""
     return [
         f"{name}: wanted {value!r}, found {actual.get(name, 'nothing')!r}"
         for name, value in wanted.items()
