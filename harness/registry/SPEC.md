@@ -47,6 +47,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|
 | An item file has something unknown in it | Reject it and say which line |
 | A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the index that lists it, and the index is rewritten only when the set of items changes |
+| Two registries on the same store change items at the same time | Neither loses the other's change. Nothing is kept in memory: every call reads what is stored, and each change reads the stored index and writes the merged result while holding one lock that every registry in the process shares |
 
 ## Testing
 
