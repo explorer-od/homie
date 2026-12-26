@@ -18,13 +18,37 @@ class _ListWords:
     more: str
     one: str
     many: str
+    on_screen: str
 
 
 _LIST_WORDS = {
-    "en": _ListWords(joiner="and", more="{n} more", one="1 item.", many="{n} items."),
-    "hi": _ListWords(joiner="और", more="{n} अन्य", one="1 चीज़.", many="{n} चीज़ें."),
-    "mr": _ListWords(joiner="आणि", more="आणखी {n}", one="1 गोष्ट.", many="{n} गोष्टी."),
+    "en": _ListWords(
+        joiner="and",
+        more="{n} more",
+        one="1 item.",
+        many="{n} items.",
+        on_screen="Shown on screen.",
+    ),
+    "hi": _ListWords(
+        joiner="और",
+        more="{n} अन्य",
+        one="1 चीज़.",
+        many="{n} चीज़ें.",
+        on_screen="स्क्रीन पर दिखाया गया है.",
+    ),
+    "mr": _ListWords(
+        joiner="आणि",
+        more="आणखी {n}",
+        one="1 गोष्ट.",
+        many="{n} गोष्टी.",
+        on_screen="स्क्रीनवर दाखवले आहे.",
+    ),
 }
+
+
+def _words_for(language: str) -> _ListWords:
+    """Wording for a language tag; a regional tag uses its language, others English."""
+    return _LIST_WORDS.get(language.split("-", maxsplit=1)[0], _LIST_WORDS["en"])
 
 
 @dataclass(frozen=True)
@@ -68,7 +92,7 @@ def _listing(lines: list[str], named: int, words: _ListWords) -> str:
 
 def _spoken_list(spoken: str, lines: list[str], language: str) -> str:
     """Append a bounded reading of the list that fits the spoken limit."""
-    words = _LIST_WORDS.get(language.split("-", maxsplit=1)[0], _LIST_WORDS["en"])
+    words = _words_for(language)
     for named in range(min(len(lines), SPOKEN_LIST_LIMIT), 0, -1):
         text = f"{spoken} {_listing(lines, named, words)}".strip()
         if len(text) <= SPOKEN_MAX:
@@ -114,7 +138,7 @@ def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
     shown = normalized.shown if has_screen else ""
     lines = list(normalized.lines) if has_screen else []
     if has_screen and len(lines) > LONG_LIST_LIMIT:
-        spoken = "Shown on screen." if has_speaker else ""
+        spoken = _words_for(normalized.language).on_screen if has_speaker else ""
     if has_speaker and not has_screen and normalized.lines:
         spoken = _spoken_list(spoken, list(normalized.lines), normalized.language)
     signal: Signal = _signal_for(normalized) if has_signal else "none"

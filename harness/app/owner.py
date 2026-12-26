@@ -1,0 +1,68 @@
+"""What the owner sets up from the command line: the main key and the items of a home."""
+
+import argparse
+import json
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from contracts.generated.homie_item_1 import Item
+from harness.app.keys import ConfigError, create_key_file
+from harness.registry.registry import Registry
+
+
+def set_up(env: Mapping[str, str]) -> None:
+    """Make the main key file if it isn't there yet."""
+    path = env.get("HOMIE_MASTER_KEY_FILE", "").strip()
+    if not path:
+        raise ConfigError("HOMIE_MASTER_KEY_FILE must say where the key goes")
+    if create_key_file(Path(path)):
+        sys.stdout.write(
+            f"Made a new main key at {path}. Keep a copy somewhere else: "
+            "without it the stored data cannot be read.\n"
+        )
+    else:
+        sys.stdout.write(f"A main key already exists at {path}. It was not changed.\n")
+
+
+def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
+    """Install and switch on for this home what the owner's settings name (REG-1)."""
+    for path in paths:
+        try:
+            item = Item.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
+        registry.install(home_id, item)
+        registry.switch_on(home_id, item.id)
+
+
+def _read_item(parser: argparse.ArgumentParser, raw_path: str) -> Item:
+    """Read and check an item file, refusing it by name without echoing its contents."""
+    try:
+        text = Path(raw_path).read_text(encoding="utf-8")
+    except OSError:
+        parser.error(f"--install: cannot read {raw_path}")
+    try:
+        return Item.model_validate(json.loads(text))
+    except ValueError:
+        parser.error(f"--install: not a homie.item/1 item: {raw_path}")
+
+
+def owner_change(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, registry: Registry, home: str
+) -> None:
+    """Install an item switched off (REG-1) and/or switch one on, for one home."""
+    if args.issue_codes:
+        parser.error("--install or --switch-on runs on its own; start the server separately")
+    home_id = str(args.home).strip() or home
+    if not home_id:
+        parser.error("--home is needed for --install and --switch-on (or HOMIE_BOOTSTRAP_HOME)")
+    if args.install:
+        item = _read_item(parser, args.install)
+        registry.install(home_id, item)
+        sys.stdout.write(f"INSTALLED home={home_id} item={item.id} state=off\n")
+    if args.switch_on:
+        if not registry.switch_on(home_id, args.switch_on):
+            parser.error(f"--switch-on: no item {args.switch_on} is installed in home {home_id}")
+        sys.stdout.write(f"SWITCHED_ON home={home_id} item={args.switch_on}\n")
+    sys.stdout.flush()

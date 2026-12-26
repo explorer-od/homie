@@ -71,9 +71,14 @@ class StandInPatch:
         self.working_parts = [p for p in self.working_parts if p != part]
 
     def restore_part(self, part: Part) -> None:
-        """Mark the part as working again, listing it once."""
-        if part not in self.working_parts:
-            self.working_parts.append(part)
+        """Mark one of the preset's parts as working again, listed once in preset order.
+
+        A part the preset never had is refused, so a hello never advertises it.
+        """
+        parts = PRESETS[self.preset]
+        if part not in parts:
+            raise ValueError(f"{self.preset} has no {part}")
+        self.working_parts = [p for p in parts if p == part or p in self.working_parts]
 
     def disconnect(self) -> None:
         """Drop the connection and let go of the talk control."""
