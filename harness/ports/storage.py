@@ -122,7 +122,11 @@ class StorePort(Protocol):
     write as its outcome: the given detail followed by ``audit_detail``'s result. A receipt
     repeated with other words or another collection than it first carried raises
     ``ReceiptConflictError``; a later edit of the entry does not change what a repeat is
-    compared with. After ``erase_home`` adding, editing, settings and log writes to that home
+    compared with. An undo keeps the receipt and the words first sent with it: the same
+    request delivered again after its undo adds nothing and answers ``added=False`` with an
+    empty ``entry_id`` (its log line says ``undone``), other words under that receipt still
+    raise ``ReceiptConflictError``, and only a request with a fresh receipt adds the words
+    again. After ``erase_home`` adding, editing, settings and log writes to that home
     raise ``HomeErasedError``, undo answers ``missing``, deleting a setting answers ``False``,
     and nothing of the home can be read back.
     """
@@ -248,8 +252,12 @@ class FakeStore:
         bucket = self._entries.setdefault(home_id, [])
         firsts = self._first.setdefault(home_id, {})
         first = firsts.get(request.receipt_id)
-        if first is not None and not same_request(first[0], first[1], request):
-            raise ReceiptConflictError("receipt already used for another entry")
+        if first is not None:
+            if not same_request(first[0], first[1], request):
+                raise ReceiptConflictError("receipt already used for another entry")
+            if all(entry.receipt_id != request.receipt_id for entry in bucket):
+                self._audit(home_id, request.audit_event, "undone", request.now_s)
+                return WriteOutcome(added=False, entry_id="", receipt_id=request.receipt_id)
         for existing in bucket:
             repeat = existing.receipt_id == request.receipt_id
             if repeat or (request.dedupe and same_words(existing, request)):
@@ -335,7 +343,6 @@ class FakeStore:
                 outcome = UndoOutcome(undone=False, reason="changed")
                 break
             bucket.pop(idx)
-            self._first.get(home_id, {}).pop(entry.receipt_id, None)
             outcome = UndoOutcome(undone=True, reason="removed")
             break
         if home_id not in self._erased:
