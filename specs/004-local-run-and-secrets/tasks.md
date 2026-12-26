@@ -23,3 +23,7 @@ The Docker files have no automatic test. They were tried by hand on a Mac.
 The data is in a Docker volume because SQLite's shared memory file crashed the server (exit 135) on a folder shared
 from a Mac. Three of three stress runs crashed there, and none of three on a volume. This fits
 [0010](../../docs/decisions/0010-container-first.md), which asks for an attached disk and never a share.
+
+`./check deep` ran to the end in Docker and failed: 72% of planted mistakes caught, 90% needed (2,446 of 3,378, plus one
+that timed out). It tests only `tools/`, which this task doesn't change. [000](../000-foundation/tasks.md) already
+records that it fails until those tests improve.
