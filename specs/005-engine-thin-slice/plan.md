@@ -18,16 +18,6 @@ and tie the job to one engine.
 The job coordinator lives in harness/runner, which may already use records, registry and the gate. The boundary map
 does not change. The engine and tool ports live in harness/ports. ADK and MCP each live in one adapter.
 
-## Confirming a tool's facts (R5)
-The owner confirms them by switching the item on, and T05 makes that step print each tool ability with its facts. The
-trusted copy is the installed item: the registry switches a changed item off (REG-2), so a new version with another
-receiver is not offered until it is switched on again, after a restart too. An ability with a fact missing is asked
-about every time. Nothing is carried over from an earlier version.
-
-## Acceptance of 0017
-The owner approved trying this direction with spec 005. [0017](../../docs/decisions/0017-engine.md) stays proposed
-until its evidence, a second engine and the restart proof, is in.
-
 ## Order
 T01 formats, T02 ports, T03 gate, T04 runner, T05 app, T06 MCP, T07 ADK, T08 trial. One at a time.
 
