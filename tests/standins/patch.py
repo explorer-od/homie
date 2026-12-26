@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Iterable, Sequence
-from typing import Literal, TextIO, cast, get_args
+from typing import Literal, TextIO
 
 import aiohttp
 
@@ -15,6 +15,7 @@ from contracts.generated.homie_request_1 import Request
 
 Part = Literal["mic", "speaker", "screen", "light", "button", "buzzer"]
 Language = Literal["en", "mr", "hi"]
+LANGUAGES: tuple[Language, ...] = ("en", "mr", "hi")
 HTTP_OK = 200
 
 PRESETS: dict[str, tuple[Part, ...]] = {
@@ -189,9 +190,9 @@ async def run_standin_cli_async(
     parser.add_argument("preset", choices=sorted(PRESETS))
     parser.add_argument("--url", required=True)
     parser.add_argument("--code", required=True)
-    parser.add_argument("--language", choices=get_args(Language), default="en")
+    parser.add_argument("--language", choices=LANGUAGES, default="en")
     args = parser.parse_args(list(argv))
-    patch = StandInPatch(str(args.preset), language=cast("Language", args.language))
+    patch = StandInPatch(str(args.preset), language=args.language)
     async with aiohttp.ClientSession() as session:
         await patch.pair_http(str(args.url), str(args.code), session=session)
         for idx, raw_line in enumerate(lines, start=1):

@@ -115,6 +115,41 @@ def test_app1_setup_without_a_key_file_setting_is_refused() -> None:
         run_cli(["--setup"], {})
 
 
+def test_app1_a_wrong_key_stops_the_start_before_a_code_is_issued(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": KEY}
+    run_cli(["--issue-code", "home-a"], env, serve=lambda *_a, **_k: None)
+    capsys.readouterr()
+    served: list[bool] = []
+
+    with pytest.raises(ConfigError, match="does not open"):
+        run_cli(
+            ["--issue-code", "home-a"],
+            {**env, "HOMIE_MASTER_KEY": OTHER},
+            serve=lambda *_a, **_k: served.append(True),
+        )
+
+    assert served == []
+    assert "PAIRING_CODE" not in capsys.readouterr().out
+
+
+def test_app1_a_wrong_key_on_data_with_no_mark_does_not_lock_the_right_key_out(
+    tmp_path: Path,
+) -> None:
+    env = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": KEY}
+    door = HomieRuntime(load_settings(env)).front_door
+    code = door.issue_code("home-a")
+    door.pair(Pair(format="homie.pair/1", code=code, label="p-a", parts=["mic"]), source="test")
+
+    with pytest.raises(ConfigError, match="HOMIE_MASTER_KEY"):
+        run_cli([], {**env, "HOMIE_MASTER_KEY": OTHER}, serve=_keep([]))
+    apps: list[Any] = []
+    run_cli([], env, serve=_keep(apps))
+
+    assert len(apps) == 1
+
+
 def test_app1_the_environment_wins_over_the_settings_file(tmp_path: Path) -> None:
     config = tmp_path / "homie.toml"
     config.write_text(
@@ -173,6 +208,23 @@ def test_app1_a_wrong_number_of_codes_is_refused(tmp_path: Path, count: str) -> 
 
     with pytest.raises(ConfigError, match="--codes"):
         run_cli(["--issue-code", "home-a", "--codes", count], env, serve=lambda *_a, **_k: None)
+
+
+def test_app1_a_missing_settings_file_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="HOMIE_CONFIG_FILE"):
+        load_settings({"HOMIE_CONFIG_FILE": str(tmp_path / "none.toml"), "HOMIE_MASTER_KEY": KEY})
+
+
+@pytest.mark.parametrize("value", ["/nowhere/item.json", "BROKEN"])
+def test_app1_an_item_that_cannot_be_read_stops_the_start(tmp_path: Path, value: str) -> None:
+    if value == "BROKEN":
+        broken = tmp_path / "item.json"
+        broken.write_text(json.dumps({"id": "x"}), encoding="utf-8")
+        value = str(broken)
+    env = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": KEY, "HOMIE_SWITCH_ON": value}
+
+    with pytest.raises(ConfigError, match="HOMIE_SWITCH_ON"):
+        run_cli(["--issue-code", "home-a"], env, serve=_keep([]))
 
 
 def test_app1_something_that_is_not_a_file_is_refused_unread(tmp_path: Path) -> None:

@@ -51,6 +51,14 @@ Anything not listed is refused by the boundary check. To add a line, change this
   - Without `--home`, `HOMIE_BOOTSTRAP_HOME` names the home. A file that cannot be read, a file that is not an item, an item id that is not installed in that home, no home, or mixing these with `--issue-code` stops with an error naming the option and a non-zero exit. Errors never repeat the file's contents.
 - `python -m harness.app --issue-code HOME` starts the server and prints one `PAIRING_CODE home=HOME code=...` line per `--issue-code`; it may be given more than once, for more patches or homes. The journey in `tests/journeys/test_shampoo.py` sets up both homes and starts the server only through these commands.
 
+## Settings and keys
+
+- A key file that is missing, readable by others, weak, an example or inside the data folder stops the start. So does a key the stored data was not written with. No message shows the key.
+- Settings come from defaults, then the settings file, then the environment. A secret is never read from the settings file.
+- The start command alone gives a home that works, with the items the owner's settings switch on.
+- `--codes N` prints N pairing codes for each home named. `--setup` makes the key file and stops.
+- The stored data is opened before the key's mark is first recorded, so a wrong key can't lock out the right one.
+
 ## Testing
 
 Start it for real in each setup.
