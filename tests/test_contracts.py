@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from contracts.generated.homie_answer_1 import Answer
+from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
@@ -24,6 +25,7 @@ MODELS: dict[str, Any] = {
     "homie.request.1": Request,
     "homie.answer.1": Answer,
     "homie.item.1": Item,
+    "homie.approval.1": Approval,
 }
 
 INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1")
@@ -43,6 +45,9 @@ MIN_INVALID = 3
 
 # Exact (field_name, expected_error_type_prefix) for every invalid-<reason>.json sample.
 EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
+    "invalid-bad-decision": ("decision", "literal_error"),
+    "invalid-missing-details": ("details", "missing"),
+    "invalid-negative-expiry": ("expires_at", "greater_than_equal"),
     "invalid-missing-code": ("code", "missing"),
     "invalid-wrong-format": ("format", "literal_error"),
     "invalid-empty-parts": ("parts", "too_short"),

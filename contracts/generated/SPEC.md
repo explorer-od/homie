@@ -7,7 +7,7 @@ Types made from the schemas for each language.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (first slice: five formats) |
+| State | Built (six formats) |
 
 The rules of [contracts](../SPEC.md) apply here too.
 
