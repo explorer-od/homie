@@ -18,6 +18,7 @@ Only accepted rows govern an implementation. Each key names a technical question
 | [0012](0012-simple-extensions.md) | Three ways to extend Homie: steps, a guide or an MCP server | proposed | items.isolation | 0006 | - |
 | [0013](0013-licence.md) | Apache-2.0 for software, CERN-OHL-P for hardware | proposed | project.licence | - | - |
 | [0014](0014-gcp-first.md) | Google Cloud first, movable to any cloud | proposed | cloud.provider | - | - |
+| [0017](0017-engine.md) | One replaceable engine runs the loop, and Homie controls every call | proposed | harness.orchestration | - | - |
 
 ## How to use the register
 
