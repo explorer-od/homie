@@ -306,3 +306,29 @@ def test_gate7_identical_inputs_give_identical_decision() -> None:
     assert first == second
     assert first.decision_id
     assert first.decision_id != second.decision_id
+
+
+def test_gate6_decision_names_the_item_version_it_reviewed() -> None:
+    registry, gate = _setup()
+    first_digest = registry.install("home-alpha", _item("demo.list"))
+    registry.switch_on("home-alpha", "demo.list")
+    digest = gate_mod.compute_payload_digest("demo.list", "demo.list.act", "x")
+    req = GateRequest(
+        "home-alpha",
+        ("mic",),
+        "demo.list",
+        "demo.list.act",
+        digest,
+        100.0,
+        private=False,
+        after_outside_text=False,
+    )
+    first = gate.decide(req)
+    assert first.item_digest == first_digest
+    # A replacement switched on gets decisions that name its own version, not the old one.
+    changed = _item("demo.list").model_copy(update={"version": "1.0.1"})
+    second_digest = registry.install("home-alpha", changed)
+    registry.switch_on("home-alpha", "demo.list")
+    second = gate.decide(req)
+    assert second_digest != first_digest
+    assert second.item_digest == second_digest

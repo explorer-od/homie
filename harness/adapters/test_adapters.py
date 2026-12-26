@@ -57,12 +57,29 @@ def test_adp1_a_repeat_after_an_edit_is_the_same_request(tmp_path: Path) -> None
     assert store.append_entry("home-1", by_words_now, deadline_s=2.0).entry_id == made.entry_id
     by_first_words = AppendRequest("c1", "milk", dedupe=True, receipt_id="r-m3", now_s=14.0)
     assert store.append_entry("home-1", by_first_words, deadline_s=2.0).added
-    # An undone receipt keeps no first words, and an erased home keeps none either.
+    # An undone receipt keeps its first words, and an erased home keeps none.
     assert store.undo_entry("home-1", "r-m3", now_s=15.0, max_age_s=600.0, deadline_s=2.0).undone
     reused = AppendRequest("c1", "bread", dedupe=False, receipt_id="r-m3", now_s=16.0)
-    assert store.append_entry("home-1", reused, deadline_s=2.0).added
+    with pytest.raises(ReceiptConflictError):
+        store.append_entry("home-1", reused, deadline_s=2.0)
     assert store.erase_home("home-1", deadline_s=2.0)
     assert not store.db_path("home-1").exists()
+
+
+def test_adp1_a_request_replayed_after_its_undo_adds_nothing_after_a_restart(
+    tmp_path: Path,
+) -> None:
+    store = SqlCipherStore(tmp_path, MASTER_A)
+    first = AppendRequest("c1", "milk", dedupe=True, receipt_id="r-1", now_s=10.0)
+    assert store.append_entry("home-1", first, deadline_s=2.0).added
+    assert store.undo_entry("home-1", "r-1", now_s=11.0, max_age_s=600.0, deadline_s=2.0).undone
+    for at_work in (store, SqlCipherStore(tmp_path, MASTER_A)):
+        replay = at_work.append_entry("home-1", first, deadline_s=2.0)
+        assert (replay.added, replay.entry_id, replay.receipt_id) == (False, "", "r-1")
+        assert at_work.list_entries("home-1", "c1", deadline_s=2.0) == []
+        again = at_work.undo_entry("home-1", "r-1", now_s=12.0, max_age_s=600.0, deadline_s=2.0)
+        assert again.reason == "missing"
+    assert store.erase_home("home-1", deadline_s=2.0)
 
 
 def test_adp2_keys_never_appear_in_error_or_disk_files(tmp_path: Path) -> None:

@@ -49,6 +49,8 @@ class GateDecision:
     payload_digest: str
     decided_at: float
     decision_id: str = field(default="", compare=False)
+    # The installed item the gate reviewed; a decision without one is refused by the runner.
+    item_digest: str = ""
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,7 @@ class Gate:
             payload_digest=req.payload_digest,
             decided_at=req.now_s,
             decision_id=f"dec-{secrets.token_hex(8)}",
+            item_digest=self._registry.digest(req.home_id, req.item_id),
         )
 
     def _consume_approval(self, req: GateRequest) -> bool:
