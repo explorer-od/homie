@@ -136,3 +136,21 @@ def test_tol1_the_checked_out_branch_wins_over_the_runner(
 
     git(tmp_path, "checkout", "-q", "--detach")
     assert "009/T01-none: no spec" in scope(tmp_path, rev)
+
+
+ADK = '"google-adk==1.0"'
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from google.adk.agents import LlmAgent",
+        "import google.adk",
+        "from google.genai import types",
+        "from google import genai",
+    ],
+)
+def test_tol1_a_declared_package_may_be_imported_by_its_own_name(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, ADK, {"gate/a.py": f"{line}\n"})
+
+    assert security(tmp_path) == ""
