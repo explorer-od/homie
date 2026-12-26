@@ -21,9 +21,12 @@ Use the [change table](docs/HOW-WE-WORK.md#test-first). Red and green apply to n
 2. **Green.** Write the least code that passes. Commit as `green: …`.
 3. **Tidy.** Clean up while everything stays green. Commit as `tidy: …`.
 4. Run `./check fast` after each step and `./check` before you open a pull request.
+5. If behaviour changed, update the folder's `SPEC.md` in the same change.
+6. **Test every change on a computer before you push it.** Passing checks are not enough. Start the real thing by the
+   command a person would use, never only through a test's own set-up, and try what should work, what should be
+   refused and what breaks. Use the project's Docker setup where it exists. Name anything you couldn't run, and why.
 
 Write code and tests to [one shared style](docs/STYLE.md), and cover each scenario there that applies.
-5. If behaviour changed, update the folder's `SPEC.md` in the same change.
 
 ## Never
 
@@ -42,6 +45,12 @@ Write code and tests to [one shared style](docs/STYLE.md), and cover each scenar
 ## Keep people informed
 
 Follow [Working with people](docs/HOW-WE-WORK.md#working-with-people). Lead with the household impact and actual status. Link the relevant diagram and evidence. Use the [update format](specs/_templates/update.md) in the existing handoff or review. One coordinator reports a shared result, open disagreements and decisions needed. Update the [task record](specs/README.md) when work starts, stalls, needs a decision, resumes or merges. Never maintain a second board. Only edit the walkthroughs when the illustrated design changes. In the parent workspace run `python3 docs/architecture/build_working_model.py` after recording progress if no watcher is running. Never put private handoffs in the handbook. Never describe planned behavior as deployed.
+
+## The owner's standing instructions
+
+Read and follow [the owner's instructions](docs/HOW-WE-WORK.md#standing-instructions-from-the-owner). In short: one
+question at a time with choices; ask before Docker; push only what passed there; small pull requests in a stack;
+label each **review: pending**; a different agent reviews.
 
 ## Challenge and clarify
 
