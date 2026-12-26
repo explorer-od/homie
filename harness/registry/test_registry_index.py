@@ -157,8 +157,12 @@ def _collection_version_homes(store: FakeStore) -> None:
 
 
 _ALPHA_IDS = ["on.skill", "off.mcp", "gone.skill", "new.skill"]
-_ALPHA_BEFORE = [("on.skill", True, True), ("off.mcp", True, False)]
-_ALPHA_BEFORE += [("gone.skill", False, False), ("new.skill", False, False)]
+_ALPHA_BEFORE = [
+    ("on.skill", True, True),
+    ("off.mcp", True, False),
+    ("gone.skill", False, False),
+    ("new.skill", False, False),
+]
 
 
 def test_reg4_items_the_collection_version_listed_stay_and_move_into_the_index() -> None:
