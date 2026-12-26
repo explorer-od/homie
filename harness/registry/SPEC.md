@@ -46,8 +46,10 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | An item file has something unknown in it | Reject it and say which line |
-| A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the index that lists it, and the index is rewritten only when the set of items changes |
-| Two registries on the same store change items at the same time | Neither loses the other's change. Nothing is kept in memory: every call reads what is stored, and each change reads the stored index and writes the merged result while holding one lock that every registry in the process shares |
+| A save fails part-way through installing, switching or removing | Raise the error and change nothing, in memory or after a restart. Each change takes effect in one write: a new item’s record is written before the index lists it, a removal is one write of the index, and a switch is one write of its own |
+| Two registries, in one process or in two, change the same home’s items at the same time | Neither loses the other’s change. Nothing is kept in memory: every call reads what is stored. The home’s items are listed in one index, written only over the value that change read (`put_kv_if`); a change that finds another wrote first reads again and merges itself in. A switch names the install it was set for, so it never carries over to a later install of the item. No registry call touches a records collection, so no item can see or change the list, and none writes a log line |
+| Other registries win every one of 20 tries in a row | Stop with `RegistryBusyError` (a storage error) and change nothing |
+| Items were stored by an earlier version: one plain index, or one entry per install in a collection no item can name | They stay installed, switched as they were. That collection is read only while the home has no index and its log shows that version wrote it, and never written; the first install or removal in the home writes the index with every item listed |
 
 ## Testing
 

@@ -13,7 +13,14 @@ from harness.ports.errors import (
     ReceiptConflictError,
 )
 from harness.ports.patch_link import PatchLinkPort
-from harness.ports.storage import AppendRequest, EditRequest, StorePort, UndoRequest
+from harness.ports.storage import (
+    AppendRequest,
+    EditRequest,
+    PutIfRequest,
+    StorePort,
+    UndoRequest,
+    WriteOutcome,
+)
 
 TEN_MIN_S = 600.0
 
@@ -185,8 +192,81 @@ def _check_replay_after_undo(store: StorePort) -> None:
     ]
 
 
+def _append_or_fail(store: StorePort, home_id: str, request: AppendRequest) -> WriteOutcome:
+    try:
+        return store.append_entry(home_id, request, deadline_s=1.0)
+    except ReceiptConflictError:
+        pytest.fail(f"{home_id} refused receipt {request.receipt_id} used by another home")
+
+
+def _check_replay_after_undo_in_two_homes(store: StorePort) -> None:
+    """One receipt id in two homes is two requests: an undo and its replay stay in one home."""
+    milk = AppendRequest(
+        "col-1", "milk", dedupe=True, receipt_id="r-s1", now_s=500.0, audit_event=("add", "c5")
+    )
+    soap = AppendRequest(
+        "col-1", "soap", dedupe=True, receipt_id="r-s1", now_s=501.0, audit_event=("add", "c6")
+    )
+    assert _append_or_fail(store, "home-5", milk).added
+    made = _append_or_fail(store, "home-6", soap)
+    assert made.added
+    undo = UndoRequest("r-s1", now_s=502.0, max_age_s=TEN_MIN_S, audit_event=("undo", "c5"))
+    assert store.undo_request("home-5", undo, deadline_s=1.0).undone
+    assert _values(store, "home-6", "col-1") == ["soap"]
+    replay_5 = _append_or_fail(store, "home-5", milk)
+    assert replay_5 == WriteOutcome(added=False, entry_id="", receipt_id="r-s1")
+    replay_6 = _append_or_fail(store, "home-6", soap)
+    assert replay_6 == WriteOutcome(added=False, entry_id=made.entry_id, receipt_id="r-s1")
+    assert _values(store, "home-5", "col-1") == []
+    assert _values(store, "home-6", "col-1") == ["soap"]
+    assert _log(store, "home-5") == [
+        ("add", "c5 result=added"),
+        ("undo", "c5 result=removed"),
+        ("add", "c5 result=undone"),
+    ]
+    assert _log(store, "home-6") == [
+        ("add", "c6 result=added"),
+        ("add", "c6 result=existing"),
+    ]
+
+
+def _check_conditional_put(store: StorePort) -> None:
+    """A setting is written only over the value the writer read, in its own home only."""
+
+    def put(home_id: str, expected: str | None, value: str, namespace: str = "ns") -> bool:
+        request = PutIfRequest(namespace, "index", expected=expected, value=value)
+        return store.put_kv_if(home_id, request, deadline_s=1.0)
+
+    def now(home_id: str, namespace: str = "ns") -> str | None:
+        return store.get_kv(home_id, namespace, "index", deadline_s=1.0)
+
+    assert put("home-7", None, "a"), "a first write over no value was refused"
+    assert now("home-7") == "a"
+    for stale in (None, "", "b"):
+        assert not put("home-7", stale, "lost"), f"a write over {stale!r} replaced 'a'"
+    assert not put("home-7", "a", "lost", namespace="ns-2")
+    assert not put("home-7", "", "lost", namespace="ns-2")
+    assert now("home-7", "ns-2") is None
+    assert not put("home-8", "a", "lost")
+    assert now("home-8") is None
+    assert put("home-8", None, "b")
+    assert put("home-7", "a", "c")
+    assert (now("home-7"), now("home-8")) == ("c", "b")
+    for bad_deadline in (0.0, -1.0):
+        with pytest.raises(PortTimeoutError):
+            store.put_kv_if(
+                "home-7", PutIfRequest("ns", "index", "c", "d"), deadline_s=bad_deadline
+            )
+    assert now("home-7") == "c"
+    # home-1 is erased by now: neither a first value nor a change goes in.
+    for expected in (None, "v1"):
+        with pytest.raises(HomeErasedError):
+            put("home-1", expected, "late")
+    assert now("home-1") is None
+
+
 def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
-    """Verify multi-home storage, dedupe, undo, KV, deadlines, erase, and audit logs."""
+    """Verify multi-home storage, dedupe, undo, KV and conditional KV, deadlines, erase, logs."""
     store = make_store()
     _check_entries_and_isolation(store)
     _check_edit_and_undo(store)
@@ -204,7 +284,9 @@ def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
         with pytest.raises(PortTimeoutError):
             store.list_entries("home-1", "col-1", deadline_s=bad_deadline)
     _check_replay_after_undo(store)
+    _check_replay_after_undo_in_two_homes(store)
     _check_erase(store)
+    _check_conditional_put(store)
 
 
 def run_clock_contract_tests(make_clock: Callable[[], ClockPort]) -> None:
