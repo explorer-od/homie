@@ -72,3 +72,17 @@ def test_reg3_mcp_that_calls_its_tools_read_only_still_asks() -> None:
     assert registry.requires_ask(_HOME, "demo.mcp")
     decision = gate.decide(_request("demo.mcp", "demo.mcp.add"))
     assert (decision.verdict, decision.reason) == ("ask", "needs_approval")
+
+
+def test_gate3_one_shared_answer_reads_at_a_shared_patch_but_never_at_a_personal_one() -> None:
+    _, gate, _ = _setup(_item("demo.read", "skill", {"demo.read.act": "collection.list"}))
+    one_answer = {"private": True, "shared_this_answer": True}
+
+    shared = gate.decide(_request("demo.read", "demo.read.act", **one_answer))
+    assert (shared.verdict, shared.reason) == ("yes", "allowed")
+
+    not_shared = gate.decide(_request("demo.read", "demo.read.act", private=True))
+    assert (not_shared.verdict, not_shared.reason) == ("no", "private_to_phone")
+    for answer in ({"private": True}, one_answer):
+        personal = gate.decide(_request("demo.read", "demo.read.act", patch_shared=False, **answer))
+        assert (personal.verdict, personal.reason) == ("no", "private_to_phone")
