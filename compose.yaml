@@ -44,6 +44,8 @@ services:
     image: homie-server
     build: {context: ., target: server}
     read_only: true
+    mem_limit: 512m
+    pids_limit: 256
     command: [--codes, "4"]
     environment:
       HOMIE_MASTER_KEY_FILE: /run/secrets/master_key

@@ -5,7 +5,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
@@ -34,6 +34,8 @@ FILE_KEYS = (
     "switch_on",
     *ENGINE_KEYS,
 )
+KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
+AMOUNT_KEYS = ("engine_price_in", "engine_price_out", "engine_day_cost", "engine_total_cost")
 MIN_PORT = 1
 MAX_PORT = 65535
 MIN_MASTER_KEY_LEN = 16
@@ -50,6 +52,8 @@ class Settings:
     mode: Literal["home", "cloud"] = "home"
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
+    # The homes a start names, so a key can be proved on a folder with no key mark.
+    named_homes: tuple[str, ...] = ()
     engine: EngineSettings = field(default_factory=EngineSettings)
 
 
@@ -65,7 +69,33 @@ def _from_file(env: Mapping[str, str]) -> dict[str, str]:
     for key in sorted(found):
         if key not in FILE_KEYS:
             raise ConfigError(f"unknown setting in the settings file: {key}")
-    return {f"HOMIE_{key.upper()}": str(value) for key, value in found.items()}
+    return {f"HOMIE_{key.upper()}": _as_text(key, value) for key, value in found.items()}
+
+
+def _as_text(key: str, value: object) -> str:
+    """One settings file value as the environment would write it, refused if of the wrong type."""
+    if key in AMOUNT_KEYS and type(value) in (int, float):
+        return str(value)
+    if key == "port":
+        if type(value) is int:
+            return str(value)
+        raise ConfigError("port in the settings file must be a whole number")
+    if key == "switch_on" and isinstance(value, list):
+        parts = cast("list[object]", value)
+        if all(isinstance(part, str) and "," not in part for part in parts):
+            return ",".join(cast("list[str]", parts))
+    if isinstance(value, str):
+        return value
+    wanted = "text or a list of texts" if key == "switch_on" else "text"
+    raise ConfigError(f"{key} in the settings file must be {wanted}")
+
+
+def _layered(environment: Mapping[str, str]) -> dict[str, str]:
+    """The settings file under the environment. A key named there replaces the file's."""
+    stored = _from_file(environment)
+    if any(environment.get(name, "").strip() for name in KEY_SOURCES):
+        stored = {name: value for name, value in stored.items() if name not in KEY_SOURCES}
+    return {**stored, **environment}
 
 
 def _master_key(env: Mapping[str, str], data_dir: Path) -> str:
@@ -105,7 +135,7 @@ def load_settings(environment: Mapping[str, str]) -> Settings:
     for key in sorted(environment):
         if key.startswith("HOMIE_") and key not in KNOWN_KEYS:
             raise ConfigError(f"unknown setting: {key}")
-    env = {**_from_file(environment), **environment}
+    env = _layered(environment)
 
     data_dir = _validate_data_dir(env.get("HOMIE_DATA_DIR", "").strip())
     master_key = _master_key(env, data_dir)
