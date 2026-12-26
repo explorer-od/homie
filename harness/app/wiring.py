@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from harness.adapters.mcp_client.client import McpTools
 from harness.app.engine_settings import EngineSettings
 from harness.ports.engine import EnginePort
 from harness.ports.tools import ToolPort
@@ -17,4 +18,5 @@ class EngineLinks:
 
 def build_links(settings: EngineSettings) -> EngineLinks:
     """Build the adapters the settings ask for."""
-    raise NotImplementedError
+    servers = dict(settings.servers)
+    return EngineLinks(tools=McpTools(servers) if servers else None)

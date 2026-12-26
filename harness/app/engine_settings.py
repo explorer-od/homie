@@ -50,6 +50,17 @@ def _needed(env: Mapping[str, str], name: str) -> str:
     return value
 
 
+def _servers(env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
+    """Tool servers, written as name=address and separated by commas."""
+    found: list[tuple[str, str]] = []
+    for part in filter(None, (p.strip() for p in env.get("HOMIE_MCP_SERVERS", "").split(","))):
+        name, _, address = part.partition("=")
+        if not name or not address.startswith(("http://", "https://")):
+            raise ConfigError("HOMIE_MCP_SERVERS must be name=http://address, comma separated")
+        found.append((name, address))
+    return tuple(found)
+
+
 def load_engine(env: Mapping[str, str]) -> EngineSettings:
     """Read the engine's settings, naming any that is wrong or missing."""
     kind = env.get("HOMIE_ENGINE", "off").strip() or "off"
@@ -69,4 +80,4 @@ def load_engine(env: Mapping[str, str]) -> EngineSettings:
         day_cost=_amount(env, "HOMIE_ENGINE_DAY_COST", base.day_cost),
         total_cost=_amount(env, "HOMIE_ENGINE_TOTAL_COST", base.total_cost),
     )
-    return EngineSettings(kind, model, project, config)
+    return EngineSettings(kind, model, project, config, _servers(env))

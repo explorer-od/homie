@@ -29,7 +29,7 @@ from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
 from harness.app.keys import ConfigError, confirm_key
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
-from harness.app.wiring import EngineLinks
+from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -346,7 +346,7 @@ def run_cli(
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     empty = not any(settings.data_dir.iterdir())
-    runtime = HomieRuntime(settings)
+    runtime = HomieRuntime(settings, links=build_links(settings.engine))
     # Look at the stored data first: the mark must never be made from a key that can't open it.
     runtime.check_master_key()
     confirm_key(settings.data_dir, settings.master_key)
