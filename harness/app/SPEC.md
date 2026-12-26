@@ -38,6 +38,16 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | APP-1 | A wrong setting stops the start and names the setting. The first start marks the data folder with the main key before storing anything else, so a later start with another key is refused before it serves, issues a code or writes. | Each setting missing, misspelt and out of range; a main key that does not open the data already stored, before and after the first pairing |
 | APP-2 | Stopping finishes or undoes what was running. | Stop in the middle of each journey |
 
+## The engine, approvals and trial homes
+
+- A request no phrase knows goes to a saved job when `HOMIE_ENGINE` is on (HAR-3). A known phrase never uses the engine. With it off, the answer is `unsupported`.
+- The patch is told a yes is awaited. An approving phone, paired with a code from `--approver-code HOME`, is shown what waits when it says hello, and sends back yes or no. The answer goes to that phone. A patch cannot approve; an approving phone cannot ask for things.
+- Undo takes back the last change of that patch, whether a phrase made it or a job. For a job it takes back every change that can be, and names what stays.
+- An online engine serves only a trial home: a data folder that was empty when `--make-trial` marked it (APP-1). Prices are required so the cost limits work.
+- Settings: `HOMIE_ENGINE` (`off` or `adk`), `HOMIE_ENGINE_MODEL`, `HOMIE_GOOGLE_PROJECT`, `HOMIE_ENGINE_PRICE_IN` and `_OUT` (rupees for a million tokens), `HOMIE_ENGINE_DAY_COST`, `HOMIE_ENGINE_TOTAL_COST`, `HOMIE_ENGINE_PROFILE`.
+- Switching on an item prints, for each tool ability, the facts the owner is accepting.
+- The developer log has job, step, decision, size, cost and time, and no words anyone said.
+
 ## Undo and first run
 
 - Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add, a list read or a late repeat of the patch's own older request never moves it. Receipts are opaque.

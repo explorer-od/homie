@@ -35,7 +35,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
-| DOR-1 | The key alone decides the home and the person. | A valid key with another home’s name in the request |
+| DOR-1 | The key alone decides the home and the person, and whether it may approve. Only a pairing code made for an approver makes one. | A valid key with another home’s name in the request |
 | DOR-2 | A wrong key and an unknown home get the same answer in the same time. | Compare wording and timing |
 | DOR-3 | A removed phone or patch is refused at its next message. | Remove during an open connection |
 | DOR-4 | A pairing code works once and runs out. | Use twice, use late, use from another home |

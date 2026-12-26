@@ -9,6 +9,7 @@ from harness.records.service import RecordsService
 JobStatus = Literal["active", "waiting", "finished"]
 StepStatus = Literal["running", "done", "refused", "failed", "uncertain"]
 JOBS, APPROVALS, PENDING, LAST, SPENT = "jobs", "approvals", "job_pending", "job_last", "job_spent"
+ALL_HOMES, TOTAL = "_system", "total"
 
 
 @dataclass
@@ -142,3 +143,10 @@ class JobStore:
         old_cost, old_seconds = self.spent(home_id, day)
         total = json.dumps([old_cost + cost, old_seconds + seconds])
         self._records.put_kv(home_id, SPENT, str(day), total)
+        everything = json.dumps(self.total_cost() + cost)
+        self._records.put_kv(ALL_HOMES, SPENT, TOTAL, everything)
+
+    def total_cost(self) -> float:
+        """What every home together has cost so far."""
+        raw = self._records.get_kv(ALL_HOMES, SPENT, TOTAL)
+        return 0.0 if raw is None else float(json.loads(raw))

@@ -39,6 +39,7 @@ class VerifiedCaller:
     patch_id: str
     label: str
     parts: tuple[str, ...]
+    approver: bool = False
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class PairingResult:
 class _CodeEntry:
     home_id: str
     expires_at: float
+    approver: bool = False
 
 
 SYSTEM_HOME = "_system"
@@ -94,11 +96,11 @@ class FrontDoor:
         """Name every source that currently has failed attempts on record."""
         return tuple(self._failures)
 
-    def issue_code(self, home_id: str) -> str:
+    def issue_code(self, home_id: str, *, approver: bool = False) -> str:
         """Hand out a fresh pairing code for the home that expires after the code lifetime."""
         now = self._clock.now(deadline_s=1.0)
         code = f"PAIR-{secrets.token_hex(4).upper()}"
-        self._codes[code] = _CodeEntry(home_id=home_id, expires_at=now + self._code_ttl_s)
+        self._codes[code] = _CodeEntry(home_id, now + self._code_ttl_s, approver)
         return code
 
     def _refuse_if_limited(self, source: str, now: float) -> None:
@@ -141,6 +143,7 @@ class FrontDoor:
             patch_id=patch_id,
             label=str(data["label"]),
             parts=tuple(str(p) for p in data["parts"]),
+            approver=data.get("approver") is True,
         )
 
     def _take_code(self, code: str, now: float) -> _CodeEntry | None:
@@ -199,7 +202,8 @@ class FrontDoor:
         patch_id = f"patch-{secrets.token_hex(6)}"
         token = secrets.token_urlsafe(24)
         digest = self._digest(token)
-        payload = json.dumps({"label": msg.label, "parts": list(msg.parts), "digest": digest})
+        saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
+        payload = json.dumps(saved | {"approver": entry.approver})
         index_val = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
         try:
             self._save_patch(entry.home_id, patch_id, payload, index_val)
@@ -231,6 +235,7 @@ class FrontDoor:
             patch_id=caller.patch_id,
             label=caller.label,
             parts=tuple(parts),
+            approver=caller.approver,
         )
 
     def remove(self, home_id: str, patch_id: str) -> bool:
