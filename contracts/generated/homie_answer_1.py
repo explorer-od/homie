@@ -35,3 +35,4 @@ class Answer(BaseModel):
         min_length=2,
         pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
     )
+    waiting: bool = Field(default=False, description="True while a person's yes is still awaited.")
