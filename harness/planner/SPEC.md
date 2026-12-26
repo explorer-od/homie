@@ -13,8 +13,10 @@ The rules of [harness](../SPEC.md) apply here too.
 
 ## Owns
 
-- Matching known phrases in Marathi, Hindi and English. Sentence punctuation and spaces at the end (. ! ? । ॥) are ignored and never stored. Each item file holds its own wording variants
-- Saying its own question, “I can't do that yet” and the stop message in the request's language, from `replies.json`. English when that language has none
+- Matching known phrases in Marathi, Hindi and English. Sentence punctuation and spaces at the end (. ! ? ？ । ॥) are ignored and never stored. Each item file holds its own wording variants
+- Keeping question intent: a request whose closing punctuation holds a question mark (? or ？) never runs an ability. Where it would have matched, the planner asks instead (“Do you want me to do that? Say it as a statement to go ahead.”)
+- Reading a regional language tag as its base language (en-IN as en, hi-IN as hi, mr-IN as mr), for phrases and replies alike
+- Saying its own questions, “I can't do that yet” and the stop message in the request's language, from `replies.json`. English when that language has none
 - Requesting model assistance through a port only after the harness supplies an authorized, scoped context. Return a clarification when authorization is absent
 - Asking one short question when it isn’t clear
 
