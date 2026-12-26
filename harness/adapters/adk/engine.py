@@ -51,35 +51,87 @@ class _Burst:
 
     def result(self, status: str) -> BurstResult:
         """How the burst ended. Waiting wins over a limit reached on the same turn."""
-        raise NotImplementedError
+        ended = "waiting" if self.waiting else "limit" if status == "limit" else "finished"
+        return BurstResult(
+            ended,
+            self.text if ended == "finished" else "",
+            self.rounds,
+            self.input_tokens,
+            self.output_tokens,
+        )
 
     def note(self, event: Event) -> None:
         """Count one model turn: its cost and its words."""
-        raise NotImplementedError
+        content = event.content
+        if content is None or content.role != "model" or event.partial:
+            return
+        self.rounds += 1
+        usage = event.usage_metadata or types.GenerateContentResponseUsageMetadata()
+        self.input_tokens += usage.prompt_token_count or 0
+        self.output_tokens += (usage.candidates_token_count or 0) + (
+            usage.thoughts_token_count or 0
+        )
+        parts = content.parts or []
+        self.text = "".join(p.text for p in parts if p.text and not p.thought).strip()
 
 
 class _Ability(BaseTool):
     """One offered ability. Running it only asks Homie."""
 
     def __init__(self, name: str, offer: Offer, burst: _Burst) -> None:
-        raise NotImplementedError
+        super().__init__(name=name, description=offer.description)
+        self._ability_id = offer.ability_id
+        self._burst = burst
 
     def _get_declaration(self) -> types.FunctionDeclaration:
-        raise NotImplementedError
+        value = types.Schema(type=types.Type.STRING, description="What the tool is used on.")
+        return types.FunctionDeclaration(
+            name=self.name,
+            description=self.description,
+            parameters=types.Schema(type=types.Type.OBJECT, properties={"value": value}),
+        )
 
     async def run_async(self, *, args: dict[str, Any], tool_context: ToolContext) -> Any:
         """Ask Homie, one call at a time and in the model's order."""
-        raise NotImplementedError
+        del tool_context
+        async with self._burst.turn:
+            if self._burst.waiting:
+                return {"status": "waiting"}
+            value = str(args.get("value", ""))
+            # Off the event loop: Homie may open its own, and must finish what it starts.
+            work = asyncio.ensure_future(
+                asyncio.to_thread(self._burst.perform, self._ability_id, value)
+            )
+            try:
+                outcome: Outcome = await asyncio.shield(work)
+            except asyncio.CancelledError:
+                await work
+                raise
+            self._burst.waiting = outcome.status == "waiting"
+            return {"status": outcome.status, "detail": outcome.detail}
 
 
 def _tools(offers: tuple[Offer, ...], burst: _Burst) -> list[BaseTool]:
     """Name each ability as a model accepts it, keeping the names apart."""
-    raise NotImplementedError
+    tools: list[BaseTool] = []
+    taken: set[str] = set()
+    for number, offer in enumerate(offers):
+        name = re.sub(r"[^A-Za-z0-9_]", "_", offer.ability_id)[:60]
+        name = name if name not in taken else f"{name[:56]}_{number}"
+        taken.add(name)
+        tools.append(_Ability(name, offer, burst))
+    return tools
 
 
 def _message(goal: Goal) -> str:
     """The request, and what was already done for it in earlier bursts."""
-    raise NotImplementedError
+    done = [
+        f"- {s.ability_id}({s.value}): {s.outcome.status} {s.outcome.detail}".rstrip()
+        for s in goal.past
+    ]
+    if not done:
+        return goal.text
+    return "\n".join([goal.text, "", "Steps already taken for this request:", *done])
 
 
 class AdkEngine:
@@ -88,18 +140,57 @@ class AdkEngine:
     ERRORS: tuple[type[PortError], ...] = EnginePort.ERRORS
 
     def __init__(self, model: Callable[[], BaseLlm]) -> None:
-        raise NotImplementedError
+        self._model = model
 
     @classmethod
     def google(cls, model: str, project: str) -> "AdkEngine":
         """A Gemini model in the owner's Google project, with their own sign-in."""
-        raise NotImplementedError
+        where = {"vertexai": True, "project": project, "location": "global"}
+        return cls(lambda: Gemini(model=model, client_kwargs=where))
 
     def burst(
         self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
     ) -> BurstResult:
         """Run the model until it answers, has to wait, or reaches a limit."""
-        raise NotImplementedError
+        if deadline_s <= 0:
+            raise PortTimeoutError("engine deadline exceeded")
+        burst = _Burst(perform)
+        status = ""
+        # The libraries' errors may hold what was said, so none of them is passed on (ADP-2).
+        with suppress(Exception):
+            status = asyncio.run(self._run(goal, burst, max_rounds, deadline_s))
+        if status == "late":
+            raise PortTimeoutError("the model did not answer in time")
+        if not status:
+            raise EngineError("the model could not be used")
+        return burst.result(status)
 
     async def _run(self, goal: Goal, burst: _Burst, max_rounds: int, deadline_s: float) -> str:
-        raise NotImplementedError
+        agent = LlmAgent(
+            name=APP,
+            model=self._model(),
+            instruction=INSTRUCTION + goal.language,
+            tools=[*_tools(goal.offers, burst)],
+        )
+        runner = InMemoryRunner(agent=agent, app_name=APP)
+        session = await runner.session_service.create_session(app_name=APP, user_id=APP)
+        events = runner.run_async(
+            user_id=APP,
+            session_id=session.id,
+            new_message=types.Content(role="user", parts=[types.Part(text=_message(goal))]),
+            run_config=RunConfig(max_llm_calls=max_rounds),
+        )
+        clock = asyncio.timeout(deadline_s)
+        try:
+            async with clock, aclosing(events) as stream:
+                async for event in stream:
+                    burst.note(event)
+                    if burst.waiting and event.get_function_responses():
+                        break
+        except LlmCallsLimitExceededError:
+            return "limit"
+        except TimeoutError:
+            if clock.expired():
+                return "late"
+            raise
+        return "finished"
