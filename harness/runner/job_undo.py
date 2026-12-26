@@ -1,0 +1,63 @@
+"""Take back everything a job changed (R10): each change gets its own gate decision."""
+
+from harness.gate.gate import GateRequest, compute_payload_digest
+from harness.runner.job_record import Job, Step
+from harness.runner.job_types import JobParts, choices
+from harness.runner.runner import RunInput
+
+
+def undo_job(job: Job, parts: JobParts, now_s: float) -> tuple[int, list[str]]:
+    """Return how many changes were taken back and the abilities whose changes stay."""
+    undone = 0
+    kept: list[str] = []
+    for step in job.steps:
+        if not step.changes or step.status not in ("done", "uncertain"):
+            continue
+        if step.receipt_id and _undo_step(job, step, parts, now_s):
+            undone += 1
+            step.receipt_id = ""
+            step.changes = False
+        else:
+            kept.append(step.ability_id)
+    return undone, kept
+
+
+def _undo_step(job: Job, step: Step, parts: JobParts, now_s: float) -> bool:
+    found = next(
+        (
+            c
+            for c in choices(parts.registry, job).values()
+            if c.item.id == step.item_id
+            and c.ability.action == "collection.undo"
+            and c.ability.collection == step.collection
+        ),
+        None,
+    )
+    if found is None:
+        return False
+    digest = compute_payload_digest(found.item.id, found.ability.id, "", step.receipt_id)
+    decision = parts.gate.decide(
+        GateRequest(
+            home_id=job.home_id,
+            patch_parts=job.patch_parts,
+            item_id=found.item.id,
+            ability_id=found.ability.id,
+            payload_digest=digest,
+            now_s=now_s,
+            private=False,
+            after_outside_text=False,
+        )
+    )
+    result = parts.runner.run(
+        decision,
+        found.ability,
+        RunInput(
+            home_id=job.home_id,
+            item_id=found.item.id,
+            request_id=f"{job.job_id}:undo:{job.steps.index(step)}",
+            payload_digest=digest,
+            target_receipt_id=step.receipt_id,
+            patch_id=job.patch_id,
+        ),
+    )
+    return result.status == "done"
