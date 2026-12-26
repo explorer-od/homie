@@ -76,6 +76,16 @@ class UndoRequest:
 
 
 @dataclass(frozen=True)
+class PutIfRequest:
+    """One setting to write only over the value the writer read (None: no value yet)."""
+
+    namespace: str
+    key: str
+    expected: str | None
+    value: str
+
+
+@dataclass(frozen=True)
 class StoredEntry:
     """One stored entry in a home collection."""
 
@@ -176,6 +186,10 @@ class StorePort(Protocol):
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
         """Save one setting of this home, replacing any value under the same key."""
+        ...
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
         ...
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
@@ -356,6 +370,11 @@ class FakeStore:
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         self._kv.setdefault(home_id, {})[namespace, key] = value
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
+        del home_id, request, deadline_s
+        return False
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""
