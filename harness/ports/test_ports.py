@@ -21,6 +21,8 @@ from harness.ports.storage import (
     EditRequest,
     FakeStore,
     StorePort,
+    UndoOutcome,
+    UndoRequest,
     WriteOutcome,
 )
 from harness.ports.test_shared import (
@@ -278,3 +280,35 @@ def test_prt1_the_shared_store_tests_refuse_a_store_that_judges_repeats_by_edits
 ) -> None:
     with pytest.raises((AssertionError, pytest.fail.Exception)):
         run_store_contract_tests(REPEAT_BROKEN_STORES[name])
+
+
+class _ForgetsReceiptsOnUndo(FakeStore):
+    def undo_request(self, home_id: str, request: UndoRequest, *, deadline_s: float) -> UndoOutcome:
+        outcome = super().undo_request(home_id, request, deadline_s=deadline_s)
+        if outcome.undone:
+            self._first.get(home_id, {}).pop(request.receipt_id, None)
+        return outcome
+
+
+def test_prt1_a_request_redelivered_after_its_undo_adds_nothing() -> None:
+    store = FakeStore()
+    first = AppendRequest(
+        "c", "milk", dedupe=False, receipt_id="r1", now_s=1.0, audit_event=("add", "t")
+    )
+    assert store.append_entry("home-a", first, deadline_s=ON_TIME).added
+    undo = store.undo_entry("home-a", "r1", now_s=2.0, max_age_s=600.0, deadline_s=ON_TIME)
+    assert undo.undone
+    replay = store.append_entry("home-a", first, deadline_s=ON_TIME)
+    assert replay == WriteOutcome(added=False, entry_id="", receipt_id="r1")
+    assert store.list_entries("home-a", "c", deadline_s=ON_TIME) == []
+    with pytest.raises(ReceiptConflictError):
+        _add(store, "home-a", "c", "soap", "r1")
+    _add(store, "home-a", "c", "milk", "r2")
+    assert [e.value for e in store.list_entries("home-a", "c", deadline_s=ON_TIME)] == ["milk"]
+    details = [e.detail for e in store.read_events("home-a", deadline_s=ON_TIME)]
+    assert details == ["t result=added", "t result=undone"]
+
+
+def test_prt1_the_shared_store_tests_refuse_a_store_that_forgets_receipts_on_undo() -> None:
+    with pytest.raises((AssertionError, pytest.fail.Exception)):
+        run_store_contract_tests(_ForgetsReceiptsOnUndo)

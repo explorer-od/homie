@@ -17,32 +17,7 @@ from harness.ports.errors import (
 
 MIN_MASTER_KEY_LEN = 16
 FILE_SUFFIXES = ("", "-wal", "-shm")
-
-SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS entries (
-    entry_id TEXT PRIMARY KEY,
-    collection TEXT NOT NULL,
-    value TEXT NOT NULL,
-    value_fold TEXT NOT NULL,  -- the words now, folded: dedupe compares these
-    first_fold TEXT NOT NULL,  -- the words first sent with the receipt: a repeat is judged by these
-    receipt_id TEXT NOT NULL UNIQUE,
-    created_at REAL NOT NULL,
-    modified_at REAL NOT NULL,
-    revision INTEGER NOT NULL DEFAULT 1
-);
-CREATE TABLE IF NOT EXISTS kv (
-    namespace TEXT NOT NULL,
-    key TEXT NOT NULL,
-    value TEXT NOT NULL,
-    PRIMARY KEY (namespace, key)
-);
-CREATE TABLE IF NOT EXISTS events (
-    event_id TEXT PRIMARY KEY,
-    event_type TEXT NOT NULL,
-    detail TEXT NOT NULL,
-    created_at REAL NOT NULL
-);
-"""
+OPEN_S = 5.0  # the time a new store has to read an earlier version's erase list
 
 
 def check_deadline(deadline_s: float) -> None:
