@@ -1,5 +1,7 @@
 """Passes requests, approvals and undo between a verified caller and the saved jobs (HAR-3)."""
 
+from dataclasses import dataclass
+
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_request_1 import Request
@@ -7,12 +9,21 @@ from harness.app.answers import job_answer, plain, undo_answer
 from harness.front_door.door import VerifiedCaller
 from harness.ports.engine import BurstResult, EnginePort, Goal, Perform
 from harness.ports.errors import EngineError
+from harness.ports.tools import ToolPort
 from harness.runner.job_types import JobRequest
 from harness.runner.jobs import Jobs
 
 ONLY_APPROVES = "This phone only approves."
 NOT_AN_APPROVER = "Only an approving phone can say yes."
 NOTHING_WAITS = "Nothing is waiting for that."
+
+
+@dataclass(frozen=True)
+class EngineLinks:
+    """The engine and the tool connections, when the server has them."""
+
+    engine: EnginePort | None = None
+    tools: ToolPort | None = None
 
 
 class NoEngine(EnginePort):
