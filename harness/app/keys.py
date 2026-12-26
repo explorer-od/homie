@@ -23,11 +23,11 @@ def read_key_file(path: Path, data_dir: Path) -> str:
     name = "HOMIE_MASTER_KEY_FILE"
     try:
         mode = path.stat().st_mode
+        if not stat.S_ISREG(mode):
+            raise ConfigError(f"{name}: not found as a file")
         text = path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError):
         raise ConfigError(f"{name}: key file not found or unreadable; run set-up") from None
-    if not stat.S_ISREG(mode):
-        raise ConfigError(f"{name}: not found as a file")
     if stat.S_IMODE(mode) & 0o077:
         raise ConfigError(f"{name}: readable by others; run chmod 600 on it")
     if path.resolve().is_relative_to(data_dir.resolve()):
