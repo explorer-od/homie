@@ -23,6 +23,8 @@ from tests.standins.patch import (
     TalkNotHeldError,
 )
 
+ARGPARSE_ERROR = 2
+
 
 def test_pat2_nothing_is_sent_unless_held() -> None:
     for preset in PRESETS:
@@ -199,6 +201,17 @@ def _run_real_cli(
     monkeypatch: pytest.MonkeyPatch,
 ) -> str:
     """Run `python -m tests.standins` against a stub server answering each typed line."""
+    return _run_real_cli_args((preset,), answers, capsys, monkeypatch)
+
+
+def _run_real_cli_args(
+    args: tuple[str, ...],
+    answers: dict[str, dict[str, Any]],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    received: list[dict[str, Any]] | None = None,
+) -> str:
+    """Run the stand-in CLI with these arguments, keeping every socket message in `received`."""
     ready = threading.Event()
     holder: dict[str, Any] = {}
 
@@ -210,6 +223,8 @@ def _run_real_cli(
         await ws.prepare(request)
         async for msg in ws:
             data = json.loads(str(msg.data))
+            if received is not None:
+                received.append(data)
             if data.get("format") == "homie.request/1":
                 fields = answers[str(data["text"])]
                 ans = Answer(format="homie.answer/1", request_id=str(data["request_id"]), **fields)
@@ -237,7 +252,8 @@ def _run_real_cli(
     ready.wait(5)
     base = f"http://127.0.0.1:{holder['port']}"
     try:
-        monkeypatch.setattr("sys.argv", ["standins", preset, "--url", base, "--code", "PAIR-1234"])
+        argv = ["standins", *args, "--url", base, "--code", "PAIR-1234"]
+        monkeypatch.setattr("sys.argv", argv)
         monkeypatch.setattr("sys.stdin", io.StringIO("".join(f"{t}\n" for t in answers)))
         capsys.readouterr()
         runpy.run_module("tests.standins", run_name="__main__")
@@ -308,3 +324,35 @@ def test_tst1_cli_failure_answers_print_status_and_wording(
     }
     out = _run_real_cli("fridge", fridge, capsys, monkeypatch)
     assert out == "[failed] Server is stopping.\n[refused] Not allowed here.\n"
+
+
+def test_pat2_r4_cli_language_option_reaches_hello_and_request(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers: dict[str, dict[str, Any]] = {
+        "साबण संपला": {"status": "done", "spoken": "साबण जोडला.", "signal": "ok"},
+    }
+    for args, language in (
+        (("--language", "mr"), "mr"),
+        (("--language", "hi"), "hi"),
+        (("--language", "en"), "en"),
+        ((), "en"),
+    ):
+        received: list[dict[str, Any]] = []
+        out = _run_real_cli_args(("bathroom", *args), answers, capsys, monkeypatch, received)
+        assert out == "[done] साबण जोडला.\n"
+        assert [m["format"] for m in received] == ["homie.hello/1", "homie.request/1"]
+        assert [m["language"] for m in received] == [language, language]
+
+
+def test_pat2_r4_cli_refuses_an_unknown_language(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    argv = ["standins", "bathroom", "--language", "fr", "--url", "http://127.0.0.1:9"]
+    monkeypatch.setattr("sys.argv", [*argv, "--code", "PAIR-1234"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as exit_info:
+        runpy.run_module("tests.standins", run_name="__main__")
+    assert exit_info.value.code == ARGPARSE_ERROR
+    err = capsys.readouterr().err
+    assert "--language: invalid choice: 'fr'" in err
