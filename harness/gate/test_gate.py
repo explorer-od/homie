@@ -182,6 +182,23 @@ def test_gate3_private_at_shared_patch_goes_to_phone_unless_shared() -> None:
     assert gate.decide(allowed).verdict == "yes"
 
 
+def _mcp_request(approval_id: str) -> GateRequest:
+    """The one request an approval for demo.mcp add, payload d-ok, receiver t1 covers."""
+    return GateRequest(
+        "home-alpha",
+        ("mic",),
+        "demo.mcp",
+        "demo.mcp.add",
+        "d-ok",
+        150.0,
+        private=False,
+        patch_shared=True,
+        after_outside_text=False,
+        approval_id=approval_id,
+        receiver="t1",
+    )
+
+
 def test_gate4_approval_covers_exact_payload_receiver_once_before_expiry() -> None:
     registry, gate = _setup()
     mcp_item = Item(
@@ -212,28 +229,23 @@ def test_gate4_approval_covers_exact_payload_receiver_once_before_expiry() -> No
         ("home-alpha", "other.mcp", "other.mcp.act", "d-ok", 150.0, "t1"),
         ("home-alpha", "demo.mcp", "demo.mcp.add", "d-ok", 250.0, "t1"),
     ]
+    facts = {"private": False, "patch_shared": True, "after_outside_text": False}
     for home, iid, aid, digest, now_s, rcv in bad_cases:
         req = GateRequest(
-            home, ("mic",), iid, aid, digest, now_s, False, True, False, False, apr, rcv
+            home, ("mic",), iid, aid, digest, now_s, **facts, approval_id=apr, receiver=rcv
         )
         assert gate.decide(req).verdict == "ask"
 
-    good = GateRequest(
-        "home-alpha",
-        ("mic",),
-        "demo.mcp",
-        "demo.mcp.add",
-        "d-ok",
-        150.0,
-        False,
-        True,
-        False,
-        False,
-        apr,
-        "t1",
-    )
+    good = _mcp_request(apr)
     assert gate.decide(good).verdict == "yes"
     assert gate.decide(good).verdict == "ask"
+
+    # An approval covers the item as it was approved: a changed item installed since is not covered.
+    later = gate.issue_approval(grant)
+    changed = mcp_item.model_copy(update={"version": "1.0.1", "title": "demo.mcp changed"})
+    registry.install("home-alpha", changed)
+    registry.switch_on("home-alpha", "demo.mcp")
+    assert gate.decide(_mcp_request(later)).verdict == "ask"
 
 
 def test_gate5_after_outside_text_any_change_needs_approval() -> None:
