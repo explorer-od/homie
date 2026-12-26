@@ -15,8 +15,8 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - Matching known phrases in Marathi, Hindi and English. Sentence punctuation and spaces at the end (. ! ? ？ । ॥) are ignored and never stored. Each item file holds its own wording variants
 - Keeping question intent: a request whose closing punctuation holds a question mark (? or ？) never runs an ability. Where it would have matched, the planner asks instead (“Do you want me to do that? Say it as a statement to go ahead.”)
-- Reading a regional language tag as its base language (en-IN as en, hi-IN as hi, mr-IN as mr), for phrases and replies alike
-- Saying its own questions, “I can't do that yet” and the stop message in the request's language, from `replies.json`. English when that language has none
+- Matching a phrase by the closest language tag (letter case ignored). An exact tag comes first (en-IN for en-IN), then the base language either way (an en phrase for en-IN, an en-IN phrase for en), then another region of the same language (en-GB for en-IN). Only the closest matches count: an en-IN phrase wins over an en phrase for an en-IN request, and the en phrase wins for an en request. Two matches equally close still ask. Within one ability the closest matching phrase is the one used
+- Saying its own questions, “I can't do that yet” and the stop message in the request's language, from `replies.json` (keyed by language tag), or a table the harness passes in laid over it. A reply under the exact tag wins, then the base language's (en-IN uses en), then English
 - Requesting model assistance through a port only after the harness supplies an authorized, scoped context. Return a clarification when authorization is absent
 - Asking one short question when it isn’t clear
 
