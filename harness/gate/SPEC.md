@@ -7,7 +7,7 @@ The only part that says yes, no or ask first.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (allowlist gate, single-use approvals, fail-closed missing facts) |
+| State | Built (allowlist gate, single-use approvals, fail-closed missing facts; each decision names the digest of the installed item it reviewed) |
 
 The rules of [harness](../SPEC.md) apply here too.
 

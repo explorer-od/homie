@@ -158,6 +158,11 @@ class Runner:
             or ability.collection not in item.collections
         ):
             return RunResult(status="refused", reason="undeclared_collection")
+        # Bind the decision to the item version the gate reviewed: a replacement
+        # installed and switched on since then needs a new decision.
+        installed = self._registry.digest(run_input.home_id, run_input.item_id)
+        if not decision.item_digest or decision.item_digest != installed:
+            return RunResult(status="refused", reason="changed_item")
         # Bind the decision to the ability registered now under the approved ID:
         # a plan whose action, collection or options differ is refused.
         registered = next((a for a in item.abilities if a.id == decision.ability_id), None)
