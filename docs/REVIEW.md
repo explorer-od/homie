@@ -41,7 +41,7 @@ this page only says where to look.
 - Can anything private reach a log, another home, a shared patch or the repo?
 - Who is asking, what is allowed, how homes are kept apart and undo: does anything get round them?
 - Does outside text get treated as an instruction anywhere?
-- Does anything leave the home without a yes to those exact words?
+- Does anything leave the home without a yes that covers it: those words once, or a wider yes that rule 5 allows?
 - Are keys, permissions, network access and dependencies the smallest that work?
 - Is anything physical called safe without a qualified person's record?
 
