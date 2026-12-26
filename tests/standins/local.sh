@@ -2,6 +2,8 @@
 # The whole house on this computer, in Docker. Docker is the only thing to install.
 #   tests/standins/local.sh                 set up, start the server and open the four patches
 #   tests/standins/local.sh check [...]     run ./check [...] in Docker, without internet
+#   tests/standins/local.sh trial PROJECT   try the engine with your Google project and sign-in.
+#                                           What you type goes to Google. Invented words only.
 # The key stays in ~/.homie, or in LOCAL_FOLDER if you set it. The data stays in the Docker
 # volume homie_data. A second home needs both LOCAL_FOLDER and COMPOSE_PROJECT_NAME.
 set -eu
@@ -21,8 +23,21 @@ if [ "${1:-}" = check ]; then
   docker compose build -q checks
   exec docker compose run --rm -T checks "$@"
 fi
-if [ $# -gt 0 ]; then
-  echo "unknown word $1: use nothing, or check" >&2
+TRIAL_PROJECT=
+if [ "${1:-}" = trial ]; then
+  TRIAL_PROJECT=${2:-}
+  TRIAL_SIGN_IN=${TRIAL_SIGN_IN:-$HOME/.config/gcloud/application_default_credentials.json}
+  if [ -z "$TRIAL_PROJECT" ]; then
+    echo "say which Google project: tests/standins/local.sh trial PROJECT" >&2
+    exit 2
+  fi
+  if [ ! -f "$TRIAL_SIGN_IN" ]; then
+    echo "no Google sign-in found. Run: gcloud auth application-default login" >&2
+    exit 2
+  fi
+  export TRIAL_PROJECT TRIAL_SIGN_IN
+elif [ $# -gt 0 ]; then
+  echo "unknown word $1: use nothing, check, or trial PROJECT" >&2
   exit 2
 fi
 
@@ -33,6 +48,37 @@ chmod 700 "$LOCAL_FOLDER"
 
 docker compose build -q server house
 docker compose run --rm -T setup </dev/null
+
+if [ -n "$TRIAL_PROJECT" ]; then
+  trap 'docker compose --profile trial down --timeout 10 >/dev/null 2>&1' EXIT
+  trap 'exit 130' INT TERM
+  if ! said=$(docker compose --profile trial up -d --force-recreate trial 2>&1); then
+    echo "The trial did not start:" >&2
+    echo "$said" | tail -n 1 >&2
+    exit 1
+  fi
+  code= approver= tries=0
+  while [ -z "$approver" ] && [ $tries -lt 60 ]; do
+    sleep 1
+    tries=$((tries + 1))
+    said=$(docker compose --profile trial logs --no-log-prefix trial)
+    code=$(echo "$said" | sed -n 's/^PAIRING_CODE .*code=//p' | tail -n 1)
+    approver=$(echo "$said" | sed -n 's/^APPROVER_CODE .*code=//p' | tail -n 1)
+  done
+  if [ -z "$approver" ]; then
+    echo "The trial did not start:" >&2
+    docker compose --profile trial logs --no-log-prefix trial | tail -n 3 >&2
+    exit 1
+  fi
+  sleep 2
+  set -- --url http://trial:8080 --code "$code" --approver-code "$approver"
+  if [ -t 0 ]; then
+    docker compose --profile trial run --rm --no-deps trial-window "$@"
+  else
+    docker compose --profile trial run --rm --no-deps -T trial-window "$@"
+  fi
+  exit
+fi
 
 # Pairing codes work once, so each start needs a new server to print new ones. The data stays.
 trap 'docker compose down --timeout 10 >/dev/null 2>&1; echo "Stopped. The list is kept."' EXIT
