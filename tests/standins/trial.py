@@ -94,8 +94,10 @@ class Window:
                 more = more or bool(answer.waiting)
         if more:
             await self.approve_all()
-        for later in await self.patch.collect(self.url, session=self.session):
-            self.say(f"kitchen: {present_answer(later, self.patch.working_parts)}")
+        # This patch has been running all along, so it knows whether anything is on its way.
+        if self.patch.awaiting or self.patch.later:
+            for later in await self.patch.collect(self.url, session=self.session):
+                self.say(f"kitchen: {present_answer(later, self.patch.working_parts)}")
 
     async def ask(self, words: str, language: Language) -> None:
         """Say something at the patch, and show the phone if a yes is awaited."""
