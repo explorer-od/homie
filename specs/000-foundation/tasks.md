@@ -65,7 +65,7 @@
 
 ## Not done yet
 
-- Deliberate bugs: a partial run tried 1,622 of 2,569 planted mistakes and the tests caught 1,086 (67%). Critical folders need 90%. It runs nightly and fails until then. It is not part of all-checks.
+- Deliberate bugs: a full run on 26 December 2026 tried 3,378 planted mistakes and the tests caught 95%. Critical folders need 90%. It ran in Docker on a Mac, not on GitHub. It runs nightly and is not part of all-checks.
 - R5 and R7: branch protection is not set yet. `.github/protection.json` records the wanted settings; nothing compares them, and no issue is raised.
 - Publication gates: no licence file, code of conduct or private security reporting route.
 - R6: no separate automation identity.
