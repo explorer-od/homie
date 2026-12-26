@@ -11,6 +11,7 @@ from harness.ports.errors import PortError, PortTimeoutError, ToolError
 from harness.ports.tools import ToolPort
 
 MAX_REPLY = 4000
+CUT = ""  # not implemented
 
 
 class McpTools:
