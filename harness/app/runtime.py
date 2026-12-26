@@ -31,6 +31,7 @@ from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
+from harness.app.wiring import EngineLinks
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -45,6 +46,7 @@ from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_d
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, StorageCorruptError, StorageError
+from harness.ports.errors import PortError, StorageCorruptError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry

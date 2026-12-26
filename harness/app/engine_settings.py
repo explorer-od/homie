@@ -16,6 +16,7 @@ ENGINE_KEYS = (
     "engine_price_out",
     "engine_day_cost",
     "engine_total_cost",
+    "mcp_servers",
 )
 # Each engine an adapter provides, with the settings only it needs.
 KINDS: Mapping[str, tuple[str, ...]] = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
@@ -29,6 +30,7 @@ class EngineSettings:
     model: str = ""
     project: str = ""
     config: JobConfig = field(default_factory=JobConfig)
+    servers: tuple[tuple[str, str], ...] = ()
 
 
 def _amount(env: Mapping[str, str], name: str, default: float) -> float:
