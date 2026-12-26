@@ -15,6 +15,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - The rules for what is allowed, for whom and where
 - Approvals: who may give them, for exactly what, until when
+- Asking first when an ability could send something out of the home, or is an outside tool that doesn't state whose information it uses, whether it changes something, whether anything leaves and whether a change can be undone (GATE-2)
 
 ## Must never
 
