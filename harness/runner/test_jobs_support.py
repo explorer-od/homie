@@ -96,8 +96,9 @@ class World:
         shop: Item | None = None,
         lists: Item | None = None,
         engine: FakeEngine | None = None,
+        store: FakeStore | None = None,
     ) -> None:
-        self.store = FakeStore()
+        self.store = store or FakeStore()
         self.clock = FakeClock(1000.0)
         self.records = RecordsService(self.store, self.clock)
         self.registry = Registry(self.records)
