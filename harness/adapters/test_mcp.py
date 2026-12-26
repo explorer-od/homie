@@ -12,7 +12,7 @@ import pytest
 from mcp import types
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Image, MCPServer
 
 from harness.adapters.mcp_client.client import CUT, MAX_REPLY, McpTools
 from harness.ports.errors import PortTimeoutError, ToolError
@@ -132,3 +132,20 @@ def test_adp1_a_reply_that_was_cut_says_so() -> None:
     reply = McpTools({"demo": _server()}).call("demo", "floods", "ab", deadline_s=5.0)
     assert CUT
     assert reply.endswith(CUT)
+
+
+def test_adp1_a_list_without_end_is_given_up_on() -> None:
+    with pytest.raises(ToolError):
+        McpTools({"demo": _paged(1000)}).call("demo", "echo", "soap", deadline_s=5.0)
+
+
+def test_adp1_a_reply_that_is_not_text_is_not_known() -> None:
+    server = MCPServer("demo", log_level="CRITICAL")
+
+    @server.tool()
+    def pictures(value: str) -> Image:
+        """Reply with a picture."""
+        return Image(data=value.encode(), format="png")
+
+    with pytest.raises(PortTimeoutError):
+        McpTools({"demo": server}).call("demo", "pictures", "x", deadline_s=5.0)
