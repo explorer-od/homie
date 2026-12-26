@@ -1,8 +1,8 @@
 ---
 id: 005
 title: The engine that works out what to do, end to end
-status: draft
-owner_approved:
+status: approved
+owner_approved: 2026-12-26
 folders: [contracts, harness, items, tests, docs, specs, pyproject.toml, uv.lock, Dockerfile, compose.yaml, README.md]
 contracts: adds the four facts and a description to abilities in homie.item/1, adds waiting to homie.answer/1, adds homie.approval/1
 risk: Critical
@@ -64,7 +64,7 @@ Approving this spec also says yes to these. Change any of them before approving.
 
 1. Follow [decision 0017](../../docs/decisions/0017-engine.md): ADK runs the loop, and Homie controls every call.
 2. Add two packages: `google-adk`, which installs about 50 packages, and `mcp`, the official MCP library.
-3. Use your Google project and your own sign-in for the real trial, up to a limit of ₹100 in total.
+3. Use your Google project and your own sign-in for the real trial, up to a limit of ₹1,000 in total.
 
 ## How we'll know
 Every check runs in Docker with recorded replies and no internet. Then you start the trial with your Google sign-in,
