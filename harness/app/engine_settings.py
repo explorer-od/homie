@@ -1,8 +1,10 @@
 """The settings of the engine: which one, which model, its prices and its limits (APP-1, R13)."""
 
+import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from harness.app.keys import ConfigError
 from harness.runner.job_types import JobConfig
 
 ENGINE_KEYS = (
@@ -27,6 +29,42 @@ class EngineSettings:
     config: JobConfig = field(default_factory=JobConfig)
 
 
+def _amount(env: Mapping[str, str], name: str, default: float) -> float:
+    """A positive amount of money; with no default the setting is needed."""
+    raw = env.get(name, "").strip()
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        raise ConfigError(f"{name} must be a number above zero") from None
+    if not (math.isfinite(value) and value > 0):
+        raise ConfigError(f"{name} must be a number above zero")
+    return value
+
+
+def _needed(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not value:
+        raise ConfigError(f"{name} is needed when HOMIE_ENGINE is on")
+    return value
+
+
 def load_engine(env: Mapping[str, str]) -> EngineSettings:
     """Read the engine's settings, naming any that is wrong or missing."""
-    raise NotImplementedError
+    kind = env.get("HOMIE_ENGINE", "off").strip() or "off"
+    if kind == "off":
+        return EngineSettings()
+    if kind != "adk":
+        raise ConfigError("HOMIE_ENGINE must be 'off' or 'adk'")
+    base = JobConfig()
+    model = _needed(env, "HOMIE_ENGINE_MODEL")
+    project = _needed(env, "HOMIE_GOOGLE_PROJECT")
+    config = replace(
+        base,
+        version=env.get("HOMIE_ENGINE_PROFILE", "").strip() or base.version,
+        # Without prices the cost limits could never be reached, so both are needed.
+        price_in_per_million=_amount(env, "HOMIE_ENGINE_PRICE_IN", 0.0),
+        price_out_per_million=_amount(env, "HOMIE_ENGINE_PRICE_OUT", 0.0),
+        day_cost=_amount(env, "HOMIE_ENGINE_DAY_COST", base.day_cost),
+        total_cost=_amount(env, "HOMIE_ENGINE_TOTAL_COST", base.total_cost),
+    )
+    return EngineSettings(kind, model, project, config)

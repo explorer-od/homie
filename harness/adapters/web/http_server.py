@@ -9,6 +9,7 @@ from typing import Any, cast
 from aiohttp import WSCloseCode, web
 
 from contracts.generated.homie_answer_1 import Answer
+from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
@@ -39,6 +40,8 @@ class WebCallbacks:
     on_hello: Callable[[object, Hello], object]
     on_request: Callable[[object, Request], Answer]
     on_stop: Callable[[], None]
+    on_approval: Callable[[object, Approval], Answer]
+    waiting: Callable[[object], list[Approval]]
 
 
 def _extract_bearer(header: str) -> str:
@@ -77,18 +80,21 @@ def _read_object(raw: str) -> dict[str, object]:
 
 def _dispatch_text(
     callbacks: WebCallbacks, caller: object, raw: str
-) -> tuple[object, Answer | None]:
+) -> tuple[object, list[Answer | Approval]]:
+    """Handle one message and return what to send back."""
     raw_id: object = FALLBACK_REQUEST_ID
     try:
         data = _read_object(raw)
-        raw_id = data.get("request_id")
+        raw_id = data.get("request_id", data.get("approval_id"))
         if data.get("format") == "homie.hello/1":
-            hello = Hello.model_validate(data)
-            return callbacks.on_hello(caller, hello), None
+            caller = callbacks.on_hello(caller, Hello.model_validate(data))
+            return caller, [*callbacks.waiting(caller)]
+        if data.get("format") == "homie.approval/1":
+            return caller, [callbacks.on_approval(caller, Approval.model_validate(data))]
         req = Request.model_validate(data)
-        return caller, callbacks.on_request(caller, req)
+        return caller, [callbacks.on_request(caller, req)]
     except (*UNREADABLE_ERRORS, PortError, HttpAuthError):
-        return caller, _failure_answer(raw_id)
+        return caller, [_failure_answer(raw_id)]
 
 
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
@@ -120,11 +126,11 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
         except HttpAuthError:
             await ws.close(code=WSCloseCode.POLICY_VIOLATION, message=b"unauthorized")
             break
-        caller, answer = await asyncio.to_thread(
+        caller, replies = await asyncio.to_thread(
             _dispatch_text, callbacks, caller, str(message.data)
         )
-        if answer is not None:
-            await ws.send_str(answer.model_dump_json())
+        for reply in replies:
+            await ws.send_str(reply.model_dump_json())
     return ws
 
 
