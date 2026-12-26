@@ -8,6 +8,7 @@ from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from harness.gate.gate import GateDecision, compute_payload_digest
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, PortTimeoutError
+from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
@@ -87,12 +88,14 @@ class Runner:
         clock: ClockPort,
         *,
         max_decision_age_s: float = 5.0,
+        tools: ToolPort | None = None,
     ) -> None:
         self._records = records
         self._registry = registry
         self._clock = clock
         self._max_decision_age_s = max_decision_age_s
         self._used_decisions: set[str] = set()
+        self._tools = tools
 
     def _valid_decision(
         self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
