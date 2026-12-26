@@ -145,3 +145,10 @@ def test_tol1_a_committed_secret_file_is_refused(tmp_path: Path, path: str) -> N
     clean(tmp_path, files={path: "anything\n"})
 
     assert f"{path}: is a secret file" in security(tmp_path)
+
+
+@pytest.mark.parametrize("path", [".env.example", "docs/env.md", "gate/key.py"])
+def test_tol1_an_example_or_ordinary_file_is_not_a_secret_file(tmp_path: Path, path: str) -> None:
+    clean(tmp_path, files={path: "anything = 1\n"})
+
+    assert "secret file" not in security(tmp_path)
