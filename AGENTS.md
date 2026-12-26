@@ -43,6 +43,12 @@ Write code and tests to [one shared style](docs/STYLE.md), and cover each scenar
 
 Follow [Working with people](docs/HOW-WE-WORK.md#working-with-people). Lead with the household impact and actual status. Link the relevant diagram and evidence. Use the [update format](specs/_templates/update.md) in the existing handoff or review. One coordinator reports a shared result, open disagreements and decisions needed. Update the [task record](specs/README.md) when work starts, stalls, needs a decision, resumes or merges. Never maintain a second board. Only edit the walkthroughs when the illustrated design changes. In the parent workspace run `python3 docs/architecture/build_working_model.py` after recording progress if no watcher is running. Never put private handoffs in the handbook. Never describe planned behavior as deployed.
 
+## The owner's standing instructions
+
+Read and follow [the owner's instructions](docs/HOW-WE-WORK.md#standing-instructions-from-the-owner). In short: one
+question at a time with choices; ask before Docker; push only what passed there; small pull requests in a stack;
+label each **review: pending**; a different agent reviews.
+
 ## Challenge and clarify
 
 Push back when the proposed solution conflicts with a rule, expands access, duplicates an existing responsibility, introduces a layer without two uses or rests on an unverified assumption. Search the vocabulary, decisions, relevant contracts and fixtures first. Ask only for the missing decision.
