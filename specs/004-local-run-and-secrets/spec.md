@@ -1,0 +1,59 @@
+---
+id: 004
+title: Run it all locally, with clear settings and safe secrets
+status: draft
+owner_approved: 
+folders: [harness, tests, tools, docs, specs, README.md, Dockerfile, .dockerignore, .gitignore, compose.yaml]
+contracts: none
+risk: Critical
+---
+# 004 · Run it all locally, with clear settings and safe secrets
+
+## Why
+The owner and any contributor must be able to try the whole house on one computer, and nobody's keys may end up in
+the repo, a log or an image. Asked for by the owner on 26 December 2026.
+
+## What will be true afterwards
+- **R1** One documented command starts the server and the four stand-in patches from a fresh clone, with no cloud
+  account, no key to fetch and, once installed, no internet. Speech and AI are played by stand-ins.
+- **R2** One documented command runs every check and journey on the same terms.
+- **R3** Every setting is declared once, with its type, its default and what it does. Values come from the defaults,
+  then a settings file, then the environment. A test fails when a setting is missing from the settings page.
+- **R4** An unknown, missing or wrong setting stops the start and names it, without printing its value.
+- **R5** A secret is read from a file that the settings point to. On a laptop it is outside the repo. In a cloud
+  the provider's secret store supplies the file, and the server needs no code of that provider.
+- **R6** A set-up command creates a missing main key, readable only by its owner, and never overwrites one.
+- **R7** The server refuses to start when a secret file is missing, readable by others, too weak, an example value
+  or inside the data folder.
+- **R8** No secret appears in a log, an error, the image or the repo. Git and Docker ignore local secret files, and
+  a check refuses one that is committed anyway.
+- **R9** The main key can be changed. If that stops halfway, every home still opens with the old key or the new one.
+- **R10** The container started locally is the image the cloud runs. Only settings and secrets differ.
+- **R11** A test that calls a real provider runs only when someone asks for it, signs in as that person with no key
+  file, sends invented words only, and reports "not run" when it can't run. It never counts as passed.
+
+## Examples
+| Given | When | Then |
+|---|---|---|
+| A fresh clone | The set-up and start commands are run | All four stand-ins connect, and "shampoo is over" reaches the fridge |
+| A settings file with a misspelt name | The server starts | It stops and names the setting |
+| A main key file anyone can read | The server starts | It refuses and says how to fix the permissions |
+| A key change stopped halfway | The server starts again | Every home opens, and the change can be finished |
+| No Google sign-in | The real-provider test is asked for | It reports "not run" |
+
+## Not included
+The Gemini adapter and its own tests, which come with the spec that adds it. Setting up Google Cloud. Signing
+people in. Real speech quality, which needs recordings and a provider. Private items.
+
+## Privacy and safety
+Local runs use invented homes and words, and nothing leaves the computer. Losing the main key loses the data, so
+the set-up command says to keep a copy somewhere else.
+
+## Questions for the owner
+1. Approve this split: everything runs locally with stand-ins by default, and real Gemini only when you ask, with
+   your own Google sign-in?
+2. Allow this change to edit `.gitignore` and the checks, which are protected?
+
+## How we'll know
+On a computer with no cloud account, someone follows the README only: sets up, starts, adds an item from one
+stand-in, sees it on another, restarts and finds it still there.
