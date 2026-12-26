@@ -1,7 +1,6 @@
 """Full end-to-end journey: shampoo from bathroom to fridge across two homes (JOU-1, JOU-2)."""
 
 import asyncio
-import json
 import socket
 import subprocess
 import sys
@@ -20,29 +19,73 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 LISTS_MANIFEST = ROOT / "items" / "skills" / "lists" / "item.json"
 HTTP_OK = 200
 
-SERVER_BOOTSTRAP = """
-import json, os, sys
-from pathlib import Path
-from aiohttp import web
-from contracts.generated.homie_item_1 import Item
-from harness.app.runtime import HomieRuntime
-from harness.app.settings import load_settings
-
-settings = load_settings(os.environ)
-rt = HomieRuntime(settings)
-item = Item.model_validate(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
-for home in ("home-alpha", "home-beta"):
-    rt.registry.install(home, item)
-    rt.registry.switch_on(home, item.id)
-codes = {
-    "alpha_bath": rt.front_door.issue_code("home-alpha"),
-    "alpha_fridge": rt.front_door.issue_code("home-alpha"),
-    "alpha_light": rt.front_door.issue_code("home-alpha"),
-    "beta_kitchen": rt.front_door.issue_code("home-beta"),
+LISTS_ID = "homie.lists"
+HOMES = ("home-alpha", "home-beta")
+# One pairing code per patch, in the order the journey pairs them.
+CODE_FOR = {
+    "alpha_bath": "home-alpha",
+    "alpha_fridge": "home-alpha",
+    "alpha_light": "home-alpha",
+    "beta_kitchen": "home-beta",
 }
-Path(sys.argv[2]).write_text(json.dumps(codes), encoding="utf-8")
-web.run_app(rt.web_app(), host=settings.host, port=settings.port, print=None)
-"""
+START_TIMEOUT_S = 10.0
+
+
+def _homie(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run the real `python -m harness.app` command, as the owner would."""
+    return subprocess.run(
+        [sys.executable, "-m", "harness.app", *args],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=START_TIMEOUT_S,
+        check=False,
+    )
+
+
+def _owner_sets_up(env: dict[str, str]) -> None:
+    """The owner installs the lists item in each home, then switches it on (REG-1)."""
+    for home in HOMES:
+        installed = _homie(["--home", home, "--install", str(LISTS_MANIFEST)], env)
+        assert installed.returncode == 0, installed.stderr
+        assert f"INSTALLED home={home} item={LISTS_ID} state=off" in installed.stdout
+        switched = _homie(["--home", home, "--switch-on", LISTS_ID], env)
+        assert switched.returncode == 0, switched.stderr
+        assert f"SWITCHED_ON home={home} item={LISTS_ID}" in switched.stdout
+
+
+def _start_server(env: dict[str, str]) -> subprocess.Popen[str]:
+    """Start the real server, asking for one pairing code per patch."""
+    args = [arg for home in CODE_FOR.values() for arg in ("--issue-code", home)]
+    return subprocess.Popen(
+        [sys.executable, "-m", "harness.app", *args],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+
+
+def _stop_server(proc: subprocess.Popen[str]) -> None:
+    proc.terminate()
+    proc.wait(timeout=5)
+    if proc.stdout is not None:
+        proc.stdout.close()
+
+
+async def _read_codes(proc: subprocess.Popen[str]) -> dict[str, str]:
+    """Read the printed pairing codes, in order, from the server's output."""
+    assert proc.stdout is not None
+    printed: list[tuple[str, str]] = []
+    while len(printed) < len(CODE_FOR):
+        line = await asyncio.wait_for(asyncio.to_thread(proc.stdout.readline), START_TIMEOUT_S)
+        assert line, "harness server stopped before printing its pairing codes"
+        if line.startswith("PAIRING_CODE "):
+            fields = dict(part.split("=", 1) for part in line.split()[1:])
+            printed.append((fields["home"], fields["code"]))
+    assert [home for home, _code in printed] == list(CODE_FOR.values())
+    return {name: code for name, (_home, code) in zip(CODE_FOR, printed, strict=True)}
 
 
 def _free_port() -> int:
@@ -51,19 +94,17 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-async def _wait_ready(base_url: str, codes_file: Path) -> dict[str, str]:
-    deadline = time.monotonic() + 10.0
+async def _wait_ready(base_url: str, proc: subprocess.Popen[str]) -> dict[str, str]:
+    codes = await _read_codes(proc)
+    deadline = time.monotonic() + START_TIMEOUT_S
     async with aiohttp.ClientSession() as session:
         while time.monotonic() < deadline:
-            if await asyncio.to_thread(codes_file.is_file):
-                try:
-                    async with session.get(f"{base_url}/health") as resp:
-                        if resp.status == HTTP_OK:
-                            text = await asyncio.to_thread(codes_file.read_text, encoding="utf-8")
-                            data: dict[str, str] = json.loads(text)
-                            return data
-                except aiohttp.ClientError:
-                    pass
+            try:
+                async with session.get(f"{base_url}/health") as resp:
+                    if resp.status == HTTP_OK:
+                        return codes
+            except aiohttp.ClientError:
+                pass
             await asyncio.sleep(0.05)
     raise TimeoutError("harness server did not start in time")
 
@@ -218,8 +259,8 @@ async def _verify_two_homes(
     await _verify_list_and_undo(session, base_url, creds)
 
 
-async def _run_journey(base_url: str, codes_file: Path) -> None:
-    codes = await _wait_ready(base_url, codes_file)
+async def _run_journey(base_url: str, proc: subprocess.Popen[str]) -> None:
+    codes = await _wait_ready(base_url, proc)
     async with aiohttp.ClientSession() as session:
         creds = {
             "alpha_bath": await _pair(
@@ -268,7 +309,6 @@ async def _run_journey(base_url: str, codes_file: Path) -> None:
 
 def test_jou1_shampoo_from_bathroom_to_fridge_across_two_homes(tmp_path: Path) -> None:
     port = _free_port()
-    codes_file = tmp_path / "codes.json"
     env = {
         "PATH": "",
         "HOMIE_HOST": "127.0.0.1",
@@ -277,13 +317,9 @@ def test_jou1_shampoo_from_bathroom_to_fridge_across_two_homes(tmp_path: Path) -
         "HOMIE_MASTER_KEY": "journey-master-key-0001",
         "HOMIE_MODE": "home",
     }
-    proc = subprocess.Popen(
-        [sys.executable, "-c", SERVER_BOOTSTRAP, str(LISTS_MANIFEST), str(codes_file)],
-        cwd=ROOT,
-        env=env,
-    )
+    _owner_sets_up(env)
+    proc = _start_server(env)
     try:
-        asyncio.run(_run_journey(f"http://127.0.0.1:{port}", codes_file))
+        asyncio.run(_run_journey(f"http://127.0.0.1:{port}", proc))
     finally:
-        proc.terminate()
-        proc.wait(timeout=5)
+        _stop_server(proc)
