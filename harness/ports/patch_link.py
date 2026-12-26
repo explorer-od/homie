@@ -11,9 +11,13 @@ class PatchLinkPort(Protocol):
 
     ERRORS: tuple[type[PortError], ...] = (PatchLinkError, PatchOfflineError, PortTimeoutError)
 
-    def send_answer(self, patch_id: str, answer: Answer, *, deadline_s: float) -> None: ...
+    def send_answer(self, patch_id: str, answer: Answer, *, deadline_s: float) -> None:
+        """Deliver one answer to one connected patch, or raise PatchOfflineError."""
+        ...
 
-    def is_connected(self, patch_id: str, *, deadline_s: float) -> bool: ...
+    def is_connected(self, patch_id: str, *, deadline_s: float) -> bool:
+        """Tell whether the patch can be reached right now."""
+        ...
 
 
 class FakePatchLink:
@@ -27,12 +31,15 @@ class FakePatchLink:
         self.fail_timeout = False
 
     def connect(self, patch_id: str) -> None:
+        """Mark a patch as connected so answers can reach it."""
         self.connected.add(patch_id)
 
     def disconnect(self, patch_id: str) -> None:
+        """Mark a patch as gone; sending to it then fails with PatchOfflineError."""
         self.connected.discard(patch_id)
 
     def send_answer(self, patch_id: str, answer: Answer, *, deadline_s: float) -> None:
+        """Deliver one answer to one connected patch, or raise PatchOfflineError."""
         if deadline_s <= 0 or self.fail_timeout:
             raise PortTimeoutError("patch link deadline exceeded")
         if patch_id not in self.connected:
@@ -40,6 +47,7 @@ class FakePatchLink:
         self.sent.setdefault(patch_id, []).append(answer)
 
     def is_connected(self, patch_id: str, *, deadline_s: float) -> bool:
+        """Tell whether the patch can be reached right now."""
         if deadline_s <= 0 or self.fail_timeout:
             raise PortTimeoutError("patch link deadline exceeded")
         return patch_id in self.connected
