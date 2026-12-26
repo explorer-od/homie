@@ -158,6 +158,33 @@ def _check_erase(store: StorePort) -> None:
     assert _log(store, "home-1") == []
 
 
+def _check_replay_after_undo(store: StorePort) -> None:
+    """A request redelivered after its undo adds nothing; only a fresh request adds it again."""
+    first = AppendRequest(
+        "col-1", "milk", dedupe=True, receipt_id="r-r1", now_s=400.0, audit_event=("add", "c3")
+    )
+    assert store.append_entry("home-3", first, deadline_s=1.0).added
+    undo = UndoRequest("r-r1", now_s=401.0, max_age_s=TEN_MIN_S, audit_event=("undo", "c3"))
+    assert store.undo_request("home-3", undo, deadline_s=1.0).undone
+    replay = store.append_entry("home-3", first, deadline_s=1.0)
+    assert not replay.added, "a redelivered request brought an undone entry back"
+    assert replay.entry_id == ""
+    assert replay.receipt_id == "r-r1"
+    assert _values(store, "home-3", "col-1") == []
+    # The receipt still carries the words first sent, so other words under it are refused.
+    other = AppendRequest("col-1", "soap", dedupe=False, receipt_id="r-r1", now_s=402.0)
+    with pytest.raises(ReceiptConflictError):
+        store.append_entry("home-3", other, deadline_s=1.0)
+    fresh = AppendRequest("col-1", "milk", dedupe=True, receipt_id="r-r2", now_s=403.0)
+    assert store.append_entry("home-3", fresh, deadline_s=1.0).added
+    assert _values(store, "home-3", "col-1") == ["milk"]
+    assert _log(store, "home-3") == [
+        ("add", "c3 result=added"),
+        ("undo", "c3 result=removed"),
+        ("add", "c3 result=undone"),
+    ]
+
+
 def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
     """Verify multi-home storage, dedupe, undo, KV, deadlines, erase, and audit logs."""
     store = make_store()
@@ -176,6 +203,7 @@ def run_store_contract_tests(make_store: Callable[[], StorePort]) -> None:
     for bad_deadline in (0.0, -1.0):
         with pytest.raises(PortTimeoutError):
             store.list_entries("home-1", "col-1", deadline_s=bad_deadline)
+    _check_replay_after_undo(store)
     _check_erase(store)
 
 

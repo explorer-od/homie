@@ -43,6 +43,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | The service changes its replies | Fail with a clear error. Never guess the shape |
+| A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
 
 ## Testing
 
