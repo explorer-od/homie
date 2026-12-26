@@ -24,6 +24,7 @@ from harness.adapters.web.http_server import (
 from harness.app.settings import Settings, load_settings
 from harness.front_door.door import (
     FrontDoor,
+    FrontDoorError,
     FrontDoorUnavailableError,
     RateLimitedError,
     UnauthorizedError,
@@ -35,6 +36,18 @@ from harness.records.service import RecordsService
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
+
+
+class HandlerCrashError(Exception):
+    """The request handler broke; the request still gets one failure answer (HAR-3)."""
+
+
+def _run_handler(handler: RequestHandler, caller: VerifiedCaller, request: Request) -> Answer:
+    """Run the handler, turning any way it breaks into HandlerCrashError."""
+    try:
+        return handler(caller, request)
+    except Exception as exc:
+        raise HandlerCrashError from exc
 
 
 def _default_handler(_caller: VerifiedCaller, request: Request) -> Answer:
@@ -78,6 +91,7 @@ class HomieRuntime:
         self.front_door = FrontDoor(self.records, self._clock)
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
+        """Answer the request once, with a failure answer when stopping or the handler breaks."""
         if self.stopped:
             return Answer(
                 format="homie.answer/1",
@@ -90,8 +104,8 @@ class HomieRuntime:
             )
         self.in_flight += 1
         try:
-            return self._handler(caller, request)
-        except Exception:
+            return _run_handler(self._handler, caller, request)
+        except HandlerCrashError:
             return Answer(
                 format="homie.answer/1",
                 request_id=request.request_id,
@@ -105,6 +119,7 @@ class HomieRuntime:
             self.in_flight -= 1
 
     def stop(self) -> None:
+        """Refuse new requests from now on."""
         self.stopped = True
 
     def _pair_cb(self, msg: Pair, source: str) -> tuple[str, str]:
@@ -121,14 +136,18 @@ class HomieRuntime:
             raise _translate_auth_error(exc) from None
 
     def _hello_cb(self, caller: object, hello: Hello) -> object:
-        return self.front_door.update_parts(
-            cast("VerifiedCaller", caller), list(hello.working_parts)
-        )
+        try:
+            return self.front_door.update_parts(
+                cast("VerifiedCaller", caller), list(hello.working_parts)
+            )
+        except FrontDoorError as exc:
+            raise _translate_auth_error(exc) from None
 
     def _request_cb(self, caller: object, req: Request) -> Answer:
         return self.handle_request(cast("VerifiedCaller", caller), req)
 
     def web_app(self) -> web.Application:
+        """Build the web application that serves pairing, health and the patch socket."""
         callbacks = WebCallbacks(
             pair=self._pair_cb,
             verify=self._verify_cb,

@@ -58,26 +58,33 @@ class StandInPatch:
         self.last_answer: Answer | None = None
 
     def hold_talk(self) -> None:
+        """Hold the talk control down so words can be sent."""
         self.talk_held = True
 
     def release_talk(self) -> None:
+        """Let go of the talk control."""
         self.talk_held = False
 
     def fail_part(self, part: Part) -> None:
+        """Mark the part as broken so it is no longer listed as working."""
         self.working_parts = [p for p in self.working_parts if p != part]
 
     def restore_part(self, part: Part) -> None:
+        """Mark the part as working again, listing it once."""
         if part not in self.working_parts:
             self.working_parts.append(part)
 
     def disconnect(self) -> None:
+        """Drop the connection and let go of the talk control."""
         self.connected = False
         self.release_talk()
 
     def reconnect(self) -> None:
+        """Bring the connection back."""
         self.connected = True
 
     def build_pair(self, code: str) -> Pair:
+        """Build the pairing message for the code with this patch's label and working parts."""
         return Pair(
             format="homie.pair/1",
             code=code,
@@ -86,6 +93,7 @@ class StandInPatch:
         )
 
     def build_hello(self) -> Hello:
+        """Build the hello message naming the working parts and language."""
         return Hello(
             format="homie.hello/1",
             working_parts=list(self.working_parts),
@@ -93,6 +101,7 @@ class StandInPatch:
         )
 
     def build_request(self, request_id: str, text: str) -> Request:
+        """Build a request for the words; refuse if disconnected, talk not held or mic broken."""
         if not self.connected:
             raise DisconnectedError("patch is disconnected")
         if not self.talk_held:
@@ -108,11 +117,13 @@ class StandInPatch:
         )
 
     def receive_answer(self, answer: Answer) -> None:
+        """Keep the answer as the last one received."""
         self.last_answer = answer
 
     async def pair_http(
         self, base_url: str, code: str, *, session: aiohttp.ClientSession
     ) -> tuple[str, str]:
+        """Pair with the server over HTTP and keep the patch ID and token it returns."""
         url = f"{base_url.rstrip('/')}/pair"
         async with session.post(url, json=self.build_pair(code).model_dump()) as resp:
             if resp.status != HTTP_OK:
@@ -130,6 +141,7 @@ class StandInPatch:
         *,
         session: aiohttp.ClientSession,
     ) -> Answer:
+        """Send hello and one request over the socket and return the single answer."""
         ws_url = f"{base_url.rstrip('/')}/ws"
         headers = {"Authorization": f"Bearer {self.token}"}
         req = self.build_request(request_id, text)

@@ -88,6 +88,7 @@ class SqlCipherStore:
         self._data_dir.chmod(0o700)
 
     def db_path(self, home_id: str) -> Path:
+        """Return the path of a home's file, named by a hash and never by the home id."""
         return self._data_dir / f"{self._slug(home_id)}.db"
 
     def _slug(self, home_id: str) -> str:
@@ -179,6 +180,7 @@ class SqlCipherStore:
             yield conn
 
     def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
+        """Erase everything of one home for good; True if there was anything."""
         check_deadline(deadline_s)
         write_mark(self._mark_path(home_id), self._data_dir)
         path = self.db_path(home_id)
@@ -194,16 +196,18 @@ class SqlCipherStore:
         return existed
 
     def is_home_erased(self, home_id: str, *, deadline_s: float) -> bool:
+        """Tell whether this home has been erased."""
         check_deadline(deadline_s)
         return self._is_marked(home_id)
 
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
     ) -> WriteOutcome:
+        """Add one entry in one write with its log line, or report the entry already there."""
         folded = normalize_fold(request.value)
         with self._write(home_id, deadline_s) as conn:
             row = conn.execute(
-                "SELECT entry_id, receipt_id, collection, value_fold "
+                "SELECT entry_id, receipt_id, collection, first_fold "
                 "FROM entries WHERE receipt_id = ?",
                 (request.receipt_id,),
             ).fetchone()
@@ -224,13 +228,14 @@ class SqlCipherStore:
             entry_id = f"e-{uuid.uuid4().hex[:12]}"
             conn.execute(
                 "INSERT INTO entries "
-                "(entry_id, collection, value, value_fold, receipt_id, "
+                "(entry_id, collection, value, value_fold, first_fold, receipt_id, "
                 "created_at, modified_at, revision) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
                 (
                     entry_id,
                     request.collection,
                     request.value,
+                    folded,
                     folded,
                     request.receipt_id,
                     request.now_s,
@@ -243,6 +248,7 @@ class SqlCipherStore:
     def list_entries(
         self, home_id: str, collection: str, *, deadline_s: float
     ) -> list[StoredEntry]:
+        """Return one collection of one home, oldest first; nothing of other homes."""
         if not self._readable(home_id, deadline_s):
             return []
         with self._read(home_id, deadline_s) as conn:
@@ -265,6 +271,7 @@ class SqlCipherStore:
             ]
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
+        """Change one entry of this home and raise its revision; False if it is not there."""
         check_deadline(deadline_s)
         if not self._is_marked(home_id) and not self.db_path(home_id).exists():
             return False
@@ -287,6 +294,7 @@ class SqlCipherStore:
             return edited
 
     def undo_request(self, home_id: str, request: UndoRequest, *, deadline_s: float) -> UndoOutcome:
+        """Remove the entry a receipt made, unless it changed, expired or is elsewhere."""
         if not self._readable(home_id, deadline_s):
             return UndoOutcome(undone=False, reason="missing")
         with self._write(home_id, deadline_s) as conn:
@@ -325,6 +333,7 @@ class SqlCipherStore:
         max_age_s: float,
         deadline_s: float,
     ) -> UndoOutcome:
+        """Undo by receipt within max_age_s, as undo_request with no collection."""
         return self.undo_request(
             home_id,
             UndoRequest(receipt_id=receipt_id, now_s=now_s, max_age_s=max_age_s),
@@ -334,6 +343,7 @@ class SqlCipherStore:
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
+        """Save one setting of this home, replacing any value under the same key."""
         with self._write(home_id, deadline_s) as conn:
             conn.execute(
                 "INSERT INTO kv (namespace, key, value) VALUES (?, ?, ?) "
@@ -342,6 +352,7 @@ class SqlCipherStore:
             )
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
+        """Return one setting of this home, or None."""
         if not self._readable(home_id, deadline_s):
             return None
         with self._read(home_id, deadline_s) as conn:
@@ -352,6 +363,7 @@ class SqlCipherStore:
             return None if row is None else str(row[0])
 
     def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
+        """Delete one setting of this home; False if it was not there."""
         if not self._readable(home_id, deadline_s):
             return False
         with self._write(home_id, deadline_s) as conn:
@@ -364,10 +376,12 @@ class SqlCipherStore:
     def log_event(
         self, home_id: str, event_type: str, detail: str, *, now_s: float, deadline_s: float
     ) -> None:
+        """Write one log line for this home."""
         with self._write(home_id, deadline_s) as conn:
             _insert_raw_event(conn, event_type, detail, now_s)
 
     def read_events(self, home_id: str, *, deadline_s: float) -> list[AuditEvent]:
+        """Return this home's log lines, oldest first."""
         if not self._readable(home_id, deadline_s):
             return []
         with self._read(home_id, deadline_s) as conn:
