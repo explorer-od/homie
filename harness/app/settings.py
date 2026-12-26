@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from harness.app.engine_settings import EngineSettings
 from harness.app.keys import ConfigError, read_key_file
 
 KNOWN_KEYS = frozenset(
@@ -40,6 +41,7 @@ class Settings:
     mode: Literal["home", "cloud"] = "home"
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
+    engine: EngineSettings = field(default_factory=EngineSettings)
 
 
 def _from_file(env: Mapping[str, str]) -> dict[str, str]:

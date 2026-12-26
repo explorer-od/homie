@@ -4,11 +4,13 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import cast
 
 from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
+from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import ItemAbilitiesItem, ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_pair_1 import Pair
@@ -39,8 +41,10 @@ from harness.front_door.door import (
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
+from harness.ports.engine import EnginePort
 from harness.ports.errors import PortError, StorageCorruptError
 from harness.ports.storage import StorePort
+from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
@@ -49,6 +53,16 @@ KEY_MARK_NAMESPACE = "key_mark"
 KEY_MARK = "main_key"
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
+
+
+@dataclass(frozen=True)
+class EngineLinks:
+    """The engine and the tool connections, when the server has them."""
+
+    engine: EnginePort | None = None
+    tools: ToolPort | None = None
+
+
 ServeFn = Callable[..., None]
 UNDO_NAMESPACE = "undo_target"
 MAX_CODES = 20
@@ -128,6 +142,7 @@ class HomieRuntime:
         store: StorePort | None = None,
         clock: ClockPort | None = None,
         handler: RequestHandler | None = None,
+        links: EngineLinks | None = None,
     ) -> None:
         self.settings = settings
         self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
@@ -142,6 +157,19 @@ class HomieRuntime:
         self.gate = Gate(self.registry)
         self.runner = Runner(self.records, self.registry, self._clock)
         self.planner = Planner(self.registry)
+        self._links = links or EngineLinks()
+
+    def make_trial(self) -> None:
+        """Mark this data folder as a trial home, which may use an online engine."""
+        raise NotImplementedError
+
+    def waiting_approvals(self, caller: VerifiedCaller) -> list[Approval]:
+        """What an approving phone is asked."""
+        raise NotImplementedError
+
+    def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
+        """Use a person's answer."""
+        raise NotImplementedError
 
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
         """Whether this patch's request already saved its entry, so it is a repeat."""
