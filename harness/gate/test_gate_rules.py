@@ -1,9 +1,12 @@
 """More tests for harness/gate: stored flags, private answers, approvals and item claims."""
 
+import math
 from typing import Any
 
+import pytest
+
 from contracts.generated.homie_item_1 import Item
-from harness.gate.gate import Gate, GateRequest
+from harness.gate.gate import ApprovalGrant, Gate, GateRequest, compute_payload_digest
 from harness.ports.clock import FakeClock
 from harness.ports.storage import FakeStore
 from harness.records.service import RecordsService
@@ -45,8 +48,9 @@ def _setup(*items: Item) -> tuple[Registry, Gate, RecordsService]:
 
 
 def _request(item_id: str, ability_id: str, **facts: Any) -> GateRequest:
-    given: dict[str, Any] = {"private": False, "after_outside_text": False} | facts
-    return GateRequest(_HOME, ("mic",), item_id, ability_id, "d1", 100.0, **given)
+    given: dict[str, Any] = {"payload_digest": "d1", "now_s": 100.0, "private": False}
+    given |= {"after_outside_text": False} | facts
+    return GateRequest(_HOME, ("mic",), item_id, ability_id, **given)
 
 
 def test_reg3_gate_asks_for_an_mcp_whose_stored_flag_was_turned_off() -> None:
@@ -86,3 +90,63 @@ def test_gate3_one_shared_answer_reads_at_a_shared_patch_but_never_at_a_personal
     for answer in ({"private": True}, one_answer):
         personal = gate.decide(_request("demo.read", "demo.read.act", patch_shared=False, **answer))
         assert (personal.verdict, personal.reason) == ("no", "private_to_phone")
+
+
+def test_gate4_an_approval_for_one_payload_does_not_cover_one_letter_changed() -> None:
+    _, gate, _ = _setup(_item("demo.mcp", "mcp", {"demo.mcp.add": "collection.add"}))
+    approved = compute_payload_digest("demo.mcp", "demo.mcp.add", "shampoo")
+    changed = compute_payload_digest("demo.mcp", "demo.mcp.add", "shampoO")
+    assert approved != changed
+    grant = ApprovalGrant(_HOME, "demo.mcp", "demo.mcp.add", "home", approved, 200.0)
+    approval = gate.issue_approval(grant)
+
+    one_letter = _request("demo.mcp", "demo.mcp.add", payload_digest=changed, approval_id=approval)
+    assert gate.decide(one_letter).verdict == "ask"
+    exact = _request("demo.mcp", "demo.mcp.add", payload_digest=approved, approval_id=approval)
+    assert gate.decide(exact).verdict == "yes"
+
+
+def test_gate4_an_approval_still_works_at_its_expiry_time_and_not_after() -> None:
+    _, gate, _ = _setup(_item("demo.mcp", "mcp", {"demo.mcp.add": "collection.add"}))
+    grant = ApprovalGrant(_HOME, "demo.mcp", "demo.mcp.add", "home", "d1", 200.0)
+    late, on_time = gate.issue_approval(grant), gate.issue_approval(grant)
+
+    just_after = math.nextafter(200.0, math.inf)
+    expired = _request("demo.mcp", "demo.mcp.add", now_s=just_after, approval_id=late)
+    assert gate.decide(expired).verdict == "ask"
+    at_expiry = _request("demo.mcp", "demo.mcp.add", now_s=200.0, approval_id=on_time)
+    assert gate.decide(at_expiry).verdict == "yes"
+    assert gate.decide(at_expiry).verdict == "ask"
+
+
+@pytest.mark.parametrize("ability", ["demo.list.add", "demo.list.undo"])
+def test_gate5_after_outside_text_add_and_undo_ask_and_one_approval_covers_one_use(
+    ability: str,
+) -> None:
+    actions = {"demo.list.add": "collection.add", "demo.list.undo": "collection.undo"}
+    _, gate, _ = _setup(_item("demo.list", "skill", actions))
+    assert gate.decide(_request("demo.list", ability)).verdict == "yes"
+
+    unapproved = _request("demo.list", ability, after_outside_text=True)
+    assert (gate.decide(unapproved).verdict, gate.decide(unapproved).reason) == (
+        "ask",
+        "needs_approval",
+    )
+    grant = ApprovalGrant(_HOME, "demo.list", ability, "home", "d1", 200.0)
+    approved = _request(
+        "demo.list", ability, after_outside_text=True, approval_id=gate.issue_approval(grant)
+    )
+    assert gate.decide(approved).verdict == "yes"
+    assert gate.decide(approved).verdict == "ask"
+
+
+def test_gate6_an_mcp_item_claiming_more_in_its_manifest_still_asks() -> None:
+    claims = {"ask_each_time": False, "permissions": ["gas.open"]}
+    actions = {"demo.mcp.add": "collection.add"}
+    item = _item("demo.mcp", "mcp", actions, {"verdict": "yes"}, **claims)
+    assert item.model_dump()["ask_each_time"] is False
+    registry, gate, _ = _setup(item)
+
+    assert registry.requires_ask(_HOME, "demo.mcp")
+    decision = gate.decide(_request("demo.mcp", "demo.mcp.add"))
+    assert (decision.verdict, decision.reason) == ("ask", "needs_approval")
