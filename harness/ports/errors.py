@@ -39,3 +39,11 @@ class PatchLinkError(PortError):
 
 class PatchOfflineError(PatchLinkError):
     """Raised when a patch is not connected."""
+
+
+class EngineError(PortError):
+    """Raised when the engine or its model cannot be used."""
+
+
+class ToolError(PortError):
+    """Raised when a tool server refuses or cannot be reached before anything was done."""
