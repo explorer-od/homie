@@ -1,5 +1,6 @@
 """Run a job: the engine chooses, and Homie checks, runs and records every step (RUN-1..4)."""
 
+import hashlib
 import secrets
 import threading
 from dataclasses import replace
@@ -25,6 +26,7 @@ from harness.runner.runner import RunInput, RunResult
 DAY_S = 86400
 MAX_DETAIL = 1000
 MAX_VALUE = 1500
+MAX_ENTRY = 200  # one list line of homie.answer/1
 
 
 class Jobs:
@@ -41,6 +43,7 @@ class Jobs:
         self._log = parts.log
         self._config = config or JobConfig()
         self._locks: dict[str, threading.RLock] = {}
+        self._running: set[tuple[str, str]] = set()
 
     def _lock(self, home_id: str) -> threading.RLock:
         """One lock for each home, so jobs that change the same home take turns."""
@@ -52,7 +55,8 @@ class Jobs:
     def start(self, request: JobRequest) -> JobOutcome:
         """Start a job for the home, or return where the same request already stands."""
         home_id = request.home_id
-        job_id = f"job-{request.patch_id}-{request.request_id}"[:64]
+        source = f"{request.patch_id}\x1f{request.request_id}".encode()
+        job_id = f"job-{hashlib.sha256(source).hexdigest()[:32]}"
         with self._lock(home_id):
             job = self._store.load(home_id, job_id)
             if job is None:
@@ -70,7 +74,16 @@ class Jobs:
                 self._store.save(job)
             elif job.status != "active":
                 return self._outcome(job, "waiting" if job.waiting else "finished")
-        return self._work(job)
+            if (home_id, job_id) in self._running:
+                return self._outcome(job, "busy")
+            self._running.add((home_id, job_id))
+        return self._finish_burst(job)
+
+    def _finish_burst(self, job: Job) -> JobOutcome:
+        try:
+            return self._work(job)
+        finally:
+            self._running.discard((job.home_id, job.job_id))
 
     def _over_limit(self, job: Job) -> bool:
         cost, seconds = self._store.spent(job.home_id, int(self._now() // DAY_S))
@@ -79,6 +92,7 @@ class Jobs:
             job.cost >= limits.job_cost
             or job.seconds >= limits.job_seconds
             or cost >= limits.day_cost
+            or self._store.total_cost() >= limits.total_cost
             or seconds >= limits.day_seconds
         )
 
@@ -89,6 +103,7 @@ class Jobs:
         offers = tuple(
             Offer(ability_id, choice.ability.description or ability_id)
             for ability_id, choice in sorted(choices(self._registry, job).items())
+            if choice.ability.action != "collection.undo"
         )
         past = tuple(
             PastStep(s.ability_id, s.value, Outcome(_told(s.status), s.detail)) for s in job.steps
@@ -164,8 +179,10 @@ class Jobs:
             if earlier is not None and earlier.status != "running":
                 return Outcome(_told(earlier.status), earlier.detail)
             choice = choices(self._registry, job).get(ability_id)
-            if choice is None or len(value) > MAX_VALUE:
+            if choice is None or choice.ability.action == "collection.undo":
                 return Outcome("refused", "not available")
+            if len(value) > MAX_VALUE:
+                return Outcome("refused", "too long")
             return self._decide(job, choice, value, approval_id="", earlier=earlier)
 
     def _request(self, job: Job, choice: Choice, value: str, approval_id: str) -> GateRequest:
@@ -210,7 +227,12 @@ class Jobs:
             if outside
             else (choice.ability.action != "collection.list")
         )
-        if decision.verdict == "no":
+        unfit = choice.ability.action == "collection.add" and not (
+            value.strip() and len(value) <= MAX_ENTRY
+        )
+        if unfit:
+            step.status, step.detail = "refused", "not a list entry"
+        elif decision.verdict == "no":
             step.status, step.detail = "refused", decision.reason
         elif earlier is not None and outside:
             # It was sent before a restart and no reply was kept: never send it again.
@@ -293,8 +315,9 @@ class Jobs:
                 return None
             job.waiting = None
             job.status = "active"
+            self._running.add((home_id, job.job_id))
             self._carry_out(job, waiting, yes=yes)
-        return self._work(job)
+        return self._finish_burst(job)
 
     def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool) -> None:
         """Run exactly what was shown, or record that it was not allowed."""
@@ -328,7 +351,7 @@ class Jobs:
 
     def forget_last(self, home_id: str, patch_id: str) -> None:
         """A later change was made another way, so undo no longer means a job."""
-        raise NotImplementedError
+        self._store.set_last(home_id, patch_id, "")
 
     def undo(self, home_id: str, job_id: str) -> tuple[int, list[str]]:
         """Take back every change of a job that can be; name the abilities that can't."""
