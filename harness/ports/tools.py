@@ -31,4 +31,10 @@ class FakeTools:
 
     def call(self, connection: str, tool: str, value: str, *, deadline_s: float) -> str:
         """Return the written reply for this tool."""
-        raise NotImplementedError
+        if deadline_s <= 0 or self.fail_timeout:
+            raise PortTimeoutError("tool deadline exceeded")
+        reply = self.replies.get((connection, tool))
+        if reply is None:
+            raise ToolError("no such tool")
+        self.calls.append((connection, tool, value))
+        return reply

@@ -7,13 +7,13 @@ The plugs. Each one says what the harness needs from the outside, without saying
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (first slice: storage, clock, patch link) |
+| State | Built (storage, clock, patch link, engine, tools) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
 ## Owns
 
-- Interfaces for storage, clock, speech, voice, AI model, network, patches and notifications
+- Interfaces for storage, clock, speech, voice, AI model, the engine that chooses abilities, tool servers, network, patches and notifications
 - A fake for each port, used in tests
 - One shared test set for each port
 
