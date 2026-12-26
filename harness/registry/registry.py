@@ -124,11 +124,13 @@ class Registry:
             # A switch set for an earlier install of this item does not carry over (REG-1).
             if switch["install_id"] == install_id:
                 enabled = bool(switch["on"])
+        item = Item.model_validate(data["item"])
         return _Entry(
-            item=Item.model_validate(data["item"]),
+            item=item,
             digest=str(data["digest"]),
             enabled=enabled,
-            ask_each_time=bool(data["ask_each_time"]),
+            # Taken from the kind, which the digest covers, never from a stored flag (REG-3).
+            ask_each_time=item.kind == "mcp",
             install_id=install_id,
         )
 
