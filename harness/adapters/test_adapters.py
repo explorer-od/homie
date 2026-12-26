@@ -11,9 +11,14 @@ import pytest
 
 from harness.adapters.sqlcipher import store as store_mod
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.ports.contract_tests import run_store_contract_tests
-from harness.ports.errors import PortTimeoutError, StorageCorruptError, StorageFullError
+from harness.ports.errors import (
+    PortTimeoutError,
+    ReceiptConflictError,
+    StorageCorruptError,
+    StorageFullError,
+)
 from harness.ports.storage import AppendRequest, EditRequest, UndoRequest
+from harness.ports.test_shared import run_store_contract_tests
 
 MASTER_A = "test-master-secret-alpha-0001"
 MASTER_B = "test-master-secret-beta-0002"
@@ -25,6 +30,39 @@ def test_adp1_sqlcipher_adapter_passes_shared_store_contract_tests(tmp_path: Pat
     store = SqlCipherStore(tmp_path / "timeout", MASTER_A)
     with pytest.raises(PortTimeoutError):
         store.list_entries("home-1", "col-1", deadline_s=0.0)
+
+
+def test_adp1_a_repeat_after_an_edit_is_the_same_request(tmp_path: Path) -> None:
+    data_dir = tmp_path / "repeat"
+    store = SqlCipherStore(data_dir, MASTER_A)
+    first = AppendRequest("c1", "milk", dedupe=False, receipt_id="r-m1", now_s=10.0)
+    made = store.append_entry("home-1", first, deadline_s=2.0)
+    edit = EditRequest("c1", made.entry_id, "Milk, 2 litres", now_s=11.0)
+    assert store.edit_entry("home-1", edit, deadline_s=2.0)
+    edited = AppendRequest("c1", "milk, 2 litres", dedupe=False, receipt_id="r-m1", now_s=12.0)
+    for at_work in (store, SqlCipherStore(data_dir, MASTER_A)):
+        try:
+            again = at_work.append_entry("home-1", first, deadline_s=2.0)
+        except ReceiptConflictError:
+            pytest.fail("an honest repeat after an edit was refused")
+        assert (again.added, again.entry_id) == (False, made.entry_id)
+        try:
+            at_work.append_entry("home-1", edited, deadline_s=2.0)
+        except ReceiptConflictError:
+            pass
+        else:
+            pytest.fail("the same receipt with the edited words was taken as a repeat")
+    # Dedupe still compares the words on the list now.
+    by_words_now = AppendRequest("c1", "MILK, 2 LITRES", dedupe=True, receipt_id="r-m2", now_s=13.0)
+    assert store.append_entry("home-1", by_words_now, deadline_s=2.0).entry_id == made.entry_id
+    by_first_words = AppendRequest("c1", "milk", dedupe=True, receipt_id="r-m3", now_s=14.0)
+    assert store.append_entry("home-1", by_first_words, deadline_s=2.0).added
+    # An undone receipt keeps no first words, and an erased home keeps none either.
+    assert store.undo_entry("home-1", "r-m3", now_s=15.0, max_age_s=600.0, deadline_s=2.0).undone
+    reused = AppendRequest("c1", "bread", dedupe=False, receipt_id="r-m3", now_s=16.0)
+    assert store.append_entry("home-1", reused, deadline_s=2.0).added
+    assert store.erase_home("home-1", deadline_s=2.0)
+    assert not store.db_path("home-1").exists()
 
 
 def test_adp2_keys_never_appear_in_error_or_disk_files(tmp_path: Path) -> None:
