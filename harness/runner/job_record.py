@@ -108,15 +108,11 @@ class JobStore:
         ids = [*self.waiting_ids(job.home_id), approval_id]
         self._records.put_kv(job.home_id, PENDING, "ids", json.dumps(ids))
 
-    def take(self, home_id: str, approval_id: str) -> str | None:
-        """Use an approval request once; return its job id, or None if already used."""
-        job_id = self._records.get_kv(home_id, APPROVALS, approval_id)
-        if job_id is None:
-            return None
+    def drop(self, home_id: str, approval_id: str) -> None:
+        """Take a used or expired approval off the home's list."""
         self._records.delete_kv(home_id, APPROVALS, approval_id)
         ids = [i for i in self.waiting_ids(home_id) if i != approval_id]
         self._records.put_kv(home_id, PENDING, "ids", json.dumps(ids))
-        return job_id
 
     def job_of(self, home_id: str, approval_id: str) -> str | None:
         """Return the job an unanswered approval belongs to."""

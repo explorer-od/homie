@@ -376,3 +376,9 @@ def test_gate2_anything_leaving_the_home_or_unstated_asks_first() -> None:
     assert _tool_verdict({}) == "ask"
     assert _tool_verdict({"leaves": "yes"}, action="collection.add") == "ask"
     assert _tool_verdict({}, action="collection.add") == "yes"
+
+
+def test_gate2_a_receiver_named_while_nothing_is_said_to_leave_asks_first() -> None:
+    for facts in (SAFE_FACTS, SAFE_FACTS | {"effect": "changes", "undo": "yes"}):
+        assert _tool_verdict(facts | {"receiver": "demo.shop"}) == "ask"
+    assert _tool_verdict({"receiver": "demo.shop"}, action="collection.add") == "ask"

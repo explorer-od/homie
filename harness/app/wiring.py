@@ -1,5 +1,6 @@
 """Connects the ports the engine works through to their real adapters."""
 
+import sys
 from dataclasses import dataclass
 
 from harness.adapters.adk.engine import AdkEngine
@@ -24,3 +25,9 @@ def build_links(settings: EngineSettings) -> EngineLinks:
     if settings.kind == "adk":
         engine = AdkEngine.google(settings.model, settings.project)
     return EngineLinks(engine, McpTools(servers) if servers else None)
+
+
+def log_line(line: str) -> None:
+    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
+    sys.stdout.write(f"ENGINE {line}\n")
+    sys.stdout.flush()

@@ -1,11 +1,12 @@
 """Permission gate: the sole authority that says yes, no, or ask (GATE-1..7)."""
 
 import hashlib
+import json
 import secrets
 from dataclasses import dataclass, field
 from typing import Literal
 
-from contracts.generated.homie_item_1 import ItemAbilitiesItem
+from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.registry.registry import Registry
 
 Verdict = Literal["yes", "no", "ask"]
@@ -27,13 +28,20 @@ def _sends_or_unknown(ability: ItemAbilitiesItem) -> bool:
     information it uses, whether it changes something, whether anything leaves the home
     and, for a change, whether it can be undone.
     """
-    if ability.leaves == "yes":
+    # A named receiver contradicts "nothing leaves", so it is treated as leaving.
+    if ability.leaves == "yes" or ability.receiver:
         return True
     if ability.action != "tool.call":
         return False
     stays = ability.about == "home" and ability.leaves == "no"
     harmless = ability.effect == "looks" or (ability.effect == "changes" and ability.undo == "yes")
     return not (stays and harmless)
+
+
+def item_digest(item: Item) -> str:
+    """Digest of one item version, the same value the registry stores when it installs it."""
+    canonical = json.dumps(item.model_dump(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -103,11 +111,13 @@ class Gate:
         covered, so the person is asked again.
         """
         approval_id = f"apr-{secrets.token_hex(6)}"
-        item_digest = self._registry.digest(grant.home_id, grant.item_id)
-        self._approvals[approval_id] = _Approval(grant=grant, item_digest=item_digest)
+        installed = self._registry.digest(grant.home_id, grant.item_id)
+        self._approvals[approval_id] = _Approval(grant=grant, item_digest=installed)
         return approval_id
 
-    def _decision(self, req: GateRequest, verdict: Verdict, reason: str) -> GateDecision:
+    def _decision(
+        self, req: GateRequest, verdict: Verdict, reason: str, reviewed: str
+    ) -> GateDecision:
         return GateDecision(
             verdict=verdict,
             reason=reason,
@@ -117,10 +127,10 @@ class Gate:
             payload_digest=req.payload_digest,
             decided_at=req.now_s,
             decision_id=f"dec-{secrets.token_hex(8)}",
-            item_digest=self._registry.digest(req.home_id, req.item_id),
+            item_digest=reviewed,
         )
 
-    def _consume_approval(self, req: GateRequest) -> bool:
+    def _consume_approval(self, req: GateRequest, reviewed: str) -> bool:
         approval = self._approvals.get(req.approval_id)
         if approval is None or approval.used:
             return False
@@ -132,19 +142,18 @@ class Gate:
             and g.receiver == req.receiver
             and g.payload_digest == req.payload_digest
             and req.now_s <= g.expires_at
-            and approval.item_digest == self._registry.digest(req.home_id, req.item_id)
+            and approval.item_digest == reviewed
         )
         if not matches:
             return False
         approval.used = True
         return True
 
-    def _evaluate(self, request: GateRequest) -> tuple[Verdict, str]:
+    def _evaluate(self, request: GateRequest, item: Item | None) -> tuple[Verdict, str]:
         verdict: Verdict = "yes"
         reason = "allowed"
         if request.private is None or request.after_outside_text is None:
             return "no", "missing_fact"
-        item = self._registry.find(request.home_id, request.item_id)
         if item is None or not self._registry.is_enabled(request.home_id, request.item_id):
             return "no", "not_allowed"
         ability = next((a for a in item.abilities if a.id == request.ability_id), None)
@@ -155,19 +164,29 @@ class Gate:
         elif not set(item.needs_parts).issubset(set(request.patch_parts)):
             verdict, reason = "no", "missing_parts"
         elif request.private and (
-            (request.patch_shared and not request.shared_this_answer)
-            or ability.action == "collection.list"
+            not request.shared_this_answer
+            if request.patch_shared
+            # A patch set as theirs may save it but never reads it back.
+            else ability.action == "collection.list"
         ):
             verdict, reason = "no", "private_to_phone"
         elif (
             request.after_outside_text
             or _sends_or_unknown(ability)
             or self._registry.requires_ask(request.home_id, request.item_id)
-        ) and not self._consume_approval(request):
+        ) and not self._consume_approval(request, item_digest(item)):
             verdict, reason = "ask", "needs_approval"
         return verdict, reason
 
     def decide(self, request: GateRequest) -> GateDecision:
-        """Return yes, no or ask for the request, using up a matching approval at most once."""
-        verdict, reason = self._evaluate(request)
-        return self._decision(request, verdict, reason)
+        """Return yes, no or ask for the request, using up a matching approval at most once.
+
+        The decision comes from one read of the item and names that version's digest; a yes or
+        an ask for a version replaced while the gate was deciding becomes a no.
+        """
+        item = self._registry.find(request.home_id, request.item_id)
+        reviewed = "" if item is None else item_digest(item)
+        verdict, reason = self._evaluate(request, item)
+        if verdict != "no" and reviewed != self._registry.digest(request.home_id, request.item_id):
+            verdict, reason = "no", "changed_item"
+        return self._decision(request, verdict, reason, reviewed)

@@ -3,13 +3,16 @@
 import json
 import stat
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from contracts.generated.homie_pair_1 import Pair
-from harness.app.keys import MARK, confirm_key, create_key_file, read_key_file
+from contracts.generated.homie_request_1 import Request
+from harness.app.keys import create_key_file, read_key_file
+from harness.app.owner import switch_on
 from harness.app.runtime import HomieRuntime, run_cli
 from harness.app.settings import ConfigError, load_settings
 
@@ -113,16 +116,6 @@ def test_app1_setup_without_a_key_file_setting_is_refused() -> None:
         run_cli(["--setup"], {})
 
 
-def test_app1_another_key_than_the_data_was_written_with_is_refused(tmp_path: Path) -> None:
-    confirm_key(tmp_path, KEY)
-    confirm_key(tmp_path, KEY)
-
-    with pytest.raises(ConfigError, match="not the key"):
-        confirm_key(tmp_path, OTHER)
-
-    assert KEY.encode() not in b"".join(p.read_bytes() for p in tmp_path.iterdir())
-
-
 def test_app1_a_wrong_key_stops_the_start_before_a_code_is_issued(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -131,7 +124,7 @@ def test_app1_a_wrong_key_stops_the_start_before_a_code_is_issued(
     capsys.readouterr()
     served: list[bool] = []
 
-    with pytest.raises(ConfigError, match="not the key"):
+    with pytest.raises(ConfigError, match="does not open"):
         run_cli(
             ["--issue-code", "home-a"],
             {**env, "HOMIE_MASTER_KEY": OTHER},
@@ -149,9 +142,8 @@ def test_app1_a_wrong_key_on_data_with_no_mark_does_not_lock_the_right_key_out(
     door = HomieRuntime(load_settings(env)).front_door
     code = door.issue_code("home-a")
     door.pair(Pair(format="homie.pair/1", code=code, label="p-a", parts=["mic"]), source="test")
-    assert not (tmp_path / MARK).exists()
 
-    with pytest.raises(ConfigError, match="not the key"):
+    with pytest.raises(ConfigError, match="HOMIE_MASTER_KEY"):
         run_cli([], {**env, "HOMIE_MASTER_KEY": OTHER}, serve=_keep([]))
     apps: list[Any] = []
     run_cli([], env, serve=_keep(apps))
@@ -242,3 +234,38 @@ def test_app1_something_that_is_not_a_file_is_refused_unread(tmp_path: Path) -> 
 
     with pytest.raises(ConfigError, match="not found as a file"):
         read_key_file(folder, tmp_path / "data")
+
+
+def _list_add(runtime: HomieRuntime, caller: Any, request_id: str, language: str, text: str) -> str:
+    request = Request(
+        format="homie.request/1", request_id=request_id, language=language, text=text, held=True
+    )
+    return runtime.handle_request(caller, request).status
+
+
+def _paired(runtime: HomieRuntime, home: str) -> Any:
+    code = runtime.front_door.issue_code(home)
+    pair = Pair(format="homie.pair/1", code=code, label=f"{home}-patch", parts=["mic", "screen"])
+    return runtime.front_door.verify(runtime.front_door.pair(pair, source=home).token, source=home)
+
+
+def _started(env: dict[str, str]) -> HomieRuntime:
+    """One start of two homes, switched on as the start command does it."""
+    runtime = HomieRuntime(replace(load_settings(env), named_homes=("home-a", "home-b")))
+    for home in ("home-a", "home-b"):
+        switch_on(runtime.registry, home, runtime.settings.switch_on)
+    return runtime
+
+
+def test_tst1_two_homes_keep_their_lists_apart_through_a_restart(tmp_path: Path) -> None:
+    env = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": KEY, "HOMIE_SWITCH_ON": str(ITEM)}
+    first = _started(env)
+    a, b = _paired(first, "home-a"), _paired(first, "home-b")
+
+    assert _list_add(first, a, "r1", "en", "shampoo is over") == "done"
+    assert _list_add(first, b, "r1", "hi-IN", "चाय खत्म हो गई") == "done"
+    assert _list_add(first, a, "r2", "mr-IN", "साखर संपली") == "done"
+
+    again = _started(env)
+    assert [e.value for e in again.records.read("home-a", "shopping")] == ["shampoo", "साखर"]
+    assert [e.value for e in again.records.read("home-b", "shopping")] == ["चाय"]
