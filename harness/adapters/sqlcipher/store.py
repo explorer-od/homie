@@ -15,7 +15,7 @@ import hashlib
 import hmac
 import os
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -186,6 +186,10 @@ class SqlCipherStore:
         ) as conn:
             upgrade(conn)
             yield conn
+
+    def check_key(self, home_ids: Iterable[str], *, deadline_s: float) -> bool:
+        """Not implemented yet."""
+        raise NotImplementedError
 
     def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
         """Erase everything of one home for good; True if there was anything."""
