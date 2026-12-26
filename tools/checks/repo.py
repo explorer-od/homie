@@ -88,8 +88,15 @@ def branch(root: Path) -> str:
 
 def task_of(name: str) -> str:
     """The `NNN/TNN` a branch name delivers; empty if it does not name one clearly."""
-    found = re.fullmatch(r"(\d{3}/T\d+)(?:-[^/]+)?", name)
-    return found[1] if found else ""
+    found = re.fullmatch(r"(\d{3}/T(\d+))(?:-[^/]+)?", name)
+    if not found or f"{int(found[2]):02d}" != found[2]:
+        return ""
+    return found[1]
+
+
+def task_number(task: str) -> int:
+    """The number of a task such as T12, so T100 comes after T99."""
+    return int(task.removeprefix("T"))
 
 
 def is_test(path: str) -> bool:

@@ -81,3 +81,25 @@ def test_tol2_a_task_number_not_written_the_usual_way_is_refused_at_scope(
     on(tmp_path, monkeypatch, branch, where)
 
     assert "no spec for this branch" in str(guard.check_scope(Context(tmp_path, base)).findings)
+
+
+@pytest.mark.parametrize(
+    ("branch", "where"),
+    [("003/T03-early", "branch"), ("003/T03-early", "ci"), ("004/T13-other", "branch")],
+)
+def test_tol1_earlier_tasks_and_other_specs_still_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str, where: str
+) -> None:
+    stack(tmp_path, *TWELVE[:1], tasks(**TWELVE[1]))
+    on(tmp_path, monkeypatch, branch, where)
+
+    assert not untested(tmp_path)
+
+
+def test_tol1_the_delivering_task_itself_must_prove_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stack(tmp_path, *TWELVE[:1], tasks(**TWELVE[1]))
+    on(tmp_path, monkeypatch, "003/T12", "ci")
+
+    assert untested(tmp_path)

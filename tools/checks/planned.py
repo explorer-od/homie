@@ -51,7 +51,10 @@ def task_lists(root: Path, due: str) -> list[Path]:
 
 def is_over(task: str, states: dict[str, str]) -> bool:
     """A task is over once it is done or merged, or something after it has started."""
-    later_started = any(t > task and s not in NOT_STARTED for t, s in states.items())
+    number = repo.task_number(task)
+    later_started = any(
+        repo.task_number(t) > number and s not in NOT_STARTED for t, s in states.items()
+    )
     return states.get(task) in OVER or later_started
 
 
@@ -67,8 +70,15 @@ def combine(lists: list[str]) -> dict[str, str]:
     return found
 
 
+def reached(branch: str, due: str) -> bool:
+    """True on the branch that delivers a task and on every later task of the same spec."""
+    spec, _, task = repo.task_of(branch).partition("/")
+    due_spec, _, due_task = due.partition("/")
+    return spec == due_spec and repo.task_number(task) >= repo.task_number(due_task)
+
+
 def waiting(root: Path, name: str) -> bool:
-    """True while the thing's task is not over and this branch is not delivering it."""
+    """True while the thing's task is not over and no branch from that task on is checked."""
     due = load(root).get(name)
     if due is None or due == LATER:
         return due == LATER
@@ -76,5 +86,4 @@ def waiting(root: Path, name: str) -> bool:
     states = combine([tasks.read_text() for tasks in task_lists(root, due)])
     if task not in states:
         raise ValueError(f"{LIST}: {name} waits for {due}, which is not a task")
-    delivering = repo.task_of(repo.branch(root)) == due
-    return not (delivering or is_over(task, states))
+    return not (reached(repo.branch(root), due) or is_over(task, states))
