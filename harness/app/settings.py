@@ -52,6 +52,8 @@ class Settings:
     mode: Literal["home", "cloud"] = "home"
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
+    # The homes a start names, so a key can be proved on a folder with no key mark.
+    named_homes: tuple[str, ...] = ()
     engine: EngineSettings = field(default_factory=EngineSettings)
 
 

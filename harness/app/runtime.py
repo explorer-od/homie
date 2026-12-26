@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import replace
 from typing import cast
 
 from aiohttp import web
@@ -29,7 +29,7 @@ from harness.app.fixed_replies import TOO_LONG, UNDONE, fixed_reply
 from harness.app.keys import ConfigError
 from harness.app.list_reply import LINE_MAX, SPOKEN_MAX, fit_list
 from harness.app.answers import fits, phrase_answer, plain, too_long
-from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
+from harness.app.desk import ONLY_APPROVES, Desk, EngineLinks, NoEngine
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
@@ -51,7 +51,6 @@ from harness.ports.errors import PortError, StorageCorruptError, StorageError
 from harness.ports.engine import EnginePort
 from harness.ports.errors import PortError, StorageCorruptError
 from harness.ports.storage import StorePort
-from harness.ports.tools import ToolPort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts
@@ -70,14 +69,6 @@ KEY_MARK = "main_key"
 TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
-
-
-@dataclass(frozen=True)
-class EngineLinks:
-    """The engine and the tool connections, when the server has them."""
-
-    engine: EnginePort | None = None
-    tools: ToolPort | None = None
 
 
 ServeFn = Callable[..., None]
@@ -127,7 +118,7 @@ class HomieRuntime:
         links: EngineLinks | None = None,
     ) -> None:
         self.settings = settings
-        self._homes = (SYSTEM_HOME, settings.bootstrap_home, *homes)
+        self._homes = (SYSTEM_HOME, settings.bootstrap_home, *settings.named_homes)
         try:
             self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
         except StorageError:
@@ -387,8 +378,9 @@ def run_cli(
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     empty = not any(settings.data_dir.iterdir())
-    runtime = HomieRuntime(settings)
-    # Look at the stored data first: the mark must never be made from a key that can't open it.
+    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
+    named = tuple(filter(None, (*homes, str(args.home or "").strip())))
+    runtime = HomieRuntime(replace(settings, named_homes=named))
     runtime.check_master_key()
     if args.install or args.switch_on:
         owner_change(parser, args, runtime.registry, settings.bootstrap_home)
