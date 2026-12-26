@@ -5,7 +5,8 @@ import unicodedata
 from contracts.generated.homie_answer_1 import Answer
 from harness.delivery.delivery import DeliveryTarget, deliver
 
-SECRET = "PRIVATE_DOCTOR_NOTE_8821"
+PRIVATE_WORD = "PRIVATE_DOCTOR_NOTE_8821"
+SECRET = PRIVATE_WORD
 
 
 def test_del1_no_private_word_reaches_shared_patch_unless_shared() -> None:
