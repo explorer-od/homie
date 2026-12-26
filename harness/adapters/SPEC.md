@@ -7,7 +7,7 @@ The real things behind the plugs, such as SQLite, a speech service or an MCP con
 | Level | **Standard** |
 | Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Designed, not built |
+| State | Built (SQLCipher store adapter) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -43,6 +43,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | The service changes its replies | Fail with a clear error. Never guess the shape |
+| A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
 
 ## Testing
 
