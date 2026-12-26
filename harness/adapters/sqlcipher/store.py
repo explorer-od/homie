@@ -27,11 +27,19 @@ else:
 
 from harness.adapters.sqlcipher.files import (
     MIN_MASTER_KEY_LEN,
-    SCHEMA_SQL,
+    OPEN_S,
     check_deadline,
     delete_files,
     map_db_error,
     write_mark,
+)
+from harness.adapters.sqlcipher.schema import (
+    OLD_ERASE_LIST,
+    OLD_ERASE_LIST_SCOPE,
+    RECEIPT_SQL,
+    SCHEMA_SQL,
+    old_erased_slugs,
+    upgrade,
 )
 from harness.ports.errors import (
     HomeErasedError,
@@ -86,6 +94,8 @@ class SqlCipherStore:
         self._master_key = master_key
         self._data_dir.mkdir(parents=True, exist_ok=True)
         self._data_dir.chmod(0o700)
+        if (self._data_dir / OLD_ERASE_LIST).exists():
+            self._carry_old_erase_list()
 
     def db_path(self, home_id: str) -> Path:
         """Return the path of a home's file, named by a hash and never by the home id."""
@@ -96,6 +106,20 @@ class SqlCipherStore:
 
     def _mark_path(self, home_id: str) -> Path:
         return self._data_dir / f"{self._slug(home_id)}.erased"
+
+    def _carry_old_erase_list(self) -> None:
+        """Mark each home of the first version's erase list before serving anything."""
+        old = self._data_dir / OLD_ERASE_LIST
+        key_hex = self._home_key_hex(OLD_ERASE_LIST_SCOPE)
+        try:
+            with self._session(old, key_hex, OPEN_S, create=False) as conn:
+                slugs = old_erased_slugs(conn)
+        except PortError:
+            raise StorageError("old erase list could not be read") from None
+        for slug in slugs:
+            write_mark(self._data_dir / f"{slug}.erased", self._data_dir)
+            delete_files(self._data_dir / f"{slug}.db")
+        delete_files(old)
 
     def _is_marked(self, home_id: str) -> bool:
         return self._mark_path(home_id).exists()
@@ -157,6 +181,7 @@ class SqlCipherStore:
             except OSError:
                 raise StorageError("storage file could not be prepared") from None
             with self._session(path, key_hex, deadline_s) as conn:
+                upgrade(conn)
                 conn.execute("BEGIN IMMEDIATE")
                 if self._is_marked(home_id):
                     raise HomeErasedError("home has been erased")
@@ -177,6 +202,7 @@ class SqlCipherStore:
         with self._session(
             self.db_path(home_id), self._home_key_hex(home_id), deadline_s, create=False
         ) as conn:
+            upgrade(conn)
             yield conn
 
     def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
@@ -206,16 +232,15 @@ class SqlCipherStore:
         """Add one entry in one write with its log line, or report the entry already there."""
         folded = normalize_fold(request.value)
         with self._write(home_id, deadline_s) as conn:
-            row = conn.execute(
-                "SELECT entry_id, receipt_id, collection, first_fold "
-                "FROM entries WHERE receipt_id = ?",
-                (request.receipt_id,),
-            ).fetchone()
+            row = conn.execute(RECEIPT_SQL, (request.receipt_id,) * 2).fetchone()
             if row is not None:
-                if (str(row[2]), str(row[3])) != (request.collection, folded):
+                if (str(row[1]), str(row[2])) != (request.collection, folded):
                     raise ReceiptConflictError("receipt already used for another entry")
-                _insert_event(conn, request.audit_event, "existing", request.now_s)
-                return WriteOutcome(added=False, entry_id=str(row[0]), receipt_id=str(row[1]))
+                result = "existing" if row[0] else "undone"
+                _insert_event(conn, request.audit_event, result, request.now_s)
+                return WriteOutcome(
+                    added=False, entry_id=str(row[0]), receipt_id=request.receipt_id
+                )
             if request.dedupe:
                 dup = conn.execute(
                     "SELECT entry_id, receipt_id FROM entries "
@@ -321,6 +346,11 @@ class SqlCipherStore:
             return UndoOutcome(undone=False, reason="expired")
         if int(str(row[2])) != 1:
             return UndoOutcome(undone=False, reason="changed")
+        conn.execute(
+            "INSERT INTO undone_receipts (receipt_id, collection, first_fold) "
+            "SELECT receipt_id, collection, first_fold FROM entries WHERE receipt_id = ?",
+            (request.receipt_id,),
+        )
         conn.execute("DELETE FROM entries WHERE receipt_id = ?", (request.receipt_id,))
         return UndoOutcome(undone=True, reason="removed")
 
