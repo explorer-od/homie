@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import tomllib
+from fnmatch import fnmatch
 from pathlib import Path
 
 from tools.checks import repo
@@ -25,6 +26,8 @@ KEYS = re.compile(
     r"BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}"
     r"|\bAKIA[0-9A-Z]{16}|\bsk-[A-Za-z0-9_-]{32,}|\bAIza[0-9A-Za-z_-]{35}"
 )
+# Files that hold secrets by their name, whatever is inside. ".env.example" is the one to commit.
+SECRET_NAMES = ("*.env", "master_key", "*.key")
 SOUND = {".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".aac"}
 
 
@@ -80,6 +83,10 @@ def _secrets(root: Path, paths: list[str]) -> list[Finding]:
         if Path(path).suffix.lower() in SOUND:
             fix = "keep recordings outside the repo"
             found.append(Finding("CON-13", path, "is a sound recording", fix))
+            continue
+        if any(fnmatch(Path(path).name, pattern) for pattern in SECRET_NAMES):
+            fix = "remove it, keep secrets outside the repo, and revoke what it held"
+            found.append(Finding("CON-13", path, "is a secret file", fix))
             continue
         text = (root / path).read_text(errors="ignore")
         for number, line in enumerate(text.splitlines(), 1):
