@@ -91,9 +91,11 @@ class FrontDoor:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     def tracked_sources(self) -> tuple[str, ...]:
+        """Name every source that currently has failed attempts on record."""
         return tuple(self._failures)
 
     def issue_code(self, home_id: str) -> str:
+        """Hand out a fresh pairing code for the home that expires after the code lifetime."""
         now = self._clock.now(deadline_s=1.0)
         code = f"PAIR-{secrets.token_hex(4).upper()}"
         self._codes[code] = _CodeEntry(home_id=home_id, expires_at=now + self._code_ttl_s)
@@ -187,6 +189,7 @@ class FrontDoor:
             raise
 
     def pair(self, msg: Pair, *, source: str = "default") -> PairingResult:
+        """Trade a valid pairing code for a new patch and its token, or refuse the source."""
         now = self._clock.now(deadline_s=1.0)
         # A short code can be guessed, so a slowed source is refused before the code is read.
         self._refuse_if_limited(source, now)
@@ -207,6 +210,7 @@ class FrontDoor:
         return PairingResult(patch_id=patch_id, token=token, home_id=entry.home_id)
 
     def verify(self, token: str, *, source: str = "default") -> VerifiedCaller:
+        """Return the patch a token belongs to, or count a failure against the source."""
         now = self._clock.now(deadline_s=1.0)
         caller = self._lookup(self._digest(token))
         if caller is None:
@@ -215,6 +219,7 @@ class FrontDoor:
         return caller
 
     def update_parts(self, caller: VerifiedCaller, parts: list[str]) -> VerifiedCaller:
+        """Save the patch's new list of parts and return the caller with those parts."""
         raw = self._records.get_kv(caller.home_id, PATCHES, caller.patch_id)
         if raw is None:
             raise UnauthorizedError("unauthorized")
@@ -229,6 +234,7 @@ class FrontDoor:
         )
 
     def remove(self, home_id: str, patch_id: str) -> bool:
+        """Forget the patch and its key, reporting whether the patch was there."""
         raw = self._records.get_kv(home_id, PATCHES, patch_id)
         if raw is None:
             return False

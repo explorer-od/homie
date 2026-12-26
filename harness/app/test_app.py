@@ -19,9 +19,9 @@ from harness.app.settings import ConfigError, Settings, load_settings
 from harness.app.test_support import run_interleaved_and_revocation, send_bad_frames_then_good
 from harness.front_door.door import VerifiedCaller
 from harness.ports.clock import FakeClock
-from harness.ports.contract_tests import run_clock_contract_tests
 from harness.ports.errors import PortTimeoutError
 from harness.ports.storage import FakeStore
+from harness.ports.test_shared import run_clock_contract_tests
 
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
