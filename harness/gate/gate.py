@@ -29,7 +29,8 @@ def _sends_or_unknown(ability: ItemAbilitiesItem) -> bool:
     information it uses, whether it changes something, whether anything leaves the home
     and, for a change, whether it can be undone.
     """
-    if ability.leaves == "yes":
+    # A named receiver contradicts "nothing leaves", so it is treated as leaving.
+    if ability.leaves == "yes" or ability.receiver:
         return True
     if ability.action != "tool.call":
         return False
