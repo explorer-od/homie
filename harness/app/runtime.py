@@ -31,7 +31,7 @@ from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
-from harness.app.wiring import EngineLinks, build_links
+from harness.app.wiring import EngineLinks, build_links, log_line
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -86,12 +86,6 @@ def _error(request_id: str, language: str, text: str) -> Answer:
     return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
 
 
-def _log_line(line: str) -> None:
-    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
-    sys.stdout.write(f"ENGINE {line}\n")
-    sys.stdout.flush()
-
-
 def _translate_auth_error(exc: Exception) -> HttpAuthError:
     if isinstance(exc, RateLimitedError):
         return HttpAuthError(HTTP_TOO_MANY_REQUESTS, "rate_limited")
@@ -142,8 +136,7 @@ class HomieRuntime:
             runner=self.runner,
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
-            log=_log_line,
-            patch_present=self.front_door.has,
+            log=log_line,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
 
