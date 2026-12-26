@@ -1,6 +1,7 @@
 # One file for both images, so they share the base and the locked packages.
 # The last stage is the default: `docker build .` gives the server the cloud runs.
-ARG BASE_IMAGE=python:3.13-slim
+# The digest keeps a laptop and CI on the same base. Raise it on purpose.
+ARG BASE_IMAGE=python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 FROM ${BASE_IMAGE} AS base
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \

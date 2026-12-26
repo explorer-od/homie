@@ -33,7 +33,7 @@ You need Docker and nothing else: no account, no key and, once the images are bu
 tests/standins/local.sh
 ```
 
-The first run builds the images and makes your main key at `~/.homie/master_key`. Keep a copy of it somewhere else, because the stored data can't be read without it. Then type a patch, a language if it isn't English, and the words:
+The first run builds the images and makes your main key at `~/.homie/master_key`. Keep a copy of it somewhere else, because the stored data can't be read without it. The server refuses a key file that others can read, a group included, so a cloud secret must be mounted for the server's user alone (mode 0400). Then type a patch, a language if it isn't English, and the words:
 
 ```
 bathroom shampoo is over

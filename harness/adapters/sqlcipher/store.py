@@ -15,7 +15,7 @@ import hashlib
 import hmac
 import os
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -32,10 +32,19 @@ from harness.adapters.sqlcipher.files import (
     OPEN_S,
     check_deadline,
     delete_files,
+    home_files,
     map_db_error,
     write_mark,
 )
-from harness.adapters.sqlcipher.rows import insert_event, insert_raw_event, undo_row
+from harness.adapters.sqlcipher.rows import (
+    event_rows,
+    insert_event,
+    insert_raw_event,
+    kv_row,
+    put_kv_row,
+    put_kv_row_if,
+    undo_row,
+)
 from harness.adapters.sqlcipher.schema import (
     OLD_ERASE_LIST,
     OLD_ERASE_LIST_SCOPE,
@@ -55,6 +64,7 @@ from harness.ports.storage import (
     AppendRequest,
     AuditEvent,
     EditRequest,
+    PutIfRequest,
     StoredEntry,
     StorePort,
     UndoOutcome,
@@ -94,7 +104,7 @@ class SqlCipherStore:
         old = self._data_dir / OLD_ERASE_LIST
         key_hex = self._home_key_hex(OLD_ERASE_LIST_SCOPE)
         try:
-            with self._session(old, key_hex, OPEN_S, create=False) as conn:
+            with self._session(old, key_hex, OPEN_S, mode="rw") as conn:
                 slugs = old_erased_slugs(conn)
         except PortError:
             raise StorageError("old erase list could not be read") from None
@@ -115,15 +125,15 @@ class SqlCipherStore:
 
     @contextmanager
     def _session(
-        self, path: Path, key_hex: str, deadline_s: float, *, create: bool = True
+        self, path: Path, key_hex: str, deadline_s: float, *, mode: str = ""
     ) -> Generator[sqlcipher3.Connection]:
-        """A keyed WAL connection; one that may not create opens the file read-write only."""
+        """A keyed WAL connection that may create the file, or opens it rw or ro by mode."""
         check_deadline(deadline_s)
         try:
-            if create:
+            if not mode:
                 conn = sqlcipher3.connect(str(path), timeout=deadline_s)
             else:
-                target = f"{path.resolve().as_uri()}?mode=rw"
+                target = f"{path.resolve().as_uri()}?mode={mode}"
                 conn = sqlcipher3.connect(target, timeout=deadline_s, uri=True)
             try:
                 conn.isolation_level = None
@@ -182,10 +192,25 @@ class SqlCipherStore:
     @contextmanager
     def _read(self, home_id: str, deadline_s: float) -> Generator[sqlcipher3.Connection]:
         with self._session(
-            self.db_path(home_id), self._home_key_hex(home_id), deadline_s, create=False
+            self.db_path(home_id), self._home_key_hex(home_id), deadline_s, mode="rw"
         ) as conn:
             upgrade(conn)
             yield conn
+
+    def check_key(self, home_ids: Iterable[str], *, deadline_s: float) -> bool:
+        """Prove the main key opens these homes' files read-only, creating and changing nothing.
+
+        A file that does not open raises StorageCorruptError. False means the folder holds home
+        data but none of these homes has a file: a file is named by a hash, so opens by its id.
+        """
+        check_deadline(deadline_s)
+        files = home_files(self._data_dir)
+        named = [home_id for home_id in home_ids if self.db_path(home_id).name in files]
+        for home_id in named:
+            path, key_hex = self.db_path(home_id), self._home_key_hex(home_id)
+            with self._session(path, key_hex, deadline_s, mode="ro&immutable=1"):
+                pass
+        return bool(named) or not files
 
     def erase_home(self, home_id: str, *, deadline_s: float) -> bool:
         """Erase everything of one home for good; True if there was anything."""
@@ -197,7 +222,7 @@ class SqlCipherStore:
             # Wait for a write already under way; a damaged file has no writer to wait for.
             with (
                 suppress(StorageCorruptError),
-                self._session(path, self._home_key_hex(home_id), deadline_s, create=False) as conn,
+                self._session(path, self._home_key_hex(home_id), deadline_s, mode="rw") as conn,
             ):
                 conn.execute("BEGIN IMMEDIATE")
         delete_files(path)
@@ -330,22 +355,19 @@ class SqlCipherStore:
     ) -> None:
         """Save one setting of this home, replacing any value under the same key."""
         with self._write(home_id, deadline_s) as conn:
-            conn.execute(
-                "INSERT INTO kv (namespace, key, value) VALUES (?, ?, ?) "
-                "ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value",
-                (namespace, key, value),
-            )
+            put_kv_row(conn, namespace, key, value)
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        """Save one setting only if it still holds ``expected``, in one step; True if it wrote."""
+        with self._write(home_id, deadline_s) as conn:
+            return put_kv_row_if(conn, request)
 
     def get_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> str | None:
         """Return one setting of this home, or None."""
         if not self._readable(home_id, deadline_s):
             return None
         with self._read(home_id, deadline_s) as conn:
-            row = conn.execute(
-                "SELECT value FROM kv WHERE namespace = ? AND key = ?",
-                (namespace, key),
-            ).fetchone()
-            return None if row is None else str(row[0])
+            return kv_row(conn, namespace, key)
 
     def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
         """Delete one setting of this home; False if it was not there."""
@@ -370,15 +392,4 @@ class SqlCipherStore:
         if not self._readable(home_id, deadline_s):
             return []
         with self._read(home_id, deadline_s) as conn:
-            rows = conn.execute(
-                "SELECT event_id, event_type, detail, created_at FROM events ORDER BY rowid ASC"
-            ).fetchall()
-            return [
-                AuditEvent(
-                    event_id=str(r[0]),
-                    event_type=str(r[1]),
-                    detail=str(r[2]),
-                    created_at=float(r[3]),
-                )
-                for r in rows
-            ]
+            return event_rows(conn)
