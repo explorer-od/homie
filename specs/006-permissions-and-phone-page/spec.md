@@ -1,9 +1,9 @@
 ---
 id: 006
 title: Say yes once, until a time or always, on a phone page
-status: approved
+status: draft
 owner_approved: 2026-12-26
-folders: [contracts, harness, items, tests, docs, specs, compose.yaml, README.md]
+folders: [app, contracts, harness, items, tests, docs, specs, compose.yaml, README.md]
 contracts: adds patch ownership and members, and a length to homie.approval/1; adds homie.grant/1
 risk: Critical
 ---
@@ -21,8 +21,8 @@ no page to give it on. This needs the new wording of constitution rule 5 to be m
   person answers.
 - **R4** A wider yes (until a time, or always) comes only from the admin for a shared patch, and from the person for
   their own. Everyone else who may answer can say yes or no once.
-- **R5** A wider yes covers one action with one receiver, for any item, from that patch. Another action or receiver
-  asks again.
+- **R5** A wider yes covers one ability of one installed item version, with one receiver, from that patch. Another
+  item, another ability, another receiver or a changed item asks again.
 - **R6** A wider yes is never used for a change after outside text in the same job, never for another person's
   private information, and never for equipment, gas, locks or money.
 - **R7** The page lists every wider yes with who gave it and when it ends. It can be stopped at any time, and the

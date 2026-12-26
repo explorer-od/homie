@@ -21,7 +21,9 @@ Builds on 006.
 - **R4** A fact from a personal patch belongs to that person. A fact from a shared patch belongs to the people who
   share it. One person's facts never reach a shared patch.
 - **R5** Everyone a fact belongs to can see and delete it on the page. Deleted facts are not given to the model again.
-- **R6** The model is given only the talk and facts of this patch and this asker.
+- **R6** The model is given only the talk and facts of this patch and this asker. At a shared patch nobody has claimed,
+  Homie knows the patch and not the speaker, so it gives only that patch's shared talk and facts. Erasing a home
+  clears its talk, in memory and saved, and its facts.
 - **R7** Outside text can't become a fact without a yes that shows the exact words.
 - **R8** Logs hold no talk and no facts.
 

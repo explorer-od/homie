@@ -3,7 +3,7 @@ id: 007
 title: See what Homie did and cost, and decide what happens at the limit
 status: approved
 owner_approved: 2026-12-26
-folders: [contracts, harness, tests, docs, specs, pyproject.toml, uv.lock, compose.yaml, README.md]
+folders: [contracts, harness, tests, docs, specs, compose.yaml, README.md]
 contracts: adds homie.activity/1
 risk: Critical
 ---
@@ -18,34 +18,29 @@ Builds on 006.
 - **R2** The page shows each day: what Homie did, where anything went, and what it cost. Words that were sent are
   shown only to the person who may see them.
 - **R3** When a limit is reached, the admin's page asks whether to add more today. Only the admin can.
-- **R4** Until then, Homie uses the local model if the admin set one up as the fallback. Otherwise the model stops,
-  and lists and known phrases keep working. Homie says which happened.
-- **R5** Homie moves to the fallback only because the admin chose it at setup. It never moves to another online
-  provider by itself.
+- **R4** Until then the model stops, and lists and known phrases keep working. Homie says so.
+- **R5** Homie never moves to another provider by itself. The engine port stays open, so a local model can be added
+  by a later change.
 - **R6** A developer log shows each step, decision, time, size, cost and model, and holds no words anyone said.
 - **R7** If a cost can't be worked out, Homie counts the highest it could be.
 
 ## Examples
 | Given | When | Then |
 |---|---|---|
-| ₹50 is used and no fallback is set | A new request needs the model | Homie says the limit is reached; "add soap" still works |
-| A local model is the fallback | The same | The job runs on it, and the page says so |
+| ₹50 is used | A new request needs the model | Homie says the limit is reached; "add soap" still works |
 | A member who is not the admin | Opens the limit | They can see it and can't change it |
-| The local model is not running | The limit is reached | As if no fallback was set |
 
 ## Not included
-Bills from the provider, charts over months, and limits per person.
+Bills from the provider, charts over months, limits per person, and a local model.
 
 ## Privacy and safety
-The page shows household activity only to members of that home. The fallback keeps words on the computer.
+The page shows household activity only to members of that home.
 The price used is an estimate set high, so the real bill can differ.
 
 ## Questions for the owner
 Approving this spec also says yes to these.
 
-1. A local model needs one new package, `litellm`, which ADK uses to reach it. You install the model yourself.
-2. ₹50 a day is the starting limit.
+1. ₹50 a day is the starting limit.
 
 ## How we'll know
-In Docker with recorded replies: reach the limit, see the question on the page, add ₹20, then reach it again with a
-stand-in local model. A real local model is tried by you.
+In Docker with recorded replies: reach the limit, see the question on the page, add ₹20, then reach it again.
