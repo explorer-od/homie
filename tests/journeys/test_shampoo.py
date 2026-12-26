@@ -55,11 +55,12 @@ async def _wait_ready(base_url: str, codes_file: Path) -> dict[str, str]:
     deadline = time.monotonic() + 10.0
     async with aiohttp.ClientSession() as session:
         while time.monotonic() < deadline:
-            if codes_file.is_file():
+            if await asyncio.to_thread(codes_file.is_file):
                 try:
                     async with session.get(f"{base_url}/health") as resp:
                         if resp.status == HTTP_OK:
-                            data: dict[str, str] = json.loads(codes_file.read_text())
+                            text = await asyncio.to_thread(codes_file.read_text, encoding="utf-8")
+                            data: dict[str, str] = json.loads(text)
                             return data
                 except aiohttp.ClientError:
                     pass

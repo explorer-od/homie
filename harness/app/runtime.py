@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from typing import cast
@@ -43,6 +44,7 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
 UNDO_NAMESPACE = "undo_target"
+_logger = logging.getLogger(__name__)
 
 
 def _reply_text(phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult) -> str:
@@ -148,6 +150,7 @@ class HomieRuntime:
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
+        """Answer every request, turning any failure inside the pipeline into a failed answer."""
         if self.stopped:
             return Answer(
                 format="homie.answer/1",
@@ -163,6 +166,7 @@ class HomieRuntime:
             handler = self._custom_handler or self._run_pipeline
             return handler(caller, request)
         except Exception:
+            _logger.exception("request %s failed", request.request_id)
             return Answer(
                 format="homie.answer/1",
                 request_id=request.request_id,
@@ -176,6 +180,7 @@ class HomieRuntime:
             self.in_flight -= 1
 
     def stop(self) -> None:
+        """Refuse every new request from now on."""
         self.stopped = True
 
     def _pair_cb(self, msg: Pair, source: str) -> tuple[str, str]:
@@ -200,6 +205,7 @@ class HomieRuntime:
         return self.handle_request(cast("VerifiedCaller", caller), req)
 
     def web_app(self) -> web.Application:
+        """Build the web app that serves pairing, sign-in and requests through this runtime."""
         callbacks = WebCallbacks(
             pair=self._pair_cb,
             verify=self._verify_cb,
