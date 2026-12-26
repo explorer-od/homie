@@ -68,6 +68,11 @@ _JOB_WORDS = {
         "hi": "मैं यह नहीं कर पाया.",
         "mr": "मला हे जमले नाही.",
     },
+    "uncertain": {
+        "en": "I'm not sure that happened. Please check before asking again.",
+        "hi": "पक्का नहीं कि यह हुआ. दोबारा कहने से पहले जाँच लें.",
+        "mr": "हे झाले की नाही नक्की नाही. पुन्हा सांगण्याआधी तपासा.",
+    },
     "busy": {
         "en": "I'm still working on that.",
         "hi": "मैं अभी इस पर काम कर रहा हूँ.",
@@ -148,7 +153,14 @@ def job_answer(outcome: JobOutcome, request_id: str) -> Answer:
         "finished": outcome.text or _words("done", outcome.language),
     }
     status = "ask" if outcome.status == "busy" else _status(outcome)
-    answer = plain(request_id, outcome.language, status, words[outcome.status])
+    said = words[outcome.status]
+    if outcome.status not in ("waiting", "busy"):
+        # What the model says never overrides what Homie knows, or does not know.
+        if any(step.status == "uncertain" for step in outcome.steps):
+            said = _words("uncertain", outcome.language)
+        elif not (outcome.text or outcome.steps) and status == "done":
+            status, said = "failed", _words("failed", outcome.language)
+    answer = plain(request_id, outcome.language, status, said)
     told = [_line(s) for s in outcome.steps if s.changes or s.status != "done"]
     return answer.model_copy(
         update={

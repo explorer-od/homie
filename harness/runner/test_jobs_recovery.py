@@ -7,7 +7,7 @@ from dataclasses import replace
 from functools import partial
 
 from harness.ports.engine import BurstResult, FakeEngine, Goal, Perform
-from harness.ports.errors import EngineError, StorageError
+from harness.ports.errors import EngineError, PortTimeoutError, StorageError
 from harness.ports.storage import FakeStore
 from harness.runner.job_record import Step
 from harness.runner.job_types import JobConfig, JobOutcome
@@ -230,3 +230,11 @@ def test_run2_a_bursts_share_is_written_down_before_it_runs() -> None:
     assert cost == JobConfig().job_cost
     assert seconds == JobConfig().burst_deadline_s
     assert world.saved().spent("home-a", 0) == (0, 0)
+
+
+def test_run2_what_a_late_burst_used_is_still_charged() -> None:
+    config = replace(JobConfig(), price_in_per_million=1_000_000)
+    world = World(config)
+    world.engine.fail = PortTimeoutError("late", input_tokens=USED)
+    world.ask()
+    assert world.saved().spent("home-a", 0)[0] == USED
