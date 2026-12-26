@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from harness.adapters.adk.engine import AdkEngine
 from harness.adapters.mcp_client.client import McpTools
 from harness.app.engine_settings import EngineSettings
 from harness.ports.engine import EnginePort
@@ -19,4 +20,7 @@ class EngineLinks:
 def build_links(settings: EngineSettings) -> EngineLinks:
     """Build the adapters the settings ask for."""
     servers = dict(settings.servers)
-    return EngineLinks(tools=McpTools(servers) if servers else None)
+    engine = None
+    if settings.kind == "adk":
+        engine = AdkEngine.google(settings.model, settings.project)
+    return EngineLinks(engine, McpTools(servers) if servers else None)
