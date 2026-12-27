@@ -31,5 +31,5 @@ def build_links(settings: EngineSettings) -> EngineLinks:
     servers = dict(settings.servers)
     engine = None
     if settings.kind == "adk":
-        engine = AdkEngine.google(settings.model, settings.project)
+        engine = AdkEngine.google(settings.model, settings.setting("HOMIE_GOOGLE_PROJECT"))
     return EngineLinks(engine, McpTools(servers) if servers else None)
