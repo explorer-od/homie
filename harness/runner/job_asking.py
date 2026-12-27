@@ -4,8 +4,16 @@ from typing import Literal
 
 from contracts.generated.homie_approval_1 import Approval
 from harness.gate.gate import GateRequest, compute_payload_digest
-from harness.runner.job_record import Job, Waiting
+from harness.runner.job_record import Job, Step, Waiting
 from harness.runner.job_types import Choice
+
+# Why a step a person was asked about was not taken, as the job's record says it.
+WHY = {
+    "expired": "expired",
+    "declined": "the person said no",
+    "changed_item": "it changed or was switched off",
+    "removed_patch": "the patch was removed",
+}
 
 
 def gate_request(
@@ -65,6 +73,11 @@ def approval_for(job: Job, waiting: Waiting) -> Approval:
         undoable=waiting.undoable,
         expires_at=int(waiting.expires_at),
     )
+
+
+def not_allowed(waiting: Waiting, reason: str) -> Step:
+    """The record of a step a person was asked about that was not taken."""
+    return Step(waiting.ability_id, waiting.item_id, waiting.value, "refused", WHY[reason])
 
 
 def told(status: str) -> Literal["done", "refused", "failed", "uncertain"]:
