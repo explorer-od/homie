@@ -6,6 +6,7 @@ import pytest
 
 from docs.walkthrough.make.flow import Function
 from docs.walkthrough.make.sentences import told
+from docs.walkthrough.make.written import explained
 
 SAID = {
     "if self.stopped: pass": "Checks whether stopped is set.",
@@ -25,6 +26,11 @@ SAID = {
     "total = price * count": "Works out total: price times count.",
     "row = self._records.get_kv(home_id, name)": "Calls get kv and keeps the result as row.",
     "self._log('done')": "Calls log.",
+    "results.append(row)": "Adds row to results.",
+    "self._config = config or Settings()": "Saves config, or a new Settings if that is empty as config.",
+    "if not isinstance(payload, dict): pass": "Checks whether payload is not a dict.",
+    "if not self._readable(home): pass": "Checks whether “readable” says no.",
+    "path = env.get('FILE', '').strip()": "Works out path: “FILE” from env without the spaces round it.",
     "continue": "Goes on with the next one.",
     "with self._lock: pass": "Waits for its turn, so that two changes can't mix.",
     "with open(path) as file: pass": "Uses open, and closes it again at the end.",
@@ -60,3 +66,29 @@ def test_wlk9_a_part_that_does_nothing_for_the_reader_is_left_out():
     body = ast.parse("def f(a):\n    del a\n    b = 1\n    return b").body[0].body
     blocks = Function({}).body(body)
     assert [block["s"] for block in blocks] == ["Works out b: 1.", "Returns b."]
+
+
+def test_wlk9_every_function_has_a_sentence_and_the_written_one_wins():
+    parts = {
+        "d:a.py#f": {"kind": "function", "says": "From its docstring."},
+        "d:a.py#g": {"kind": "function"},
+        "d:a.py#one": {"kind": "function"},
+        "c:a.py#C": {"kind": "class"},
+    }
+    flow = {
+        "d:a.py#g": [{"s": "Checks whether a is set."}, {"s": "Calls b."}, {"s": "Returns c."}],
+        "d:a.py#one": [{"s": "Returns c."}],
+    }
+    written = {
+        "a.py#f": {"does": "Adds one.", "why": "So that it counts."},
+        "a.py#away": {"does": "x"},
+    }
+    assert explained(parts, flow, written) == ["a.py#away"]
+    assert parts["d:a.py#f"] == {
+        "kind": "function",
+        "says": "Adds one.",
+        "why": "So that it counts.",
+    }
+    assert parts["d:a.py#g"]["says"] == "Checks whether a is set. At the end: returns c."
+    assert parts["d:a.py#one"]["says"] == "Returns c."
+    assert "says" not in parts["c:a.py#C"]
