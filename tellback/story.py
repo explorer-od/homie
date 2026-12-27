@@ -206,9 +206,7 @@ class Story:
             "caught": sorted(
                 {c["raised"]["$type"] + ": " + c["raised"]["says"] for c in calls if "raised" in c}
             ),
-            "ends": end["raised"]["says"]
-            if "raised" in end
-            else self.words.short(self.words.inside(end["result"])),
+            "ends": self.ends(end),
             "took": round(1000 * recorded["took"], 1),
             "why": recorded["why"],
             "sent": sent,
