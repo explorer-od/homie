@@ -3,7 +3,7 @@ id: 012
 title: Tellback, a map of the code that writes itself
 status: approved
 owner_approved: 2026-12-27
-folders: [tellback, .tellback, .claude, tools, .github, docs, specs, AGENTS.md]
+folders: [tellback, .tellback, .claude, tools, .github, docs, specs, AGENTS.md, CONSTITUTION.md, harness/app/scenarios, pyproject.toml]
 contracts: none in Homie. Tellback has its own format, tellback/1
 risk: Critical
 ---

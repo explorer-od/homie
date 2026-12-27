@@ -1,7 +1,8 @@
 # Approval of spec 012
 
 On 27 December 2026 the owner approved spec 012 in conversation. The text approved is the one in commit 87ac25e, merged
-with pull request 74. Only its status and date have changed since.
+with pull request 74. Its status and date have changed since, and its list of folders: `CONSTITUTION.md`,
+`harness/app/scenarios` and `pyproject.toml` were added in a pull request that is the owner's to merge.
 
 The builder's question linked that pull request and named what a yes would settle:
 
