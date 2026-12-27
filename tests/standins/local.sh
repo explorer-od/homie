@@ -35,7 +35,15 @@ if [ "${1:-}" = trial ]; then
     echo "no Google sign-in found. Run: gcloud auth application-default login" >&2
     exit 2
   fi
-  export TRIAL_PROJECT TRIAL_SIGN_IN
+  if [ -n "${TRIAL_MODEL:-}" ] && [ "$TRIAL_MODEL" != "gemini-3.8-flash" ]; then
+    if [ -z "${TRIAL_PRICE_IN:-}" ] || [ -z "${TRIAL_PRICE_OUT:-}" ]; then
+      echo "changing TRIAL_MODEL requires both TRIAL_PRICE_IN and TRIAL_PRICE_OUT" >&2
+      exit 2
+    fi
+  fi
+  # Keep the trial in its own Compose project so quitting it never stops a running home.
+  COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-homie}-trial"
+  export COMPOSE_PROJECT_NAME TRIAL_PROJECT TRIAL_SIGN_IN TRIAL_MODEL TRIAL_PRICE_IN TRIAL_PRICE_OUT
 elif [ $# -gt 0 ]; then
   echo "unknown word $1: use nothing, check, or trial PROJECT" >&2
   exit 2
