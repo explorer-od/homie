@@ -15,6 +15,7 @@ Secret files are refused by name (`.env`, `*.env`, `master_key`, `*.key`), whate
 
 - The one command that runs every check
 - boundaries.json, made from the folder rules
+- planned.json: the demands that wait for the task building them. It can only shrink, can't be deleted, and a demand that is due stays due
 - Every check used in CI
 - Making Python types from the format files, and refusing changes that would break old messages
 
