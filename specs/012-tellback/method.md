@@ -1,6 +1,6 @@
 # Tellback: the method and the format
 
-**State:** draft, for [spec 012](spec.md). It names no programming language. A trial in Python has shown the map, the recorded
+**State:** it belongs to [spec 012](spec.md), which is approved. It names no programming language. A trial in Python has shown the map, the recorded
 scenarios, the health of the parts and a first review page on Homie. The loop itself has not yet been used on a real change, and parts
 marked "not tried" are only written down.
 

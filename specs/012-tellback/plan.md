@@ -1,6 +1,6 @@
 # Order of work for 012 · Tellback
 
-**State:** an outline to read beside the [draft spec](spec.md). Exact files and tests follow when the spec is approved. The work is
+**State:** an outline to read beside the [approved spec](spec.md). Exact files and tests follow with each pull request. The work is
 parked until the owner picks it up again.
 
 **The trial.** A prototype in Python plays nine of Homie's everyday scenarios on the real web server, the real encrypted store, the
