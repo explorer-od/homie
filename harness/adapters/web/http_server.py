@@ -1,7 +1,9 @@
 """HTTP and WebSocket server adapter using aiohttp."""
 
 import asyncio
+import hashlib
 import json
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
@@ -46,8 +48,9 @@ class WebCallbacks:
     on_stop: Callable[[], None]
     on_approval: Callable[[object, Approval], Answer]
     waiting: Callable[[object], list[Answer | Approval]]
-    on_sent: Callable[[object, Answer], None] | None = None
-    # Told which reply couldn't be sent, or which message couldn't be handled, and the error's name.
+    # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
+    # That is a request's own id, or a name no request can have. The last two add the error's name.
+    on_sent: Callable[[object, Answer, str], None] | None = None
     on_lost: Callable[[object, str, str], None] = _nobody_asks
     on_failed: Callable[[object, str, str], None] = _nobody_asks
 
@@ -58,6 +61,19 @@ def _extract_bearer(header: str) -> str:
 
 
 FALLBACK_REQUEST_ID = "invalid"
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What to send back, and the name by which its message is told of."""
+
+    said: Answer | Approval
+    message: str
+
+
+def name_of_approval(approval_id: str) -> str:
+    """A name for an approval that no request can have: a request's id is never this long."""
+    return "approval:" + hashlib.sha256(approval_id.encode()).hexdigest()
 
 
 def _failure_answer(raw_id: object) -> Answer:
@@ -86,25 +102,37 @@ def _read_object(raw: str) -> dict[str, object]:
     return cast("dict[str, object]", payload)
 
 
-def _dispatch_text(
-    callbacks: WebCallbacks, caller: object, raw: str
-) -> tuple[object, list[Answer | Approval]]:
+def _reply_of(said: Answer | Approval) -> Reply:
+    """Something that waited for the caller, under the name of the message it belongs to."""
+    if isinstance(said, Answer):
+        return Reply(said, said.request_id)
+    return Reply(said, name_of_approval(said.approval_id))
+
+
+def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[object, list[Reply]]:
     """Handle one message and return what to send back."""
-    raw_id: object = FALLBACK_REQUEST_ID
+    raw_id: object = None
+    named = str
     try:
         data = _read_object(raw)
+        named = str if "request_id" in data else name_of_approval
         raw_id = data.get("request_id", data.get("approval_id"))
         if data.get("format") == "homie.hello/1":
             caller = callbacks.on_hello(caller, Hello.model_validate(data))
-            return caller, [*callbacks.waiting(caller)]
+            return caller, [_reply_of(said) for said in callbacks.waiting(caller)]
         if data.get("format") == "homie.approval/1":
-            return caller, [callbacks.on_approval(caller, Approval.model_validate(data))]
+            approval = Approval.model_validate(data)
+            message = name_of_approval(approval.approval_id)
+            return caller, [Reply(callbacks.on_approval(caller, approval), message)]
         req = Request.model_validate(data)
-        return caller, [callbacks.on_request(caller, req)]
+        return caller, [Reply(callbacks.on_request(caller, req), req.request_id)]
     except (*UNREADABLE_ERRORS, PortError, HttpAuthError) as exc:
         answer = _failure_answer(raw_id)
-        callbacks.on_failed(caller, answer.request_id, type(exc).__name__)
-        return caller, [answer]
+        # A message without a usable id gets a name of its own, longer than any id.
+        known = answer.request_id == raw_id
+        message = named(answer.request_id) if known else f"unread:{secrets.token_hex(32)}"
+        callbacks.on_failed(caller, message, type(exc).__name__)
+        return caller, [Reply(answer, message)]
 
 
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
@@ -122,17 +150,16 @@ async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Res
 
 
 async def _send(
-    callbacks: WebCallbacks, ws: web.WebSocketResponse, caller: object, reply: Answer | Approval
+    callbacks: WebCallbacks, ws: web.WebSocketResponse, caller: object, reply: Reply
 ) -> None:
     """Send one reply, and say whether it went out."""
     try:
-        await ws.send_str(reply.model_dump_json())
+        await ws.send_str(reply.said.model_dump_json())
     except ConnectionError as exc:
-        its_id = reply.request_id if isinstance(reply, Answer) else reply.approval_id
-        await asyncio.to_thread(callbacks.on_lost, caller, its_id, type(exc).__name__)
+        await asyncio.to_thread(callbacks.on_lost, caller, reply.message, type(exc).__name__)
         raise
-    if isinstance(reply, Answer) and callbacks.on_sent is not None:
-        await asyncio.to_thread(callbacks.on_sent, caller, reply)
+    if isinstance(reply.said, Answer) and callbacks.on_sent is not None:
+        await asyncio.to_thread(callbacks.on_sent, caller, reply.said, reply.message)
 
 
 async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.StreamResponse:

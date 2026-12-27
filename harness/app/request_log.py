@@ -111,12 +111,12 @@ class RequestLog:
         self._clock = clock
         self._slowed_until_s = 0.0
 
-    def trail(self, caller: VerifiedCaller, request_id: str) -> Trail:
-        """The trail of this patch's request; a repeat of the request gets the same trace.
+    def trail(self, caller: VerifiedCaller, message: str) -> Trail:
+        """The trail of this patch's message; a repeat of a request gets the same trace.
 
         The trace is the start of the request's receipt, so it holds nothing the patch sent.
         """
-        receipt = receipt_for(caller.home_id, caller.patch_id, request_id)
+        receipt = receipt_for(caller.home_id, caller.patch_id, message)
         return Trail(self._log, self._clock, "tr-" + receipt.removeprefix("rc-")[:12])
 
     def arrived(self, caller: VerifiedCaller, request: Request) -> Trail:

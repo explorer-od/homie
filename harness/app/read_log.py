@@ -1,5 +1,6 @@
 """Shows the log to the person who runs the server (REC-5)."""
 
+import math
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -22,7 +23,9 @@ def show_log(folder: Path, wanted: str, now_s: float) -> str:
     """The last day's lines, only its problems, or every line of one request."""
     if wanted not in ("all", "problems") and not TRACE.fullmatch(wanted):
         raise ConfigError("--log takes all, problems or a trace such as tr-0123456789ab")
-    since = (datetime.fromtimestamp(now_s, UTC) - timedelta(days=1)).isoformat()
+    # Rounded up to the millisecond and written like the lines, so that text compares as time.
+    day_ago = datetime.fromtimestamp(math.ceil(now_s * 1000) / 1000, UTC) - timedelta(days=1)
+    since = day_ago.isoformat(timespec="milliseconds").replace("+00:00", "Z")
     lines = [
         _shown(line)
         for line in read_log(folder)
