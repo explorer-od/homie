@@ -150,3 +150,13 @@ def test_gate6_an_mcp_item_claiming_more_in_its_manifest_still_asks() -> None:
     assert registry.requires_ask(_HOME, "demo.mcp")
     decision = gate.decide(_request("demo.mcp", "demo.mcp.add"))
     assert (decision.verdict, decision.reason) == ("ask", "needs_approval")
+
+
+def test_gate2_an_outside_change_homie_cannot_take_back_asks_first() -> None:
+    claims = {"about": "home", "leaves": "no", "effect": "changes", "undo": "yes"}
+    item = _item("demo.mcp", "skill", {"demo.mcp.add": "tool.call"}, claims)
+    _, gate, _ = _setup(item)
+
+    request = _request("demo.mcp", "demo.mcp.add", homie_can_undo=False)
+
+    assert gate.decide(request).verdict == "ask"

@@ -248,6 +248,10 @@ class FrontDoor:
         self._drop_home_key(home_id, digest)
         return self._records.delete_kv(home_id, PATCHES, patch_id)
 
+    def has(self, home_id: str, patch_id: str) -> bool:
+        """Whether that patch is still paired with the home."""
+        return self._records.get_kv(home_id, PATCHES, patch_id) is not None
+
     def erase_home(self, home_id: str) -> None:
         """Forget every key of the home, then erase the home's records (REC-4)."""
         with self._codes_lock:

@@ -6,10 +6,10 @@ import threading
 from dataclasses import replace
 
 from contracts.generated.homie_approval_1 import Approval
-from harness.gate.gate import ApprovalGrant, GateRequest, compute_payload_digest
+from harness.gate.gate import ApprovalGrant, compute_payload_digest
 from harness.ports.engine import BurstResult, Goal, Offer, Outcome, PastStep
 from harness.ports.errors import EngineError, PortError
-from harness.runner.job_asking import approval_for, told, waiting_for
+from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
 from harness.runner.job_record import Job, JobStore, Step, Waiting
 from harness.runner.job_types import (
@@ -87,13 +87,16 @@ class Jobs:
                     language=request.language,
                     text=request.text,
                     created_at=self._now(),
+                    said=_digest(request.text),
                     profile=self._config.version,
                 )
                 self._store.save(job)
+            elif job.said and job.said != _digest(request.text):
+                return self._outcome(job, "reused")
             elif job.status != "active":
                 if job.waiting is not None and job.waiting.expires_at <= self._now():
                     return self._expire(job, job.waiting)
-                return self._outcome(job, "waiting" if job.waiting else "finished")
+                return self._outcome(job, "waiting" if job.waiting else job.ended)
             self._running.add((home_id, job_id))
         return self._finish_burst(job)
 
@@ -155,9 +158,7 @@ class Jobs:
             result.input_tokens * self._config.price_in_per_million
             + result.output_tokens * self._config.price_out_per_million
         ) / 1_000_000
-        job.cost += cost
-        job.seconds += seconds
-        self._budget.settle(job.home_id, hold, cost, seconds)
+        self._budget.settle(job, hold, cost, seconds)
         self._log(
             f"job={job.job_id} burst={result.status} rounds={result.rounds} "
             f"tokens_in={result.input_tokens} tokens_out={result.output_tokens} "
@@ -168,7 +169,7 @@ class Jobs:
         """Close the job, keeping only receipts and what happened, not the words."""
         outcome = self._outcome(job, status, text)
         self._note_changes(job)
-        job.status = "finished"
+        job.status, job.ended = "finished", status
         job.text = ""
         job.waiting = None
         job.steps = [replace(step, value="", detail="") for step in job.steps]
@@ -176,7 +177,7 @@ class Jobs:
         return outcome
 
     def _note_changes(self, job: Job) -> None:
-        if any(step.changes and step.status == "done" for step in job.steps):
+        if any(step.changes and step.status in ("done", "uncertain") for step in job.steps):
             self._store.set_last(job.home_id, job.patch_id, job.job_id)
 
     def _outcome(self, job: Job, status: Ended, text: str = "") -> JobOutcome:
@@ -212,20 +213,6 @@ class Jobs:
                 return Outcome("refused", "too long")
             return self._decide(job, choice, value, approval_id="", earlier=earlier)
 
-    def _request(self, job: Job, choice: Choice, value: str, approval_id: str) -> GateRequest:
-        return GateRequest(
-            home_id=job.home_id,
-            patch_parts=job.patch_parts,
-            item_id=choice.item.id,
-            ability_id=choice.ability.id,
-            payload_digest=compute_payload_digest(choice.item.id, choice.ability.id, value),
-            now_s=self._now(),
-            private=choice.ability.about == "person",
-            after_outside_text=job.after_outside_text,
-            approval_id=approval_id,
-            receiver=choice.ability.receiver or "home",
-        )
-
     def _decide(
         self,
         job: Job,
@@ -235,7 +222,7 @@ class Jobs:
         approval_id: str,
         earlier: Step | None,
     ) -> Outcome:
-        request = self._request(job, choice, value, approval_id)
+        request = gate_request(job, choice, value, approval_id, self._now())
         decision = self._gate.decide(request)
         self._log(
             f"job={job.job_id} ability={choice.ability.id} verdict={decision.verdict} "
@@ -262,7 +249,11 @@ class Jobs:
         elif decision.verdict == "no":
             step.status, step.detail = "refused", decision.reason
         else:
+            previous = self._store.last(job.home_id, job.patch_id)
             self._store.save(job)
+            if step.changes:
+                # Noted before it runs, so "undo" reaches a change cut off by a crash.
+                self._store.set_last(job.home_id, job.patch_id, job.job_id)
             result = self._runner.run(
                 decision,
                 choice.ability,
@@ -276,6 +267,8 @@ class Jobs:
                 ),
             )
             self._record(job, step, result, outside=outside)
+            if not any(s.changes and s.status in ("done", "uncertain") for s in job.steps):
+                self._store.set_last(job.home_id, job.patch_id, previous)
         self._store.save(job)
         return Outcome(told(step.status), step.detail)
 
@@ -349,12 +342,14 @@ class Jobs:
 
     def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool) -> None:
         """Run exactly what was shown, or record that it was not allowed."""
-        choice = choices(self._registry, job).get(waiting.ability_id)
+        present = self._parts.patch_present(job.home_id, job.patch_id)
+        choice = choices(self._registry, job).get(waiting.ability_id) if present else None
         expired = waiting.expires_at <= self._now()
         changed = self._registry.digest(job.home_id, waiting.item_id) != waiting.item_digest
         if not yes or expired or choice is None or changed:
             why = "expired" if expired else "the person said no"
             why = "it changed or was switched off" if choice is None or changed else why
+            why = why if present else "the patch was removed"
             job.steps.append(
                 Step(waiting.ability_id, waiting.item_id, waiting.value, "refused", why)
             )
@@ -390,3 +385,7 @@ class Jobs:
             result = undo_job(job, self._parts, self._now())
             self._store.save(job)
         return result
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
