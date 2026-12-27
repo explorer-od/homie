@@ -2022,9 +2022,15 @@ function about() {
       h("h2", "About"),
       btn("Close", closeAll, { class: "close" }),
       p(
-        "This is homie's own code at commit ",
+        `This is the homie in your folder “${ABOUT.root}”: branch ${ABOUT.branch}, commit `,
         h("a", { href: `${REPO}/tree/${ABOUT.commit}`, target: "_blank", rel: "noopener" }, ABOUT.commit.slice(0, 7)),
-        ". The values come from recorded runs of that code. The names of the machines and departments are ours; the class stands beneath each.",
+        ABOUT.changed.length
+          ? `, with ${ABOUT.changed.length} changed files, listed below.`
+          : ". No file differs from that commit.",
+      ),
+      ABOUT.changed.length ? h("ul.plain", ...ABOUT.changed.map((file) => h("li", h("code", file)))) : "",
+      p(
+        "The values come from runs of that code, made when the page was built. The names of the machines and departments are ours; the class stands beneath each.",
       ),
       h("h3", "What the colours mean"),
       h(
@@ -2060,7 +2066,7 @@ function about() {
           ["1, 2, 3", "the three layers"],
         ].map(([a, b]) => h("div", h("dt", a), h("dd", b))),
       ),
-      h("p.soft", "Drawn with three.js (MIT licence)."),
+      h("p.soft", "Drawn with three.js (MIT licence). Typefaces: Anek and Fira Code (SIL Open Font License)."),
     ),
   );
   $("about").hidden = false;
@@ -2323,6 +2329,9 @@ $("track").oninput = (e) => {
 for (const b of $("layers").children) b.onclick = () => layer(b.dataset.layer);
 $("t-find").onclick = finder;
 $("t-about").onclick = about;
+$("t-from").onclick = about;
+$("t-from").textContent =
+  `${ABOUT.branch} · ${ABOUT.commit.slice(0, 7)}${ABOUT.changed.length ? ` · ${ABOUT.changed.length} changed` : ""}`;
 $("t-tree").onclick = () => {
   const e = $("tree");
   e.hidden = !e.hidden;

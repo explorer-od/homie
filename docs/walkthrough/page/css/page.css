@@ -88,10 +88,9 @@ dd {
 #app {
   height: 100dvh;
   display: grid;
-  grid-template: "head head head" auto "tree stage sheet" minmax(0, 1fr) "foot foot foot" auto / auto minmax(
-      0,
-      1fr
-    ) auto;
+  grid-template:
+    "head head head" auto "tree stage sheet" minmax(0, 1fr) "foot foot foot" auto / auto minmax(0, 1fr)
+    auto;
 }
 header {
   grid-area: head;
@@ -106,6 +105,19 @@ header {
 header h1 {
   font-size: 1.05rem;
   font-weight: 700;
+  white-space: nowrap;
+}
+#t-from {
+  flex: none;
+  max-width: 32ch;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: none;
+  color: var(--soft);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 #crumbs {

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Builds the walkthrough from this checkout and shows it on this computer.
+#   docs/walkthrough/open               build, then print an address to open
+#   docs/walkthrough/open --port 9000   the same, on another port
+#   docs/walkthrough/open build         only build
+# Homie's code needs Python 3.13 and pydantic. If this computer lacks them, uv fetches both for this command alone.
+cd "$(dirname "$0")/../.." || exit 1
+ready='import sys, pydantic; sys.exit(sys.version_info < (3, 13))'
+if python3 -c "$ready" 2>/dev/null; then
+  exec python3 -m docs.walkthrough "$@"
+fi
+if ! command -v uv >/dev/null 2>&1; then
+  echo "NOT STARTED  this needs uv, which fetches the right Python. Install it from https://docs.astral.sh/uv/" >&2
+  exit 1
+fi
+wanted=$(sed -n 's/^ *"\(pydantic==[^"]*\)".*/\1/p' pyproject.toml)
+exec uv run --no-project --python 3.13 --with "$wanted" python -m docs.walkthrough "$@"

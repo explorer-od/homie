@@ -65,7 +65,7 @@ def page_data(repo: Repo, seen: dict[str, object], out: Path) -> list[str]:
     ways = flows.ways()
     source = {f: repo.read(f) for f in atlas.code if f not in atlas.tests}
     made = {
-        "about": repo.commit(),
+        "about": repo.state(),
         "atlas": parts,
         "flow": blocks,
         "plant": plant,
@@ -90,7 +90,8 @@ def build(out: Path = OUT) -> Path:
     fresh = out.with_name(out.name + ".new")
     shutil.rmtree(fresh, ignore_errors=True)
     shutil.copytree(HERE / "page", fresh)
-    libraries(KEPT, fresh / "lib" / "three")
+    for name in libraries(KEPT, fresh):
+        sys.stdout.write(f"fetched {name}, once\n")
     if lost := page_data(repo, record(), fresh):
         raise BuildError("these names lead nowhere:\n" + "\n".join(lost[:20]))
     shutil.rmtree(out, ignore_errors=True)
@@ -98,7 +99,7 @@ def build(out: Path = OUT) -> Path:
     for note in repo.stale:
         sys.stdout.write(f"CHECK THIS SENTENCE  {note}\n")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
-    sys.stdout.write(
-        f"built {out.relative_to(ROOT)}, {size / 1e6:.1f} MB, from {repo.commit()['commit']}\n"
-    )
+    state = repo.state()
+    changed = f", with {len(state['changed'])} changed files" if state["changed"] else ""
+    sys.stdout.write(f"built {size / 1e6:.1f} MB from {state['branch']} at {state['commit'][:7]}{changed}\n")
     return out

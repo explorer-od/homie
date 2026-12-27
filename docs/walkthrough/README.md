@@ -7,17 +7,23 @@ script, and not yet in a real browser by its builder.
 
 ## Open it
 
-From the top folder of the repo, with [uv](https://docs.astral.sh/uv/) installed:
+From the top folder of the repo:
 
 ```sh
-uv run python -m docs.walkthrough serve
+docs/walkthrough/open
 ```
 
-It builds the page in a few seconds, then prints an address to open. The first build fetches three.js, about 5 MB.
-After a change to Homie, or a `git pull`, build again and reload the page:
+It builds the page from the files in your folder, changed ones included, and prints an address to open. It needs
+Python 3.13 and pydantic, as Homie does. If your computer lacks them, [uv](https://docs.astral.sh/uv/) fetches both
+for this command alone. The first time it also fetches three.js and two typefaces, about 6 MB, and checks them against
+fixed checksums. After that it works offline. It needs no Docker and no account, and only this computer can open the
+page.
+
+After a change to Homie, stop it with Ctrl+C and start it again. The branch, the commit and the number of changed files
+stand at the top of the page. If the port is taken:
 
 ```sh
-uv run python -m docs.walkthrough build
+docs/walkthrough/open --port 9000
 ```
 
 ## What you see
@@ -63,6 +69,7 @@ cd docs/walkthrough/check && npm ci && npm run check
 
 ## What it uses
 
-[three.js](https://github.com/mrdoob/three.js) 0.187.0 (MIT licence) draws the pictures. The build fetches it from the
-npm registry and refuses it if its checksum differs. The page asks Google Fonts for two typefaces and works without
-them. The check uses [jsdom](https://github.com/jsdom/jsdom) (MIT licence).
+[three.js](https://github.com/mrdoob/three.js) 0.187.0 (MIT licence) draws the pictures. The typefaces are Anek
+Devanagari and Fira Code, from the [Fontsource](https://github.com/fontsource/fontsource) packages 6.0.0 (SIL Open Font
+License). The build fetches all three from the npm registry and refuses a file whose checksum differs. The check uses
+[jsdom](https://github.com/jsdom/jsdom) 31.3.0 (MIT licence).

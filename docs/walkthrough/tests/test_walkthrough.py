@@ -125,4 +125,4 @@ def test_wlk4_watching_stops_when_the_work_breaks(tmp_path: Path):
 
 def test_wlk5_a_changed_library_is_refused():
     with pytest.raises(libraries.WrongLibraryError):
-        libraries.check(b"one byte changed")
+        libraries.check(libraries.LIBRARIES[0], b"one byte changed")

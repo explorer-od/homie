@@ -28,11 +28,16 @@ class Repo:
         command = ["git", "-C", str(self.root), *args]
         return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
-    def commit(self) -> dict[str, object]:
-        """The commit the page is built from, and whether files were changed since."""
-        changed = self._git("status", "--porcelain", "--untracked-files=no").splitlines()
-        changed = [line for line in changed if not line[3:].startswith(OWN)]
-        return {"commit": self._git("rev-parse", "HEAD").strip(), "changed": bool(changed)}
+    def state(self) -> dict[str, object]:
+        """What the page is built from: the branch, the commit, and every file that differs from it."""
+        listed = self._git("status", "--porcelain", "--untracked-files=all").splitlines()
+        changed = [line[3:].split(" -> ")[-1].strip('"') for line in listed]
+        return {
+            "commit": self._git("rev-parse", "HEAD").strip(),
+            "branch": self._git("branch", "--show-current").strip() or "no branch",
+            "changed": sorted(name for name in changed if not name.startswith(OWN)),
+            "root": self.root.name,
+        }
 
     def read(self, path: str) -> str:
         """The text of one file."""
