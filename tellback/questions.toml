@@ -24,7 +24,7 @@ to = ["acts", "decides", "listens"]
 errors = [".*(Permission|Unauthorized|Forbidden|Refused|Auth).*"]
 words = ["verdict", "is_enabled", ".*approv.*", ".*allowed", "authori[sz]e.*", ".*digest"]
 calls = ["is_enabled", ".*(approve|authori[sz]e|verify)", ".*_approval"]
-promise = "permission|without a decision|approv|allowed|a yes|refus"
+promise = "permission|without a decision|approv|allowed|a yes"
 serious = true
 
 [ask.fails]
@@ -66,14 +66,14 @@ name = "Two at once"
 asks = "What if two ask at the same moment?"
 to = ["stores", "acts", "remembers"]
 words = [".*lock", ".*mutex", "transaction", "semaphore"]
-calls = [".*_if", "transaction"]
+calls = ["transaction"]
 promise = "at once|at a time|two writers|two owners|same moment|concurrent"
 
 [ask.full]
 name = "Too much"
 asks = "What if it is too big, too many, or full?"
 errors = [".*(Full|TooLarge|Limit|Quota).*"]
-words = ["max_.*", ".*_max", ".*_limit", "limit", ".*quota.*", "left_.*", ".*max_age.*"]
+words = ["max_(?!age).*", ".*_max", ".*_limit", "limit", ".*quota.*", "left_.*"]
 promise = "full|too (big|long|many|large)|limits? on|floods|memory"
 
 [ask.halfway]
@@ -89,7 +89,7 @@ serious = true
 name = "Taking it back"
 asks = "Can what it did be taken back?"
 to = ["stores", "acts"]
-words = [".*undo.*"]
+words = [".*undo.*", ".*max_age.*"]
 calls = [".*undo.*", ".*revert.*", ".*restore.*"]
 promise = "undo|restore|take.? back"
 
@@ -100,7 +100,7 @@ to = ["stores", "listens", "acts"]
 errors = [".*Erased.*"]
 words = [".*secret.*", ".*token.*", ".*erased?.*"]
 calls = [".*encrypt.*", ".*erased?.*", ".*redact.*", "compare_digest", ".*_active"]
-promise = "private|another home|another person|own key|erase|secret|log.*words"
+promise = "private|another home|another person|own key|erase|secret|log.*words|not the words"
 serious = true
 
 [ask.told]
