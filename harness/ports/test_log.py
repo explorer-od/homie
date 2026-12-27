@@ -122,3 +122,9 @@ def test_prt1_a_field_that_is_not_on_the_list_never_gives_its_name_away(event: s
     assert "soap" not in json.dumps(told)
     # The line still says that something did not belong.
     assert told[UNFIT] == UNFIT
+
+
+def test_prt1_a_listed_field_a_line_does_not_have_is_not_made_up() -> None:
+    told = record_of(LogLine(NOON_S, "answer.sent", TRACE))
+    with pytest.raises(KeyError):
+        assert told["chars"]
