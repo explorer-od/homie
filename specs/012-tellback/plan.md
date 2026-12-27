@@ -33,17 +33,20 @@ On cloud machines with four cores, on 27 December 2026.
 | | Trial | Goal |
 |---|---|---|
 | Homie, structure check in the first trial | 0.8 to 1.1 s | Under 1 s |
-| Nine scenarios, 30 routes, played and recorded | About 15 s | - |
+| Nine scenarios, 29 routes, played and recorded | About 15 s | - |
 | Page of all scenarios with health | About 7 MB, one file | Opens at once |
-| Review of one pull request, old and new code, 29 routes | 90 to 120 s | Opens before the tests end |
+| Review of one pull request, old and new code, 28 routes | 90 to 120 s | Opens before the tests end |
 | Breaking one place on purpose and running its nearest tests | Seconds each, some over a minute | Changed places first |
 
 A map of a very large project (21,352 Python files) took the first trial 174 s and 5.2 GB, with 1,656 boxes on one screen. Rust read
 the same files in 7 to 9 s. That is the case for Rust later. Homie doesn't need it.
 
-**What the trial found in Homie.** On a disk with no room left, Homie's own log calls the failed save "StorageCorruptError", as if the
-data were damaged. The documents of the planner and the delivery say that they aren't built, but both run. 26 answers of the health
-view were checked by hand, and 4 were wrong. The questions were made more exact since, but not all answers have been checked.
+**What the trial found in Homie.** The documents of the planner and the delivery say that they aren't built, but both run. 26 answers of
+the health view were checked by hand, and 4 were wrong. The questions were made more exact since, but not all answers have been checked.
+
+**Corrected.** This plan said that Homie's own log gives a full disk the wrong name. That was wrong, and the fault was in the trial:
+its test only put a limit on the size of files, which isn't a full disk. On two small disks that were really full, Homie logged
+"StorageFullError", as it should. The test was taken out.
 
 ## What was taken from the owner's two reviews, and what wasn't
 | Point | Taken? |
