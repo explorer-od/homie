@@ -15,7 +15,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.head_ref || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: All checks
@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           path: proposed
-          ref: ${{ github.head_ref || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: The base revision's checks, run on this change
@@ -43,9 +43,103 @@ jobs:
           cd trusted
           uv sync --locked
           uv run --locked python -m tools.checks all --root ../proposed --base "$BASE"
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      - name: Build and smoke-test container when Dockerfile exists
+        run: |
+          if [ ! -f Dockerfile ]; then
+            echo "No Dockerfile yet; skipping container smoke test."
+            exit 0
+          fi
+          name="openhomie-ci-$$-$RANDOM"
+          key="ci-synthetic-master-key-0001"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm -f "$name" >/dev/null 2>&1 || true; docker image rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          fail() { echo "FAILED $1. Rule $2. Fix: $3"; exit 1; }
+          homie() {
+            docker run --rm --network none -v "$name:/data" -e HOMIE_MASTER_KEY="$key" "$name" "$@"
+          }
+          docker build -t "$name" .
+          [ "$(docker run --rm --entrypoint whoami "$name")" = "homie" ] ||
+            fail "the server runs as another user than homie" CON-13 "end the Dockerfile with USER homie"
+          if out="$(docker run --rm "$name" 2>&1)"; then
+            fail "the server started without a main key" APP-1 "refuse to start without HOMIE_MASTER_KEY"
+          fi
+          echo "$out" | grep -q "HOMIE_MASTER_KEY" ||
+            fail "the refusal does not name the setting" APP-1 "name HOMIE_MASTER_KEY in the message"
+          docker volume create "$name" >/dev/null
+          # Two homes set up differently: only home-a gets the lists item.
+          homie --home home-a --install /app/items/skills/lists/item.json >/dev/null ||
+            fail "home-a could not be set up" APP-1 "make the owner's install command work"
+          for run in first restarted; do
+            docker run -d --name "$name" -p 127.0.0.1::8080 -v "$name:/data" \
+              -e HOMIE_MASTER_KEY="$key" "$name" >/dev/null
+            address="$(docker port "$name" 8080/tcp | head -n 1)"
+            ok=0
+            for _ in $(seq 1 30); do
+              if curl -fsS --max-time 2 "http://$address/health" 2>/dev/null | grep -q '"ok"'; then
+                ok=1
+                break
+              fi
+              sleep 0.5
+            done
+            sleep 2
+            [ "$(docker inspect -f '{{.State.Running}}' "$name")" = "true" ] || ok=0
+            docker logs "$name" 2>&1 | grep -qF "$key" &&
+              fail "the main key is in the server's log" CON-4 "never print the key"
+            if [ "$ok" -ne 1 ]; then
+              docker logs "$name" || true
+              fail "the $run server did not stay healthy" APP-2 "read the log above"
+            fi
+            docker stop -t 10 "$name" >/dev/null
+            docker rm "$name" >/dev/null
+          done
+          homie --home home-a --switch-on homie.lists >/dev/null ||
+            fail "home-a lost its item over a restart" APP-2 "keep the data on the volume"
+          if out="$(homie --home home-b --switch-on homie.lists 2>&1)"; then
+            fail "home-b was given home-a's item" CON-17 "keep homes apart"
+          fi
+          echo "$out" | grep -q "no item homie.lists is installed in home home-b" || {
+            echo "$out"
+            fail "home-b refusal did not report missing item" CON-17 "verify home-b CLI and isolation"
+          }
+          homeb_item="$(mktemp)"
+          trap 'rm -f "$homeb_item"; docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm -f "$name" >/dev/null 2>&1 || true; docker image rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          cat <<'JSON' > "$homeb_item"
+          {"format":"homie.item/1","id":"demo.homeb","kind":"skill","version":"1.0.0","title":"Home B Notes","collections":["notes"],"abilities":[{"id":"demo.homeb.read","action":"collection.list","collection":"notes"}]}
+          JSON
+          chmod 644 "$homeb_item"
+          docker run --rm --network none -v "$name:/data" -v "$homeb_item:/tmp/homeb.json:ro" \
+            -e HOMIE_MASTER_KEY="$key" "$name" --home home-b --install /tmp/homeb.json >/dev/null ||
+            fail "home-b could not install its own item" CON-17 "keep home-b working independently"
+          homie --home home-b --switch-on demo.homeb >/dev/null ||
+            fail "home-b could not switch on its own item" CON-17 "keep home-b working independently"
+          if out="$(homie --home home-a --switch-on demo.homeb 2>&1)"; then
+            fail "home-a was given home-b's item" CON-17 "keep homes apart"
+          fi
+          echo "$out" | grep -q "no item demo.homeb is installed in home home-a" || {
+            echo "$out"
+            fail "home-a refusal did not report missing item" CON-17 "verify home-a isolation"
+          }
+          if out="$(docker run --rm --network none -v "$name:/data" \
+            -e HOMIE_MASTER_KEY="ci-another-main-key-000002" "$name" \
+            --home home-a --switch-on homie.lists 2>&1)"; then
+            fail "another key opened the data" APP-1 "refuse a key the data was not written with"
+          fi
+          echo "$out" | grep -q "does not open the data already" || {
+            echo "$out"
+            fail "the refusal of another key does not say why" APP-1 "name the setting and say it does not open the data"
+          }
+          echo "Container build, user, missing key, two homes, restart and wrong key all passed."
   all-checks:
     if: always()
-    needs: [checks, baseline]
+    needs: [checks, baseline, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -53,3 +147,4 @@ jobs:
         run: |
           test "${{ needs.checks.result }}" = success
           test "${{ needs.baseline.result }}" = success
+          test "${{ needs.docker.result }}" = success
