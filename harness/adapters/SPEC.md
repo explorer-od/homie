@@ -43,8 +43,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | The service changes its replies | Fail with a clear error. Never guess the shape |
-| A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
 | The disk is so full that a home's file can't be opened the usual way | Open it for one connection at a time, which needs no room. Reading works, also what a power failure left beside the file, and a save fails as "full" |
+| A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
 | A start must prove the main key before it writes | Open the named homes' files read-only, as immutable, so that no file is made or changed whatever the key; a file that does not open is a named error |
 
 ## Testing
