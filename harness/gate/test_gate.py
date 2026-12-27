@@ -10,6 +10,8 @@ from harness.ports.storage import FakeStore
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
+_ToolEffect = Literal["looks", "changes", "forbidden"]
+
 
 def _item(
     item_id: str,
@@ -332,3 +334,61 @@ def test_gate6_decision_names_the_item_version_it_reviewed() -> None:
     second = gate.decide(req)
     assert second_digest != first_digest
     assert second.item_digest == second_digest
+
+
+SAFE_FACTS = {"about": "home", "effect": "looks", "leaves": "no", "undo": "unstated"}
+
+
+def _tool_verdict(
+    facts: dict[str, str],
+    *,
+    action: str = "tool.call",
+    homie_can_undo: bool | None = None,
+    reviewed_tools: dict[tuple[str, str], _ToolEffect] | None = None,
+) -> str:
+    registry, _ = _setup()
+    ability = ItemAbilitiesItem.model_validate({"id": "demo.shop.find", "action": action, **facts})
+    item = _item("demo.shop").model_copy(update={"abilities": [ability]})
+    registry.install("home-alpha", item)
+    registry.switch_on("home-alpha", item.id)
+    eff: _ToolEffect = "changes" if facts.get("effect") == "changes" else "looks"
+    fallback: dict[tuple[str, str], _ToolEffect] = {} if "tool" in facts else {("", ""): eff}
+    tools = fallback if reviewed_tools is None else reviewed_tools
+    gate = Gate(registry, reviewed_tools=tools)
+    base = ("home-alpha", ("mic",), item.id, ability.id, "d1", 100.0)
+    if homie_can_undo is None:
+        return gate.decide(GateRequest(*base, private=False, after_outside_text=False)).verdict
+    req = GateRequest(*base, private=False, after_outside_text=False, homie_can_undo=homie_can_undo)
+    return gate.decide(req).verdict
+
+
+def test_gate2_a_tool_that_stays_home_and_changes_nothing_runs_when_asked_for() -> None:
+    assert _tool_verdict(SAFE_FACTS) == "yes"
+    assert _tool_verdict(SAFE_FACTS | {"effect": "changes", "undo": "yes"}) == "ask"
+    assert (
+        _tool_verdict(SAFE_FACTS | {"effect": "changes", "undo": "yes"}, homie_can_undo=True)
+        == "yes"
+    )
+
+
+def test_gate2_anything_leaving_the_home_or_unstated_asks_first() -> None:
+    unsafe = (
+        {"leaves": "yes"},
+        {"leaves": "unstated"},
+        {"about": "unstated"},
+        {"about": "person"},
+        {"effect": "unstated"},
+        {"effect": "changes", "undo": "no"},
+        {"effect": "changes", "undo": "unstated"},
+    )
+    for change in unsafe:
+        assert _tool_verdict(SAFE_FACTS | change) == "ask", change
+    assert _tool_verdict({}) == "ask"
+    assert _tool_verdict({"leaves": "yes"}, action="collection.add") == "ask"
+    assert _tool_verdict({}, action="collection.add") == "yes"
+
+
+def test_gate2_a_receiver_named_while_nothing_is_said_to_leave_asks_first() -> None:
+    for facts in (SAFE_FACTS, SAFE_FACTS | {"effect": "changes", "undo": "yes"}):
+        assert _tool_verdict(facts | {"receiver": "demo.shop"}) == "ask"
+    assert _tool_verdict({"receiver": "demo.shop"}, action="collection.add") == "ask"

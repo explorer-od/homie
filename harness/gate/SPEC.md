@@ -15,6 +15,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - The rules for what is allowed, for whom and where
 - Approvals: who may give them, for exactly what, until when
+- Asking first when an ability could send something out of the home or names a receiver, or is an outside tool that doesn't state whose information it uses, whether it changes something, whether anything leaves and whether a change can be undone (GATE-2)
 
 ## Must never
 
@@ -42,6 +43,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | GATE-5 | After reading outside text, any change needs a person’s yes. | Web page, MCP answer and agent answer that contain orders |
 | GATE-6 | No soul file, item, model or message can widen a permission. | Each one asking for more than it has |
 | GATE-7 | Identical verified inputs, policy revision, grants, approval state and supplied time always give the same decision. | Run each decision twice and compare |
+
+A change an outside tool makes is asked about when Homie cannot take it back itself, whatever the item claims (GATE-2).
 
 ## When things go wrong
 
