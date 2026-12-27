@@ -110,3 +110,12 @@ with product code.
 - **Merge receipt:**
 - **Rule:** ADP-1 (best effort: it is an instruction to the model)
 - **Folder:** items/skills, harness/app, harness/adapters
+
+## T13 · A burst cannot go over the job's or the day's limit
+- **State:** review
+- **Holder:** builder
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** RUN-2. The owner chose a spending cap after review of the runner.
+- **Folder:** harness

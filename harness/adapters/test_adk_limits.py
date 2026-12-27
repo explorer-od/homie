@@ -12,10 +12,11 @@ from pydantic import Field
 
 from harness.adapters.adk.engine import AdkEngine
 from harness.adapters.test_adk import WrittenModel
-from harness.ports.engine import Goal, Offer, Outcome, PastStep
+from harness.ports.engine import Allowance, Goal, Offer, Outcome, PastStep
 from harness.ports.errors import EngineError, PortTimeoutError
 
 SPENT = (7, 3)  # what the written model reports for one turn
+MOST_OUTPUT = 100_000  # one unit at ten a million
 ALIKE = ("a-b", "a.b_2", "a_b", "0shop.price")
 
 
@@ -53,6 +54,21 @@ class Told(WrittenModel):
     ) -> AsyncGenerator[LlmResponse]:
         """Note the instruction, then answer."""
         self.system = str(llm_request.config.model_dump()["system_instruction"])
+        async for reply in super().generate_content_async(llm_request, stream):
+            yield reply
+
+
+class Capped(WrittenModel):
+    """Keeps the longest answer it was allowed."""
+
+    most: int = 0
+
+    @override
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse]:
+        """Note the cap, then answer."""
+        self.most = llm_request.config.max_output_tokens or 0
         async for reply in super().generate_content_async(llm_request, stream):
             yield reply
 
@@ -118,3 +134,21 @@ def test_adp1_the_model_is_told_the_rules_and_the_language() -> None:
 )
 def test_adp2_no_model_library_logs_what_was_said(name: str) -> None:
     assert logging.getLogger(name).getEffectiveLevel() > logging.CRITICAL
+
+
+def test_run2_no_call_is_made_that_the_allowance_cannot_pay_for() -> None:
+    model = Watched()
+    goal = Goal("go", "en", (), allowance=Allowance(0.000001, 1.0, 1.0))
+    result = AdkEngine(lambda: model).burst(
+        goal, lambda _a, _v: Outcome("done"), max_rounds=6, deadline_s=5.0
+    )
+    assert (result.status, model.turns) == ("limit", 0)
+
+
+def test_run2_the_model_may_only_answer_as_long_as_can_be_paid_for() -> None:
+    model = Capped()
+    goal = Goal("go", "en", (), allowance=Allowance(1.0, 1.0, 10.0))
+    AdkEngine(lambda: model).burst(
+        goal, lambda _a, _v: Outcome("done"), max_rounds=6, deadline_s=5.0
+    )
+    assert 0 < model.most <= MOST_OUTPUT

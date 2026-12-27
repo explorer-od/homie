@@ -1,6 +1,7 @@
 """Pre-call spending allowance, cross-instance CAS and crash-recovery tests (RUN-2, R12)."""
 
 import threading
+from dataclasses import replace
 
 import pytest
 
@@ -10,12 +11,48 @@ from harness.ports.storage import FakeStore, PutIfRequest
 from harness.runner.job_types import JobConfig, JobOutcome, JobRequest
 from harness.runner.test_jobs_support import ADD, PricedEngine, World
 
+DEAR = 1_000_000
+HALF = 500_000
+ROOM = 50_000
+TIGHT = replace(JobConfig(), job_cost=1, price_in_per_million=DEAR)
+
+
+def test_run2_output_room_is_what_is_left_after_input() -> None:
+    allowance = Allowance(1.0, 1.0, 10.0)
+    assert allowance.output_room(0, 0, HALF) == ROOM
+    assert allowance.output_room(HALF, ROOM, 1) == 0
+    assert Allowance(1.0, 1.0, 0.0).output_room(0, 0, 10) is None
+    assert Allowance(1.0, 1.0, 0.0).output_room(0, 0, HALF * 4) == 0
+
+
+def test_run2_a_turn_that_would_pass_the_job_limit_is_not_run() -> None:
+    engine = FakeEngine()
+    engine.turn_tokens = (2, 0)
+    engine.script = ["Done."]
+    world = World(TIGHT, engine=engine)
+
+    assert world.ask().status == "limit"
+    assert world.saved().spent("home-a", 0)[0] == 0
+
+
+@pytest.mark.parametrize("limit", ["job_cost", "day_cost"])
+def test_run2_a_burst_stops_before_the_turn_that_would_go_over(limit: str) -> None:
+    engine = FakeEngine()
+    engine.turn_tokens = (1, 0)
+    engine.script = [[(ADD, "soap")], [(ADD, "salt")], "Done."]
+    config = replace(JobConfig(), price_in_per_million=DEAR, **{limit: 1})
+    world = World(config, engine=engine)
+
+    assert world.ask().status == "limit"
+    assert world.listed("home-a") == ["soap"]
+    assert world.saved().spent("home-a", 0)[0] == 1
+
 
 def test_run2_first_burst_exceeds_remaining_cost() -> None:
     """A burst whose first turn exceeds the remaining allowance stops before side effects."""
     engine = PricedEngine()
     engine.script = [[(ADD, "soap")], "done"]
-    config = JobConfig(job_cost=1, day_cost=1, price_in_per_million=1_000_000)
+    config = JobConfig(job_cost=1, day_cost=1, price_in_per_million=DEAR)
     world = World(config=config, engine=engine)
 
     outcome = world.ask()
@@ -25,30 +62,27 @@ def test_run2_first_burst_exceeds_remaining_cost() -> None:
     assert world.listed("home-a") == []
 
 
-def test_run2_one_token_left_two_token_answer_and_exact_fit() -> None:
+@pytest.mark.parametrize("limit", ["job_cost", "day_cost", "total_cost"])
+def test_run2_one_token_left_two_token_answer_and_exact_fit(limit: str) -> None:
     """Output tokens exceeding remaining room stop before callbacks; exact fit finishes."""
     over_engine = FakeEngine()
     over_engine.turn_tokens = (0, 2)
     over_engine.script = [[(ADD, "soap")], "done"]
-    over_world = World(
-        config=JobConfig(job_cost=1, day_cost=1, price_out_per_million=1_000_000),
-        engine=over_engine,
-    )
+    over_cfg = replace(JobConfig(), price_out_per_million=DEAR, **{limit: 1})
+    over_world = World(config=over_cfg, engine=over_engine)
     assert over_world.ask().status == "limit"
     assert over_world.saved().spent("home-a", 0) == (0.0, 0.0)
+    assert over_world.saved().total_cost() == 0.0
     assert over_world.listed("home-a") == []
 
     exact_engine = FakeEngine()
     exact_engine.turn_tokens = (0, 1)
     exact_engine.script = ["done"]
-    exact_world = World(
-        config=JobConfig(job_cost=1, day_cost=1, price_out_per_million=1_000_000),
-        engine=exact_engine,
-    )
+    exact_cfg = replace(JobConfig(), price_out_per_million=DEAR, **{limit: 1})
+    exact_world = World(config=exact_cfg, engine=exact_engine)
     assert exact_world.ask().status == "finished"
     assert exact_world.saved().spent("home-a", 0) == (1.0, 0.0)
-    assert Allowance(1.0, 1_000_000, 0.0).output_room(0, 0, 1) is None
-    assert Allowance(1.0, 1_000_000, 0.0).output_room(0, 0, 2) == 0
+    assert exact_world.saved().total_cost() == 1.0
 
 
 class _BarrierStore(FakeStore):
@@ -74,7 +108,7 @@ class _BarrierStore(FakeStore):
 def test_run2_last_credit_two_runner_instances() -> None:
     """Two independent Jobs runners sharing storage cannot both spend the last credit."""
     store = _BarrierStore(parties=2)
-    config = JobConfig(job_cost=1, day_cost=1, price_out_per_million=1_000_000)
+    config = JobConfig(job_cost=1, day_cost=1, price_out_per_million=DEAR)
     engine_a = FakeEngine()
     engine_a.turn_tokens = (0, 1)
     engine_a.script = ["done-a"]
@@ -99,10 +133,8 @@ def test_run2_last_credit_two_runner_instances() -> None:
     t1.join(timeout=5.0)
     t2.join(timeout=5.0)
 
-    statuses = sorted(o.status for o in outcomes)
-    assert statuses == ["finished", "limit"]
-    cost, _ = world_a.saved().spent("home-a", 0)
-    assert cost <= 1.0
+    assert sorted(o.status for o in outcomes) == ["finished", "limit"]
+    assert world_a.saved().spent("home-a", 0)[0] <= 1.0
 
 
 class _CrashOnSpentStore(FakeStore):
@@ -125,7 +157,7 @@ def test_run2_restart_between_reserve_and_job_save() -> None:
     engine = FakeEngine()
     engine.turn_tokens = (0, 1)
     engine.script = ["done"]
-    config = JobConfig(job_cost=1, day_cost=5, price_out_per_million=1_000_000)
+    config = JobConfig(job_cost=1, day_cost=5, price_out_per_million=DEAR)
     world = World(config=config, engine=engine, store=store)
 
     with pytest.raises(RuntimeError, match="simulated crash"):
@@ -164,7 +196,7 @@ def test_run2_settle_retries_on_concurrent_day_spend_update() -> None:
     engine = FakeEngine()
     engine.turn_tokens = (0, 1)
     engine.script = ["done"]
-    config = JobConfig(job_cost=2, day_cost=5, price_out_per_million=1_000_000)
+    config = JobConfig(job_cost=2, day_cost=5, total_cost=5, price_out_per_million=DEAR)
     world = World(config=config, engine=engine, store=store)
 
     assert world.ask("req-settle").status == "finished"
@@ -191,7 +223,7 @@ class _UnknownUsageEngine(FakeEngine):
 
 
 def test_run2_unknown_usage_and_timeout_retain_conservative_hold() -> None:
-    """Unknown usage never refunds the reserved hold to zero, including after restart."""
+    """Unknown usage never refunds the reserved hold to zero, across restart and two homes."""
     hold_cap = 2.0
     cfg = JobConfig(
         job_cost=hold_cap,
@@ -201,9 +233,14 @@ def test_run2_unknown_usage_and_timeout_retain_conservative_hold() -> None:
         price_out_per_million=100.0,
     )
     w1 = World(config=cfg, engine=_UnknownUsageEngine())
-    assert w1.ask("req-unk").status == "limit"
+    assert w1.ask("req-unk", home="home-a").status == "limit"
+    assert (
+        w1.restart().start(JobRequest("home-b", "p-b", ("mic",), "r-b", "en", "hi")).status
+        == "limit"
+    )
     assert w1.saved().spent("home-a", 0)[0] == hold_cap
-    assert w1.saved().total_cost() == hold_cap
+    assert w1.saved().spent("home-b", 0)[0] == hold_cap
+    assert w1.saved().total_cost() == hold_cap * 2
 
     w2 = World(config=cfg, engine=_UnknownUsageEngine(timeout=True))
     assert w2.ask("req-late").status == "failed"
@@ -220,8 +257,8 @@ def test_run2_trial_last_credit() -> None:
         job_cost=1.0,
         day_cost=1.0,
         total_cost=1.0,
-        price_in_per_million=1_000_000.0,
-        price_out_per_million=1_000_000.0,
+        price_in_per_million=float(DEAR),
+        price_out_per_million=float(DEAR),
     )
     world = World(config=config, engine=engine)
     assert world.ask("req-last").status == "limit"

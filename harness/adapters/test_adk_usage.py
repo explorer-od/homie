@@ -80,3 +80,28 @@ def test_adp1_partial_usage_then_timeout_preserves_tokens_and_marks_unknown() ->
         )
     assert (caught.value.input_tokens, caught.value.output_tokens) == SPENT
     assert caught.value.usage_unknown is True
+
+
+class _StreamFinalUsageModel(WrittenModel):
+    """Emits a partial chunk without usage followed by a final chunk carrying usage."""
+
+    @override
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse]:
+        async for reply in super().generate_content_async(llm_request, stream):
+            partial = reply.model_copy(update={"partial": True, "usage_metadata": None})
+            yield partial
+            yield reply
+
+
+def test_adp1_usage_reported_only_on_final_event() -> None:
+    """Partial chunks without usage_metadata do not falsely mark a turn unknown."""
+    model = _StreamFinalUsageModel(calls=0)
+    goal = Goal("soap", "en", ())
+    result = AdkEngine(lambda: model).burst(
+        goal, lambda _a, _v: Outcome("done"), max_rounds=6, deadline_s=5.0
+    )
+    assert result.status == "finished"
+    assert result.usage_unknown is False
+    assert (result.input_tokens, result.output_tokens) == SPENT

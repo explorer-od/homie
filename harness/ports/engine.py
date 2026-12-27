@@ -92,8 +92,9 @@ Perform = Callable[[str, str], Outcome]
 class EnginePort(Protocol):
     """Chooses abilities for one goal. It can act only through ``perform``.
 
-    A burst stops at once when ``perform`` answers ``waiting``, and after
-    ``max_rounds`` model turns. Nothing is kept between bursts.
+    A burst stops at once when ``perform`` answers ``waiting``, after ``max_rounds``
+    model turns, and before a turn its ``allowance`` cannot pay for. Nothing is kept
+    between bursts.
     """
 
     ERRORS: tuple[type[PortError], ...] = (EngineError, PortTimeoutError)
