@@ -17,6 +17,7 @@ from tellback.data import Data
 from tellback.fields import Fields, read
 from tellback.health import Health
 from tellback.live import Live
+from tellback.parts import Parts
 from tellback.reader import CODE, git
 from tellback.story import Story
 
@@ -32,6 +33,11 @@ def copy(root: Path, commit: str, into: Path) -> Path:
     git(root, "clone", "-q", "--shared", "--no-checkout", str(root), str(into))
     git(into, "checkout", "-q", "--detach", commit)
     return into
+
+
+def base_of(root: Path) -> str:
+    """What a change is compared with, if nobody says: as the project's own list has it."""
+    return Parts(root).types.get("changes", {}).get("base", "HEAD")
 
 
 def shape(log: list[Data]) -> Counter[str]:
@@ -136,10 +142,15 @@ class Review:
 
     @staticmethod
     def lend(story: Story, to: Path) -> None:
-        """Copy the scenarios of one version into another, with the lists that they need."""
+        """Copy the scenarios of one version into another, with the lists that they need.
+
+        The code beside them stays: that is what is compared.
+        """
         scenes = {str(Path(f).parent) for f in story.scenarios()}
         for file in story.reader.files:
-            if file.startswith(".tellback/") or str(Path(file).parent) in scenes:
+            place = Path(file)
+            test = story.reader.is_test(file) or place.name in ("conftest.py", "__init__.py")
+            if file.startswith(".tellback/") or (test and str(place.parent) in scenes):
                 (to / file).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(story.root / file, to / file)
 

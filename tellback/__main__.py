@@ -4,11 +4,13 @@ python -m tellback open              a live page on this computer
 python -m tellback export FILE.html  one page with recordings, which opens without this program
 python -m tellback check             plays every scenario, and fails if anything doesn't fit
 python -m tellback health [PART...]  runs all tests, breaks parts on purpose, tells what is proven
+python -m tellback review [BASE]     plays the same tests on BASE and on this code, and shows both
 """
 
 import argparse
 import errno
 import sys
+import tempfile
 import time
 import webbrowser
 from pathlib import Path
@@ -16,6 +18,7 @@ from pathlib import Path
 from tellback.data import Data
 from tellback.live import Live
 from tellback.page import page
+from tellback.review import Review, base_of
 from tellback.serve import ADDRESS, Server
 from tellback.truth import body, leaks, made_up
 
@@ -36,12 +39,17 @@ def main() -> int:
     ask = argparse.ArgumentParser(
         prog="tellback", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ask.add_argument("do", choices=["open", "export", "check", "health"])
-    ask.add_argument("what", nargs="*", help="where export saves the page, or the parts to look at")
+    ask.add_argument("do", choices=["open", "export", "check", "health", "review"])
+    ask.add_argument(
+        "what",
+        nargs="*",
+        help="a file for export, parts for health, or a commit for review",
+    )
     ask.add_argument("--project", type=Path, default=Path.cwd())
     ask.add_argument("--name", default="", help="what to call the project, if not by its folder")
     ask.add_argument("--port", type=int, default=8790)
     ask.add_argument("--no-browser", action="store_true", help="only print the address")
+    ask.add_argument("--save", type=Path, help="where review saves its page, instead of showing it")
     said = ask.parse_args()
     root = said.project.resolve()
     if not (root / ".tellback").is_dir():
@@ -50,6 +58,9 @@ def main() -> int:
         return show(root, said.port, said.name, browser=not said.no_browser)
     if said.do == "health":
         return health(root, said.what)
+    if said.do == "review":
+        base = said.what[0] if said.what else ""
+        return review(root, base, said.save, browser=not said.no_browser)
     if said.do == "export" and len(said.what) != 1:
         ask.error("say where to save the page: python -m tellback export FILE.html")
     return record(root, said.name, Path(said.what[0]) if said.do == "export" else None)
@@ -115,6 +126,32 @@ def record(root: Path, name: str, file: Path | None) -> int:
         file.write_text(text, encoding="utf-8")
         say(f"Saved {file}")
     return int(bool(problems))
+
+
+def review(root: Path, base: str, file: Path | None, *, browser: bool) -> int:
+    """Compare this code with an older version, and show or save what goes another way."""
+    whole = Review(root, base or base_of(root), "", say)
+    try:
+        now, told = whole.tell()
+    finally:
+        whole.close()
+    about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
+    text, _ = page(root, {**now.news(), "live": False, "state": "A review", "about": about,
+                          "review": told})  # fmt: skip
+    if keys := leaks(body(text)):
+        for line in keys:
+            say(line)
+        return 1
+    other = sum(w["other"] for w in told["ways"])
+    say(f"{other} of {len(told['ways'])} routes go another way now")
+    for one in told["look"]:
+        say(f"{one['kind']}: {one['says']}")
+    kept = file or Path(tempfile.mkdtemp(prefix="tellback-")) / "review.html"
+    kept.write_text(text, encoding="utf-8")
+    say(f"Saved {kept}")
+    if browser and not file:
+        webbrowser.open(kept.as_uri())
+    return 0
 
 
 def show(root: Path, port: int, name: str, *, browser: bool) -> int:
