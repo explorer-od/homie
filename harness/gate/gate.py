@@ -11,6 +11,15 @@ from harness.registry.registry import Registry
 
 Verdict = Literal["yes", "no", "ask"]
 SAFE_ACTIONS = frozenset({"collection.add", "collection.list", "collection.undo", "tool.call"})
+FORBIDDEN_TOOL_DOMAINS = frozenset({"equipment", "gas", "locks", "money"})
+
+
+def _is_forbidden_tool(ability: ItemAbilitiesItem) -> bool:
+    """Refuse tool.call abilities whose tool name targets a forbidden domain (GATE-1)."""
+    if ability.action != "tool.call" or not ability.tool:
+        return False
+    tokens = ability.tool.lower().replace("-", ".").replace("_", ".").replace("/", ".").split(".")
+    return any(token in FORBIDDEN_TOOL_DOMAINS for token in tokens)
 
 
 def compute_payload_digest(
@@ -60,8 +69,8 @@ class GateRequest:
     after_outside_text: bool | None = None
     approval_id: str = ""
     receiver: str = "home"
-    # False when Homie has no way of its own to take the change back, whatever the item says.
-    homie_can_undo: bool = True
+    # Defaults to False: callers must supply positive proof of a verified Homie inverse.
+    homie_can_undo: bool = False
 
 
 @dataclass(frozen=True)
@@ -161,7 +170,7 @@ class Gate:
         ability = next((a for a in item.abilities if a.id == request.ability_id), None)
         if ability is None:
             verdict, reason = "no", "unknown_ability"
-        elif ability.action not in SAFE_ACTIONS:
+        elif ability.action not in SAFE_ACTIONS or _is_forbidden_tool(ability):
             verdict, reason = "no", "forbidden_action"
         elif not set(item.needs_parts).issubset(set(request.patch_parts)):
             verdict, reason = "no", "missing_parts"

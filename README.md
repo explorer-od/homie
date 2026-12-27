@@ -67,7 +67,7 @@ Then try:
 2. `what does shampoo cost at the shop?` The pretend phone shows exactly what would be sent. Type `yes` or `no`.
 3. In another window run `docker compose --profile trial restart trial` while a question waits, then type `waiting`.
 
-Spending stops at ₹200 a day and ₹1,000 in total, counted from a price set on purpose above the real one. Google's bill is the real number: check it. The shop is pretend, runs with no internet and has no access to Homie's data.
+The trial caps estimated spend at ₹200 a day and ₹1,000 in total using conservative pre-call token-rate estimates set above the published default-model price. These limits are local estimates, not Google's billing meter: check Google's bill for the real charge. If you set `TRIAL_MODEL` to a different model, you must also set `TRIAL_PRICE_IN` and `TRIAL_PRICE_OUT` before starting. The shop is pretend, runs with no internet and has no access to Homie's data.
 
 ## First contribution
 

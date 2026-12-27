@@ -4,10 +4,18 @@
 class PortError(Exception):
     """Base error for all harness ports, with what a model had used by then."""
 
-    def __init__(self, message: str = "", *, input_tokens: int = 0, output_tokens: int = 0) -> None:
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        usage_unknown: bool = False,
+    ) -> None:
         super().__init__(message)
         self.input_tokens = input_tokens
         self.output_tokens = output_tokens
+        self.usage_unknown = usage_unknown
 
 
 class PortTimeoutError(PortError):

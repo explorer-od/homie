@@ -50,6 +50,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | Two registries, in one process or in two, change the same home’s items at the same time | Neither loses the other’s change. Nothing is kept in memory: every call reads what is stored. The home’s items are listed in one index, written only over the value that change read (`put_kv_if`); a change that finds another wrote first reads again and merges itself in. A switch names the install it was set for, so it never carries over to a later install of the item. No registry call touches a records collection, so no item can see or change the list, and none writes a log line |
 | Other registries win every one of 20 tries in a row | Stop with `RegistryBusyError` (a storage error) and change nothing |
 | Items were stored by an earlier version: one plain index, or one entry per install in a collection no item can name | They stay installed, switched as they were. That collection is read only while the home has no index and its log shows that version wrote it, and never written; the first install or removal in the home writes the index with every item listed |
+| An installed item was saved before new optional fields were added to `homie.item/1` | Verify the original stored bytes against the stored digest first; if intact, migrate the stored record in place to the current canonical digest while keeping its enabled/disabled state, and still switch off any tampered record (`CON-12`, `REG-2`) |
 
 ## Testing
 

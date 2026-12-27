@@ -53,6 +53,7 @@ class _Burst:
     output_tokens: int = 0
     allowance: Allowance | None = None
     capped: bool = False
+    usage_unknown: bool = False
 
     def before_call(
         self, callback_context: CallbackContext, llm_request: LlmRequest
@@ -61,7 +62,7 @@ class _Burst:
         del callback_context
         if self.allowance is None:
             return None
-        # A token is at least one byte, so the bytes sent are never fewer than the tokens.
+        # Conservative local byte-length estimate (not a provider billing guarantee).
         sent = len(f"{llm_request.contents}{llm_request.config}".encode())
         room = self.allowance.output_room(self.input_tokens, self.output_tokens, sent)
         if room == 0:
@@ -72,7 +73,7 @@ class _Burst:
 
     def result(self, status: str) -> BurstResult:
         """How the burst ended. Waiting wins over a limit reached on the same turn."""
-        limited = status == "limit" or self.capped
+        limited = status == "limit" or self.capped or self.usage_unknown
         ended = "waiting" if self.waiting else "limit" if limited else "finished"
         return BurstResult(
             ended,
@@ -80,6 +81,7 @@ class _Burst:
             self.rounds,
             self.input_tokens,
             self.output_tokens,
+            usage_unknown=self.usage_unknown,
         )
 
     def note(self, event: Event) -> None:
@@ -88,11 +90,16 @@ class _Burst:
         if content is None or content.role != "model" or event.partial:
             return
         self.rounds += 1
-        usage = event.usage_metadata or types.GenerateContentResponseUsageMetadata()
-        self.input_tokens += usage.prompt_token_count or 0
-        self.output_tokens += (usage.candidates_token_count or 0) + (
-            usage.thoughts_token_count or 0
-        )
+        usage = event.usage_metadata
+        if (
+            usage is None
+            or usage.prompt_token_count is None
+            or usage.candidates_token_count is None
+        ):
+            self.usage_unknown = True
+        else:
+            self.input_tokens += usage.prompt_token_count
+            self.output_tokens += usage.candidates_token_count + (usage.thoughts_token_count or 0)
         parts = content.parts or []
         self.text = "".join(p.text for p in parts if p.text and not p.thought).strip()
 
@@ -195,10 +202,19 @@ class AdkEngine:
         with suppress(Exception):
             status = asyncio.run(self._run(goal, burst, max_rounds, deadline_s))
         if status in ("", "late"):
-            used = {"input_tokens": burst.input_tokens, "output_tokens": burst.output_tokens}
             if status == "late":
-                raise PortTimeoutError("the model did not answer in time", **used)
-            raise EngineError("the model could not be used", **used)
+                raise PortTimeoutError(
+                    "the model did not answer in time",
+                    input_tokens=burst.input_tokens,
+                    output_tokens=burst.output_tokens,
+                    usage_unknown=True,
+                )
+            raise EngineError(
+                "the model could not be used",
+                input_tokens=burst.input_tokens,
+                output_tokens=burst.output_tokens,
+                usage_unknown=burst.usage_unknown,
+            )
         return burst.result(status)
 
     async def _run(self, goal: Goal, burst: _Burst, max_rounds: int, deadline_s: float) -> str:
@@ -222,6 +238,8 @@ class AdkEngine:
             async with clock, aclosing(events) as stream:
                 async for event in stream:
                     burst.note(event)
+                    if burst.usage_unknown:
+                        return "limit"
                     if burst.waiting and event.get_function_responses():
                         break
         except LlmCallsLimitExceededError:
