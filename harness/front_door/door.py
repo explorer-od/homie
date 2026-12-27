@@ -5,6 +5,7 @@ import hmac
 import json
 import secrets
 import threading
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import NoReturn
@@ -39,6 +40,7 @@ class VerifiedCaller:
     patch_id: str
     label: str
     parts: tuple[str, ...]
+    approver: bool = False
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ class PairingResult:
 class _CodeEntry:
     home_id: str
     expires_at: float
+    approver: bool = False
 
 
 SYSTEM_HOME = "_system"
@@ -85,6 +88,8 @@ class FrontDoor:
         self._failures: dict[str, tuple[int, float]] = {}
         self._codes_lock = threading.Lock()
         self._keys_lock = threading.Lock()
+        # What else holds a home's words in memory is told when the home is erased.
+        self.on_erase: list[Callable[[str], None]] = []
 
     @staticmethod
     def _digest(token: str) -> str:
@@ -94,11 +99,11 @@ class FrontDoor:
         """Name every source that currently has failed attempts on record."""
         return tuple(self._failures)
 
-    def issue_code(self, home_id: str) -> str:
+    def issue_code(self, home_id: str, *, approver: bool = False) -> str:
         """Hand out a fresh pairing code for the home that expires after the code lifetime."""
         now = self._clock.now(deadline_s=1.0)
         code = f"PAIR-{secrets.token_hex(4).upper()}"
-        self._codes[code] = _CodeEntry(home_id=home_id, expires_at=now + self._code_ttl_s)
+        self._codes[code] = _CodeEntry(home_id, now + self._code_ttl_s, approver)
         return code
 
     def _refuse_if_limited(self, source: str, now: float) -> None:
@@ -141,6 +146,7 @@ class FrontDoor:
             patch_id=patch_id,
             label=str(data["label"]),
             parts=tuple(str(p) for p in data["parts"]),
+            approver=data.get("approver") is True,
         )
 
     def _take_code(self, code: str, now: float) -> _CodeEntry | None:
@@ -199,7 +205,8 @@ class FrontDoor:
         patch_id = f"patch-{secrets.token_hex(6)}"
         token = secrets.token_urlsafe(24)
         digest = self._digest(token)
-        payload = json.dumps({"label": msg.label, "parts": list(msg.parts), "digest": digest})
+        saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
+        payload = json.dumps(saved | {"approver": entry.approver})
         index_val = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
         try:
             self._save_patch(entry.home_id, patch_id, payload, index_val)
@@ -231,6 +238,7 @@ class FrontDoor:
             patch_id=caller.patch_id,
             label=caller.label,
             parts=tuple(parts),
+            approver=caller.approver,
         )
 
     def remove(self, home_id: str, patch_id: str) -> bool:
@@ -243,9 +251,15 @@ class FrontDoor:
         self._drop_home_key(home_id, digest)
         return self._records.delete_kv(home_id, PATCHES, patch_id)
 
+    def has(self, home_id: str, patch_id: str) -> bool:
+        """Whether that patch is still paired with the home."""
+        return self._records.get_kv(home_id, PATCHES, patch_id) is not None
+
     def erase_home(self, home_id: str) -> None:
         """Forget every key of the home, then erase the home's records (REC-4)."""
         with self._codes_lock:
             self._codes = {c: e for c, e in self._codes.items() if e.home_id != home_id}
         self._forget_keys(home_id)
+        for forget in self.on_erase:
+            forget(home_id)
         self._records.erase_home(home_id)

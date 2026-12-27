@@ -114,6 +114,7 @@ def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
         signal=answer.signal,
         receipt_id=answer.receipt_id,
         language=answer.language,
+        waiting=answer.waiting,
     )
     if target.private_answer and target.shared_patch and not target.shared_this_answer:
         stub = Answer(
@@ -126,6 +127,7 @@ def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
             signal="ask",
             receipt_id=normalized.receipt_id,
             language=normalized.language,
+            waiting=normalized.waiting,
         )
         return DeliveryResult(patch_answer=stub, phone_answer=normalized)
 
@@ -153,5 +155,6 @@ def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
         signal=signal,
         receipt_id=normalized.receipt_id,
         language=normalized.language,
+        waiting=normalized.waiting,
     )
     return DeliveryResult(patch_answer=fitted)

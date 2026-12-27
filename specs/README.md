@@ -37,6 +37,11 @@ Use one task heading per T-number. Keep fields on individual lines and use plain
 The numbers below are the first outline. [001](001-automatic-review/spec.md) became automatic review, and
 [002](002-first-slice/spec.md) is a thin first slice across several rows below.
 
+[005](005-engine-thin-slice/spec.md) is the approved spec for the engine that chooses what to do. Then come
+[006](006-permissions-and-phone-page/spec.md) permissions and the phone page,
+[007](007-money-and-activity/spec.md) money and activity, [008](008-memory/spec.md) memory and
+[009](009-skills-and-tuning/spec.md) skills and tuning. The numbers in the table are historical.
+
 The speech test comes before all of this. It needs people and a phone, not this repo. If it fails, several specs below change.
 
 | Spec | What it delivers | Needs |
