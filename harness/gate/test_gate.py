@@ -10,6 +10,8 @@ from harness.ports.storage import FakeStore
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 
+_ToolEffect = Literal["looks", "changes", "forbidden"]
+
 
 def _item(
     item_id: str,
@@ -338,22 +340,26 @@ SAFE_FACTS = {"about": "home", "effect": "looks", "leaves": "no", "undo": "unsta
 
 
 def _tool_verdict(
-    facts: dict[str, str], *, action: str = "tool.call", homie_can_undo: bool | None = None
+    facts: dict[str, str],
+    *,
+    action: str = "tool.call",
+    homie_can_undo: bool | None = None,
+    reviewed_tools: dict[tuple[str, str], _ToolEffect] | None = None,
 ) -> str:
-    registry, gate = _setup()
+    registry, _ = _setup()
     ability = ItemAbilitiesItem.model_validate({"id": "demo.shop.find", "action": action, **facts})
     item = _item("demo.shop").model_copy(update={"abilities": [ability]})
     registry.install("home-alpha", item)
     registry.switch_on("home-alpha", item.id)
+    eff: _ToolEffect = "changes" if facts.get("effect") == "changes" else "looks"
+    fallback: dict[tuple[str, str], _ToolEffect] = {} if "tool" in facts else {("", ""): eff}
+    tools = fallback if reviewed_tools is None else reviewed_tools
+    gate = Gate(registry, reviewed_tools=tools)
     base = ("home-alpha", ("mic",), item.id, ability.id, "d1", 100.0)
-    request = (
-        GateRequest(*base, private=False, after_outside_text=False)
-        if homie_can_undo is None
-        else GateRequest(
-            *base, private=False, after_outside_text=False, homie_can_undo=homie_can_undo
-        )
-    )
-    return gate.decide(request).verdict
+    if homie_can_undo is None:
+        return gate.decide(GateRequest(*base, private=False, after_outside_text=False)).verdict
+    req = GateRequest(*base, private=False, after_outside_text=False, homie_can_undo=homie_can_undo)
+    return gate.decide(req).verdict
 
 
 def test_gate2_a_tool_that_stays_home_and_changes_nothing_runs_when_asked_for() -> None:

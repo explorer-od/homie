@@ -48,4 +48,5 @@ def test_app1_another_engine_needs_no_google_project() -> None:
         "HOMIE_ENGINE_PRICE_OUT": "1",
     }
     loaded = load_engine(env, kinds={"local": ()})
-    assert (loaded.kind, loaded.project) == ("local", "")
+    assert loaded.kind == "local"
+    assert not hasattr(loaded, "project")
