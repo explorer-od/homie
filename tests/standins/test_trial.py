@@ -47,7 +47,8 @@ class PretendServer:
         return ws
 
     def _replies(self, data: dict[str, Any]) -> list[dict[str, Any]]:
-        answer = {"format": "homie.answer/1", "request_id": "r", "status": "done", "shown": "ok"}
+        asked = data.get("request_id", "r")
+        answer = {"format": "homie.answer/1", "request_id": asked, "status": "done", "shown": "ok"}
         kind = data.get("format")
         if kind == "homie.request/1":
             if data["text"] == "break":
