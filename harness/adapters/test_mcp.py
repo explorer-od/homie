@@ -149,3 +149,10 @@ def test_adp1_a_reply_that_is_not_text_is_not_known() -> None:
 
     with pytest.raises(PortTimeoutError):
         McpTools({"demo": server}).call("demo", "pictures", "x", deadline_s=5.0)
+    http_tools = McpTools({"a": "http://127.0.0.1:8080/mcp", "m": server})
+    assert http_tools.target_digest("a", deadline_s=1.0) != http_tools.target_digest(
+        "m", deadline_s=1.0
+    )
+    assert http_tools.target_digest("none", deadline_s=1.0) == ""
+    with pytest.raises(PortTimeoutError):
+        http_tools.target_digest("a", deadline_s=0.0)

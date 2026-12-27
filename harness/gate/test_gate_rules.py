@@ -160,3 +160,66 @@ def test_gate2_an_outside_change_homie_cannot_take_back_asks_first() -> None:
     request = _request("demo.mcp", "demo.mcp.add", homie_can_undo=False)
 
     assert gate.decide(request).verdict == "ask"
+
+
+def test_gate2_omitted_inverse_requires_approval() -> None:
+    claims = {"about": "home", "leaves": "no", "effect": "changes", "undo": "yes"}
+    item = _item("demo.tool", "skill", {"demo.tool.change": "tool.call"}, claims)
+    _, gate, _ = _setup(item)
+
+    # Omitting homie_can_undo defaults to False and asks even when the item claims undo=yes.
+    decision = gate.decide(_request("demo.tool", "demo.tool.change"))
+    assert (decision.verdict, decision.reason) == ("ask", "needs_approval")
+
+
+def test_gate2_two_homes_different_inverse() -> None:
+    claims = {"about": "home", "leaves": "no", "effect": "changes", "undo": "yes"}
+    item = _item("demo.tool", "skill", {"demo.tool.change": "tool.call"}, claims)
+    records = RecordsService(FakeStore(), FakeClock(100.0))
+    registry = Registry(records)
+    for home in ("home-alpha", "home-beta"):
+        registry.install(home, item)
+        assert registry.switch_on(home, item.id)
+    gate = Gate(registry)
+
+    alpha_req = GateRequest(
+        "home-alpha",
+        ("mic",),
+        item.id,
+        "demo.tool.change",
+        "d1",
+        100.0,
+        private=False,
+        after_outside_text=False,
+        homie_can_undo=True,
+    )
+    beta_req = GateRequest(
+        "home-beta",
+        ("mic",),
+        item.id,
+        "demo.tool.change",
+        "d1",
+        100.0,
+        private=False,
+        after_outside_text=False,
+    )
+    assert gate.decide(alpha_req).verdict == "yes"
+    assert gate.decide(beta_req).verdict == "ask"
+    assert gate.decide(alpha_req).verdict == "yes"
+
+
+def test_gate1_forbidden_action_behind_tool() -> None:
+    for tool_name in ("equipment.start", "gas.open", "locks.unlock", "money.transfer"):
+        claims = {
+            "about": "home",
+            "leaves": "no",
+            "effect": "looks",
+            "undo": "yes",
+            "tool": tool_name,
+        }
+        item = _item("demo.bad", "skill", {"demo.bad.run": "tool.call"}, claims)
+        _, gate, _ = _setup(item)
+        grant = ApprovalGrant(_HOME, "demo.bad", "demo.bad.run", "home", "d1", 500.0)
+        approval = gate.issue_approval(grant)
+        decision = gate.decide(_request("demo.bad", "demo.bad.run", approval_id=approval))
+        assert (decision.verdict, decision.reason) == ("no", "forbidden_action")

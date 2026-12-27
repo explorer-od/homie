@@ -98,6 +98,12 @@ class Runner:
         self._used_decisions: set[str] = set()
         self._tools = tools
 
+    def target_digest(self, connection: str) -> str:
+        """Return the resolved destination digest for a tool connection, or '' if unbound."""
+        if self._tools is None or not connection:
+            return ""
+        return self._tools.target_digest(connection, deadline_s=1.0)
+
     def _valid_decision(
         self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
     ) -> bool:
