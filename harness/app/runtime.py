@@ -126,11 +126,11 @@ class HomieRuntime:
         self.records = RecordsService(self._store, self._clock)
         self.front_door = FrontDoor(self.records, self._clock)
         self.check_master_key()
+        links = links or EngineLinks()
         self.registry = Registry(self.records)
-        self.gate = Gate(self.registry)
+        self.gate = Gate(self.registry, reviewed_tools=links.reviewed_tools)
         self.planner = Planner(self.registry)
         self.undo_notes = UndoNotes(self.records)
-        links = links or EngineLinks()
         self._engine_on = settings.engine.kind != "off"
         if self._engine_on and links.engine is None:
             raise ConfigError("HOMIE_ENGINE is on but this server has no engine to use")
