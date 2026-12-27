@@ -22,6 +22,8 @@ The rules of [harness](../SPEC.md) apply here too.
 
 A resent request reports how it ended. A burst's share is saved on the job too. A change is noted before it runs, so "undo" finds one cut off by a crash. Outside changes always wait for a yes.
 
+A run that fails on a port names the port's error, so that the log can say what broke.
+
 ## Saved jobs
 
 - A change sent before a restart is marked uncertain before anything else is asked or sent.

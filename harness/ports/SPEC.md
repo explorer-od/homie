@@ -7,7 +7,7 @@ The plugs. Each one says what the harness needs from the outside, without saying
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (storage, clock, patch link, engine, tools) |
+| State | Built (storage, clock, patch link, engine, tools, log) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -15,6 +15,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - Interfaces for storage, clock, speech, voice, AI model, the engine that chooses abilities, tool servers, network, patches and notifications
 - A fake for each port, used in tests
+- The fixed list of what a log line may hold. A value that does not fit is written as `?`
 - One shared test set for each port
 
 ## Must never
