@@ -15,6 +15,7 @@ from harness.adapters.mcp_client.client import McpTools
 from harness.app.engine_settings import EngineSettings
 from harness.gate.gate import ToolEffect
 from harness.ports.engine import EnginePort
+from harness.ports.log import LogPort
 from harness.ports.tools import ToolPort
 
 EMPTY_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType({})
@@ -24,11 +25,12 @@ ENGINE_FACTORIES: Mapping[str, EngineFactory] = ADAPTER_ENGINE_FACTORIES
 
 @dataclass(frozen=True)
 class EngineLinks:
-    """The engine and the tool connections, when the server has them."""
+    """The engine, the tool connections and the log, when they aren't the usual ones."""
 
     engine: EnginePort | None = None
     tools: ToolPort | None = None
     reviewed_tools: Mapping[tuple[str, str], ToolEffect] = EMPTY_REVIEWED_TOOLS
+    log: LogPort | None = None
 
 
 def build_links(
