@@ -5,18 +5,19 @@ It keeps three things apart: the code, the recorded run, and the few lines a per
 
 import ast
 import json
-import posixpath
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from tellback.claims import Claims
-from tellback.data import Data, change, follow, leaves
+from tellback.data import Data, change, follow, is_list, is_table, leaves
 from tellback.fork import fork
+from tellback.labels import Labels
 from tellback.logs import Logs
 from tellback.parts import Parts
 from tellback.proof import Proof, table
-from tellback.reader import FAKE, FUNCTIONS
+from tellback.reader import FUNCTIONS
 from tellback.source import Source
 from tellback.values import Words, find, first, labels, opened
 from tellback.way import Way
@@ -36,14 +37,15 @@ class Story:
         self.classes = self.reader.types()
         self.claims = Claims(self.types)
         self.problems: list[str] = []
-        self.logs = Logs(self.parts)
+        self.logs, self.labels = Logs(self.parts), Labels(self.parts)
 
     # ---- one step in words and values
 
     def checks(self, call: Data) -> Iterator[Data]:
         """Every "if" that ran, in the order it ran, and how it turned out."""
         source, ran = self.source.function(call["file"], call["fn"]), call["ran"]
-        known, seen = {c["line"]: c for c in source["checks"]}, set()
+        known: dict[int, Data] = {c["line"]: c for c in source["checks"]}
+        seen: set[int] = set()
         for i, line in enumerate(ran):
             if line not in known or line in seen:
                 continue
@@ -100,7 +102,7 @@ class Story:
             if found["by"]
             else None
         )
-        state = {}
+        state: Data = {}
         for c in visit["calls"]:
             for name, was in c["was"].items():
                 now = c.get("now", {}).get(name, was)
@@ -149,7 +151,7 @@ class Story:
     def fill(self, text: str, value: object, where: str) -> str:
         """Put real values into a person's sentence. A name that isn't in the value is a mistake."""
 
-        def one(m: re.Match) -> str:
+        def one(m: re.Match[str]) -> str:
             got = find(value, m[1])
             if got is None:
                 self.problems.append(f"{where}: {{{m[1]}}} isn't in what was recorded")
@@ -185,7 +187,7 @@ class Story:
         asked = [r["calls"][0] for r in roots[: last + 1]] + [c for c in came if c["n"] in shallow]
         sent = [opened(c["args"]) for c in asked]
         kind = doc.get("kind", "")
-        self.judge(kind, test, answer, calls, recorded["result"])
+        self.problems += self.labels.judge(kind, test, answer, calls, recorded["result"])
         return {
             "test": test["id"],
             "line": test["line"],
@@ -229,7 +231,7 @@ class Story:
     def who(self, calls: list[Data]) -> str:
         """Who asked, as the code itself found out. Nothing when it never did."""
         kind = self.types.get("stage", {}).get("who")
-        found = (c["result"] for c in calls if isinstance(c.get("result"), dict))
+        found = (c["result"] for c in calls if is_table(c.get("result")))
         return next((self.words.short(x) for x in found if x.get("$type") == kind), "")
 
     def answered(self, main: Data) -> Data:
@@ -241,18 +243,19 @@ class Story:
         deep: dict[int, int] = {}
         for c in calls:
             deep[c["n"]] = deep.get(c["parent"], 0) + 1
-        for fits in (lambda c: self.holds_message(c.get("result")), lambda c: "raised" in c):
-            if found := [c for c in calls if fits(c)]:
+        said = [c for c in calls if self.holds_message(c.get("result"))]
+        for found in (said, [c for c in calls if "raised" in c]):
+            if found:
                 least = min(deep[c["n"]] for c in found)
                 return [c for c in found if deep[c["n"]] == least][-1]
         return first
 
     def holds_message(self, value: object) -> bool:
         """Whether one of the project's own messages is in this value."""
-        if isinstance(value, dict):
+        if is_table(value):
             inside = any(map(self.holds_message, value.values()))
             return bool(self.words.contract(value)) or inside
-        return isinstance(value, list) and any(map(self.holds_message, value))
+        return is_list(value) and any(map(self.holds_message, value))
 
     def counts(self, calls: list[Data], steps: list[Data]) -> dict[str, int]:
         """How much of a route comes from the run, from the code, and from a person."""
@@ -278,47 +281,12 @@ class Story:
                 leg, inner = leg + 1, 0
             step["no"] = f"{leg}.{inner}" if inner else str(leg)
 
-    def pure(self, file: str) -> None:
-        """A scenario runs the real thing. What a test puts in its place is refused."""
-        for path in (file, posixpath.join(posixpath.dirname(file), "conftest.py")):
-            for x in ast.walk(self.reader.trees.get(path, ast.Module([], []))):
-                name = getattr(x, "id", getattr(x, "arg", getattr(x, "attr", ""))) or ""
-                if FAKE.search(str(name)):
-                    self.problems.append(
-                        f"{path}:{x.lineno}: “{name}” takes the place of something real. "
-                        "Play the scenario without it, or leave it out"
-                    )
-
-    def judge(self, kind: str, test: Data, answer: Data, calls: list[Data], result: str) -> None:
-        """Whether the run shows what its label says."""
-        wanted = self.types.get("kinds", {}).get(kind)
-        if wanted is None:
-            self.problems.append(
-                f"{test['id']}: there is no kind “{kind}”. "
-                f"Choose from: {', '.join(self.types.get('kinds', {}))}"
-            )
-            return
-        status = find(answer, "status")
-        fits = (
-            wanted.get("typed")
-            or status in wanted.get("status", [])
-            or (wanted.get("error") and "raised" in answer)
-            or (wanted.get("caught") and any("raised" in c for c in calls))
-        )
-        if not fits:
-            self.problems.append(
-                f"{test['id']}: it is labelled “{kind}”, "
-                f"but the run ended with {status or 'an error'}"
-            )
-        if result != "passed":
-            self.problems.append(f"{test['id']}: the test {result}")
-
     def scenario(self, file: str, recorded: list[Data]) -> Data:
         """One test file, with every way it can go."""
         doc = labels(ast.get_docstring(self.reader.trees[file]))
-        self.pure(file)
+        self.problems += self.labels.pure(file)
         known = {t["id"]: t for t in self.tests if t["id"].startswith(file + "::")}
-        routes = []
+        routes: list[Any] = []
         for run in recorded:
             test = known[run["test"].split("[")[0]]
             node = self.source.locate(self.reader.trees[file], [test["id"].split("::")[1]])

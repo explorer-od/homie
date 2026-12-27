@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from tellback.data import Data
+from tellback.data import Data, is_list, is_table
 
 
 def differs(a: Data, b: Data) -> bool:
@@ -13,14 +13,14 @@ def differs(a: Data, b: Data) -> bool:
 
     def shape(step: Data) -> list[Any]:
         gave = step.get("gave")
-        words = [v for v in (gave if isinstance(gave, list) else [gave]) if isinstance(v, bool)]
+        words = [v for v in (gave if is_list(gave) else [gave]) if isinstance(v, bool)]
         plain = (
             {
                 k: v
                 for k, v in gave.items()
                 if isinstance(v, bool | str) and not re.search(r"\d", str(v))
             }
-            if isinstance(gave, dict)
+            if is_table(gave)
             else {}
         )
         return [

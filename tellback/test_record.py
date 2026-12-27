@@ -69,11 +69,11 @@ def test_the_recorder_follows_tasks_and_keeps_no_secret(tmp_path: Path) -> None:
 
 def test_a_secret_inside_a_message_is_hidden_everywhere(tmp_path: Path) -> None:
     recorder = Recorder(tmp_path)
-    kept = recorder.plain(
+    kept = recorder.taken.plain(
         {
             "headers": {"Authorization": "Bearer my-canary-1"},
             "sent": '{"access_token": "my-canary-2"}',
             "later": "it said my-canary-2",
         }
     )
-    assert "canary" not in json.dumps(recorder.hidden(kept))
+    assert "canary" not in json.dumps(recorder.taken.hidden(kept))

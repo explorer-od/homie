@@ -1,9 +1,11 @@
 """Reads a test as proof: what it set up, did and checked, and which step that shows."""
 
 import ast
+from typing import Any
 
 from tellback.data import SHORT, Data, leaves
-from tellback.reader import FUNCTIONS, Reader
+from tellback.places import FUNCTIONS, Named
+from tellback.reader import Reader
 from tellback.source import Source
 from tellback.values import first
 
@@ -19,14 +21,16 @@ class Proof:
         file, name = test.split("::")
         tree = self.reader.trees[file]
         node = self.source.locate(tree, [name.split("[")[0]])
-        used = [a.arg for a in node.args.args]
+        if isinstance(node, ast.ClassDef):
+            return []
+        used: list[Any] = [a.arg for a in node.args.args]
         for mark in node.decorator_list:
             if isinstance(mark, ast.Call) and "usefixtures" in ast.unparse(mark.func):
                 used += [a.value for a in mark.args if isinstance(a, ast.Constant)]
         known = {n.name: n for n in tree.body if isinstance(n, FUNCTIONS)}
         return [self.shown(file, known[one]) for one in used if one in known]
 
-    def shown(self, file: str, node: ast.AST) -> Data:
+    def shown(self, file: str, node: Named) -> Data:
         """One function of a test file, as it is written."""
         lines = self.reader.text(file).splitlines()
         start = min([node.lineno, *(d.lineno for d in node.decorator_list)])
@@ -41,15 +45,16 @@ class Proof:
         kinds: dict[int, str] = {}
         for x in node.body[1:] if ast.get_docstring(node) else node.body:
             check = isinstance(x, ast.Assert) or (isinstance(x, ast.With) and raises(x))
-            for line in range(x.lineno, x.end_lineno + 1):
+            for line in range(x.lineno, (x.end_lineno or x.lineno) + 1):
                 kinds[line] = "check" if check else "act"
         checks = [
             self.check(one, steps, asked) for one in recorded["proved"] if one["line"] in kinds
         ]
         for x in ast.walk(node):
-            if isinstance(x, ast.With) and raises(x) and "raised" in answer:
+            about = x.items[0].context_expr if isinstance(x, ast.With) and raises(x) else None
+            if isinstance(x, ast.With) and isinstance(about, ast.Call) and "raised" in answer:
                 got = f"{answer['raised']['$type']}: {answer['raised']['says']}"
-                wanted = ast.unparse(x.items[0].context_expr.args[0])
+                wanted = ast.unparse(about.args[0])
                 row = {"line": x.lineno, "what": "the error", "expected": wanted, "actual": got}
                 checks.insert(0, {**row, "steps": [steps[-1]["n"]] if steps else []})
         return {
@@ -93,7 +98,7 @@ def raises(node: ast.With) -> bool:
 def table(routes: list[Data], stations: dict[str, Data]) -> Data:
     """Every part that these routes met, how far each route came, and which rules have a test."""
     met = list(dict.fromkeys(x["station"] for r in routes for x in r["steps"]))
-    rows = []
+    rows: list[Any] = []
     for one in met:
         seen = [[x for x in r["steps"] if x["station"] == one] for r in routes]
         how = ["broke" if any("raised" in x for x in xs) else "ran" if xs else "" for xs in seen]

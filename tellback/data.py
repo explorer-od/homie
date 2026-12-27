@@ -2,25 +2,41 @@
 
 import re
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, TypeIs
 
 MANY = 3
 """A value that is seen in this many steps can be followed."""
 SHORT = 3
 SHOWN = 8
-KINDS = {"string": str, "boolean": bool, "integer": int, "number": (int, float), "array": list}
+KINDS: dict[str, Any] = {
+    "string": str,
+    "boolean": bool,
+    "integer": int,
+    "number": (int, float),
+    "array": list,
+}
 
 type Data = dict[str, Any]
 """A table of plain values, as JSON has it."""
 
 
+def is_table(value: object) -> TypeIs[Data]:
+    """Whether a value is a table."""
+    return isinstance(value, dict)
+
+
+def is_list(value: object) -> TypeIs[list[Any]]:
+    """Whether a value is a list."""
+    return isinstance(value, list)
+
+
 def leaves(value: object, name: str = "") -> Iterator[tuple[str, object]]:
     """Every plain value inside a value, with the name it stands under."""
-    if isinstance(value, dict):
+    if is_table(value):
         for key, inner in value.items():
             if key != "$type":
                 yield from leaves(inner, key)
-    elif isinstance(value, list):
+    elif is_list(value):
         for inner in value:
             yield from leaves(inner, name)
     elif value not in (None, ""):
@@ -29,7 +45,7 @@ def leaves(value: object, name: str = "") -> Iterator[tuple[str, object]]:
 
 def limit(field: Data) -> str:
     """What a format allows for a field, in words."""
-    out = []
+    out: list[Any] = []
     if "const" in field:
         out.append(f"always {field['const']}")
     if "enum" in field:
@@ -50,30 +66,30 @@ def limit(field: Data) -> str:
     return "; ".join(out)
 
 
-def wrong(field: Data, value: object) -> str:  # noqa: PLR0911
+def wrong(field: Data, value: Any) -> str:
     """What a value breaks in its format, or nothing."""
-    kind = KINDS.get(field.get("type", ""), object)
-    size = len(value) if isinstance(value, str | list) else value
+    kind = KINDS.get(field.get("type", ""))
+    size = len(value) if isinstance(value, str) or is_list(value) else value
     low = field.get("minLength", field.get("minItems", field.get("minimum")))
     high = field.get("maxLength", field.get("maxItems", field.get("maximum")))
-    if not isinstance(value, kind):
+    if kind and not isinstance(value, kind):
         return f"it is no {field['type']}"
-    if "const" in field and value != field["const"]:
-        return f"it must be {field['const']}"
-    if "enum" in field and value not in field["enum"]:
-        return "it is none of the allowed values"
-    if low is not None and size < low:
-        return f"it is under {low}"
-    if high is not None and size > high:
-        return f"it is over {high}"
-    if "pattern" in field and not re.search(field["pattern"], str(value)):
-        return "it has another form"
-    return ""
+    faults = (
+        ("const" in field and value != field.get("const"), f"it must be {field.get('const')}"),
+        (
+            "enum" in field and value not in field.get("enum", []),
+            "it is none of the allowed values",
+        ),
+        (low is not None and size < low, f"it is under {low}"),
+        (high is not None and size > high, f"it is over {high}"),
+        (not re.search(field.get("pattern", ""), str(value)), "it has another form"),
+    )
+    return next((says for broken, says in faults if broken), "")
 
 
 def held(contract: Data, value: Data) -> list[Data]:
     """A message next to its format: each field, what it may be, what it is, and whether it fits."""
-    out = []
+    out: list[Any] = []
     for name, field in contract["properties"].items():
         given = name in value
         bad = wrong(field, value[name]) if given else "it is missing"

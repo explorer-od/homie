@@ -3,7 +3,7 @@
 import json
 import re
 
-from tellback.data import Data, held, leaves
+from tellback.data import Data, held, is_list, is_table, leaves
 
 LINE, CARD = 60, 3
 LABEL = re.compile(r"^(Scenario|Order|Title|Kind): *(.+)$", re.MULTILINE)
@@ -29,11 +29,11 @@ def find(value: object, name: str) -> object:
         one = todo.pop(0)
         if isinstance(one, str) and one.startswith("{"):
             one = opened(one)
-        if isinstance(one, dict):
+        if is_table(one):
             if name in one:
                 return one[name]
             todo += one.values()
-        elif isinstance(one, list):
+        elif is_list(one):
             todo += one
     return None
 
@@ -45,14 +45,14 @@ def opened(value: object) -> object:
             return json.loads(value)
         except ValueError:
             return value
-    if isinstance(value, dict):
+    if is_table(value):
         return {k: opened(v) for k, v in value.items()}
-    return [opened(v) for v in value] if isinstance(value, list) else value
+    return [opened(v) for v in value] if is_list(value) else value
 
 
 def say(value: object) -> str:
     """A plain value in words."""
-    if isinstance(value, list) and all(isinstance(x, str) for x in value):
+    if is_list(value) and all(isinstance(x, str) for x in value):
         return ", ".join(value)
     return "" if value is None else str(value)
 
@@ -67,14 +67,14 @@ class Words:
     def short(self, value: object) -> str:
         """A value in one line, the way .tellback/types.toml says it."""
         value = opened(value)
-        if isinstance(value, dict):
+        if is_table(value):
             kind = value.get("$type") or next(
                 (k for k, c in self.contracts.items() if c["format"] == value.get("format")), ""
             )
             if kind in self.says:
                 return self.best(self.says[kind], value)
             return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
-        if isinstance(value, list):
+        if is_list(value):
             return next((x for x in map(self.short, reversed(value)) if x), "nothing")
         if isinstance(value, bool) or value is None:
             return {True: "yes", False: "no", None: ""}[value]
@@ -96,9 +96,7 @@ class Words:
         """What a call is about: its last value of a known kind, or else all that it got."""
         given = [opened(v) for v in call["args"].values()]
         known = [
-            v
-            for v in given
-            if isinstance(v, dict) and (self.contract(v) or v.get("$type") in self.says)
+            v for v in given if is_table(v) and (self.contract(v) or v.get("$type") in self.says)
         ]
         return known[-1] if known else call["args"]
 
@@ -108,7 +106,7 @@ class Words:
         if said := self.short(found):
             return said
         plain = opened(found)
-        rows = plain.items() if isinstance(plain, dict) else ()
+        rows = plain.items() if is_table(plain) else ()
         return ", ".join(f"{k} {self.short(v)}" for k, v in rows if k != "$type")
 
     def inside(self, value: object) -> object:
@@ -116,9 +114,9 @@ class Words:
         todo = [opened(value)]
         while todo:
             one = todo.pop(0)
-            if isinstance(one, dict) and self.contract(one):
+            if is_table(one) and self.contract(one):
                 return one
-            todo += one.values() if isinstance(one, dict) else one if isinstance(one, list) else []
+            todo += one.values() if is_table(one) else one if is_list(one) else []
         return value
 
     def brief(self, call: Data) -> str:
@@ -131,23 +129,25 @@ class Words:
 
     def contract(self, value: object) -> Data | None:
         """The message format of a value, if it has one. Another class may have the same name."""
-        if not isinstance(value, dict) or set(value) <= {"$type"}:
+        if not is_table(value) or set(value) <= {"$type"}:
             return None
         same = (c for c in self.contracts.values() if c["format"] == value.get("format"))
         return next(same, self.contracts.get(str(value.get("$type"))))
 
-    def messages(self, sent: list[Data]) -> list[object]:
+    def messages(self, sent: list[object]) -> list[object]:
         """What went in with a format of its own, or everything if nothing has one."""
-        return [v for x in sent for v in x.values() if self.contract(v)] or list(sent)
+        return [v for x in sent if is_table(x) for v in x.values() if self.contract(v)] or list(
+            sent
+        )
 
     def parcel(self, main: object, name: str = "") -> Data:
         """What is carried, as a card: its kind, its format if it has one, and its main fields."""
         main = opened(main)
-        if isinstance(main, list):
-            known = [v for x in main for v in (x if isinstance(x, list) else [x])]
-            known = [v for v in known if isinstance(v, dict)]
+        if is_list(main):
+            known = [v for x in main for v in (x if is_list(x) else [x])]
+            known = [v for v in known if is_table(v)]
             main = known[-1] if known else main
-        if not isinstance(main, dict):
+        if not is_table(main):
             return {"type": "", "contract": "", "held": [], "fields": []}
         contract, kind = self.contract(main), str(main.get("$type", ""))
         named = re.findall(

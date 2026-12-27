@@ -6,6 +6,7 @@ questions. Each line ends with where it comes from.
 
 import re
 from pathlib import Path
+from typing import Any
 
 from tellback.data import Data
 from tellback.reader import Reader, plain
@@ -74,7 +75,7 @@ class Fields:
 
     def wrong(self, path: str, told: Data) -> list[str]:
         """Everything that doesn't hold, each with how to repair it."""
-        out = []
+        out: list[Any] = []
         if not told["title"]:
             out.append(f"{path}: it has no title. Begin with “# What changes”")
         if not told["request"]:

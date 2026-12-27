@@ -8,7 +8,7 @@ things that all have the same names.
 from collections import Counter
 from typing import Any
 
-from tellback.data import Data
+from tellback.data import Data, is_list, is_table
 
 SHORT = 24
 """A text up to this long is written where it stands."""
@@ -20,15 +20,15 @@ class Packer:
 
     def __init__(self) -> None:
         self.ids: dict[tuple[Any, ...], int] = {}
-        self.nodes: list[object] = []
+        self.nodes: list[tuple[object, Any, list[Any]]] = []
         self.seen: Counter[int] = Counter()
 
     def look(self, value: object) -> object:
         """A number for each text, list and table, the same for the same."""
-        if isinstance(value, dict):
-            keys = tuple(value)
+        if is_table(value):
+            keys: Any = tuple(value)
             inner = [self.look(v) for v in value.values()]
-        elif isinstance(value, list):
+        elif is_list(value):
             keys, inner = None, [self.look(v) for v in value]
         elif isinstance(value, str) and len(value) > SHORT:
             keys, inner = value, []
@@ -44,16 +44,16 @@ class Packer:
         """The packed form of a value."""
         first = self.look(value)
         self.place: dict[int, int] = {}
-        pool = []
+        pool: list[Any] = []
         for number, (_, keys, inner) in enumerate(self.nodes):
             if self.seen[number] > 1 and (inner or isinstance(keys, str)):
                 pool.append(self.written(number))
                 self.place[number] = len(pool) - 1
         return {"pool": pool, "all": self.at(first)}
 
-    def at(self, number: object) -> object:
+    def at(self, number: Any) -> object:
         """What stands in a place: the thing itself, or where it is in the pool."""
-        if isinstance(number, tuple):
+        if not isinstance(number, int):
             return number[1]
         return {"$": self.place[number]} if number in self.place else self.written(number)
 
@@ -64,9 +64,9 @@ class Packer:
             return value
         if keys is not None:
             return {k: self.at(x) for k, x in zip(keys, inner, strict=True)}
-        same = {self.nodes[x][1] if isinstance(x, int) else None for x in inner}
+        same: set[Any] = {self.nodes[x][1] if isinstance(x, int) else None for x in inner}
         if len(inner) >= ROWS and len(same) == 1 and isinstance(next(iter(same)), tuple):
-            rows = [[self.at(x) for x in self.nodes[i][2]] for i in inner]
+            rows = [[self.at(x) for x in self.nodes[int(i)][2]] for i in inner]
             return {"$k": list(next(iter(same))), "$v": rows}
         return [self.at(x) for x in inner]
 
@@ -76,14 +76,14 @@ def pack(value: object) -> Data:
     return Packer().whole(value)
 
 
-def unpack(packed: Data) -> object:
+def unpack(packed: Data) -> Any:
     """The value again, as it was."""
     pool: list[object] = []
 
     def opened(x: object) -> object:
-        if isinstance(x, list):
+        if is_list(x):
             return [opened(v) for v in x]
-        if not isinstance(x, dict):
+        if not is_table(x):
             return x
         if "$" in x:
             return pool[x["$"]]

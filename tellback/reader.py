@@ -4,11 +4,11 @@ import ast
 import json
 import posixpath
 import re
-import subprocess
 from collections import defaultdict
 from pathlib import Path
 
 from tellback.data import Data
+from tellback.programs import git
 from tellback.values import labels as told
 
 HEADERS = ("SPEC.md", "README.md")
@@ -18,12 +18,6 @@ ONE_PART = {"docs", "doc", "examples", "scripts", "test", "tests"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 FAKE = re.compile(r"monkeypatch|mock|fake|stub|dummy|pretend|scripted", re.IGNORECASE)
 """Names that a test gives to what it puts in the place of something real."""
-
-
-def git(root: Path, *args: str) -> str:
-    """What git says about this checkout, or nothing where git has nothing to say."""
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)  # noqa: S603, S607
-    return done.stdout.decode()
 
 
 def names(root: Path) -> list[str]:
@@ -112,7 +106,7 @@ class Reader:
 
     def rules(self) -> list[Data]:
         """Rows of any table whose first column is called Rule, in a part's own document."""
-        out = []
+        out: list[Data] = []
         for folder in sorted(self.folders):
             table = False
             path = self.header(folder)
@@ -127,7 +121,8 @@ class Reader:
 
     def tests(self, rules: list[Data]) -> list[Data]:
         """Every test, with the rule that its name begins with. It counts itself at that rule."""
-        known, out = {plain(r["id"]): r for r in rules}, []
+        known = {plain(r["id"]): r for r in rules}
+        out: list[Data] = []
         for path in filter(self.is_test, self.trees):
             for node in ast.walk(self.trees[path]):
                 if not isinstance(node, FUNCTIONS) or not node.name.startswith("test_"):
@@ -153,7 +148,7 @@ class Reader:
 
     def contracts(self) -> list[Data]:
         """Message formats written as JSON Schema, with what each field means."""
-        out = []
+        out: list[Data] = []
         for path in (f for f in self.files if f.endswith(".schema.json")):
             schema = json.loads(self.text(path))
             name = posixpath.basename(path).removesuffix(".schema.json")
@@ -172,7 +167,7 @@ class Reader:
 
     def types(self) -> dict[str, Data]:
         """Every class in the code, by name, with the fields that it declares."""
-        out = {}
+        out: Data = {}
         for path, tree in self.trees.items():
             for node in tree.body if not self.is_test(path) else []:
                 if isinstance(node, ast.ClassDef):

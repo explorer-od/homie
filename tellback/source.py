@@ -3,7 +3,8 @@
 import ast
 
 from tellback.data import Data
-from tellback.reader import FUNCTIONS, Reader
+from tellback.places import FUNCTIONS, Named
+from tellback.reader import Reader
 from tellback.sentences import holds, told
 from tellback.values import first
 
@@ -21,7 +22,7 @@ class Source:
         if key not in self.code:
             node = self.locate(self.reader.trees[file], name.split("."))
             text = self.reader.text(file).splitlines()
-            start, end = node.lineno, node.end_lineno
+            start, end = node.lineno, node.end_lineno or node.lineno
             checks = [
                 {
                     "line": x.lineno,
@@ -45,27 +46,29 @@ class Source:
         return self.code[key]
 
     @staticmethod
-    def locate(tree: ast.AST, names: list[str]) -> ast.AST:
+    def locate(tree: ast.AST, names: list[str]) -> Named:
         """The function with this name, inside its class or function."""
-        at = tree
-        for name in (n for n in names if n != "<locals>"):
-            at = next(
-                x
-                for x in ast.walk(at)
-                if isinstance(x, (ast.ClassDef, *FUNCTIONS)) and x.name == name
-            )
-        return at
+        *around, last = (n for n in names if n != "<locals>")
+
+        def inner(at: ast.AST, name: str) -> Named:
+            named = (x for x in ast.walk(at) if isinstance(x, (ast.ClassDef, *FUNCTIONS)))
+            return next(x for x in named if x.name == name)
+
+        for name in around:
+            tree = inner(tree, name)
+        return inner(tree, last)
 
     @staticmethod
     def comment(text: list[str], check: ast.If) -> str:
         """What a person wrote right above a check, beside it, or first under it."""
-        beside = text[check.test.end_lineno - 1].partition("  # ")[2]
+        end = check.test.end_lineno or check.lineno
+        beside = text[end - 1].partition("  # ")[2]
         said = [beside] if beside else []
         for above in reversed(text[: check.lineno - 1]):
             if not above.strip().startswith("#"):
                 break
             said.insert(0, above.strip().lstrip("# "))
-        for under in [] if said else text[check.test.end_lineno :]:
+        for under in [] if said else text[end:]:
             if not under.strip().startswith("#"):
                 break
             said.append(under.strip().lstrip("# "))

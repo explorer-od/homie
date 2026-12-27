@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 import shlex
-import subprocess
 import sys
 import threading
 import time
@@ -20,7 +19,8 @@ from tellback.data import Data
 from tellback.faults import Faults
 from tellback.health import Health
 from tellback.measure import Measure
-from tellback.reader import FUNCTIONS, git, names
+from tellback.programs import git, start
+from tellback.reader import FUNCTIONS, names
 from tellback.record import MARK
 from tellback.story import Story
 
@@ -73,6 +73,7 @@ class Live:
         self.unread = ""
         self.allowed = False
         cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "tellback"
+        self.fresh: dict[str, Data] = {}
         self.kept = cache / f"{hashlib.sha256(str(root).encode()).hexdigest()[:16]}-{FORMAT}.json"
         self.runs: dict[str, Data] = (
             json.loads(self.kept.read_text(encoding="utf-8")) if self.kept.is_file() else {}
@@ -234,19 +235,9 @@ class Live:
         """Start one command and follow what it writes. It says what went wrong, if anything."""
         wrote: list[str] = []
         begun, done, title = time.time(), 0, ""
-        started = subprocess.Popen(  # noqa: S603
-            command,
-            cwd=self.root,
-            env={
-                **os.environ,
-                "TELLBACK_SAY": said,
-                "PYTHONPATH": os.pathsep.join(filter(None, [HOME, os.getenv("PYTHONPATH")])),
-            },
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-        )
+        here = os.pathsep.join(filter(None, [HOME, os.getenv("PYTHONPATH")]))
+        env = {**os.environ, "TELLBACK_SAY": said, "PYTHONPATH": here}
+        started = start(command, self.root, env)
         clock = threading.Timer(LONGEST_RUN, started.kill)
         clock.start()
         for line in started.stdout or ():

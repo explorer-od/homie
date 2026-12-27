@@ -7,6 +7,7 @@ import json
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 from tellback.data import Data
 from tellback.faults import Faults
@@ -66,7 +67,7 @@ class Measure:
 
     def wanted(self, told: Data, parts: list[str]) -> Iterator[Data]:
         """The places of these parts that no fault has been put into yet, where a test comes by."""
-        seen = set()
+        seen: set[Any] = set()
         for part in parts:
             for one in told["parts"].get(part, {"places": {}})["places"].values():
                 if one["tests"] and not one["fault"] and one["id"] not in seen:
@@ -100,9 +101,18 @@ class Measure:
         used = {p["file"] for p in work} | {t.split("::")[0] for t in ids}
         prints = {f: self.print_of([f]) for f in used}  # now, because the copies are made now
         faults = Faults(root, health.reader.files, command)
+
+        def quick(test: str) -> float:
+            return took[test]
+
         try:
             jobs = [
-                (p["file"], p, sorted((ids[t] for t in p["tests"]), key=took.get), health.instead)
+                (
+                    p["file"],
+                    p,
+                    sorted((ids[t] for t in p["tests"]), key=quick),
+                    health.instead,
+                )
                 for p in work
             ]
             for number, found in faults.all(jobs):

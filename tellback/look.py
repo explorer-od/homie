@@ -6,7 +6,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from tellback.data import Data
+from tellback.data import Data, is_table
 
 DEFAULTS = Path(__file__).with_name("look.toml")
 CHOICES = {"base": ("light", "dark")}
@@ -52,7 +52,9 @@ def _wrong(key: str, value: object) -> str:
         low, high = LIMITS[key]
         return (
             ""
-            if type(value) in (int, float) and low <= value <= high
+            if isinstance(value, int | float)
+            and not isinstance(value, bool)
+            and low <= value <= high
             else f"use a number from {low} to {high}"
         )
     if key.startswith("colours."):
@@ -86,9 +88,9 @@ def look(path: Path) -> tuple[Data, list[str]]:
                 bad.append(
                     f"{path.name}: there is no setting {key}. Choose from: {', '.join(into)}"
                 )
-            elif isinstance(into[name], dict) and isinstance(value, dict):
+            elif is_table(into[name]) and is_table(value):
                 mix(into[name], value, key + ".")
-            elif (why := _wrong(key, value)) or isinstance(into[name], dict):
+            elif (why := _wrong(key, value)) or is_table(into[name]):
                 bad.append(
                     f"{path.name}: {key} is {value!r}. Fix: {why or 'it holds settings of its own'}"
                 )

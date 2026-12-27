@@ -34,7 +34,7 @@ def copy(root: Path, commit: str, into: Path) -> Path:
     return into
 
 
-def shape(log: list[Data]) -> Counter:
+def shape(log: list[Data]) -> Counter[str]:
     """The lines of the program's own log, without what differs from run to run."""
     lines = (x["what"] for x in log)
     return Counter(VARIES.sub("…", x) for x in lines)
@@ -79,9 +79,9 @@ def told(route: Data | None) -> Data:
 
 def way(old: Data | None, new: Data) -> Data:
     """One route before and now, and what is different about it."""
-    both = bool(old and old["steps"])
-    a, b = (shape(r["log"]) if both else Counter() for r in (old or new, new))
-    codes = [[x["code"] for x in r["steps"]] for r in (old if both else new, new)]
+    past = old if old and old["steps"] else None
+    a, b = shape(past["log"] if past else []), shape(new["log"] if past else [])
+    codes = [[x["code"] for x in r["steps"]] for r in (past or new, new)]
     before, now = told(old), told(new)
     return {
         "test": new["test"],
@@ -90,8 +90,8 @@ def way(old: Data | None, new: Data) -> Data:
         "was": before,
         "now": now,
         "steps": codes[0] != codes[1],
-        "added": sorted((b - a).elements()) if both else [],
-        "gone": sorted((a - b).elements()) if both else [],
+        "added": sorted((b - a).elements()),
+        "gone": sorted((a - b).elements()),
         "other": sign(old) != sign(new) if old else True,
         "varies": False,
     }
@@ -114,7 +114,8 @@ class Review:
     def changed(self) -> list[Data]:
         """Each changed file: how much, and of which kind."""
         rows = git(self.new, "diff", "--numstat", "-M", "-z", self.base).split("\0")
-        out, at = [], 0
+        out: list[Data] = []
+        at = 0
         while at < len(rows) and rows[at]:
             more, less, path = rows[at].split("\t")
             if not path:  # renamed: the two names follow
@@ -170,7 +171,7 @@ class Review:
         change = self.change(now, paths)
         named = {t for x in lines(change) for t in x["tests"]}
         fresh, gone = self.places(then, now, paths)
-        near = {str(Path(p).parent) for p in paths if p.endswith(".py")} if fresh else set()
+        near = {str(Path(p).parent) for p in paths if fresh and p.endswith(".py")}
         mine = {t["id"].split("::")[0] for t in now.story.tests}
         wanted = {t.split("::")[0] for t in named}
         wanted |= {f for f in mine if str(Path(f).parent) in near}
@@ -229,13 +230,14 @@ class Review:
     @staticmethod
     def parts(live: Live, files: list[Data]) -> list[Data]:
         """The parts that the changed files belong to, the most changed first."""
-        story, out = live.story, {}
+        story = live.story
+        out: dict[str, Data] = {}
         for one in files:
             file = one["file"]
             test = story.reader.is_test(file) or Path(file).name == "conftest.py"
             known = file in story.reader.files
             place = story.parts.station(file) if known else str(Path(file).parent)
-            new = {"id": place, "code": 0, "tests": 0, "words": 0, "files": []}
+            new: Data = {"id": place, "code": 0, "tests": 0, "words": 0, "files": []}
             part = out.setdefault(place, new)
             kind = "tests" if test else "code" if Path(file).suffix in CODE else "words"
             part[kind] += one["more"] + one["less"]
@@ -309,7 +311,7 @@ class Review:
         for one in whole["asks"]:
             if one["is"] == "gone":
                 warn.append(f"{one['fn']} no longer {one['says']}")
-            elif not (one["fault"] or {}).get("by"):
+            elif not one["fault"] or not one["fault"]["by"]:
                 warn.append(f"{one['fn']} now {one['says']}, and no test notices if that breaks")
         return [{"kind": "bad", "says": x} for x in bad] + [
             {"kind": "warn", "says": x} for x in warn

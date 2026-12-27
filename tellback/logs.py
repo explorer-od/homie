@@ -1,6 +1,7 @@
 """Reads what the program wrote to its own log, and finds what the log leaves out."""
 
 import re
+from typing import Any
 
 from tellback.data import SHORT, Data, leaves
 from tellback.parts import Parts
@@ -27,9 +28,9 @@ class Logs:
 
     def lines(self, calls: list[Data], steps: list[Data]) -> list[Data]:
         """The lines that the program itself wrote to its log, and the step that wrote each."""
-        where = {n: x["n"] for x in steps for n in x["calls"]}
-        above = {c["n"]: c["parent"] for c in calls}
-        out = []
+        where: dict[int, int] = {n: x["n"] for x in steps for n in x["calls"]}
+        above: dict[int, int | None] = {c["n"]: c["parent"] for c in calls}
+        out: list[Any] = []
         for c in calls:
             under = self.chain(c["n"], above, where)
             step = under[0] if under else 0
@@ -40,9 +41,9 @@ class Logs:
         return sorted(out, key=lambda x: x["at"])
 
     @staticmethod
-    def chain(call: int | None, above: Data, where: Data) -> list[int]:
+    def chain(call: int | None, above: dict[int, int | None], where: dict[int, int]) -> list[int]:
         """The steps that a call is part of, from its own up to the first."""
-        out = []
+        out: list[Any] = []
         while call is not None:
             out += [where[call]] if call in where and where[call] not in out else []
             call = above.get(call)
@@ -56,8 +57,8 @@ class Logs:
         """
         rules = self.types.get("logs", {})
         by_no = {x["n"]: x for x in steps}
-        where = {n: x["n"] for x in steps for n in x["calls"]}
-        above = {c["n"]: c["parent"] for c in calls}
+        where: dict[int, int] = {n: x["n"] for x in steps for n in x["calls"]}
+        above: dict[int, int | None] = {c["n"]: c["parent"] for c in calls}
         for step in steps:
             chain = set(self.chain(step["calls"][0], above, where))
             deepest = "raised" in step and not any(

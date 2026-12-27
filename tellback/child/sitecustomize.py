@@ -2,13 +2,15 @@
 that a test starts, because its folder is on PYTHONPATH then. It needs nothing else.
 """
 
+import inspect
 import os
 import sys
-from types import CodeType, FrameType
+from pathlib import Path
+from types import CodeType
 from typing import Any
 
 TOOL = 3
-OWN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/"  # noqa: PTH100, PTH120
+OWN = f"{Path(__file__).absolute().parents[1]}/"
 FOLDER, ROOT = "TELLBACK_REACH", "TELLBACK_ROOT"
 
 
@@ -22,13 +24,21 @@ def source(path: object, root: str) -> str:
     """The file of the project that is opened here, or nothing. A compiled file means its source."""
     if not isinstance(path, str | bytes) or not (name := os.fsdecode(path)):
         return ""
-    name = os.path.normpath(os.path.join(os.getcwd(), name))  # noqa: PTH109, PTH118
+    name = os.path.normpath(Path.cwd() / name)
     if not name.startswith(root) or name.startswith(OWN):
         return ""
     folder, _, file = name.removeprefix(root).rpartition("/")
     if folder.endswith("__pycache__"):
         folder, file = folder.removesuffix("__pycache__").rstrip("/"), file.split(".")[0] + ".py"
     return "" if folder.startswith((".git", ".venv")) else f"{folder}/{file}".lstrip("/")
+
+
+def above(steps: int) -> str:
+    """The file of the function so many calls up from here."""
+    at = inspect.currentframe()
+    while at and steps:
+        at, steps = at.f_back, steps - 1
+    return at.f_code.co_filename if at else ""
 
 
 def looks(event: str, args: tuple[Any, ...], root: str) -> str:
@@ -38,7 +48,7 @@ def looks(event: str, args: tuple[Any, ...], root: str) -> str:
     """
     if event not in ("open", "os.listdir", "os.scandir") or not args:
         return ""
-    if event != "open" and sys._getframe(2).f_code.co_filename.startswith("<frozen"):  # noqa: SLF001
+    if event != "open" and above(3).startswith("<frozen"):
         return ""
     return source(args[0], root)
 
@@ -107,8 +117,7 @@ class Watch:
         """A function begins. It matters whether the test itself asked for it."""
         if not (path := self.mine(code)):
             return sys.monitoring.DISABLE
-        above: FrameType | None = sys._getframe(1).f_back  # noqa: SLF001
-        if above and is_test(above.f_code.co_filename.removeprefix(self.root)):
+        if is_test(above(3).removeprefix(self.root)):
             self.asked.add((path, code.co_qualname))
         return None
 
@@ -122,5 +131,5 @@ class Watch:
 
 
 if os.environ.get(FOLDER) and __name__ == "sitecustomize":
-    file = os.path.join(os.environ[FOLDER], str(os.getpid()))  # noqa: PTH118 - before anything else is loaded
+    file = Path(os.environ[FOLDER]) / str(os.getpid())
     Watch(os.environ[ROOT], os.open(file, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)).on()

@@ -63,7 +63,8 @@ def health(root: Path, wanted: list[str]) -> int:
         say(wrong)
         return 1
     live.break_all(wanted or [p for p, x in live.news()["health"]["parts"].items() if x["tests"]])
-    told, bad = live.news()["health"], []
+    told: Data = live.news()["health"]
+    bad: list[str] = []
     for part, one in sorted(told["parts"].items(), key=lambda x: (-len(x[1]["attention"]), x[0])):
         if wanted and part not in wanted:
             continue
@@ -88,10 +89,11 @@ def record(root: Path, name: str, file: Path | None) -> int:
     live = Live(root, follow, name=name)
     wrong = live.play(live.known())
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
-    told = {**live.news(), "live": False, "state": "A recording", "about": about}
+    told: Data = {**live.news(), "live": False, "state": "A recording", "about": about}
     text, bad = page(root, told)
     known = live.story.parts.table(".tellback/skips.toml").get("findings", {})
-    found, warnings = [], list(told["warnings"])
+    found: list[str] = []
+    warnings: list[str] = list(told["warnings"])
     for one in told["findings"]:
         route = told["scenarios"][one["scenario"]]["routes"][one["route"]]
         line = f"{route['test']}: {one['says']}"
@@ -99,14 +101,14 @@ def record(root: Path, name: str, file: Path | None) -> int:
             warnings.append(f"{line} A person knows: {known[route['test']]}")
         else:
             found.append(line)
-    problems = [*[wrong][: bool(wrong)], *told["problems"], *bad, *found]
+    problems: list[str] = [*[wrong][: bool(wrong)], *told["problems"], *bad, *found]
     keys = leaks(body(text))
     problems += [*keys, *made_up(body(text), live.runs, live.story.types)]
     for line in problems:
         say(line)
     for line in warnings:
         say(f"warning: {line}")
-    routes = [r for s in told["scenarios"] for r in s["routes"]]
+    routes: list[Data] = [r for s in told["scenarios"] for r in s["routes"]]
     passed = sum(r["result"] == "passed" and not r["old"] for r in routes)
     say(f"{passed} of {len(routes)} tests passed, {len(problems)} problems")
     if file and not keys:

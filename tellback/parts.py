@@ -24,7 +24,7 @@ class Parts:
 
     def messages(self) -> dict[str, Data]:
         """The message formats, by the name their type has in the code."""
-        out = {}
+        out: Data = {}
         for one in self.reader.contracts():
             word = one["id"].rsplit(".", 2)[-2]
             out[word[0].upper() + word[1:]] = {
@@ -39,7 +39,7 @@ class Parts:
         file = self.root / path
         return tomllib.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
 
-    def about(self, path: str) -> dict[str, object]:
+    def about(self, path: str) -> Data:
         """What a part's own document says: its table, its limits, and what happens on a fault."""
         text = self.reader.text(path) if path else ""
         rows = dict(re.findall(r"^\| (Name|State) \| (.+?) \|$", text, re.MULTILINE))

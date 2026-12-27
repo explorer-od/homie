@@ -14,7 +14,7 @@ from pathlib import Path
 from tellback.data import Data
 from tellback.parts import Parts
 from tellback.places import match, names, passed, places
-from tellback.reader import FAKE, sentence
+from tellback.reader import FAKE, FUNCTIONS, sentence
 
 HERE = Path(__file__).parent
 STATES = ("open", "untested", "promised", "weak", "fake", "tested", "unknown", "proven", "skipped")
@@ -29,8 +29,8 @@ def ran(run: Data, file: str, line: int) -> bool:
 
 def inside(node: ast.ClassDef) -> set[int]:
     """The lines inside the functions of a class."""
-    bodies = [x for f in node.body if hasattr(f, "body") for x in f.body]
-    return {n for x in bodies for n in range(x.lineno, x.end_lineno + 1)}
+    bodies = [x for f in node.body if isinstance(f, (ast.ClassDef, *FUNCTIONS)) for x in f.body]
+    return {n for x in bodies for n in range(x.lineno, (x.end_lineno or x.lineno) + 1)}
 
 
 class Health:
@@ -50,14 +50,14 @@ class Health:
 
     def kinds(self, files: list[str]) -> list[str]:
         """What a part does, seen in the names that its code uses."""
-        found = set().union(*(names(self.reader.trees[f]) for f in files)) if files else set()
+        found = {n for f in files for n in names(self.reader.trees[f])}
         for file in files:
             for x in ast.walk(self.reader.trees[file]):
                 if isinstance(x, ast.keyword) and x.arg:
                     found.add(x.arg)
-        out = []
+        out: list[str] = []
         for kind, about in self.does.items():
-            wanted = []
+            wanted: list[str] = []
             for name in about["names"]:
                 table = name.removeprefix("types.")
                 own = self.parts.types.get(table, {}).get("names", []) if table != name else [name]
@@ -68,7 +68,8 @@ class Health:
 
     def promises(self, folder: str) -> list[Data]:
         """Each line of a part's document that says how it behaves."""
-        path, chapter, out = self.reader.header(folder), "", []
+        path, chapter = self.reader.header(folder), ""
+        out: list[Data] = []
         for number, line in enumerate(self.reader.text(path).splitlines() if path else [], 1):
             if line.startswith("## "):
                 chapter = line[3:].strip()
@@ -92,15 +93,15 @@ class Health:
     def places(self, runs: list[Data]) -> dict[str, list[Data]]:
         """For each part, the places that deal with a question, and the tests that were there."""
         out: dict[str, list[Data]] = {}
-        failed = defaultdict(set)
+        failed: dict[tuple[str, str, str], set[str]] = defaultdict(set)
         for run in runs:
             for file, fn, error in run["failed"]:
                 failed[file, fn, error].add(run["test"])
         for folder, station in self.parts.stations.items():
             if not self.parts.areas.get(station["area"], {}).get("health", True):
                 continue
-            files, found = [f for f in station["files"] if f.endswith(".py")], []
-            for file in files:
+            found: list[Data] = []
+            for file in (f for f in station["files"] if f.endswith(".py")):
                 tree = self.reader.trees[file]
                 here = places(tree, self.asks)
                 for (path, fn, error), tests in failed.items():
@@ -145,13 +146,13 @@ class Health:
     def fakes(self, run: Data) -> list[str]:
         """What a test put in the place of something real, by its names, here and in its file."""
         file, name = run["test"].split("[")[0].split("::")[:2]
-        out = set()
+        out: set[str] = set()
         for path in {f for k in ("ran", "elsewhere") for f in run[k] if f in self.reader.trees}:
             for x in self.reader.trees[path].body:
                 if isinstance(x, ast.ClassDef) and FAKE.search(x.name):
                     out |= {x.name} if any(ran(run, path, n) for n in inside(x)) else set()
         known = {getattr(x, "name", ""): x for x in ast.walk(self.reader.trees[file])}
-        todo, seen = [name], set()
+        todo, seen = [name], set[int]()
         while todo:
             one = known.get(todo.pop())
             if one is None or id(one) in seen:
@@ -176,7 +177,7 @@ class Health:
         """Everything the page shows about health. Without a run, it shows no answer at all."""
         runs = {r["test"]: r for r in kept.get("runs", [])}
         known = {t["id"]: t for t in self.parts.tests}
-        tests = {}
+        tests: Data = {}
         for name, run in runs.items():
             test = known.get(name.split("[")[0])
             if test:
@@ -184,7 +185,7 @@ class Health:
                 seen["fakes"] = self.fakes(run)
                 tests[name] = {**test, "id": name, "file": name.split("::")[0], **seen}
         found = self.places(list(runs.values()))
-        out = {}
+        out: Data = {}
         for part, here in found.items():
             files = self.parts.stations[part]["files"]
             if not files or not runs or all(f.endswith("__init__.py") for f in files):
@@ -241,7 +242,7 @@ class Health:
         """Each test that has to do with a part, and how closely."""
         noticed = {p["fault"]["by"] for p in here if p["fault"]}
         rules = {r["id"] for r in self.parts.stations[part]["rules"]}
-        out = {}
+        out: Data = {}
         for name, test in tests.items():
             run = runs[name]
             if name in noticed:

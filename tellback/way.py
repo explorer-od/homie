@@ -1,6 +1,7 @@
 """Turns recorded calls into visits, one for each part they went to, and visits into steps."""
 
 from collections.abc import Callable, Iterator
+from typing import Any
 
 from tellback.data import Data
 from tellback.parts import Parts
@@ -18,7 +19,7 @@ class Way:
     def visits(self, calls: list[Data]) -> list[Data]:
         """Calls that stay inside one station are one visit."""
         at: dict[int, Data] = {}
-        roots = []
+        roots: list[Any] = []
         for call in calls:
             place = self.parts.station(call["file"])
             above = at.get(call["parent"])
@@ -73,12 +74,14 @@ class Way:
 
     def steps(self, roots: list[Data], requests: list[Data]) -> list[Data]:
         """The visits that are steps: what is asked by the part that asks most others."""
-        above, keepers = set(), []
+        above: set[int] = set()
+        keepers: list[Data] = []
         for request in requests:
             whole = list(enumerate(self.all(request)))
             # Where two ask equally many, it is the inner one: the outer one only let it in.
             most = max(whole, key=lambda v: (len({x["station"] for x in v[1]["inside"]}), v[0]))
-            keepers.append(at := most[1])
+            at: Data | None = most[1]
+            keepers.append(most[1])
             while at:
                 above.add(id(at))
                 at = at["by"]
@@ -87,7 +90,7 @@ class Way:
 
         def walk(visit: Data, depth: int, root: int, by: Data | None = None) -> None:
             main = id(visit) in above
-            step = {
+            step: Data = {
                 "visit": visit,
                 "by": by,
                 "asked": [],

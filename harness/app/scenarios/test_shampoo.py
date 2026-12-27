@@ -6,7 +6,10 @@ Title: {text}
 """
 
 import resource
+import subprocess
+import sys
 from collections.abc import Generator
+from contextlib import contextmanager
 from http import HTTPStatus
 
 import pytest
@@ -15,22 +18,39 @@ from aiohttp import WSServerHandshakeError
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.app.scenarios.conftest import HOME, MAIN_KEY, House
 
+HOLDER = """
+import fcntl, sys, time
+with open(sys.argv[1], "r+b") as file:
+    fcntl.lockf(file, fcntl.LOCK_EX, 512, 0x40000000)
+    print("holding", flush=True)
+    time.sleep(60)
+"""
+"""Locks a file of SQLite as every program does that wants it for itself."""
 
-@pytest.fixture
-def full_disk(house: House) -> Generator[House]:
+
+@contextmanager
+def no_room() -> Generator[None]:
     """The computer lets no file grow any more, as on a full disk."""
     before = resource.getrlimit(resource.RLIMIT_FSIZE)
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, before[1]))
-    yield house
-    resource.setrlimit(resource.RLIMIT_FSIZE, before)
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, before)
 
 
-@pytest.fixture
-def busy_file(house: House) -> Generator[House]:
-    """Another program is writing in the home's file, and doesn't finish."""
-    path = SqlCipherStore(house.folder, MAIN_KEY)
-    with path._write(HOME, 5.0):  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
-        yield house
+@contextmanager
+def in_use(house: House) -> Generator[None]:
+    """Another program has the home's file to itself, and doesn't finish."""
+    file = SqlCipherStore(house.folder, MAIN_KEY).db_path(HOME)
+    other = subprocess.Popen([sys.executable, "-c", HOLDER, str(file)], stdout=subprocess.PIPE)
+    assert other.stdout
+    assert other.stdout.readline() == b"holding\n"
+    try:
+        yield
+    finally:
+        other.kill()
+        other.communicate()
 
 
 @pytest.fixture
@@ -55,24 +75,26 @@ def test_har3_shampoo_goes_on_the_list(house: House) -> None:
     assert house.shopping_list() == ["Shampoo"]
 
 
-def test_har3_a_full_disk_is_told_and_nothing_is_saved(full_disk: House) -> None:
+def test_har3_a_full_disk_is_told_and_nothing_is_saved(house: House) -> None:
     """The disk is full.
 
     Kind: breaks
     """
-    answer = full_disk.say("Shampoo is over")
+    with no_room():
+        answer = house.say("Shampoo is over")
     assert answer.status == "failed"
-    assert full_disk.shopping_list() == []
+    assert house.shopping_list() == []
 
 
-def test_har3_a_file_that_is_in_use_is_told_and_nothing_is_saved(busy_file: House) -> None:
+def test_har3_a_file_that_is_in_use_is_told_and_nothing_is_saved(house: House) -> None:
     """Another program holds the file.
 
     Kind: breaks
     """
-    answer = busy_file.say("Shampoo is over")
-    assert answer.status == "failed"
-    assert busy_file.shopping_list() == []
+    with in_use(house), pytest.raises(WSServerHandshakeError) as refused:
+        house.say("Shampoo is over")
+    assert refused.value.status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert house.shopping_list() == []
 
 
 @pytest.mark.usefixtures("switched_off")

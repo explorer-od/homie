@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast, override
 
 from tellback.data import Data
 from tellback.live import Live
@@ -17,6 +18,9 @@ ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
 LONGEST_SAID = 200
 
 
+type News = queue.Queue[tuple[str, Data]]
+
+
 class Server(http.server.ThreadingHTTPServer):
     """One live page, for one checkout."""
 
@@ -24,7 +28,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, root: Path, port: int, name: str) -> None:
         super().__init__((ADDRESS, port), Handler)
-        self.listening: set[queue.Queue] = set()
+        self.listening: set[News] = set()
         self.live = Live(root, self.tell, name=name)
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -54,12 +58,15 @@ class Server(http.server.ThreadingHTTPServer):
 class Handler(http.server.BaseHTTPRequestHandler):
     """Answers one request from a browser."""
 
-    server: Server
+    @property
+    def home(self) -> Server:
+        """The live page that this request is for."""
+        return cast(Server, self.server)
 
     def here(self) -> bool:
         """Only under this computer's own name, so that no other site can reach it."""
         return self.headers.get("Host", "") in {
-            f"{name}:{self.server.server_port}" for name in (ADDRESS, "localhost")
+            f"{name}:{self.home.server_port}" for name in (ADDRESS, "localhost")
         }
 
     def do_GET(self) -> None:
@@ -69,7 +76,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/":
             self.answer(
                 200,
-                page(self.server.live.root, {**self.server.live.news(), "live": True})[0],
+                page(self.home.live.root, {**self.home.live.news(), "live": True})[0],
                 "text/html",
             )
         elif self.path == "/events":
@@ -95,14 +102,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(400, "This is not a request that the page would send.")
         if not work:
             return self.answer(404, "This project has no labelled test or part with this name.")
-        if self.server.live.playing.locked():
+        if self.home.live.playing.locked():
             return self.answer(409, "Another run is still going on.")
-        threading.Thread(target=self.server.do, args=(work,), daemon=True).start()
+        threading.Thread(target=self.home.do, args=(work,), daemon=True).start()
         return self.answer(202, "It runs.")
 
     def wanted(self, asked: Data) -> Callable[[], str] | None:
         """What the page asks for, as work to do. Every name in it must be one of the project's."""
-        live = self.server.live
+        live = self.home.live
         if asked.get("measure") is True:
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:
@@ -122,8 +129,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        mine: queue.Queue = queue.Queue()
-        self.server.listening.add(mine)
+        mine: News = queue.Queue()
+        self.home.listening.add(mine)
         try:
             while True:
                 try:
@@ -135,7 +142,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(b": still here\n\n")
                 self.wfile.flush()
         except OSError:
-            self.server.listening.discard(mine)
+            self.home.listening.discard(mine)
 
     def answer(self, code: int, text: str, kind: str = "text/plain") -> None:
         """Send one whole answer. The page may load nothing from anywhere else."""
@@ -153,5 +160,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *args: object) -> None:
+    @override
+    def log_message(self, format: str, *args: object) -> None:
         """Say nothing for each request."""

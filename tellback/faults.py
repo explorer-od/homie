@@ -14,13 +14,17 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import SimpleQueue
-from typing import Any
 
 from tellback.data import Data
 from tellback.places import FUNCTIONS
+from tellback.programs import start
 
 LONGEST = 90
 """Seconds that one fault may take. A test that hangs because of a fault has noticed it."""
+
+
+type Work = tuple[str, Data, list[str], dict[str, str]]
+"""A file, a place in it, the tests that were there, and what a setting becomes instead."""
 
 
 class Break(ast.NodeTransformer):
@@ -39,8 +43,8 @@ class Break(ast.NodeTransformer):
     def caught(self, node: ast.AST) -> ast.AST | None:
         """The error isn't handled any more."""
         if isinstance(node, ast.ExceptHandler):
-            self.did, node.body = "let the error through instead of handling it", [ast.Raise()]
-            return node
+            self.did = "let the error through instead of handling it"
+            return ast.ExceptHandler(node.type, node.name, [ast.Raise()], lineno=node.lineno)
         return None
 
     def check(self, node: ast.AST) -> ast.AST | None:
@@ -76,9 +80,10 @@ class Break(ast.NodeTransformer):
 
     def setting(self, node: ast.AST) -> ast.AST | None:
         """A setting has another value."""
-        if not isinstance(node, ast.keyword):
+        if not isinstance(node, ast.keyword) or not node.arg:
             return None
-        new = next((v for k, v in self.instead.items() if re.fullmatch(k, node.arg)), "None")
+        name = node.arg
+        new = next((v for k, v in self.instead.items() if re.fullmatch(k, name)), "None")
         node.value = ast.parse(new.format(ast.unparse(node.value)), mode="eval").body
         self.did = f"gave {ast.unparse(node.value)} instead"
         return node
@@ -86,8 +91,8 @@ class Break(ast.NodeTransformer):
     def passed(self, node: ast.AST) -> ast.AST | None:
         """An error in this function stays unsaid."""
         if isinstance(node, FUNCTIONS):
-            caught = ast.parse("try:\n    pass\nexcept Exception:\n    return None").body[0]
-            caught.body, node.body = node.body, [caught]
+            quiet = ast.ExceptHandler(ast.Name("Exception"), None, [ast.Return()])
+            node.body = [ast.Try(node.body, [quiet], [], [])]
             self.did = "kept the error quiet"
             return node
         return None
@@ -95,9 +100,9 @@ class Break(ast.NodeTransformer):
 
 def broken(text: str, place: Data, instead: dict[str, str]) -> tuple[str, str]:
     """The text of a file with one fault in it, and what the fault is."""
-    change = Break(place, instead)
-    tree = ast.fix_missing_locations(change.visit(ast.parse(text)))
-    return ast.unparse(tree), change.did
+    change, tree = Break(place, instead), ast.parse(text)
+    change.visit(tree)
+    return ast.unparse(ast.fix_missing_locations(tree)), change.did
 
 
 class Faults:
@@ -151,9 +156,7 @@ class Faults:
     def run(self, copy: Path, tests: list[str]) -> str:
         """The test that noticed, or nothing."""
         env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-        done = subprocess.Popen(  # noqa: S603
-            self.command(tests), cwd=copy, env=env, text=True, start_new_session=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)  # fmt: skip
+        done = start(self.command(tests), copy, env, alone=True)
         try:
             said, _ = done.communicate(timeout=LONGEST)
         except subprocess.TimeoutExpired:
@@ -166,7 +169,11 @@ class Faults:
         named = [t for t in tests if any(x == t or x.startswith(f"{t} - ") for x in bad)]
         return next(iter(named or [x.split(" - ")[0] for x in bad]), "the project didn't start")
 
-    def all(self, work: list[tuple[Any, ...]]) -> Iterator[tuple[int, Data]]:
+    def all(self, work: list[Work]) -> Iterator[tuple[int, Data]]:
         """Try many faults at the same time, and tell each result as it comes, in order."""
+
+        def one(work: Work) -> Data:
+            return self.one(*work)
+
         with ThreadPoolExecutor(self.many) as pool:
-            yield from enumerate(pool.map(lambda w: self.one(*w), work))
+            yield from enumerate(pool.map(one, work))

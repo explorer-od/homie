@@ -11,7 +11,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import defaultdict
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from tellback.child.sitecustomize import FOLDER, ROOT, Watch
 from tellback.data import Data
@@ -33,18 +38,19 @@ class Reach:
     """Watches one test after another."""
 
     def __init__(self, root: Path) -> None:
-        self.watch, self.report = Watch(str(root)), None
+        self.watch = Watch(str(root))
+        self.report: pytest.TestReport | None = None
         self.folder = Path(tempfile.mkdtemp(prefix="tellback-"))
-        self.root, self.start = str(root), subprocess.Popen.__init__
-        reach = self
+        self.root = str(root)
+        start: Any = subprocess.Popen.__init__
 
-        def watched(self: object, *args: object, env: Data | None = None, **more: object) -> None:
-            more["env"] = reach.added(os.environ if env is None else env)
-            reach.start(self, *args, **more)
+        def watched(new: object, *args: Any, **more: Any) -> None:
+            env = self.added(os.environ if more.get("env") is None else more["env"])
+            start(new, *args, **{**more, "env": env})
 
-        subprocess.Popen.__init__ = watched
+        pytest.MonkeyPatch().setattr(subprocess.Popen, "__init__", watched)
 
-    def added(self, env: Data) -> Data:
+    def added(self, env: Mapping[str, str]) -> dict[str, str]:
         """What a test gives a program that it starts, and what that program needs to be watched."""
         here = [str(Path(__file__).parent / "child"), *filter(None, [env.get("PYTHONPATH")])]
         return {**env, "PYTHONPATH": os.pathsep.join(here), ROOT: self.root, FOLDER: str(self.now)}
@@ -58,7 +64,7 @@ class Reach:
         self.watch.clear()
         self.watch.on()
 
-    def pytest_runtest_logreport(self, report: object) -> None:
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """Say what the test ran."""
         if report.when == "call":
             self.watch.off()
@@ -68,19 +74,19 @@ class Reach:
             send({"reached": self.told(self.report)})
             self.report = None
 
-    def told(self, report: object) -> Data:
+    def told(self, report: pytest.TestReport) -> Data:
         """One test: how it ended, and what it ran here and in the programs it started."""
-        here, others = self.watch, {}
+        here, others = self.watch, defaultdict[str, set[int]](set)
         failed, opened = set(here.failed), set(here.opened)
         for file in self.now.iterdir():
             for line in file.read_text(encoding="utf-8").splitlines():
                 what, path, *more = line.split("\t")
                 if what == "line":
-                    others.setdefault(path, set()).add(int(more[0]))
+                    others[path].add(int(more[0]))
                 elif what == "open":
                     opened.add(path)
                 else:
-                    failed.add((path, *more))
+                    failed.add((path, more[0], more[1]))
         return {
             "test": report.nodeid,
             "result": report.outcome,
@@ -94,8 +100,6 @@ class Reach:
 
 
 if __name__ == "__main__":
-    import pytest
-
     root = Path(sys.argv[1]).resolve()
     sys.path.insert(0, str(root))
     reach = Reach(root)

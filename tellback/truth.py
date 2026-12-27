@@ -9,8 +9,9 @@ import json
 import os
 import re
 from collections.abc import Iterator
+from typing import Any
 
-from tellback.data import Data
+from tellback.data import Data, is_list, is_table
 from tellback.pack import unpack
 
 CUT = "…"
@@ -28,11 +29,11 @@ def leaves(value: object, name: str = "") -> Iterator[tuple[str, object]]:
     if isinstance(value, str) and value[:1] in "{[":
         with contextlib.suppress(ValueError):
             value = json.loads(value)
-    if isinstance(value, dict):
+    if is_table(value):
         for k, v in value.items():
             yield "", k
             yield from leaves(v, k)
-    elif isinstance(value, list):
+    elif is_list(value):
         for v in value:
             yield from leaves(v, name)
     else:
@@ -80,7 +81,7 @@ class Seen:
 def body(text: str) -> Data:
     """What a finished page holds."""
     found = DATA.search(text)
-    return dict(unpack(json.loads(found[1]))) if found else {}
+    return unpack(json.loads(found[1])) if found else {}
 
 
 def shown(route: Data) -> Iterator[tuple[str, object, bool]]:
@@ -104,7 +105,7 @@ def shown(route: Data) -> Iterator[tuple[str, object, bool]]:
 
 def made_up(told: Data, runs: dict[str, Data], types: Data) -> list[str]:
     """Each value of a page that its own run never saw."""
-    out = []
+    out: list[Any] = []
     for route in (r for s in told["scenarios"] for r in s["routes"]):
         run = runs.get(route["test"])
         if not run:

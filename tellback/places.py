@@ -11,11 +11,13 @@ from tellback.data import Data
 from tellback.sentences import holds
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+type Named = ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+type Place = ast.stmt | ast.expr | ast.excepthandler | ast.keyword
 
 
 def names(node: ast.AST) -> set[str]:
     """Every name and every one-word text in a piece of code."""
-    out = set()
+    out: set[str] = set()
     for x in ast.walk(node):
         if isinstance(x, ast.Name):
             out.add(x.id)
@@ -35,13 +37,13 @@ def match(wanted: list[str], found: set[str]) -> bool:
 def settings(tree: ast.AST) -> Iterator[tuple[str, object]]:
     """The numbers that a file gives a name: a limit, or how long something may take."""
     for x in ast.walk(tree):
-        pairs = []
+        pairs: list[tuple[ast.AST, ast.AST | None]] = []
         if isinstance(x, ast.Assign):
             pairs = [(t, x.value) for t in x.targets]
         elif isinstance(x, ast.AnnAssign) and x.value:
             pairs = [(x.target, x.value)]
         elif isinstance(x, FUNCTIONS):
-            pairs = zip(x.args.kwonlyargs, x.args.kw_defaults, strict=True)
+            pairs = list(zip(x.args.kwonlyargs, x.args.kw_defaults, strict=True))
         for name, value in pairs:
             word = getattr(name, "arg", None) or getattr(name, "id", "")
             if word and isinstance(value, ast.Constant) and type(value.value) in (int, float):
@@ -53,7 +55,9 @@ class Places(ast.NodeVisitor):
     """The places in one file."""
 
     def __init__(self, tree: ast.AST, asks: dict[str, Data]) -> None:
-        self.asks, self.found, self.path = asks, {}, []
+        self.asks = asks
+        self.found: dict[tuple[str, int, int], Data] = {}
+        self.path: list[str] = []
         self.guards: list[ast.If] = []
         self.known = dict(settings(tree))
         self.visit(tree)
@@ -62,12 +66,12 @@ class Places(ast.NodeVisitor):
         """The questions that these names are about."""
         return [q for q, ask in self.asks.items() if match(ask.get(key, []), found)]
 
-    def add(self, kind: str, node: ast.AST, asks: list[str], first: int, says: str) -> None:
+    def add(self, kind: str, node: Place, asks: list[str], first: int, says: str) -> None:
         """Keep one place. ``first`` is the line that a test must run to have been there."""
         if asks and self.path:
             key = (kind, node.lineno, node.col_offset)
             used = {n: self.known[n] for n in sorted(names(node)) if n in self.known}
-            new = {"kind": kind, "fn": ".".join(self.path), "line": node.lineno, "at": key,
+            new: Data = {"kind": kind, "fn": ".".join(self.path), "line": node.lineno, "at": key,
                    "end": node.end_lineno, "first": first, "says": says, "asks": [],
                    "set": used}  # fmt: skip
             old = self.found.setdefault(key, new)
@@ -75,7 +79,7 @@ class Places(ast.NodeVisitor):
 
     # ---- where we are
 
-    def inside(self, node: ast.AST) -> None:
+    def inside(self, node: Named) -> None:
         """Remember the name of the class or function around a place."""
         self.path.append(node.name)
         guards, self.guards = self.guards, []
@@ -83,7 +87,17 @@ class Places(ast.NodeVisitor):
         self.path.pop()
         self.guards = guards
 
-    visit_ClassDef = visit_FunctionDef = visit_AsyncFunctionDef = inside  # noqa: N815
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """A class begins."""
+        self.inside(node)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        """A function begins."""
+        self.inside(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """A function that can wait begins."""
+        self.inside(node)
 
     # ---- what counts as a place
 
@@ -122,12 +136,18 @@ class Places(ast.NodeVisitor):
 
     def visit_With(self, node: ast.With) -> None:
         """Something is held while the lines below it run."""
+        self.holding(node)
+
+    def visit_AsyncWith(self, node: ast.AsyncWith) -> None:
+        """Something is held, and others may go on meanwhile."""
+        self.holding(node)
+
+    def holding(self, node: ast.With | ast.AsyncWith) -> None:
+        """Keep the place where something is held."""
         what = {n for x in node.items for n in names(x.context_expr)}
         says = f"holds {ast.unparse(node.items[0].context_expr)}"
         self.add("held", node, self.about("words", what), node.body[0].lineno, says)
         self.generic_visit(node)
-
-    visit_AsyncWith = visit_With  # noqa: N815
 
     def visit_BoolOp(self, node: ast.BoolOp) -> None:
         """One of several things that must all be so."""
@@ -137,9 +157,10 @@ class Places(ast.NodeVisitor):
                          f"needs that {holds(x)}")  # fmt: skip
         self.generic_visit(node)
 
-    def in_check(self, node: ast.AST) -> bool:
+    def in_check(self, node: ast.expr) -> bool:
         """Whether this is the test of an “if”, which is a place by itself."""
-        return any(k[1] <= node.lineno and p["kind"] == "check" and node.end_lineno < p["first"]
+        end = node.end_lineno or node.lineno
+        return any(k[1] <= node.lineno and p["kind"] == "check" and end < p["first"]
                    for k, p in self.found.items())  # fmt: skip
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -162,13 +183,16 @@ def places(tree: ast.AST, asks: dict[str, Data]) -> list[Data]:
 def passed(tree: ast.AST, fn: str, error: str, asks: dict[str, Data]) -> Data | None:
     """A function that a test saw handing an error on to whoever asked it."""
     about = [q for q, a in asks.items() if a.get("passes") and match(a.get("errors", []), {error})]
-    at = tree
+    around, at = tree, None
     for name in fn.split("."):
-        inner = (x for x in ast.iter_child_nodes(at) if isinstance(x, (ast.ClassDef, *FUNCTIONS)))
-        at = next((x for x in inner if x.name == name), None)
-        if at is None or (name.startswith("_") and name != "__init__"):
+        inner = [x for x in ast.iter_child_nodes(around)
+                 if isinstance(x, (ast.ClassDef, *FUNCTIONS))]  # fmt: skip
+        around = at = next((x for x in inner if x.name == name), None)
+        if at is None or around is None or (name.startswith("_") and name != "__init__"):
             return None
-    return about and {
+    if at is None or not about:
+        return None
+    return {
         "kind": "passed", "fn": fn, "line": at.lineno, "at": ("passed", at.lineno, at.col_offset),
         "end": at.end_lineno, "first": at.body[0].lineno, "set": {}, "asks": about,
         "says": f"hands {error} on to whoever asked"}  # fmt: skip
