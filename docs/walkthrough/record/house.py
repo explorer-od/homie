@@ -8,6 +8,7 @@ import copy
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from docs.walkthrough.record import placeholders
@@ -28,6 +29,16 @@ from harness.runner.job_types import JobConfig
 
 ROOT = Path(__file__).resolve().parents[3]
 WATCHER = Watcher(ROOT)
+
+
+@dataclass
+class Watched:
+    """How the recording goes on after an error inside homie."""
+
+    keep_errors: bool = False
+
+
+WATCHED = Watched()
 START = 1798342200.0  # 27 December 2026, 9:00 in India
 HOME, NEIGHBOURS = "asha-home", "neighbour-home"
 """Two homes, always set up differently."""
@@ -299,7 +310,12 @@ def watch(house: House, says: dict, work: Callable[[], object], engine: list | N
         house.engine.script = copy.deepcopy(engine)
     before = house.snapshot()
     house.logs.clear()
-    result = WATCHER.record(work)
+    try:
+        result = WATCHER.record(work)
+    except Exception as error:
+        if not WATCHED.keep_errors:
+            raise
+        return {"input": says, "broken": f"{type(error).__name__}: {error}"}
     calls, order = _without_plumbing(WATCHER.calls)
     steps = [(STAGES[c["fn"]], c["n"]) for c in WATCHER.calls if c["fn"] in STAGES]
     return {

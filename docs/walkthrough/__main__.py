@@ -4,6 +4,7 @@ import argparse
 import sys
 
 from docs.walkthrough.build import BuildError, build
+from docs.walkthrough.compare import CheckError, check, keep_expected, told
 from docs.walkthrough.serve import PortTakenError, serve
 
 PORT = 8737
@@ -11,19 +12,35 @@ PORT = 8737
 
 def main(argv: list[str] | None = None) -> int:
     """Build, and show the page unless only the build was asked for."""
-    parser = argparse.ArgumentParser(prog="docs/walkthrough/open")
-    parser.add_argument("command", nargs="?", default="serve", choices=["serve", "build"])
+    parser = argparse.ArgumentParser(
+        prog="docs/walkthrough/open",
+        description="serve: build the page and show it. build: only build it. check: compare what this checkout does "
+        "with what is expected. record: keep what this commit does as what is expected.",
+    )
+    parser.add_argument(
+        "command", nargs="?", default="serve", choices=["serve", "build", "check", "record"]
+    )
     parser.add_argument(
         "--port", type=int, default=PORT, help=f"where to show it, {PORT} if not given"
     )
     given = parser.parse_args(argv)
     try:
+        if given.command == "record":
+            sys.stdout.write(keep_expected() + "\n")
+            return 0
+        if given.command == "check":
+            report = check()
+            sys.stdout.write(told(report) + "\n")
+            return int(any(report["count"][state] for state in ("changed", "failed", "fixed")))
         out = build()
         if given.command == "serve":
             serve(out, given.port)
     except PortTakenError as error:
         sys.stderr.write(f"NOT STARTED  {error}\n")
         return 1
+    except CheckError as error:
+        sys.stderr.write(f"NOT CHECKED  {error}\n")
+        return 2
     except (BuildError, OSError) as error:
         sys.stderr.write(f"NOT BUILT  {error}\n")
         return 1

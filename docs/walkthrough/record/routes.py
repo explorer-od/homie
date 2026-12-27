@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from docs.walkthrough.record.house import (
     HOME,
     PATCHES,
+    WATCHED,
     House,
     hello,
     item,
@@ -311,22 +312,21 @@ def _clock(function: Callable, machine: str, took: dict[str, float], inner: list
     return call
 
 
-def routes() -> list[dict]:
-    """Record every way."""
-    out = []
-    for way in WAYS:
+def _way(way: Way, *, timed: bool) -> dict:
+    seen = {}
+    try:
         house = fresh()
         way.prepare(house)
-        seen = watch(
-            house, {"at": "bathroom", "says": SAYS}, lambda way=way, house=house: way.work(house)
-        )
-        out.append(
-            {
-                "id": way.id,
-                "title": way.title,
-                "note": way.note,
-                **json.loads(json.dumps(seen)),
-                "us": _timed(way),
-            }
-        )
-    return out
+        says = {"at": "bathroom", "says": SAYS}
+        seen = watch(house, says, lambda: way.work(house))
+        seen = json.loads(json.dumps(seen)) | {"us": _timed(way) if timed else {}}
+    except Exception as error:
+        if not WATCHED.keep_errors:
+            raise
+        seen = {"broken": f"{type(error).__name__}: {error}"}
+    return {"id": way.id, "title": way.title, "note": way.note, **seen}
+
+
+def routes(*, timed: bool = True) -> list[dict]:
+    """Record every way. Timing takes most of the seconds, so a check leaves it out."""
+    return [_way(way, timed=timed) for way in WAYS]

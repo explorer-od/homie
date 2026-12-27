@@ -104,7 +104,9 @@ def judge(before: dict, stated: list[dict], now: dict) -> Verdict:
     faults = [promise for promise in stated if "fault" in promise]
     gone = [promise["fault"] for promise in faults if _kept(promise, now)]
     if gone:
-        return Verdict("fixed", gone[0], step)
+        return Verdict(
+            "fixed", f"This known fault no longer shows: {gone[0]} {differs}".strip(), step
+        )
     if differs:
         return Verdict("changed", differs, step)
     if faults:

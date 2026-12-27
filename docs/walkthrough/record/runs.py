@@ -12,6 +12,7 @@ from docs.walkthrough.record.house import (
     NEIGHBOURS,
     PATCHES,
     PRICES,
+    WATCHED,
     House,
     hello,
     item,
@@ -78,7 +79,13 @@ class Runs:
             self.shop,
             self.limits,
         ):
-            part()
+            try:
+                part()
+            except (
+                Exception
+            ):  # the check says of each run that is missing that it could not be played
+                if not WATCHED.keep_errors:
+                    raise
         return self.kept
 
     # ---- adding patches and setting up two homes

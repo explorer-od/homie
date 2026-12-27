@@ -126,3 +126,16 @@ def test_wlk4_watching_stops_when_the_work_breaks(tmp_path: Path):
 def test_wlk5_a_changed_library_is_refused():
     with pytest.raises(libraries.WrongLibraryError):
         libraries.check(libraries.LIBRARIES[0], b"one byte changed")
+
+
+def test_wlk2_a_new_or_moved_file_is_read_and_counted(small: Path):
+    git = ["git", "-C", str(small), "-c", "user.name=a", "-c", "user.email=a@example.com"]
+    subprocess.run([*git, "commit", "-qm", "first"], check=True)
+    before = Repo(small).state()
+    subprocess.run([*git, "mv", "SPEC.md", "MOVED.md"], check=True)
+    (small / "harness/kettle/lid.py").write_text('"""A lid."""\n', encoding="utf-8")
+    after = Repo(small).state()
+    assert before["changed"] == []
+    assert after["changed"] == ["MOVED.md", "harness/kettle/lid.py"]
+    assert before["code"] != after["code"]
+    assert "m:harness/kettle/lid.py" in parts_of(small)

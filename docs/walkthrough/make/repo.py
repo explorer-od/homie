@@ -1,5 +1,6 @@
 """Reading the repository the walkthrough sits in."""
 
+import hashlib
 import json
 import subprocess
 from dataclasses import dataclass, field
@@ -7,19 +8,27 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 OWN = "docs/walkthrough/"
+RUN = ("harness/", "items/", "contracts/", "tests/standins/")
+
+
+def runs(path: str) -> bool:
+    """True for a file whose content decides what homie does."""
+    return path.startswith(RUN) and path.endswith((".py", ".json"))
 
 
 @dataclass
 class Repo:
-    """One checkout of homie: its tracked files and their text."""
+    """One checkout of homie: its files, new ones included, and their text."""
 
     root: Path
     files: list[str] = field(default_factory=list[str])
     stale: list[str] = field(default_factory=list[str])
 
     def __post_init__(self) -> None:
-        """List the tracked files once. The walkthrough does not show itself."""
-        listed = self._git("ls-files", "-z").split("\0")
+        """List the files once, without those git ignores. The walkthrough does not show itself."""
+        listed = self._git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split(
+            "\0"
+        )
         self.files = [
             f for f in listed if f and not f.startswith(OWN) and (self.root / f).is_file()
         ]
@@ -30,14 +39,37 @@ class Repo:
 
     def state(self) -> dict[str, object]:
         """What the page is built from: the branch, the commit, and every file that differs from it."""
-        listed = self._git("status", "--porcelain", "--untracked-files=all").splitlines()
-        changed = [line[3:].split(" -> ")[-1].strip('"') for line in listed]
+        listed = iter(self._git("status", "--porcelain", "-z", "--untracked-files=all").split("\0"))
+        changed = []
+        for line in listed:
+            if line:
+                changed.append(line[3:])
+                if line[0] in "RC":
+                    next(listed)  # the old name of a file that was moved
         return {
             "commit": self._git("rev-parse", "HEAD").strip(),
             "branch": self._git("branch", "--show-current").strip() or "no branch",
             "changed": sorted(name for name in changed if not name.startswith(OWN)),
             "root": self.root.name,
+            "code": self._print(),
         }
+
+    def code_commit(self) -> str:
+        """The last commit that changed any file homie runs."""
+        return self._git(
+            "log",
+            "-1",
+            "--format=%H",
+            "--",
+            *(folder + end for folder in RUN for end in ("*.py", "*.json")),
+        ).strip()
+
+    def _print(self) -> str:
+        """A short number that changes with any file that homie runs."""
+        found = hashlib.sha256()
+        for name in sorted(f for f in self.files if runs(f)):
+            found.update(name.encode() + b"\0" + (self.root / name).read_bytes())
+        return found.hexdigest()[:16]
 
     def read(self, path: str) -> str:
         """The text of one file."""

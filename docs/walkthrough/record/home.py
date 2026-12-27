@@ -2,7 +2,7 @@
 
 import threading
 
-from docs.walkthrough.record.house import HOME, PATCHES, House, hello, item, request, watch
+from docs.walkthrough.record.house import HOME, PATCHES, WATCHED, House, hello, item, request, watch
 
 SAYS = "Shampoo is over"
 SHOWN = ("request_id", "status", "spoken", "shown", "lines", "signal")
@@ -77,11 +77,26 @@ def _at_once() -> dict:
     return {"said": in_order, "list": sorted(house.list_values()), "log": _log(house)[-2:]}
 
 
+def _tried(name: str) -> dict:
+    """One scene. In a check, an error inside homie is its result."""
+    try:
+        return _at_once() if name == "two-at-once" else _act(*ACTS[name])
+    except Exception as error:
+        if not WATCHED.keep_errors:
+            raise
+        return {"broken": f"{type(error).__name__}: {error}"}
+
+
 def _caller(house: House, at: str) -> dict:
     """What homie knows about whoever holds this patch, from the key alone."""
     caller = house.rt.front_door.verify(house.tokens[at], source="10.0.0.5")
     known = {name: getattr(caller, name) for name in ("home_id", "patch_id", "label", "approver")}
     return {**known, "parts": list(caller.parts)}
+
+
+def scenes() -> dict:
+    """What several people get at several patches."""
+    return {name: _tried(name) for name in (*ACTS, "two-at-once")}
 
 
 def home() -> dict:
@@ -97,5 +112,4 @@ def home() -> dict:
             lambda own=own, at=at, m=message: own.socket(at, m),
         )
         traces[at] = {"id": f"good-{at}", "title": f"From the {at}", "note": "", **seen}
-    acts = {name: _act(*lines) for name, lines in ACTS.items()}
-    return {"patches": patches, "acts": {**acts, "two-at-once": _at_once()}, "traces": traces}
+    return {"patches": patches, "acts": scenes(), "traces": traces}
