@@ -9,7 +9,10 @@ that carries this file confirms it. If that reading is wrong, do not merge.
 
 ## Changes after that answer
 
-The independent review asked for two changes, so this spec is `draft` again until the owner confirms them:
+On 27 December 2026 the builder asked the owner about these one at a time, and the owner approved each:
 
 - **R5** is narrower: a wider yes covers one ability of one installed item version, not any item.
-- It waits for the new wording of constitution rule 5 to be merged.
+- **R11** is new: a change by an outside tool asks by default, and set-up offers the choice to let it run.
+- Playwright is added for tests only, so the phone page is checked in a real browser at phone sizes.
+
+The new wording of constitution rule 5, which this spec waited for, was merged the same day.

@@ -1,9 +1,9 @@
 ---
 id: 006
 title: Say yes once, until a time or always, on a phone page
-status: draft
-owner_approved: 2026-12-26
-folders: [app, contracts, harness, items, tests, docs, specs, compose.yaml, README.md]
+status: approved
+owner_approved: 2026-12-27
+folders: [app, contracts, harness, items, tests, docs, specs, compose.yaml, README.md, Dockerfile, pyproject.toml, uv.lock]
 contracts: adds patch ownership and members, and a length to homie.approval/1; adds homie.grant/1
 risk: Critical
 ---
@@ -59,8 +59,8 @@ address, which is a later decision, because a token sent without one can be read
 ## Questions for the owner
 Approving this spec also says yes to these. Change any of them before approving.
 
-1. The first page is plain HTML and script served by Homie, with no new package. Decision 0009 proposes a library for
-   the full app, and stays open.
+1. The first page is plain HTML and script served by Homie, with no new package in the product. Playwright is added
+   for tests only, to try the page at phone sizes. Decision 0009 proposes a library for the full app, and stays open.
 2. A real phone waits for the secure address. Until then it is tried in a computer browser.
 
 ## How we'll know
