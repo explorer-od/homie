@@ -1,7 +1,5 @@
 """Two differently set up homes for the job tests: one has lists and a shop, one only lists."""
 
-from dataclasses import replace
-
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate
 from harness.ports.clock import FakeClock
@@ -62,12 +60,9 @@ def shop_item(**facts: str) -> Item:
 class PricedEngine(FakeEngine):
     """A scripted engine that also says it used two words of input."""
 
-    def burst(
-        self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
-    ) -> BurstResult:
-        """Play the script and report a price."""
-        result = super().burst(goal, perform, max_rounds=max_rounds, deadline_s=deadline_s)
-        return replace(result, input_tokens=2)
+    def __init__(self) -> None:
+        super().__init__()
+        self.turn_tokens = (2, 0)
 
 
 class StubbornEngine(FakeEngine):

@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from contracts.generated.homie_approval_1 import Approval
 from harness.gate.gate import ApprovalGrant, compute_payload_digest
-from harness.ports.engine import BurstResult, Goal, Offer, Outcome, PastStep
+from harness.ports.engine import Allowance, BurstResult, Goal, Offer, Outcome, PastStep
 from harness.ports.errors import PortError
 from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
@@ -131,7 +131,10 @@ class Jobs:
         past = tuple(
             PastStep(s.ability_id, s.value, Outcome(told(s.status), s.detail)) for s in job.steps
         )
-        goal = Goal(job.text, job.language, offers, past)
+        allowance = Allowance(
+            hold.cost, self._config.price_in_per_million, self._config.price_out_per_million
+        )
+        goal = Goal(job.text, job.language, offers, past, allowance)
 
         def perform(ability_id: str, value: str) -> Outcome:
             return self._perform(job, ability_id, value)
@@ -144,7 +147,7 @@ class Jobs:
             )
         except PortError as exc:
             used = BurstResult(
-                "limit", input_tokens=exc.input_tokens, output_tokens=exc.output_tokens
+                "limit", "", 0, exc.input_tokens, exc.output_tokens, exc.usage_unknown
             )
             return None
         finally:
@@ -152,10 +155,11 @@ class Jobs:
         return used
 
     def _spend(self, job: Job, hold: Hold, result: BurstResult, seconds: float) -> None:
-        cost = (
+        measured = (
             result.input_tokens * self._config.price_in_per_million
             + result.output_tokens * self._config.price_out_per_million
         ) / 1_000_000
+        cost = max(hold.cost, measured) if result.usage_unknown else measured
         self._budget.settle(job, hold, cost, seconds)
         self._log(
             f"job={job.job_id} burst={result.status} rounds={result.rounds} "
@@ -280,13 +284,18 @@ class Jobs:
         if outside:
             job.after_outside_text = True
 
+    def _target(self, choice: Choice | None) -> str:
+        ok = choice is not None and choice.ability.action == "tool.call"
+        return self._runner.target_digest(choice.ability.connection) if ok and choice else ""
+
     def _ask(self, job: Job, choice: Choice, value: str) -> None:
         approval_id = f"ask-{secrets.token_hex(8)}"
+        digests = (self._registry.digest(job.home_id, choice.item.id), self._target(choice))
         job.waiting = waiting_for(
             choice,
             value,
             approval_id=approval_id,
-            item_digest=self._registry.digest(job.home_id, choice.item.id),
+            digests=digests,
             expires_at=self._now() + self._config.approval_ttl_s,
         )
         job.status = "waiting"
@@ -344,7 +353,8 @@ class Jobs:
         present = self._parts.patch_present(job.home_id, job.patch_id)
         choice = choices(self._registry, job).get(waiting.ability_id) if present else None
         expired = waiting.expires_at <= self._now()
-        changed = self._registry.digest(job.home_id, waiting.item_id) != waiting.item_digest
+        item_ok = self._registry.digest(job.home_id, waiting.item_id) == waiting.item_digest
+        changed = (not item_ok) or self._target(choice) != waiting.target_digest
         if not yes or expired or choice is None or changed:
             why = "expired" if expired else "the person said no"
             why = "it changed or was switched off" if choice is None or changed else why

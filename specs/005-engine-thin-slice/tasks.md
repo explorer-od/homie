@@ -109,4 +109,4 @@ with product code.
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** ADP-1 (best effort: it is an instruction to the model)
-- **Folder:** harness/adapters
+- **Folder:** items/skills, harness/app, harness/adapters
