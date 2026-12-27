@@ -173,9 +173,8 @@ class Health:
             return "tested"
         return "weak" if not fault["by"] else "fake" if fault["fakes"] else "proven"
 
-    def tell(self, kept: Data) -> Data:
-        """Everything the page shows about health. Without a run, it shows no answer at all."""
-        runs = {r["test"]: r for r in kept.get("runs", [])}
+    def ran(self, runs: Data) -> Data:
+        """Each test that ran, with how it ended, its level, and what it put in place of a part."""
         known = {t["id"]: t for t in self.parts.tests}
         tests: Data = {}
         for name, run in runs.items():
@@ -184,6 +183,12 @@ class Health:
                 seen = {"result": run["result"], "took": run["took"], "level": self.level(name)}
                 seen["fakes"] = self.fakes(run)
                 tests[name] = {**test, "id": name, "file": name.split("::")[0], **seen}
+        return tests
+
+    def tell(self, kept: Data) -> Data:
+        """Everything the page shows about health. Without a run, it shows no answer at all."""
+        runs = {r["test"]: r for r in kept.get("runs", [])}
+        tests = self.ran(runs)
         found = self.places(list(runs.values()))
         out: Data = {}
         for part, here in found.items():
