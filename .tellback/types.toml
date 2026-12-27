@@ -12,15 +12,11 @@ files = ["harness/ports/tools.py", "harness/adapters/mcp_client/client.py"]
 names = ["call"]
 
 [logs]
-means = "What Homie writes to its log while it runs."
+means = "What Homie writes to its log while it runs. Only these lines are shown."
+files = "*/logs/homie-*.jsonl"
+written_by = "FileLog.write"
 needed = ["saves", "sends", "failed"]
 private = ["text", "value", "spoken", "shown", "lines"]
-
-[audits]
-means = "What Homie writes down for the household about its own acts."
-files = ["harness/ports/storage.py", "harness/adapters/sqlcipher/rows.py"]
-names = ["_record_event", "insert_raw_event"]
-says = "{event_type}, {detail}"
 
 [kinds.works]
 means = "It goes the way it should."
@@ -59,13 +55,6 @@ made_by = ["append_entry", "edit_entry"]
 value = "value"
 changed = ["done"]
 unchanged = ["failed", "refused", "unsupported"]
-unsure = "not sure|पक्का नहीं|नक्की नाही"
-
-# What a change really did, by a field in the answer of the function that made it.
-[effects.append_entry]
-field = "added"
-yes = "A new entry"
-no = "No new entry: it was there already"
 
 # How to say a value in one line, by the name of its type, or what goes into a function, by the function's name.
 # The names in braces are fields, found anywhere inside.
@@ -81,35 +70,19 @@ AppendRequest = "{value} on {collection}"
 WriteOutcome = "entry {entry_id}"
 StoredEntry = "{value}"
 Item = "the skill {title}"
-Answer = "“{spoken}”"
+Pair = "the code {code} from a new {label}"
+Answer = ["“{spoken}”", "“{shown}”", "{lines}"]
 DeliveryResult = "“{spoken}”"
 verify = "key {token}"
 _dispatch_text = "“{text}”"
-note = "the receipt of this change"
 put_kv = "a note: {namespace}"
 add = "{value} on {collection}"
-
-# Things that a test puts in the place of something real. The page says so wherever one answers.
-[stand_ins]
-starts = "Fake"
-means = "A stand-in from the test. The real part has tests of its own."
-
-# A test can play one scenario in several settings. These are the names that it gives them, as in test_x[real].
-[settings.real]
-name = "Real disk and web server"
-means = "The request goes over a real connection, and is kept in a real encrypted file."
-
-[settings.pretend]
-name = "Pretend disk"
-means = "The disk is a stand-in from the test, so this run doesn't prove that anything is kept."
-stand_in = true
 
 # Where a change says what was asked and what it does, in six fields. "base" is what it is compared with.
 [changes]
 files = "specs/*/changes/*.md"
 base = "origin/main"
 
-# The names of the layers on the map, from the one who asks to the thing that they use.
+# The type of the value that says who is asking.
 [stage]
-asks = "At home"
-reach = "In reach"
+who = "VerifiedCaller"

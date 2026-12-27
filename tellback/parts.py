@@ -18,7 +18,6 @@ class Parts:
         self.root, self.reader = root, Reader(root)
         self.areas = self.table(".tellback/areas.toml")
         self.types = self.table(".tellback/types.toml")
-        self.says = self.table(".tellback/says.toml")
         self.contracts = self.messages()
         self.stations = {s["id"]: s for s in self.find_stations()}
 
@@ -42,9 +41,7 @@ class Parts:
     def about(self, path: str) -> dict[str, object]:
         """What a part's own document says: its table, its limits, and what happens on a fault."""
         text = self.reader.text(path) if path else ""
-        rows = dict(
-            re.findall(r"^\| (Name|Without it|Runs|State) \| (.+?) \|$", text, re.MULTILINE)
-        )
+        rows = dict(re.findall(r"^\| (Name|State) \| (.+?) \|$", text, re.MULTILINE))
         never = re.search(r"^## Must never\n+((?:- .*\n?)+)", text, re.MULTILINE)
         wrong = re.search(
             r"^## When things go wrong\n+\|.*\n\|.*\n((?:\|.*\n?)+)", text, re.MULTILINE
@@ -56,19 +53,12 @@ class Parts:
         return {
             "name": rows.get("Name", ""),
             "state": rows.get("State", ""),
-            "without": rows.get("Without it", ""),
-            "runs": posixpath.normpath(
-                posixpath.join(posixpath.dirname(path), posixpath.dirname(link[1]))
-            )
-            if (link := re.search(r"\((.+?)\)", rows.get("Runs", "")))
-            else "",
             "doc": path,
             "lines": {
                 name: next(
                     (n for n, x in enumerate(text.splitlines(), 1) if x.startswith(start)), 0
                 )
                 for name, start in {
-                    "without": "| Without it |",
                     "never": "## Must never",
                     "wrong": "## When things go wrong",
                 }.items()
@@ -97,7 +87,7 @@ class Parts:
         self.tests = self.reader.tests(rules)
         for folder in sorted(self.reader.folders):
             told, files = self.about(self.reader.header(folder)), self.reader.code(folder)
-            name = told["name"] or folder.rsplit("/", 1)[-1].capitalize()
+            name = told["name"] or folder.rsplit("/", 1)[-1].replace("_", " ").capitalize()
             yield {
                 **told,
                 "id": folder,
@@ -115,10 +105,7 @@ class Parts:
                     yield {**self.about(""), "area": self.area(folder), "rules": [], **own}
 
     def called(self, file: str) -> tuple[str, str]:
-        """The plain name and the job of one file, from .tellback/says.toml or its first text."""
-        told = self.says.get(file, {})
-        if "name" in told:
-            return told["name"], told.get("job", "")
+        """The plain name and the job of one file, as “Name: what it does” in its first text."""
         doc = ast.get_docstring(self.reader.trees[file]) if file.endswith(".py") else ""
         named = re.match(r"([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)", first(doc))
         return (named[1], named[2][0].upper() + named[2][1:]) if named else ("", "")

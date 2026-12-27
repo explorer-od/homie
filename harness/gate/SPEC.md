@@ -4,8 +4,6 @@ The only part that says yes, no or ask first.
 
 | | |
 |---|---|
-| Name | Gate |
-| Without it | Each skill would decide for itself what it may do. |
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |

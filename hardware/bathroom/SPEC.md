@@ -4,9 +4,6 @@ The bathroom speaker.
 
 | | |
 |---|---|
-| Name | Bathroom patch |
-| Runs | [patch](../../patch/SPEC.md) |
-| Without it | Somebody with wet hands would have to find a phone. |
 | Level | **Physical** |
 | Proof needed | Measured evidence, signed by a named person |
 | Who approves a change | Another agent, and the owner |

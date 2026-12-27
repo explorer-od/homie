@@ -4,8 +4,6 @@ Runs one ability at a time in its own closed-off process.
 
 | | |
 |---|---|
-| Name | Runner |
-| Without it | An old or borrowed permission could be used for something else, or used twice. |
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |

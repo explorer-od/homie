@@ -4,8 +4,6 @@ The plugs. Each one says what the harness needs from the outside, without saying
 
 | | |
 |---|---|
-| Name | Store |
-| Without it | The list would be gone after a power cut. |
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |

@@ -15,6 +15,8 @@ CODE = {".py", ".ts", ".tsx", ".js", ".c", ".h", ".go", ".rs", ".java", ".rb", "
 ONE_PART = {"docs", "doc", "examples", "scripts", "test", "tests"}
 """Folders whose inner folders are no parts of their own, unless they have a document."""
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+FAKE = re.compile(r"monkeypatch|mock|fake|stub|dummy|pretend|scripted", re.IGNORECASE)
+"""Names that a test gives to what it puts in the place of something real."""
 
 
 def git(root: Path, *args: str) -> str:

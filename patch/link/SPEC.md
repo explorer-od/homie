@@ -4,7 +4,6 @@ The protected connection to the harness, including pairing and updates.
 
 | | |
 |---|---|
-| Name | Connection |
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |

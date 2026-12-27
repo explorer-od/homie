@@ -4,12 +4,10 @@ Works out which ability a request means.
 
 | | |
 |---|---|
-| Name | Planner |
-| Without it | Every sentence would have to go to an AI model, even “Shampoo is over”. |
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built |
+| State | Designed, not built |
 
 The rules of [harness](../SPEC.md) apply here too.
 

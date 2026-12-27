@@ -4,8 +4,6 @@ The list of everything Homie can do, who switched it on and exactly what it may 
 
 | | |
 |---|---|
-| Name | Registry |
-| Without it | Homie would try skills that are switched off, changed or useless on this patch. |
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |

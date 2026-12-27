@@ -25,6 +25,8 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
+from fnmatch import fnmatch
 from pathlib import Path
 from types import FrameType
 
@@ -37,6 +39,7 @@ SECRET = re.compile(
 """How the names of values end that nobody may see. Only their first letters are ever kept."""
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
 DEEPEST, LONGEST, BIG = 5, 600, 400
+SETTLE = 1.0  # seconds that a log may take to reach its file
 MASK, SHORT = "[redacted]", 4  # a value this short is a number or a word, not a key
 MARK = "::tellback:: "
 OWN = f"{Path(__file__).resolve().parent}/"
@@ -65,10 +68,18 @@ class Recorder:
         self.asks: dict[str, dict[int, list[tuple[str, object]]]] = {}
         self.secrets: set[str] = set()
         self.used: set[str] = set()
-        self.out = sys.stdout
+        self.log = self.settings().get("logs", {})
+        self.logs: dict[str, None] = {}
+        self.aside: list[str] = []
+        self.out, self.err = sys.stdout, sys.stderr
         for name, value in os.environ.items():
             self.learn(value, name, DEEPEST)
         self.clear()
+
+    def settings(self) -> dict:
+        """What the project says about its log: the files, and the function that writes a line."""
+        file = self.root / ".tellback/types.toml"
+        return tomllib.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
 
     def clear(self) -> None:
         """Start with an empty recording."""
@@ -282,9 +293,35 @@ class Recorder:
             at = time.perf_counter() - self.begun
             now["log"].append({"at": at, "line": self.text(line.rstrip())})
 
+    def told_file(self) -> None:
+        """Read the program's own log file, and give each line to the call that handed it over.
+
+        Lines are only read, never made: a call whose line isn't in the file gets none.
+        """
+        calls = [c for c in self.calls if c["fn"] == self.log.get("written_by")]
+        until = time.monotonic() + SETTLE
+        while calls:
+            texts = [Path(f).read_text(encoding="utf-8") for f in self.logs if Path(f).is_file()]
+            rows = [r for r in "".join(texts).splitlines() if r.startswith("{")]
+            rows += self.aside
+            left, found = list(rows), {}
+            for call in reversed(calls):
+                name = next(iter(call["args"].values()), {}).get("event")
+                at = next((i for i in reversed(range(len(left))) if f'"{name}"' in left[i]), None)
+                if at is not None:
+                    found[call["n"]] = left.pop(at)
+            if len(found) == len(calls) or time.monotonic() > until:
+                break
+            time.sleep(0.02)  # the program writes its log in a thread of its own
+        for call in calls:
+            if call["n"] in found:
+                call["log"].append({"at": call["at"], "line": self.text(found[call["n"]].strip())})
+
     def left(self, event: str, args: tuple) -> None:
         """A file is opened, or another program starts. What that does isn't seen here."""
         self.used.add(looks(event, args, self.start))
+        if event == "open" and args and fnmatch(str(args[0]), self.log.get("files", "\0")):
+            self.logs[str(args[0])] = None
         if (
             self.on
             and event in {"subprocess.Popen", "os.fork", "os.posix_spawn"}
@@ -300,6 +337,9 @@ class Recorder:
         send({"started": item.nodeid})
         self.out, write = sys.stdout, sys.stdout.write
         self.out.write = lambda text: (self.logged(text), write(text))[1]
+        self.err, aside = sys.stderr, sys.stderr.write
+        self.aside = []
+        self.err.write = lambda text: (self.aside.append(text), aside(text))[1]
         self.on = True
         threading.settrace_all_threads(self.called)
         sys.settrace(self.called)
@@ -315,6 +355,8 @@ class Recorder:
         threading.settrace_all_threads(None)
         self.on = False
         vars(self.out).pop("write", None)
+        vars(self.err).pop("write", None)
+        self.told_file()
         if report.when == "call" or report.outcome != "passed":
             said = [x for x in report.longreprtext.splitlines() if x.startswith("E  ")]
             why = self.text(said[0].removeprefix("E").strip()) if said else ""
@@ -354,6 +396,7 @@ if __name__ == "__main__":
     sys.pycache_prefix = tempfile.mkdtemp(prefix="tellback-")
     own = [
         "-q",
+        "--capture=sys",
         "-p",
         "no:cacheprovider",
         "-o",

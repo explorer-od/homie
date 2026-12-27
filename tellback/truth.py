@@ -46,9 +46,12 @@ class Seen:
         found = list(leaves([[c.get(k) for k in kept] for c in run["calls"]]))
         found += leaves(run["proved"])
         self.values = {str(v) for _, v in found}
+        self.values |= {x["line"] for c in run["calls"] for x in c["log"]}
         self.values |= {self.plain(v) for n, v in found if n == "$type"}
         self.whole = "\n".join(sorted(self.values))
-        says = [*types.get("says", {}).values(), types.get("audits", {}).get("says", "")]
+        says = [
+            s for x in types.get("says", {}).values() for s in ([x] if isinstance(x, str) else x)
+        ]
         glue = {p.strip(" “”,") for s in says for p in re.split(r"\{\w+\}", s)}
         self.glue = sorted(filter(None, glue), key=len, reverse=True)
 
@@ -93,10 +96,9 @@ def shown(route: dict) -> Iterator[tuple[str, object, bool]]:
                 yield from (
                     (f"step {step['no']}, {side}", v, True) for _, v in call[side]["fields"]
                 )
-    yield from (("log", x["what"], True) for x in route["log"] if x["kind"] in ("log", "own"))
+    yield from (("log", x["what"], True) for x in route["log"])
     yield from (("check", c["actual"], True) for c in route["proof"]["checks"])
-    quoted = (v for k in ("ends", "starts") for v in re.findall(r"“(.+?)”", route[k]))
-    yield from (("answer", v, True) for v in quoted)
+    yield from (("answer", route[k], True) for k in ("who", "starts", "ends"))
 
 
 def made_up(told: dict, runs: dict[str, dict], types: dict) -> list[str]:

@@ -4,8 +4,6 @@ The real things behind the plugs, such as SQLite, a speech service or an MCP con
 
 | | |
 |---|---|
-| Name | Connections |
-| Without it | A vendor's own errors and shapes would reach the rest of Homie. |
 | Level | **Standard** |
 | Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |

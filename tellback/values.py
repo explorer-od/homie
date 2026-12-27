@@ -6,7 +6,7 @@ import re
 from tellback.data import held, leaves
 
 LINE, CARD = 60, 3
-LABEL = re.compile(r"^(Scenario|Order|Title|Who|Where|Wish|Starts|Kind|Ends): *(.+)$", re.MULTILINE)
+LABEL = re.compile(r"^(Scenario|Order|Title|Kind): *(.+)$", re.MULTILINE)
 
 
 def first(text: str | None) -> str:
@@ -50,12 +50,18 @@ def opened(value: object) -> object:
     return [opened(v) for v in value] if isinstance(value, list) else value
 
 
+def say(value: object) -> str:
+    """A plain value in words."""
+    if isinstance(value, list) and all(isinstance(x, str) for x in value):
+        return ", ".join(value)
+    return "" if value is None else str(value)
+
+
 class Words:
     """Says values the way .tellback/types.toml tells it to."""
 
     def __init__(self, types: dict, contracts: dict[str, dict]) -> None:
         self.says = types.get("says", {})
-        self.stand_ins = types.get("stand_ins", {}).get("starts") or "\0"
         self.contracts = contracts
 
     def short(self, value: object) -> str:
@@ -66,7 +72,7 @@ class Words:
                 (k for k, c in self.contracts.items() if c["format"] == value.get("format")), ""
             )
             if kind in self.says:
-                return self.said(self.says[kind], value)
+                return self.best(self.says[kind], value)
             return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
         if isinstance(value, list):
             return next((x for x in map(self.short, reversed(value)) if x), "nothing")
@@ -74,14 +80,17 @@ class Words:
             return {True: "yes", False: "no", None: ""}[value]
         return str(value) if len(str(value)) <= LINE else str(value)[: LINE - 3] + "…"
 
-    def stand_in(self, name: str) -> bool:
-        """Whether this is something that a test put in the place of the real thing."""
-        return name.startswith(self.stand_ins)
+    def best(self, patterns: str | list[str], value: object) -> str:
+        """The first of these sentences whose names all have a value here."""
+        for one in [patterns] if isinstance(patterns, str) else patterns:
+            if all(find(value, n) not in (None, "", []) for n in re.findall(r"\{(\w+)\}", one)):
+                return self.said(one, value)
+        return ""
 
     @staticmethod
     def said(pattern: str, value: object) -> str:
         """A sentence of the project with its names in braces filled in."""
-        return re.sub(r"\{(\w+)\}", lambda m: str(find(value, m[1]) or ""), pattern).strip()
+        return re.sub(r"\{(\w+)\}", lambda m: say(find(value, m[1])), pattern).strip()
 
     def main(self, call: dict) -> object:
         """What a call is about: its last value of a known kind, or else all that it got."""
@@ -93,11 +102,21 @@ class Words:
         ]
         return known[-1] if known else call["args"]
 
+    def inside(self, value: object) -> object:
+        """The project's own message inside a value, or the value itself."""
+        todo = [opened(value)]
+        while todo:
+            one = todo.pop(0)
+            if isinstance(one, dict) and self.contract(one):
+                return one
+            todo += one.values() if isinstance(one, dict) else one if isinstance(one, list) else []
+        return value
+
     def brief(self, call: dict) -> str:
         """What is carried in, in one line: as [says] has it for the function, or for its value."""
         name = call["fn"].split(".")[-1]
         if name in self.says:
-            return self.said(self.says[name], call["args"])
+            return self.best(self.says[name], call["args"])
         main = self.main(call)
         return self.short(main) if main is not call["args"] else ""
 
@@ -124,7 +143,7 @@ class Words:
         contract, kind = self.contract(main), str(main.get("$type", ""))
         named = re.findall(
             r"\{(\w+)\}",
-            self.says.get(name) or self.says.get(contract["type"] if contract else kind, ""),
+            str(self.says.get(name) or self.says.get(contract["type"] if contract else kind, "")),
         )
         names = [*named, *(n for n, _ in leaves(main) if n != "format")]
         fields = [[n, find(main, n)] for n in dict.fromkeys(names)]

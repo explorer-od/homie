@@ -37,7 +37,7 @@ def fork(routes: list[dict]) -> None:
     for number, route in enumerate(routes):
         if not route["steps"]:
             continue
-        route["base"] = bases.setdefault(route["setting"], number)
+        route["base"] = bases.setdefault("", number)
         if route["base"] == number:
             continue
         way = routes[route["base"]]["steps"]

@@ -34,7 +34,7 @@ def copy(root: Path, commit: str, into: Path) -> Path:
 
 def shape(log: list[dict]) -> Counter:
     """The lines of the program's own log, without what differs from run to run."""
-    lines = (x["what"] for x in log if x["kind"] in ("log", "own"))
+    lines = (x["what"] for x in log)
     return Counter(VARIES.sub("…", x) for x in lines)
 
 

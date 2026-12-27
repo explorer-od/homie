@@ -1,10 +1,6 @@
 """Somebody sets up a new patch.
 
 Scenario: new-patch
-Who: the owner, with a new patch and a code from Homie
-Where: hardware
-Starts: Types the code “{code}” on the {label} patch
-Wish: have the patch belong to this home, and to no other
 """
 
 from http import HTTPStatus
@@ -49,7 +45,6 @@ def test_dor4_the_right_code_gives_the_patch_its_own_key(family: House, code: st
     """The code is right.
 
     Kind: works
-    Ends: With its new key, the patch hears “{spoken}”
     """
     status, reply = send(family, code)
     assert status == HTTPStatus.OK
@@ -60,7 +55,6 @@ def test_dor4_a_code_works_only_once(family: House, used: str) -> None:
     """The code was used before.
 
     Kind: refused
-    Ends: The patch gets no key: “{says}”
     """
     status, _ = send(family, used)
     assert status == HTTPStatus.UNAUTHORIZED
@@ -70,7 +64,6 @@ def test_dor4_a_wrong_code_is_refused(family: House) -> None:
     """The code is wrong.
 
     Kind: refused
-    Ends: The patch gets no key: “{says}”
     """
     status, _ = send(family, "WRONG-01")
     assert status == HTTPStatus.UNAUTHORIZED
@@ -88,7 +81,6 @@ def test_dor5_somebody_who_guesses_has_to_wait(family: House, code: str) -> None
     """After too many wrong codes, even the right one has to wait.
 
     Kind: refused
-    Ends: The patch gets no key: “{says}”
     """
     status, _ = send(family, code)
     assert status == HTTPStatus.TOO_MANY_REQUESTS

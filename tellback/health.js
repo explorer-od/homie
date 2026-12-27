@@ -4,6 +4,7 @@ const H = () => D.health, STATE = {
   proven: ["past", "good", "Proven", "Every place in the code was reached by a test, and breaking it made a test fail."],
   tested: ["works", "main", "Tested", "Tests go through it. Nothing was broken on purpose yet, so nobody knows whether they would notice."],
   weak: ["breaks", "warnt", "Not noticed", "Tests go through it, but at least one place could be broken and every test still passed."],
+  fake: ["breaks", "warnt", "Only with a stand-in", "A test noticed when it was broken, but that test puts something else in the place of a real part."],
   untested: ["close", "bad", "No test", "The code deals with it, and no test goes to at least one of the places."],
   promised: ["letter", "bad", "Only promised", "The document promises it. No place in the code was recognised, and no test is named after it."],
   open: ["open", "bad", "Nothing found", "Neither the code nor the document says anything that a program recognises."],
@@ -27,12 +28,13 @@ function stands() {
     good.length < all.length ? row("bad", "breaks", `${all.length - good.length} ${all.length - good.length > 1 ? "routes don't" : "route doesn't"}: see above`) : "",
     parts.length && measured() ? [row("good", "past", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
       row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${x[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
+    D.unseen.length ? row("bad", "open", [`No scenario goes through ${D.unseen.length} files with code, so nothing is shown of them: `, el("span.small", {}, D.unseen.join(", "))]) : "",
     unbuilt.length ? row("soft", "open", `Not built yet: ${unbuilt.map((x) => x.name).join(", ")}`) : ""];
 }
 /** When and with what this was measured, and what it can't tell. */
 function basis() {
   const m = H().measured, places = Object.values(Object.assign({}, ...Object.values(H().parts).map((p) => p.places))), tried = places.filter((p) => p.fault?.did), missed = tried.filter((p) => !p.fault.by); const waits = places.filter((p) => p.tests.length && !p.fault).length;
-  return [el("p", {}, `${H().tests.length} tests ran ${m.when}, at commit ${m.commit}${m.changed ? " with changes that aren't committed" : ""}. `, tried.length ? `${tried.length} places were then broken in a copy, one at a time. Tests noticed ${tried.length - missed.length}, and missed ${missed.length}.` : "Nothing was broken on purpose yet."),
+  return [el("p", {}, `${H().tests.length} tests ran, ${H().tests.filter((t) => t.fakes.length).length} of them with a stand-in, ${m.when}, at commit ${m.commit}${m.changed ? " with changes that aren't committed" : ""}. `, tried.length ? `${tried.length} places were then broken in a copy, one at a time. Tests noticed ${tried.length - missed.length}, ${tried.filter((p) => p.fault.fakes.length).length} of them with a stand-in in place of a real part, and missed ${missed.length}.` : "Nothing was broken on purpose yet."),
     waits ? el("p.warn", { style: "margin-top:8px" }, `Not finished: ${waits} places that tests go to were not broken yet. They count as open.`) : "",
     m.gone?.length ? el("p.warn", { style: "margin-top:8px" }, `${m.gone.length} tests ran with older code, so they don't count until they run again.`) : "",
     el("details.soft.small", { style: "margin-top:6px" }, el("summary", {}, "What this can't tell"), el("ul", {}, ["A program finds the places by the names that the code uses. What goes by another name is missed.", "One fault was tried at each place. A test that notices one fault may miss another.", "A fault that nobody notices can be harmless, because another check does the same job.", "It says whether a question was thought of, not whether the answer is a good one."].map((x) => el("li", {}, x))))];
@@ -66,7 +68,7 @@ const tests = (title, list) => panel(el("p.soft", {}, "Seen in the run of all te
 function testPanel(t) {
   const i = H().tests.indexOf(t), parts = Object.entries(H().parts).filter(([id]) => !/\.\w+$/.test(id)).map(([id, h]) => [id, h.tests.find(([n]) => n === i)?.[1]]).filter(([, how]) => how), level = H().levels[t.level];
   const s = D.scenarios.findIndex((x) => x.file === t.file), r = s < 0 ? -1 : D.scenarios[s].routes.findIndex((x) => x.test === t.id);
-  panel(el("p.soft", { title: level?.means }, `Test: ${level?.name || "no level"}`), el("h2", {}, t.says), el("p", {}, el(`b.${t.result === "passed" ? "good" : "bad"}`, {}, cap(t.result)), ` in ${t.took} s. ${t.file}, line ${t.line}.${t.rule ? ` It is named after rule ${t.rule}.` : ""}`),
+  panel(el("p.soft", { title: level?.means }, `Test: ${level?.name || "no level"}`), el("h2", {}, t.says), el("p", {}, el(`b.${t.result === "passed" ? "good" : "bad"}`, {}, cap(t.result)), ` in ${t.took} s. ${t.file}, line ${t.line}.${t.rule ? ` It is named after rule ${t.rule}.` : ""}${t.fakes.length ? ` It puts these in the place of something real: ${t.fakes.join(", ")}.` : ""}`),
     r >= 0 ? el("button.main", { style: "margin-top:10px", on: () => { $("aside").remove(); go({ view: "play", scenario: s, route: r, step: 0 }); } }, "Play it") : "",
     el("h3", {}, `Parts it goes through (${parts.length})`), el("ul", {}, parts.map(([id, how]) => el("li", {}, el("button.more", { style: "margin:0", on: () => goHealth(id) }, D.stations[id].name), el("span.soft.small", {}, ` ${CLOSE[how]}`)))),
     el("h3", {}, "Its code"), listing(H().files[t.file].split("\n").slice(t.span[0] - 1, t.span[1]).join("\n"), t.span[0], new Set()));
@@ -74,7 +76,7 @@ function testPanel(t) {
 function askRow(id, a) {
   const q = H().asks[a.id], h = healthOf(id), s = STATE[a.state];
   return el("details.ask", { open: at.ask === a.id }, el("summary", {}, stateMark(a.state), el("b", {}, q.name), el("span", {}, q.asks), el(`span.${s[1]}.state`, {}, s[2])),
-    el("div.inner", {}, el("p.soft.small", {}, a.why ? `Written by a person: ${a.why}` : s[3]),
+    el("div.inner", {}, el("p.soft.small", {}, a.why ? `The project says why: ${a.why}` : s[3]),
       a.promises.length ? [el("h3", {}, "What the document says"), a.promises.map((p) => el("p", {}, p.says, " ", src("person", p.file, p.line), p.rule ? el("span.soft.small", {}, ` Rule ${p.rule}, `, p.tests.length ? el("button.more.small", { style: "margin:0", on: () => tests(`Tests of rule ${p.rule}`, p.tests) }, `${p.tests.length} tests are named after it`) : el("span.bad", {}, "no test is named after it")) : ""))] : "",
       a.places.length ? [el("h3", {}, `What the code does (${a.places.length} ${a.places.length > 1 ? "places" : "place"})`), some(a.places.map((p) => h.places[p]).sort((x, y) => (x.fault?.by ? 1 : 0) - (y.fault?.by ? 1 : 0)).map(placeRow), 8)] : ""));
 }

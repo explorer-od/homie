@@ -1,10 +1,6 @@
 """Two people speak in the same moment.
 
 Scenario: together
-Who: one person in the bathroom, one in the kitchen
-Where: hardware/bathroom
-Starts: Both speak at once: “{text}” is one of them
-Wish: both be heard, and each get their own answer
 """
 
 import asyncio
@@ -40,7 +36,6 @@ def test_har3_two_patches_each_get_their_own_answer(family: House) -> None:
     """They want two different things.
 
     Kind: works
-    Ends: One of the patches says “{spoken}”
     """
     answers = both(family, (HOME, "bathroom", "Shampoo is over"), (HOME, "kitchen", "Milk is over"))
     assert [a.status for a in answers] == ["done", "done"]
@@ -53,7 +48,6 @@ def test_rec2_the_same_thing_twice_is_one_entry(family: House) -> None:
     """Both say the same.
 
     Kind: again
-    Ends: One of the patches says “{spoken}”
     """
     both(family, (HOME, "bathroom", "Milk is over"), (HOME, "kitchen", "Milk is over"))
     assert family.shopping_list() == ["Milk"]
@@ -63,7 +57,6 @@ def test_rec1_two_homes_never_mix(next_door: House) -> None:
     """They live in different homes.
 
     Kind: works
-    Ends: One of the patches says “{spoken}”
     """
     both(
         next_door,

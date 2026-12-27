@@ -4,7 +4,6 @@ Talks to each microphone, screen, speaker, scale, button and light.
 
 | | |
 |---|---|
-| Name | Mic, light and speaker |
 | Level | **Standard** |
 | Proof needed | 90% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |

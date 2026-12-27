@@ -4,8 +4,6 @@ Stores everything and keeps homes and people apart.
 
 | | |
 |---|---|
-| Name | Records |
-| Without it | A mistake in one place could mix up the data of two homes. |
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |

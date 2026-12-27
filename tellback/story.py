@@ -5,16 +5,18 @@ It keeps three things apart: the code, the recorded run, and the few lines a per
 
 import ast
 import json
+import posixpath
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from tellback.claims import Claims, starts
+from tellback.claims import Claims
 from tellback.data import change, follow, leaves
 from tellback.fork import fork
 from tellback.logs import Logs
 from tellback.parts import Parts
 from tellback.proof import Proof, table
+from tellback.reader import FAKE, FUNCTIONS
 from tellback.source import Source
 from tellback.values import Words, find, first, labels, opened
 from tellback.way import Way
@@ -28,13 +30,13 @@ class Story:
         self.root, self.reader, self.types = root, self.parts.reader, self.parts.types
         self.stations, self.tests = self.parts.stations, self.parts.tests
         self.words = Words(self.types, self.parts.contracts)
-        self.source = Source(self.reader, self.parts.says)
+        self.source = Source(self.reader)
         self.way = Way(self.parts)
         self.proof = Proof(self.reader, self.source)
         self.classes = self.reader.types()
         self.claims = Claims(self.types)
         self.problems: list[str] = []
-        self.logs = Logs(self.parts, self.words, lambda f, fn: self.source.function(f, fn)["says"])
+        self.logs = Logs(self.parts)
 
     # ---- one step in words and values
 
@@ -76,7 +78,6 @@ class Story:
             "at": round(1000 * call["at"], 2),
             "took": round(1000 * call.get("took", 0), 2),
             "gaps": call["gaps"],
-            "stand_in": self.words.stand_in(call["fn"]),
             "fn": call["fn"],
             "file": call["file"],
             "line": call["line"],
@@ -87,10 +88,7 @@ class Story:
             "checks": list(self.checks(call)),
             **given,
             "in": self.words.parcel(self.words.main(call), call["fn"].split(".")[-1]),
-            "out": {
-                **self.words.parcel(call.get("result")),
-                "stand_in": self.words.stand_in(call["fn"]),
-            },
+            "out": self.words.parcel(call.get("result")),
         }
 
     def step(self, found: dict) -> dict:
@@ -141,7 +139,6 @@ class Story:
                 for w in self.way.all(v)
                 for c in w["calls"]
             ],
-            "effect": self.claims.effect(visit["calls"]),
             "change": change(entry["args"], opened(entry.get("result")))
             if "result" in entry
             else {},
@@ -164,7 +161,7 @@ class Story:
     def route(self, test: dict, recorded: dict, doc: dict[str, str]) -> dict:
         """One recorded test, as a way through the project."""
         calls = recorded["calls"]
-        roots = self.way.visits(calls)
+        roots = [r for r in self.way.visits(calls) if not self.logs.own(r["calls"][0])]
         requests = self.way.requests(roots, self.holds_message)
         main = requests[-1]
         end = self.answered(main)
@@ -204,15 +201,30 @@ class Story:
             "answer": answer,
             "looks": looks,
             "differs": self.claims.differs(answer, [x for x in steps if x["root"] == last], looks),
-            "starts": starts(doc, sent),
+            "who": self.who(calls),
+            "starts": self.words.short(self.words.messages(sent)[-1:]),
             "caught": sorted(
                 {c["raised"]["$type"] + ": " + c["raised"]["says"] for c in calls if "raised" in c}
             ),
-            "ends": self.fill(doc.get("ends", ""), answer, test["id"]),
+            "ends": end["raised"]["says"]
+            if "raised" in end
+            else self.words.short(self.words.inside(end["result"])),
             "took": round(1000 * recorded["took"], 1),
             "why": recorded["why"],
             "sent": sent,
         }
+
+    def ends(self, end: dict) -> str:
+        """What came back: the project's own message, or the error."""
+        if "raised" in end:
+            return end["raised"]["says"]
+        return self.words.short(self.words.inside(end["result"]))
+
+    def who(self, calls: list[dict]) -> str:
+        """Who asked, as the code itself found out. Nothing when it never did."""
+        kind = self.types.get("stage", {}).get("who")
+        found = (c["result"] for c in calls if isinstance(c.get("result"), dict))
+        return next((self.words.short(x) for x in found if x.get("$type") == kind), "")
 
     def answered(self, main: dict) -> dict:
         """The call that made the answer. A server gives it away before its own first call ends."""
@@ -238,13 +250,13 @@ class Story:
 
     def counts(self, calls: list[dict], steps: list[dict]) -> dict[str, int]:
         """How much of a route comes from the run, from the code, and from a person."""
-        used = {f"{c['file']}#{c['fn']}" for c in calls}
-        code = [self.source.code[x] for x in used]
+        used = {(c["file"], c["fn"]) for c in calls}
+        code = [self.source.function(*x) for x in used]
         checks = [k for c in code for k in c["checks"]]
         parts = [self.stations[x] for x in {x["station"] for x in steps}]
         values = [v for c in calls for v in leaves([c["args"], c.get("result"), c["saw"]])]
         said = [c["says"] for c in code] + [k["why"] for k in checks]
-        said += [x for p in parts for x in (p["name"], p["job"], p["without"], *p["never"])]
+        said += [x for p in parts for x in (p["job"], *p["never"])]
         said += [x["says"] for p in parts for x in p["rules"]]
         return {"calls": len(calls), "values": len(values), "functions": len(used),
                 "checks": len(checks), "sentences": len([x for x in said if x])}  # fmt: skip
@@ -259,6 +271,17 @@ class Story:
             else:
                 leg, inner = leg + 1, 0
             step["no"] = f"{leg}.{inner}" if inner else str(leg)
+
+    def pure(self, file: str) -> None:
+        """A scenario runs the real thing. What a test puts in its place is refused."""
+        for path in (file, posixpath.join(posixpath.dirname(file), "conftest.py")):
+            for x in ast.walk(self.reader.trees.get(path, ast.Module([], []))):
+                name = getattr(x, "id", getattr(x, "arg", getattr(x, "attr", ""))) or ""
+                if FAKE.search(str(name)):
+                    self.problems.append(
+                        f"{path}:{x.lineno}: “{name}” takes the place of something real. "
+                        "Play the scenario without it, or leave it out"
+                    )
 
     def judge(self, kind: str, test: dict, answer: dict, calls: list[dict], result: str) -> None:
         """Whether the run shows what its label says."""
@@ -285,17 +308,15 @@ class Story:
             self.problems.append(f"{test['id']}: the test {result}")
 
     def scenario(self, file: str, recorded: list[dict]) -> dict:
-        """One test file: a person, a wish, and every way it can go."""
+        """One test file, with every way it can go."""
         doc = labels(ast.get_docstring(self.reader.trees[file]))
-        for need in ("who", "wish", "where"):
-            if need not in doc:
-                self.problems.append(f"{file}: the scenario has no {need.capitalize()}")
+        self.pure(file)
         known = {t["id"]: t for t in self.tests if t["id"].startswith(file + "::")}
         routes = []
         for run in recorded:
             test = known[run["test"].split("[")[0]]
             node = self.source.locate(self.reader.trees[file], [test["id"].split("::")[1]])
-            own = {"starts": doc.get("starts", ""), **labels(ast.get_docstring(node))}
+            own = labels(ast.get_docstring(node))
             told = {k: run.get(k, "") for k in ("when", "commit", "changed", "old", "test")}
             told |= {"title": own["title"], "kind": own.get("kind", ""), "line": test["line"]}
             told |= {"result": run["result"], "why": run["why"], "steps": []}
@@ -304,7 +325,7 @@ class Story:
                 self.problems.append(why)
             elif not run.get("old"):  # the lines of an old run may mean something else by now
                 told = {**self.route(test, run, own), **{k: told[k] for k in told if k != "steps"}}
-            routes.append({**told, "setting": self.setting(run["test"], told["steps"])})
+            routes.append(told)
         fork(routes)
         now = [r for r in routes if r["steps"]]
         kinds = {r["kind"] for r in routes}
@@ -319,9 +340,6 @@ class Story:
             "id": doc.get("scenario", ""),
             "title": named or plain,
             "order": doc.get("order", "9"),
-            "who": doc.get("who", ""),
-            "where": doc.get("where", ""),
-            "wish": doc.get("wish", ""),
             "file": file,
             "was": self.reader.before(file, doc),
             "routes": routes,
@@ -330,15 +348,13 @@ class Story:
             "waiting": len(known) - len({r["line"] for r in routes}),
         }
 
-    def setting(self, test: str, steps: list[dict]) -> str:
-        """The name of the setting that a test ran in: its own, or the one that has stand-ins."""
-        known, own = self.types.get("settings", {}), re.search(r"\[(.+)\]$", test)
-        if own and own[1] in known:
-            return own[1]
-        if not steps:
-            return ""
-        pretend = any(x["stand_in"] for x in steps)
-        return next((k for k, s in known.items() if bool(s.get("stand_in")) == pretend), "")
+    def unseen(self, met: set[str]) -> list[str]:
+        """The files with code that no scenario goes through."""
+        skip = {n for n, a in self.parts.areas.items() if a.get("health") is False}
+        files = {f for p in self.stations.values() if p["area"] not in skip for f in p["files"]}
+        trees = self.reader.trees
+        code = {f for f in files if any(isinstance(x, FUNCTIONS) for x in ast.walk(trees[f]))}
+        return sorted(code - met)
 
     def typed(self, test: str) -> bool:
         """Whether the page may give this test the words that somebody typed."""
@@ -357,13 +373,14 @@ class Story:
 
     def tell(self, recorded: list[dict]) -> dict:
         """Everything the page needs, as plain data."""
-        self.problems, self.logs.warnings, self.source.code = self.source.lost(), [], {}
+        self.problems, self.logs.warnings, self.source.code = [], [], {}
         by_file: dict[str, list[dict]] = {file: [] for file in self.scenarios()}
         for run in recorded:
             by_file[run["test"].split("::")[0]].append(run)
         scenarios = [self.scenario(f, runs) for f, runs in by_file.items()]
         scenarios.sort(key=lambda s: s["order"])
         ran = {x["station"] for s in scenarios for r in s["routes"] for x in r["steps"]}
+        met = {c["file"] for run in recorded for c in run["calls"]}
         for one in sorted(ran):
             if "not built" in self.stations[one].get("state", ""):
                 self.problems.append(
@@ -374,7 +391,6 @@ class Story:
         return {
             "format": "tellback/3",
             "types": types,
-            "own": self.types.get("audits", {}).get("means", ""),
             "name": self.root.name,
             "says": self.reader.purpose("."),
             "areas": self.parts.areas,
@@ -386,8 +402,6 @@ class Story:
             "warnings": list(dict.fromkeys(self.logs.warnings)),
             "findings": list(self.claims.findings(scenarios)),
             "kinds": self.types.get("kinds", {}),
-            "settings": self.types.get("settings", {}),
-            "stage": self.types.get("stage", {}),
-            "stand_in": self.types.get("stand_ins", {}).get("means", ""),
+            "unseen": self.unseen(met),
             "tests": len(self.tests),
         }

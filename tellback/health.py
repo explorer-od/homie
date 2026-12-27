@@ -13,10 +13,10 @@ from pathlib import Path
 
 from tellback.parts import Parts
 from tellback.places import match, names, passed, places
-from tellback.reader import sentence
+from tellback.reader import FAKE, sentence
 
 HERE = Path(__file__).parent
-STATES = ("open", "untested", "promised", "weak", "tested", "unknown", "proven", "skipped")
+STATES = ("open", "untested", "promised", "weak", "fake", "tested", "unknown", "proven", "skipped")
 """From worst to best. Only “proven” counts, and “skipped” isn't asked."""
 
 
@@ -24,6 +24,12 @@ def ran(run: dict, file: str, line: int) -> bool:
     """Whether a test ran this line, here or in a program that it started."""
     pairs = [run[k].get(file, []) for k in ("ran", "elsewhere")]
     return any(a <= line <= b for p in pairs for a, b in zip(p[::2], p[1::2], strict=True))
+
+
+def inside(node: ast.ClassDef) -> set[int]:
+    """The lines inside the functions of a class."""
+    bodies = [x for f in node.body if hasattr(f, "body") for x in f.body]
+    return {n for x in bodies for n in range(x.lineno, x.end_lineno + 1)}
 
 
 class Health:
@@ -135,13 +141,35 @@ class Health:
             "promises": said,
         }
 
+    def fakes(self, run: dict) -> list[str]:
+        """What a test put in the place of something real, by its names, here and in its file."""
+        file, name = run["test"].split("[")[0].split("::")[:2]
+        out = set()
+        for path in {f for k in ("ran", "elsewhere") for f in run[k] if f in self.reader.trees}:
+            for x in self.reader.trees[path].body:
+                if isinstance(x, ast.ClassDef) and FAKE.search(x.name):
+                    out |= {x.name} if any(ran(run, path, n) for n in inside(x)) else set()
+        known = {getattr(x, "name", ""): x for x in ast.walk(self.reader.trees[file])}
+        todo, seen = [name], set()
+        while todo:
+            one = known.get(todo.pop())
+            if one is None or id(one) in seen:
+                continue
+            seen.add(id(one))
+            for x in names(one) | {a.arg for a in ast.walk(one) if isinstance(a, ast.arg)}:
+                out |= {x} if FAKE.search(x) else set()
+                todo.append(x)
+        return sorted(out)
+
     @staticmethod
     def place(place: dict) -> str:
         """How well one place is proven."""
         fault = place.get("fault")
         if not place["tests"]:
             return "untested"
-        return "tested" if not fault or not fault["did"] else "proven" if fault["by"] else "weak"
+        if not fault or not fault["did"]:
+            return "tested"
+        return "weak" if not fault["by"] else "fake" if fault["fakes"] else "proven"
 
     def tell(self, kept: dict) -> dict:
         """Everything the page shows about health. Without a run, it shows no answer at all."""
@@ -152,6 +180,7 @@ class Health:
             test = known.get(name.split("[")[0])
             if test:
                 seen = {"result": run["result"], "took": run["took"], "level": self.level(name)}
+                seen["fakes"] = self.fakes(run)
                 tests[name] = {**test, "id": name, "file": name.split("::")[0], **seen}
         found = self.places(list(runs.values()))
         out = {}
@@ -160,7 +189,11 @@ class Health:
             if not files or not runs or all(f.endswith("__init__.py") for f in files):
                 continue
             for p in here:
-                p["fault"] = kept.get("faults", {}).get(p["id"])
+                if fault := kept.get("faults", {}).get(p["id"]):
+                    by = tests.get(fault["by"], {})
+                    p["fault"] = {**fault, "fakes": by.get("fakes", [])}
+                else:
+                    p["fault"] = None
             does, told = self.kinds([f for f in files if f.endswith(".py")]), self.promises(part)
             asked = [
                 q
@@ -170,7 +203,7 @@ class Health:
             rows = [self.answer(part, q, here, told, tests) for q in asked]
             counted = [r for r in rows if r["state"] != "skipped"]
             shaky = [r["id"] for r in counted if self.asks[r["id"]].get("serious")
-                     and r["state"] in ("open", "untested", "promised", "weak")]  # fmt: skip
+                     and r["state"] in ("open", "untested", "promised", "weak", "fake")]  # fmt: skip
             out[part] = {
                 "does": does,
                 "tests": self.covering(part, files, here, runs, tests),
