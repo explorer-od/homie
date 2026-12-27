@@ -77,5 +77,6 @@ def test_run2_the_total_cost_limit_holds_across_days_and_homes() -> None:
     world = World(config, engine=engine)
     engine.script = ["one", "two"]
     assert world.ask("r1").status == "finished"
+    assert not world.saved().reserve_total(1.0, 2.0)
     world.clock.advance(DAY)
     assert world.ask("r2", "home-b").status == "limit"

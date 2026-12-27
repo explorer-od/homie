@@ -51,7 +51,8 @@ class McpTools:
             parts = urlsplit(server)
             normalized = f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path}"
             return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-        return hashlib.sha256(f"mem:{id(server)}".encode()).hexdigest()
+        name = getattr(server, "name", type(server).__name__)
+        return hashlib.sha256(f"mem:{name}".encode()).hexdigest()
 
     async def _call(self, server: Any, tool: str, value: str, deadline_s: float) -> str:
         sent: list[bool] = []
