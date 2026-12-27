@@ -19,9 +19,7 @@ from harness.runner.jobs import Jobs
 ONLY_APPROVES = "This phone only approves."
 NOT_AN_APPROVER = "Only an approving phone can say yes."
 NOTHING_WAITS = "Nothing is waiting for that."
-DEFAULT_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType(
-    {("shop", "price"): "looks"}
-)
+EMPTY_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -30,7 +28,7 @@ class EngineLinks:
 
     engine: EnginePort | None = None
     tools: ToolPort | None = None
-    reviewed_tools: Mapping[tuple[str, str], ToolEffect] = DEFAULT_REVIEWED_TOOLS
+    reviewed_tools: Mapping[tuple[str, str], ToolEffect] = EMPTY_REVIEWED_TOOLS
 
 
 class NoEngine(EnginePort):
