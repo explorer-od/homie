@@ -160,7 +160,9 @@ class StandInPatch:
             await ws.send_str(self.build_hello().model_dump_json())
             await ws.send_str(req.model_dump_json())
             answer = Answer.model_validate_json(await ws.receive_str())
-            while answer.request_id != request_id and answer.request_id in self.awaiting:
+            # A patch that restarted does not know what else is coming, so only its own
+            # number, or a refusal of the message, is the reply.
+            while answer.request_id not in (request_id, "invalid"):
                 self._arrived(answer)
                 answer = Answer.model_validate_json(await ws.receive_str())
         if answer.waiting:
