@@ -305,8 +305,9 @@ class Recorder:
     # ---- pytest
 
     def pytest_runtest_setup(self) -> None:
-        """Forget the log files of the test before."""
+        """Forget the test before, also when this one can't begin."""
         self.logs, self.aside = {}, []
+        self.clear()
 
     def pytest_runtest_call(self, item: pytest.Item) -> None:
         """Begin to watch, right before the test itself starts."""

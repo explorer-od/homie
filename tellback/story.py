@@ -327,7 +327,11 @@ class Story:
         skip = {n for n, a in self.parts.areas.items() if a.get("health") is False}
         files = {f for p in self.stations.values() if p["area"] not in skip for f in p["files"]}
         trees = self.reader.trees
-        code = {f for f in files if any(isinstance(x, FUNCTIONS) for x in ast.walk(trees[f]))}
+        code = {
+            f
+            for f in files
+            if f not in trees or any(isinstance(x, FUNCTIONS) for x in ast.walk(trees[f]))
+        }
         return sorted(f for f in code - met if not self.reader.is_test(f) and "conftest" not in f)
 
     def typed(self, test: str) -> bool:
