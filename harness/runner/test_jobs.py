@@ -254,6 +254,7 @@ def test_run2_a_home_over_its_day_limit_gets_no_more_engine_time() -> None:
     world = World(config, engine=engine)
     engine.script = ["one", "two", "three"]
     assert world.ask("r1").status == "finished"
+    assert engine.goals[0].allowance is not None
     assert world.ask("r2").status == "limit"
     assert world.ask("r3", "home-b").status == "finished"
     world.clock.advance(DAY)
