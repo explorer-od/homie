@@ -25,7 +25,7 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
-from harness.app.answers import fits, phrase_answer, plain, too_long
+from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
@@ -261,7 +261,9 @@ class HomieRuntime:
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
         if result.added:
             self.desk.changed_without_a_job(caller)
-        raw = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
+        unsure = result.status == "uncertain" and plan.ability.action != "collection.list"
+        said = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
+        raw = unsure_answer(request) if unsure else said
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:

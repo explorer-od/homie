@@ -12,7 +12,7 @@ from harness.app.settings import Settings
 from harness.front_door.door import VerifiedCaller
 from harness.ports.clock import FakeClock
 from harness.ports.errors import PortTimeoutError
-from harness.ports.storage import AppendRequest, FakeStore, WriteOutcome
+from harness.ports.storage import AppendRequest, FakeStore, StoredEntry, WriteOutcome
 
 LISTS = Path(__file__).resolve().parents[2] / "items" / "skills" / "lists" / "item.json"
 SAID = {
@@ -40,6 +40,17 @@ class _SilentStore(FakeStore):
         raise PortTimeoutError("the reply came too late")
 
 
+class _SilentReads(FakeStore):
+    silent = False
+
+    def list_entries(
+        self, home_id: str, collection: str, *, deadline_s: float
+    ) -> list[StoredEntry]:
+        if self.silent:
+            raise PortTimeoutError("the reply came too late")
+        return super().list_entries(home_id, collection, deadline_s=deadline_s)
+
+
 def _say(tmp_path: Path, store: FakeStore, home: str, text: str, language: str) -> tuple[str, str]:
     runtime = HomieRuntime(
         Settings("127.0.0.1", 0, tmp_path, "secret-key-for-tests"),
@@ -48,6 +59,8 @@ def _say(tmp_path: Path, store: FakeStore, home: str, text: str, language: str) 
     )
     runtime.registry.install(home, Item.model_validate(json.loads(LISTS.read_text("utf-8"))))
     runtime.registry.switch_on(home, "homie.lists")
+    if isinstance(store, _SilentReads):
+        store.silent = True
     caller = VerifiedCaller(home, "p1", "bathroom", ("mic", "speaker", "screen"))
     request = Request(
         format="homie.request/1", request_id="r1", text=text, held=True, language=language
@@ -65,3 +78,8 @@ def test_har3_a_save_that_nobody_confirmed_is_called_unsure(
     store.saves = saves
     language, text = SAID[home]
     assert _say(tmp_path, store, home, text, language) == ("failed", UNSURE[language])
+
+
+def test_har3_a_read_that_got_no_reply_keeps_the_items_own_words(tmp_path: Path) -> None:
+    status, spoken = _say(tmp_path, _SilentReads(), "home-a", "show the list", "en")
+    assert (status, spoken) == ("failed", "I couldn't read the list.")
