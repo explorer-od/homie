@@ -110,6 +110,8 @@ class Live:
     def one(self, name: str) -> str:
         """The fingerprint of one file, or of the names in one folder."""
         path, stamp = self.root / name, self.stamps.get(name)
+        if name.split("/", maxsplit=1)[0] == ".git":
+            return ""  # a folder in one checkout and a file in another
         if path.is_dir():
             inside = (f for f in self.stamps if f.startswith(f"{name}/"))
             return "\n".join(sorted({f.removeprefix(f"{name}/").split("/")[0] for f in inside}))
