@@ -176,7 +176,7 @@ class Story:
             c["n"] for r in roots[: last + 1] for v in self.way.all(r) for c in v["calls"]
         )
         log = self.logs.lines(calls, steps)
-        self.logs.watched(doc["title"], steps, log)
+        self.logs.watched(doc["title"], calls, steps, log)
         came = [c for r in requests for v in self.way.all(r) for c in v["calls"]]
         came = [c for c in came if self.holds_message(c["args"])]
         shallow = {c["n"] for c in came} - {

@@ -7,8 +7,8 @@ test is running, or {"done": recording}. Any language can have such a program; t
 Tellback only reads these lines.
 
 Only the test itself is recorded, not its fixtures: what happens before belongs in a fixture.
-Nothing in the project is changed. Keys and passwords are cut to four letters before anything
-leaves this program.
+Nothing in the project is changed. Keys and passwords are taken out before anything leaves this
+program.
 """
 
 import ast
@@ -26,6 +26,7 @@ import tempfile
 import threading
 import time
 import tomllib
+from collections.abc import Iterator
 from fnmatch import fnmatch
 from pathlib import Path
 from types import FrameType
@@ -38,7 +39,7 @@ SECRET = re.compile(
     r"(token|secret|password|passphrase|apikey|privatekey|masterkey|keyhex|credentials?|cookie|"
     r"authorization)$"
 )
-"""How the names of values end that nobody may see. Only their first letters are ever kept."""
+"""How the names of values end that nobody may see. Nothing of them is ever kept."""
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
 DEEPEST, LONGEST, BIG = 5, 600, 400
 SETTLE, PAUSE = 1.0, 0.02  # seconds that a log may take to reach its file, and between looks
@@ -49,6 +50,19 @@ BEAT = 0.05
 """How often, in seconds, a running test says where it is."""
 INSIDE: contextvars.ContextVar[Data | None] = contextvars.ContextVar("inside", default=None)
 """The call that is running here. Python copies it into every task that a call starts."""
+
+BUSY = threading.local()
+"""Marks a thread in which the recorder itself is at work. The other threads are still watched."""
+
+
+@contextlib.contextmanager
+def alone() -> Iterator[None]:
+    """Look at a value without recording what that runs in this thread."""
+    BUSY.now = True
+    try:
+        yield
+    finally:
+        del BUSY.now
 
 
 OUT = os.fdopen(os.dup(1), "w", encoding="utf-8")
@@ -66,7 +80,7 @@ class Recorder:
 
     def __init__(self, root: Path) -> None:
         self.root, self.start = root, f"{root}/"
-        self.on = False
+        self.on, self.lock = False, threading.Lock()
         self.asks: dict[str, dict[int, list[tuple[str, object]]]] = {}
         self.secrets: set[str] = set()
         self.used: set[str] = set()
@@ -192,6 +206,7 @@ class Recorder:
         if (
             event != "call"
             or not self.on
+            or vars(BUSY)
             or path == code.co_filename
             or code.co_filename.startswith(OWN)
         ):
@@ -207,60 +222,60 @@ class Recorder:
         if id(frame) in self.frames:  # a call that waited goes on
             INSIDE.set(self.frames[id(frame)])
             return self.follow(self.frames[id(frame)], path)
-        self.on = False
-        names = code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]
-        given = {
-            n: self.plain(frame.f_locals[n], n)
-            for n in names
-            if n not in {"self", "cls"} and n in frame.f_locals
-        }
-        above, now = self.parent(frame), time.perf_counter()
-        call = {
-            "n": len(self.calls),
-            "parent": above["n"] if above else None,
-            "fn": name,
-            "file": path,
-            "line": code.co_firstlineno,
-            "at": now - self.begun,
-            "args": given,
-            "ran": [],
-            "saw": {},
-            "log": [],
-            "gaps": [],
-            "was": self.state(frame),
-        }
-        self.calls.append(call)
-        self.frames[id(frame)] = call
-        INSIDE.set(call)
-        if now - self.told > BEAT:
-            self.told = now
-            send({"at": path, "fn": name, "ms": round(1000 * call["at"])})
-        self.on = True
+        with alone():
+            names = code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]
+            given = {
+                n: self.plain(frame.f_locals[n], n)
+                for n in names
+                if n not in {"self", "cls"} and n in frame.f_locals
+            }
+            above, now = self.parent(frame), time.perf_counter()
+            call = {
+                "n": 0,
+                "parent": above["n"] if above else None,
+                "fn": name,
+                "file": path,
+                "line": code.co_firstlineno,
+                "at": now - self.begun,
+                "args": given,
+                "ran": [],
+                "saw": {},
+                "log": [],
+                "gaps": [],
+                "was": self.state(frame),
+            }
+            with self.lock:
+                call["n"] = len(self.calls)
+                self.calls.append(call)
+                self.frames[id(frame)] = call
+            INSIDE.set(call)
+            if now - self.told > BEAT:
+                self.told = now
+                send({"at": path, "fn": name, "ms": round(1000 * call["at"])})
         return self.follow(call, path)
 
     def follow(self, call: Data, path: str) -> object:
         """Watch the lines of one call until it answers, fails or waits."""
-        self.on = False
-        checks, failed = self.checks(path), [None]
-        self.on = True
+        with alone():
+            checks, failed = self.checks(path), [None]
 
         def local(frame: FrameType, event: str, value: object) -> object:
             if event == "line":
                 call["ran"].append(frame.f_lineno)
                 if frame.f_lineno in checks and str(frame.f_lineno) not in call["saw"]:
-                    self.on, seen = False, {}
-                    for text, simple in checks[frame.f_lineno]:
-                        try:
-                            seen[text] = self.plain(
-                                eval(simple, frame.f_globals, frame.f_locals),  # noqa: S307
-                                "",
-                                3,
-                            )
-                        except Exception:  # noqa: BLE001, S112 - a name that isn't set yet
-                            continue
-                    self.order += 1
-                    call["saw"][str(frame.f_lineno)] = {"order": self.order, "values": seen}
-                    self.on = True
+                    seen: Data = {}
+                    with alone():
+                        for text, simple in checks[frame.f_lineno]:
+                            try:
+                                seen[text] = self.plain(
+                                    eval(simple, frame.f_globals, frame.f_locals),  # noqa: S307
+                                    "",
+                                    3,
+                                )
+                            except Exception:  # noqa: BLE001, S112 - a name that isn't set yet
+                                continue
+                        self.order += 1
+                        call["saw"][str(frame.f_lineno)] = {"order": self.order, "values": seen}
             elif event == "exception":
                 failed[0] = value
             elif event == "return":
@@ -268,23 +283,22 @@ class Recorder:
                 broke = failed[0] is not None and last not in LEAVES | WAITS
                 if last in WAITS:  # it waits, and comes back later
                     return local
-                self.on = False
-                if broke:
-                    call["raised"] = {
-                        "$type": failed[0][0].__name__,
-                        "says": self.text(str(failed[0][1])),
-                    }
-                else:
-                    call["result"] = self.plain(value)
-                call["now"], call["took"] = (
-                    self.state(frame),
-                    time.perf_counter() - self.begun - call["at"],
-                )
-                self.frames.pop(id(frame), None)
-                INSIDE.set(
-                    next((c for c in self.frames.values() if c["n"] == call["parent"]), None)
-                )
-                self.on = True
+                with alone():
+                    if broke:
+                        call["raised"] = {
+                            "$type": failed[0][0].__name__,
+                            "says": self.text(str(failed[0][1])),
+                        }
+                    else:
+                        call["result"] = self.plain(value)
+                    call["now"], call["took"] = (
+                        self.state(frame),
+                        time.perf_counter() - self.begun - call["at"],
+                    )
+                    with self.lock:
+                        self.frames.pop(id(frame), None)
+                        open_ones = list(self.frames.values())
+                    INSIDE.set(next((c for c in open_ones if c["n"] == call["parent"]), None))
             return local
 
         return local

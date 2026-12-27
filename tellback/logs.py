@@ -48,21 +48,24 @@ class Logs:
             call = above.get(call)
         return out
 
-    def watched(self, title: str, steps: list[Data], log: list[Data]) -> None:
-        """Mark each save and failure that no log line tells of, and private words in the log."""
+    def watched(self, title: str, calls: list[Data], steps: list[Data], log: list[Data]) -> None:
+        """Mark each save and failure that no log line tells of, and private words in the log.
+
+        A save is told by a line that whoever asked for it writes afterwards. A failure is told by
+        any later line of the same request.
+        """
         rules = self.types.get("logs", {})
         by_no = {x["n"]: x for x in steps}
+        where = {n: x["n"] for x in steps for n in x["calls"]}
+        above = {c["n"]: c["parent"] for c in calls}
         for step in steps:
-            chain, at = {step["n"]}, step
-            while at and at["by"]:
-                asked = [x for x in steps[: at["n"] - 1] if x["code"] == at["by"]["code"]]
-                at = asked[-1] if asked else None
-                chain |= {at["n"]} if at else set()
+            chain = set(self.chain(step["calls"][0], above, where))
             deepest = "raised" in step and not any(
                 "raised" in x and x["depth"] > step["depth"] for x in steps[step["n"] :]
             )
             what = "failed" if deepest else step["keeps"]
-            told = any(chain & set(x["under"]) and x["at"] >= step["at"] for x in log)
+            after = [x["under"][: None if deepest else 1] for x in log if x["at"] >= step["at"]]
+            told = any(chain & set(under) for under in after)
             step["unlogged"] = what if what in rules.get("needed", []) and not told else ""
             if step["unlogged"]:
                 name = self.stations[step["station"]]["name"]

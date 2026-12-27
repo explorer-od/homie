@@ -2,6 +2,9 @@
 
 import http.client
 import json
+import os
+import subprocess
+import sys
 import threading
 from http import HTTPStatus
 from pathlib import Path
@@ -248,3 +251,19 @@ def test_the_log_is_what_the_program_wrote_and_nothing_else(shop: Path) -> None:
     many, two = routes(played(shop))
     assert many["log"] == []
     assert [x["what"] for x in two["log"]] == ["sold 2"]
+
+
+def test_calls_in_many_threads_at_once_are_all_kept(tmp_path: Path) -> None:
+    (tmp_path / "shop.py").write_text("def one(n):\n    return {'n': n, 'more': [n] * 20}\n")
+    (tmp_path / "test_shop.py").write_text(
+        "from concurrent.futures import ThreadPoolExecutor\nfrom shop import one\n\n\n"
+        "def test_many():\n    with ThreadPoolExecutor(8) as many:\n"
+        "        assert len(list(many.map(one, range(300)))) == 300\n"
+    )
+    where = os.environ | {"PYTHONPATH": str(Path(__file__).parents[1])}
+    told = subprocess.run(
+        [sys.executable, "-m", "tellback.record", str(tmp_path), "test_shop.py"],
+        cwd=tmp_path, env=where, capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    done = next(json.loads(x.split(" ", 1)[1]) for x in told.splitlines() if '"done"' in x)["done"]
+    assert sorted(c["result"]["n"] for c in done["calls"]) == list(range(300))
