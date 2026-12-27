@@ -1,4 +1,7 @@
 {
+  "receiver": "demoshop",
+  "ends_at": 0,
+  "stopped": false,
   "format": "homie.grant/1",
   "grant_id": "grt-3",
   "patch_id": "patch-kitchen",

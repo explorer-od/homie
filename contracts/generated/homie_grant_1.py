@@ -30,9 +30,7 @@ class Grant(BaseModel):
         description="Ability covered by this grant.", max_length=100, min_length=1
     )
     receiver: str = Field(
-        default="",
-        description="Human-readable receiver name; empty when nothing leaves.",
-        max_length=100,
+        description="Human-readable receiver name; empty when nothing leaves.", max_length=100
     )
     granted_by: str = Field(
         description="Verified caller who gave this wider yes.", max_length=64, min_length=1
@@ -41,9 +39,8 @@ class Grant(BaseModel):
         description="Second when this wider yes was given.", le=4102444800, ge=0
     )
     ends_at: int = Field(
-        default=0,
         description="Second when this wider yes ends; zero means until stopped.",
         le=4102444800,
         ge=0,
     )
-    stopped: bool = Field(default=False, description="Whether this wider yes has been stopped.")
+    stopped: bool = Field(description="Whether this wider yes has been stopped.")

@@ -13,7 +13,10 @@
     "target_digest",
     "ability_id",
     "granted_by",
-    "granted_at"
+    "granted_at",
+    "receiver",
+    "ends_at",
+    "stopped"
   ],
   "properties": {
     "format": {
@@ -59,8 +62,7 @@
     "receiver": {
       "type": "string",
       "description": "Human-readable receiver name; empty when nothing leaves.",
-      "maxLength": 100,
-      "default": ""
+      "maxLength": 100
     },
     "granted_by": {
       "type": "string",
@@ -78,13 +80,11 @@
       "type": "integer",
       "description": "Second when this wider yes ends; zero means until stopped.",
       "minimum": 0,
-      "maximum": 4102444800,
-      "default": 0
+      "maximum": 4102444800
     },
     "stopped": {
       "type": "boolean",
-      "description": "Whether this wider yes has been stopped.",
-      "default": false
+      "description": "Whether this wider yes has been stopped."
     }
   }
 }
