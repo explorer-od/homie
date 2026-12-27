@@ -27,8 +27,17 @@ GOOD = {
 
 def test_app1_the_engine_is_off_unless_set_and_a_missing_setting_is_named(tmp_path: Path) -> None:
     assert load_engine({}).kind == "off"
-    loaded = load_engine(GOOD | {"HOMIE_ENGINE_TOTAL_COST": "1000", "HOMIE_ENGINE_PROFILE": "p2"})
-    assert (loaded.kind, loaded.model, loaded.project) == ("adk", "a-model", "a-project")
+    kinds = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
+    loaded = load_engine(
+        GOOD | {"HOMIE_ENGINE_TOTAL_COST": "1000", "HOMIE_ENGINE_PROFILE": "p2"},
+        kinds=kinds,
+    )
+    assert (loaded.kind, loaded.model, loaded.setting("HOMIE_GOOGLE_PROJECT")) == (
+        "adk",
+        "a-model",
+        "a-project",
+    )
+    assert not hasattr(loaded, "project")
     assert (loaded.config.total_cost, loaded.config.version) == (1000.0, "p2")
     assert loaded.config.price_in_per_million == float(GOOD["HOMIE_ENGINE_PRICE_IN"])
     bad: list[tuple[dict[str, str], str]] = [
@@ -41,7 +50,7 @@ def test_app1_the_engine_is_off_unless_set_and_a_missing_setting_is_named(tmp_pa
     ]
     for env, name in bad:
         with pytest.raises(ConfigError, match=name):
-            load_engine(env)
+            load_engine(env, kinds=kinds)
     base = {"HOMIE_DATA_DIR": str(tmp_path), "HOMIE_MASTER_KEY": "a-key-for-tests-only"}
     assert load_settings(base | GOOD).engine.kind == "adk"
 
