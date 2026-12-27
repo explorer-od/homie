@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
@@ -26,6 +27,7 @@ MODELS: dict[str, Any] = {
     "homie.answer.1": Answer,
     "homie.item.1": Item,
     "homie.approval.1": Approval,
+    "homie.grant.1": Grant,
 }
 
 INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1")
@@ -62,6 +64,9 @@ EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
     "invalid-missing-id": ("id", "missing"),
     "invalid-bad-kind": ("kind", "literal_error"),
     "invalid-bad-version": ("version", "string_too_short"),
+    "invalid-missing-item-digest": ("item_digest", "missing"),
+    "invalid-negative-ends-at": ("ends_at", "greater_than_equal"),
+    "invalid-wrong-grant-format": ("format", "literal_error"),
 }
 
 
