@@ -13,6 +13,7 @@ import time
 import webbrowser
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.live import Live
 from tellback.page import page
 from tellback.serve import ADDRESS, Server
@@ -80,7 +81,7 @@ def health(root: Path, wanted: list[str]) -> int:
 def record(root: Path, name: str, file: Path | None) -> int:
     """Play every scenario, and fail when something doesn't fit. Save the page if asked to."""
 
-    def follow(kind: str, news: dict) -> None:
+    def follow(kind: str, news: Data) -> None:
         if kind == "run" and "station" not in news:
             say(news["says"])
 

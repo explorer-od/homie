@@ -11,6 +11,7 @@ import tomllib
 from collections import defaultdict
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.parts import Parts
 from tellback.places import match, names, passed, places
 from tellback.reader import FAKE, sentence
@@ -20,7 +21,7 @@ STATES = ("open", "untested", "promised", "weak", "fake", "tested", "unknown", "
 """From worst to best. Only “proven” counts, and “skipped” isn't asked."""
 
 
-def ran(run: dict, file: str, line: int) -> bool:
+def ran(run: Data, file: str, line: int) -> bool:
     """Whether a test ran this line, here or in a program that it started."""
     pairs = [run[k].get(file, []) for k in ("ran", "elsewhere")]
     return any(a <= line <= b for p in pairs for a, b in zip(p[::2], p[1::2], strict=True))
@@ -65,7 +66,7 @@ class Health:
                 out.append(kind)
         return out
 
-    def promises(self, folder: str) -> list[dict]:
+    def promises(self, folder: str) -> list[Data]:
         """Each line of a part's document that says how it behaves."""
         path, chapter, out = self.reader.header(folder), "", []
         for number, line in enumerate(self.reader.text(path).splitlines() if path else [], 1):
@@ -88,9 +89,9 @@ class Health:
                 return name
         return ""
 
-    def places(self, runs: list[dict]) -> dict[str, list[dict]]:
+    def places(self, runs: list[Data]) -> dict[str, list[Data]]:
         """For each part, the places that deal with a question, and the tests that were there."""
-        out: dict[str, list[dict]] = {}
+        out: dict[str, list[Data]] = {}
         failed = defaultdict(set)
         for run in runs:
             for file, fn, error in run["failed"]:
@@ -116,7 +117,7 @@ class Health:
 
     # ---- the answers
 
-    def answer(self, part: str, ask: str, found: list[dict], told: list[dict], runs: dict) -> dict:
+    def answer(self, part: str, ask: str, found: list[Data], told: list[Data], runs: Data) -> Data:
         """What is known about one question of one part."""
         about = self.asks[ask]
         said = [p for p in told if re.search(about.get("promise", "$."), p["says"], re.IGNORECASE)]
@@ -141,7 +142,7 @@ class Health:
             "promises": said,
         }
 
-    def fakes(self, run: dict) -> list[str]:
+    def fakes(self, run: Data) -> list[str]:
         """What a test put in the place of something real, by its names, here and in its file."""
         file, name = run["test"].split("[")[0].split("::")[:2]
         out = set()
@@ -162,7 +163,7 @@ class Health:
         return sorted(out)
 
     @staticmethod
-    def place(place: dict) -> str:
+    def place(place: Data) -> str:
         """How well one place is proven."""
         fault = place.get("fault")
         if not place["tests"]:
@@ -171,7 +172,7 @@ class Health:
             return "tested"
         return "weak" if not fault["by"] else "fake" if fault["fakes"] else "proven"
 
-    def tell(self, kept: dict) -> dict:
+    def tell(self, kept: Data) -> Data:
         """Everything the page shows about health. Without a run, it shows no answer at all."""
         runs = {r["test"]: r for r in kept.get("runs", [])}
         known = {t["id"]: t for t in self.parts.tests}
@@ -235,7 +236,7 @@ class Health:
         }  # fmt: skip
 
     def covering(
-        self, part: str, files: list[str], here: list[dict], runs: dict, tests: dict
+        self, part: str, files: list[str], here: list[Data], runs: Data, tests: Data
     ) -> dict[str, str]:
         """Each test that has to do with a part, and how closely."""
         noticed = {p["fault"]["by"] for p in here if p["fault"]}

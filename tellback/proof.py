@@ -2,7 +2,7 @@
 
 import ast
 
-from tellback.data import SHORT, leaves
+from tellback.data import SHORT, Data, leaves
 from tellback.reader import FUNCTIONS, Reader
 from tellback.source import Source
 from tellback.values import first
@@ -14,7 +14,7 @@ class Proof:
     def __init__(self, reader: Reader, source: Source) -> None:
         self.reader, self.source = reader, source
 
-    def setup(self, test: str) -> list[dict]:
+    def setup(self, test: str) -> list[Data]:
         """The fixtures that a test asked for: what was so before it began."""
         file, name = test.split("::")
         tree = self.reader.trees[file]
@@ -26,7 +26,7 @@ class Proof:
         known = {n.name: n for n in tree.body if isinstance(n, FUNCTIONS)}
         return [self.shown(file, known[one]) for one in used if one in known]
 
-    def shown(self, file: str, node: ast.AST) -> dict:
+    def shown(self, file: str, node: ast.AST) -> Data:
         """One function of a test file, as it is written."""
         lines = self.reader.text(file).splitlines()
         start = min([node.lineno, *(d.lineno for d in node.decorator_list)])
@@ -34,7 +34,7 @@ class Proof:
         text = "\n".join(lines[start - 1 : node.end_lineno])
         return {"says": says, "file": file, "line": node.lineno, "start": start, "text": text}
 
-    def read(self, test: str, recorded: dict, steps: list[dict], answer: dict, asked: int) -> dict:
+    def read(self, test: str, recorded: Data, steps: list[Data], answer: Data, asked: int) -> Data:
         """The test's own code, line by line, with every check and what it saw."""
         file, name = test.split("::")
         node = self.source.locate(self.reader.trees[file], [name.split("[")[0]])
@@ -59,7 +59,7 @@ class Proof:
             "setup": self.setup(test),
         }
 
-    def check(self, one: dict, steps: list[dict], asked: int) -> dict:
+    def check(self, one: Data, steps: list[Data], asked: int) -> Data:
         """One check that passed: what was wanted, what was there, and the step that it shows."""
         what, expected, actual = one["says"], "", one["saw"].split("\n")[0]
         try:
@@ -90,7 +90,7 @@ def raises(node: ast.With) -> bool:
     return "raises" in ast.unparse(node.items[0].context_expr)
 
 
-def table(routes: list[dict], stations: dict[str, dict]) -> dict:
+def table(routes: list[Data], stations: dict[str, Data]) -> Data:
     """Every part that these routes met, how far each route came, and which rules have a test."""
     met = list(dict.fromkeys(x["station"] for r in routes for x in r["steps"]))
     rows = []

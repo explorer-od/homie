@@ -2,6 +2,7 @@
 
 import ast
 
+from tellback.data import Data
 from tellback.reader import FUNCTIONS, Reader
 from tellback.sentences import holds, told
 from tellback.values import first
@@ -12,9 +13,9 @@ class Source:
 
     def __init__(self, reader: Reader) -> None:
         self.reader = reader
-        self.code: dict[str, dict] = {}
+        self.code: dict[str, Data] = {}
 
-    def function(self, file: str, name: str) -> dict:
+    def function(self, file: str, name: str) -> Data:
         """A function: its first sentence, its lines, and its checks told in words."""
         key = f"{file}#{name}"
         if key not in self.code:

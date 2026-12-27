@@ -6,6 +6,9 @@ things that all have the same names.
 """
 
 from collections import Counter
+from typing import Any
+
+from tellback.data import Data
 
 SHORT = 24
 """A text up to this long is written where it stands."""
@@ -16,7 +19,7 @@ class Packer:
     """Finds what is the same in one value, from the inside out."""
 
     def __init__(self) -> None:
-        self.ids: dict[tuple, int] = {}
+        self.ids: dict[tuple[Any, ...], int] = {}
         self.nodes: list[object] = []
         self.seen: Counter[int] = Counter()
 
@@ -37,7 +40,7 @@ class Packer:
         self.seen[number] += 1
         return number
 
-    def whole(self, value: object) -> dict:
+    def whole(self, value: object) -> Data:
         """The packed form of a value."""
         first = self.look(value)
         self.place: dict[int, int] = {}
@@ -68,12 +71,12 @@ class Packer:
         return [self.at(x) for x in inner]
 
 
-def pack(value: object) -> dict:
+def pack(value: object) -> Data:
     """Write what is the same twice only once."""
     return Packer().whole(value)
 
 
-def unpack(packed: dict) -> object:
+def unpack(packed: Data) -> object:
     """The value again, as it was."""
     pool: list[object] = []
 

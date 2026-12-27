@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.live import Live
 from tellback.pack import pack
 from tellback.page import page
@@ -27,7 +28,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.live = Live(root, self.tell, name=name)
         threading.Thread(target=self.watch, daemon=True).start()
 
-    def tell(self, kind: str, news: dict) -> None:
+    def tell(self, kind: str, news: Data) -> None:
         """Send news to every page that is open."""
         for one in list(self.listening):
             one.put((kind, news))
@@ -99,7 +100,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         threading.Thread(target=self.server.do, args=(work,), daemon=True).start()
         return self.answer(202, "It runs.")
 
-    def wanted(self, asked: dict) -> Callable[[], str] | None:
+    def wanted(self, asked: Data) -> Callable[[], str] | None:
         """What the page asks for, as work to do. Every name in it must be one of the project's."""
         live = self.server.live
         if asked.get("measure") is True:

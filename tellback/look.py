@@ -6,6 +6,8 @@ import re
 import tomllib
 from pathlib import Path
 
+from tellback.data import Data
+
 DEFAULTS = Path(__file__).with_name("look.toml")
 CHOICES = {"base": ("light", "dark")}
 LIMITS = {"text.size": (12, 24)}
@@ -66,7 +68,7 @@ def _wrong(key: str, value: object) -> str:
     )
 
 
-def look(path: Path) -> tuple[dict, list[str]]:
+def look(path: Path) -> tuple[Data, list[str]]:
     """The whole look, and what is wrong in the project's own file. A wrong line changes nothing."""
     whole = tomllib.loads(DEFAULTS.read_text(encoding="utf-8"))
     if not path.is_file():
@@ -77,7 +79,7 @@ def look(path: Path) -> tuple[dict, list[str]]:
         return whole, [f"{path.name} can't be read: {error}"]
     bad: list[str] = []
 
-    def mix(into: dict, given: dict, before: str) -> None:
+    def mix(into: Data, given: Data, before: str) -> None:
         for name, value in given.items():
             key = before + name
             if name not in into:
@@ -104,7 +106,7 @@ def look(path: Path) -> tuple[dict, list[str]]:
     return whole, bad
 
 
-def css(whole: dict) -> str:
+def css(whole: Data) -> str:
     """The look as values that the page's own style uses."""
     own = {
         **whole["colours"][whole["base"]],

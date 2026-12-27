@@ -7,6 +7,7 @@ import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.reader import Reader
 from tellback.values import first
 
@@ -21,7 +22,7 @@ class Parts:
         self.contracts = self.messages()
         self.stations = {s["id"]: s for s in self.find_stations()}
 
-    def messages(self) -> dict[str, dict]:
+    def messages(self) -> dict[str, Data]:
         """The message formats, by the name their type has in the code."""
         out = {}
         for one in self.reader.contracts():
@@ -33,7 +34,7 @@ class Parts:
             }
         return out
 
-    def table(self, path: str) -> dict:
+    def table(self, path: str) -> Data:
         """One of the tables in .tellback, or nothing if the project has none."""
         file = self.root / path
         return tomllib.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
@@ -81,7 +82,7 @@ class Parts:
             at = posixpath.dirname(at)
         return next((n for n, a in self.areas.items() if "." in a["folders"]), "")
 
-    def find_stations(self) -> Iterator[dict]:
+    def find_stations(self) -> Iterator[Data]:
         """Every part, and every file inside a part that has a name of its own."""
         rules = self.reader.rules()
         self.tests = self.reader.tests(rules)

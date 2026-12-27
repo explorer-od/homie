@@ -6,6 +6,7 @@ import tomllib
 from html import escape
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.look import css, look
 from tellback.pack import pack
 
@@ -21,7 +22,7 @@ def icons(root: Path) -> dict[str, str]:
     return out
 
 
-def page(root: Path, told: dict) -> tuple[str, list[str]]:
+def page(root: Path, told: Data) -> tuple[str, list[str]]:
     """The finished page, and what is wrong with the project's own look."""
     whole, bad = look(root / ".tellback/look.toml")
     small = pack({**told, "icons": icons(root)})

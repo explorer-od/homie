@@ -2,12 +2,16 @@
 
 import re
 from collections.abc import Iterator
+from typing import Any
 
 MANY = 3
 """A value that is seen in this many steps can be followed."""
 SHORT = 3
 SHOWN = 8
 KINDS = {"string": str, "boolean": bool, "integer": int, "number": (int, float), "array": list}
+
+type Data = dict[str, Any]
+"""A table of plain values, as JSON has it."""
 
 
 def leaves(value: object, name: str = "") -> Iterator[tuple[str, object]]:
@@ -23,7 +27,7 @@ def leaves(value: object, name: str = "") -> Iterator[tuple[str, object]]:
         yield name, value
 
 
-def limit(field: dict) -> str:
+def limit(field: Data) -> str:
     """What a format allows for a field, in words."""
     out = []
     if "const" in field:
@@ -46,7 +50,7 @@ def limit(field: dict) -> str:
     return "; ".join(out)
 
 
-def wrong(field: dict, value: object) -> str:  # noqa: PLR0911
+def wrong(field: Data, value: object) -> str:  # noqa: PLR0911
     """What a value breaks in its format, or nothing."""
     kind = KINDS.get(field.get("type", ""), object)
     size = len(value) if isinstance(value, str | list) else value
@@ -67,7 +71,7 @@ def wrong(field: dict, value: object) -> str:  # noqa: PLR0911
     return ""
 
 
-def held(contract: dict, value: dict) -> list[dict]:
+def held(contract: Data, value: Data) -> list[Data]:
     """A message next to its format: each field, what it may be, what it is, and whether it fits."""
     out = []
     for name, field in contract["properties"].items():
@@ -82,11 +86,11 @@ def held(contract: dict, value: dict) -> list[dict]:
     return out
 
 
-def change(got: object, gave: object) -> dict[str, list]:
+def change(got: object, gave: object) -> dict[str, list[Any]]:
     """What a part made of what it got: what is new, other, the same, and left out."""
     before, after = dict(leaves(got)), dict(leaves(gave))
     whole = [(n, v) for n, v in before.items() if isinstance(v, str)]
-    out: dict[str, list] = {"added": [], "changed": [], "kept": [], "left": []}
+    out: dict[str, list[Any]] = {"added": [], "changed": [], "kept": [], "left": []}
     for name, value in after.items():
         if before.get(name) == value:
             out["kept"].append([name, value])
@@ -102,9 +106,9 @@ def change(got: object, gave: object) -> dict[str, list]:
     return out
 
 
-def follow(steps: list[dict], sent: object) -> list[dict]:
+def follow(steps: list[Data], sent: object) -> list[Data]:
     """The values that travel furthest, and the names they have in each step."""
-    where: dict[str, dict[int, dict[str, list]]] = {}
+    where: dict[str, dict[int, dict[str, list[Any]]]] = {}
     for step in steps:
         for side in ("got", "gave"):
             for name, value in leaves(step.get(side)):

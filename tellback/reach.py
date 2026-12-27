@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from tellback.child.sitecustomize import FOLDER, ROOT, Watch
+from tellback.data import Data
 from tellback.record import send
 
 
@@ -37,13 +38,13 @@ class Reach:
         self.root, self.start = str(root), subprocess.Popen.__init__
         reach = self
 
-        def watched(self: object, *args: object, env: dict | None = None, **more: object) -> None:
+        def watched(self: object, *args: object, env: Data | None = None, **more: object) -> None:
             more["env"] = reach.added(os.environ if env is None else env)
             reach.start(self, *args, **more)
 
         subprocess.Popen.__init__ = watched
 
-    def added(self, env: dict) -> dict:
+    def added(self, env: Data) -> Data:
         """What a test gives a program that it starts, and what that program needs to be watched."""
         here = [str(Path(__file__).parent / "child"), *filter(None, [env.get("PYTHONPATH")])]
         return {**env, "PYTHONPATH": os.pathsep.join(here), ROOT: self.root, FOLDER: str(self.now)}
@@ -67,7 +68,7 @@ class Reach:
             send({"reached": self.told(self.report)})
             self.report = None
 
-    def told(self, report: object) -> dict:
+    def told(self, report: object) -> Data:
         """One test: how it ended, and what it ran here and in the programs it started."""
         here, others = self.watch, {}
         failed, opened = set(here.failed), set(here.opened)

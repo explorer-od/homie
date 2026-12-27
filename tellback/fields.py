@@ -7,6 +7,7 @@ questions. Each line ends with where it comes from.
 import re
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.reader import Reader, plain
 
 FIELDS = {
@@ -29,7 +30,7 @@ def words(text: str) -> str:
     return re.sub(r"\W+", " ", text.casefold()).strip()
 
 
-def line(text: str, number: int) -> dict:
+def line(text: str, number: int) -> Data:
     """One line of a field: what it says, where that comes from, and the tests that it names."""
     found = SOURCE.search(text)
     source = found[1] if found else ""
@@ -39,9 +40,9 @@ def line(text: str, number: int) -> dict:
             "tests": TEST.findall(says), "line": number}  # fmt: skip
 
 
-def read(text: str) -> dict:
+def read(text: str) -> Data:
     """A change file as data: its title, the request, and the lines of each field."""
-    out: dict = {"title": "", "request": "", "fields": {}, "examples": []}
+    out: Data = {"title": "", "request": "", "fields": {}, "examples": []}
     at = ""
     for number, row in enumerate(text.splitlines(), 1):
         if row.startswith("# "):
@@ -65,13 +66,13 @@ def read(text: str) -> dict:
 class Fields:
     """Holds one change file against the request, the rules, the code and the tests."""
 
-    def __init__(self, reader: Reader, rules: set[str], tests: list[dict]) -> None:
+    def __init__(self, reader: Reader, rules: set[str], tests: list[Data]) -> None:
         self.reader, self.rules = reader, rules
         self.tests = {t["id"].split("::")[1]: t["id"] for t in tests} | {
             t["id"]: t["id"] for t in tests
         }
 
-    def wrong(self, path: str, told: dict) -> list[str]:
+    def wrong(self, path: str, told: Data) -> list[str]:
         """Everything that doesn't hold, each with how to repair it."""
         out = []
         if not told["title"]:
@@ -93,7 +94,7 @@ class Fields:
                 for x in told["examples"] if not x["tests"]]  # fmt: skip
         return out
 
-    def source(self, one: dict, request: str) -> list[str]:
+    def source(self, one: Data, request: str) -> list[str]:
         """What is wrong with where one line comes from."""
         value = one["from"]
         out = [

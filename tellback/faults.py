@@ -14,7 +14,9 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import SimpleQueue
+from typing import Any
 
+from tellback.data import Data
 from tellback.places import FUNCTIONS
 
 LONGEST = 90
@@ -24,7 +26,7 @@ LONGEST = 90
 class Break(ast.NodeTransformer):
     """Changes one place in a file, and says in words what it did."""
 
-    def __init__(self, place: dict, instead: dict[str, str]) -> None:
+    def __init__(self, place: Data, instead: dict[str, str]) -> None:
         self.place, self.instead, self.did = place, instead, ""
 
     def visit(self, node: ast.AST) -> ast.AST | None:
@@ -91,7 +93,7 @@ class Break(ast.NodeTransformer):
         return None
 
 
-def broken(text: str, place: dict, instead: dict[str, str]) -> tuple[str, str]:
+def broken(text: str, place: Data, instead: dict[str, str]) -> tuple[str, str]:
     """The text of a file with one fault in it, and what the fault is."""
     change = Break(place, instead)
     tree = ast.fix_missing_locations(change.visit(ast.parse(text)))
@@ -119,7 +121,7 @@ class Faults:
         """Throw the copies away."""
         shutil.rmtree(self.folder, ignore_errors=True)
 
-    def one(self, file: str, place: dict, tests: list[str], instead: dict[str, str]) -> dict:
+    def one(self, file: str, place: Data, tests: list[str], instead: dict[str, str]) -> Data:
         """Plant one fault, and run the tests that were at this place, the quickest first."""
         copy = self.free.get()
         text = (copy / file).read_text(encoding="utf-8")
@@ -164,7 +166,7 @@ class Faults:
         named = [t for t in tests if any(x == t or x.startswith(f"{t} - ") for x in bad)]
         return next(iter(named or [x.split(" - ")[0] for x in bad]), "the project didn't start")
 
-    def all(self, work: list[tuple]) -> Iterator[tuple[int, dict]]:
+    def all(self, work: list[tuple[Any, ...]]) -> Iterator[tuple[int, Data]]:
         """Try many faults at the same time, and tell each result as it comes, in order."""
         with ThreadPoolExecutor(self.many) as pool:
             yield from enumerate(pool.map(lambda w: self.one(*w), work))

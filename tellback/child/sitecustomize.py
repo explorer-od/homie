@@ -5,6 +5,7 @@ that a test starts, because its folder is on PYTHONPATH then. It needs nothing e
 import os
 import sys
 from types import CodeType, FrameType
+from typing import Any
 
 TOOL = 3
 OWN = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/"  # noqa: PTH100, PTH120
@@ -30,7 +31,7 @@ def source(path: object, root: str) -> str:
     return "" if folder.startswith((".git", ".venv")) else f"{folder}/{file}".lstrip("/")
 
 
-def looks(event: str, args: tuple, root: str) -> str:
+def looks(event: str, args: tuple[Any, ...], root: str) -> str:
     """What of the project a program looks at now: a file it opens, or a folder it lists.
 
     Python itself lists folders to find modules. That doesn't count.
@@ -67,7 +68,7 @@ class Watch:
         self.asked: set[tuple[str, str]] = set()
         self.failed: set[tuple[str, str, str]] = set()
 
-    def opens(self, event: str, args: tuple) -> None:
+    def opens(self, event: str, args: tuple[Any, ...]) -> None:
         """A file is opened, or a folder is looked through. That is what a run depends on."""
         path = looks(event, args, self.root)
         if path and path not in self.opened:

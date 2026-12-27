@@ -29,8 +29,10 @@ import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 from types import FrameType
+from typing import Any
 
 from tellback.child.sitecustomize import is_test, looks
+from tellback.data import Data
 
 SECRET = re.compile(
     r"(token|secret|password|passphrase|apikey|privatekey|masterkey|keyhex|credentials?|cookie|"
@@ -39,13 +41,13 @@ SECRET = re.compile(
 """How the names of values end that nobody may see. Only their first letters are ever kept."""
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
 DEEPEST, LONGEST, BIG = 5, 600, 400
-SETTLE = 1.0  # seconds that a log may take to reach its file
+SETTLE, PAUSE = 1.0, 0.02  # seconds that a log may take to reach its file, and between looks
 MASK, SHORT = "[redacted]", 4  # a value this short is a number or a word, not a key
 MARK = "::tellback:: "
 OWN = f"{Path(__file__).resolve().parent}/"
 BEAT = 0.05
 """How often, in seconds, a running test says where it is."""
-INSIDE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("inside", default=None)
+INSIDE: contextvars.ContextVar[Data | None] = contextvars.ContextVar("inside", default=None)
 """The call that is running here. Python copies it into every task that a call starts."""
 
 
@@ -53,7 +55,7 @@ OUT = os.fdopen(os.dup(1), "w", encoding="utf-8")
 """The output as it was before pytest began to catch it, so that a running test can be followed."""
 
 
-def send(line: dict) -> None:
+def send(line: Data) -> None:
     """Write one line for the program that started this one."""
     OUT.write(f"\n{MARK}{json.dumps(line, ensure_ascii=False)}\n")
     OUT.flush()
@@ -71,22 +73,23 @@ class Recorder:
         self.log = self.settings().get("logs", {})
         self.logs: dict[str, None] = {}
         self.aside: list[str] = []
+        self.before, self.piece = 0, ""
         self.out, self.err = sys.stdout, sys.stderr
         for name, value in os.environ.items():
             self.learn(value, name, DEEPEST)
         self.clear()
 
-    def settings(self) -> dict:
+    def settings(self) -> Data:
         """What the project says about its log: the files, and the function that writes a line."""
         file = self.root / ".tellback/types.toml"
         return tomllib.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
 
     def clear(self) -> None:
         """Start with an empty recording."""
-        self.calls: list[dict] = []
-        self.proved: list[dict] = []
+        self.calls: list[Data] = []
+        self.proved: list[Data] = []
         self.order = 0
-        self.frames: dict[int, dict] = {}
+        self.frames: dict[int, Data] = {}
         self.begun = self.told = time.perf_counter()
 
     # ---- values as plain data
@@ -173,7 +176,7 @@ class Recorder:
 
     # ---- watching
 
-    def parent(self, frame: FrameType) -> dict | None:
+    def parent(self, frame: FrameType) -> Data | None:
         """The call that asked for this one: on the stack, or else the one that started the task."""
         back = frame.f_back
         while back:
@@ -235,7 +238,7 @@ class Recorder:
         self.on = True
         return self.follow(call, path)
 
-    def follow(self, call: dict, path: str) -> object:
+    def follow(self, call: Data, path: str) -> object:
         """Watch the lines of one call until it answers, fails or waits."""
         self.on = False
         checks, failed = self.checks(path), [None]
@@ -293,31 +296,47 @@ class Recorder:
             at = time.perf_counter() - self.begun
             now["log"].append({"at": at, "line": self.text(line.rstrip())})
 
-    def told_file(self) -> None:
-        """Read the program's own log file, and give each line to the call that handed it over.
+    def printed(self, text: str) -> None:
+        """What the program prints comes in pieces. A line is whole when it ends."""
+        *whole, self.piece = f"{self.piece}{text}".split("\n")
+        for line in whole:
+            self.logged(line)
 
-        Lines are only read, never made: a call whose line isn't in the file gets none.
+    def rows(self) -> list[str]:
+        """Every line in the program's own log files, and what it wrote to its error output."""
+        texts = [Path(f).read_text(encoding="utf-8") for f in self.logs if Path(f).is_file()]
+        return "".join(texts).splitlines() + [x.rstrip("\n") for x in self.aside]
+
+    def settle(self) -> int:
+        """Wait until the log of what came before this test is written, and count its lines."""
+        was = -1
+        while was != (now := len(self.rows())):
+            was = now
+            time.sleep(PAUSE if self.logs else 0)
+        return now
+
+    def written(self) -> None:
+        """Give each line of the program's log to the call that handed it over.
+
+        Lines are only read, never made: a call whose line isn't there gets none.
         """
         calls = [c for c in self.calls if c["fn"] == self.log.get("written_by")]
         until = time.monotonic() + SETTLE
-        while calls:
-            texts = [Path(f).read_text(encoding="utf-8") for f in self.logs if Path(f).is_file()]
-            rows = [r for r in "".join(texts).splitlines() if r.startswith("{")]
-            rows += self.aside
-            left, found = list(rows), {}
-            for call in reversed(calls):
-                name = next(iter(call["args"].values()), {}).get("event")
-                at = next((i for i in reversed(range(len(left))) if f'"{name}"' in left[i]), None)
+        found: dict[int, str] = {}
+        while calls and len(found) < len(calls) and time.monotonic() < until:
+            rows, found = self.rows()[self.before :], {}
+            for call in calls:
+                line = next(iter(call["args"].values()), {})
+                known = [f'"{v}"' for v in line.values() if isinstance(v, str) and v]
+                known.remove(f'"{line["$type"]}"')
+                at = next((i for i, r in enumerate(rows) if all(k in r for k in known)), None)
                 if at is not None:
-                    found[call["n"]] = left.pop(at)
-            if len(found) == len(calls) or time.monotonic() > until:
-                break
-            time.sleep(0.02)  # the program writes its log in a thread of its own
-        for call in calls:
-            if call["n"] in found:
-                call["log"].append({"at": call["at"], "line": self.text(found[call["n"]].strip())})
+                    found[call["n"]] = rows.pop(at)
+            time.sleep(PAUSE)  # the program writes its log in a thread of its own
+        for call in (c for c in calls if c["n"] in found):
+            call["log"].append({"at": call["at"], "line": self.text(found[call["n"]].strip())})
 
-    def left(self, event: str, args: tuple) -> None:
+    def left(self, event: str, args: tuple[Any, ...]) -> None:
         """A file is opened, or another program starts. What that does isn't seen here."""
         self.used.add(looks(event, args, self.start))
         if event == "open" and args and fnmatch(str(args[0]), self.log.get("files", "\0")):
@@ -331,14 +350,18 @@ class Recorder:
 
     # ---- pytest
 
+    def pytest_runtest_setup(self) -> None:
+        """Forget the log files of the test before."""
+        self.logs, self.aside = {}, []
+
     def pytest_runtest_call(self, item: object) -> None:
         """Begin to watch, right before the test itself starts."""
         self.clear()
+        self.before = self.settle()
         send({"started": item.nodeid})
         self.out, write = sys.stdout, sys.stdout.write
-        self.out.write = lambda text: (self.logged(text), write(text))[1]
+        self.out.write = lambda text: (self.printed(text), write(text))[1]
         self.err, aside = sys.stderr, sys.stderr.write
-        self.aside = []
         self.err.write = lambda text: (self.aside.append(text), aside(text))[1]
         self.on = True
         threading.settrace_all_threads(self.called)
@@ -356,7 +379,7 @@ class Recorder:
         self.on = False
         vars(self.out).pop("write", None)
         vars(self.err).pop("write", None)
-        self.told_file()
+        self.written()
         if report.when == "call" or report.outcome != "passed":
             said = [x for x in report.longreprtext.splitlines() if x.startswith("E  ")]
             why = self.text(said[0].removeprefix("E").strip()) if said else ""

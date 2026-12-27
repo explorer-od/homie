@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.record import MARK, Recorder
 from tellback.test_support import ROOT
 
@@ -37,7 +38,7 @@ def test_elsewhere():
 """
 
 
-def runs_of(module: str, folder: Path, *tests: str) -> dict[str, dict]:
+def runs_of(module: str, folder: Path, *tests: str) -> dict[str, Data]:
     """What a recorder sends for these tests, by the name of the test."""
     command = [sys.executable, "-m", f"tellback.{module}", ".", *tests]
     env = {**os.environ, "PYTHONPATH": str(ROOT)}

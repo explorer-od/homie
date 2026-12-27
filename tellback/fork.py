@@ -1,14 +1,17 @@
 """Finds the step at which one route leaves the first route of its scenario."""
 
 import re
+from typing import Any
+
+from tellback.data import Data
 
 
-def differs(a: dict, b: dict) -> bool:
+def differs(a: Data, b: Data) -> bool:
     """Whether two routes part here. The part that waits for all the others is left out."""
     if a["main"] and b["main"] and a["code"] == b["code"]:
         return False
 
-    def shape(step: dict) -> list:
+    def shape(step: Data) -> list[Any]:
         gave = step.get("gave")
         words = [v for v in (gave if isinstance(gave, list) else [gave]) if isinstance(v, bool)]
         plain = (
@@ -31,7 +34,7 @@ def differs(a: dict, b: dict) -> bool:
     return shape(a) != shape(b)
 
 
-def fork(routes: list[dict]) -> None:
+def fork(routes: list[Data]) -> None:
     """Note for each route which one it is compared with, and where the two part."""
     bases: dict[str, int] = {}
     for number, route in enumerate(routes):

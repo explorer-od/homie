@@ -14,7 +14,9 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
+from tellback.data import Data
 from tellback.faults import Faults
 from tellback.health import Health
 from tellback.measure import Measure
@@ -61,18 +63,18 @@ def version(root: Path) -> dict[str, object]:
 class Live:
     """One checkout: what its code says now, and what each scenario did when it last ran."""
 
-    def __init__(self, root: Path, tell: Callable[[str, dict], None], *, name: str = "") -> None:
+    def __init__(self, root: Path, tell: Callable[[str, Data], None], *, name: str = "") -> None:
         origin = git(root, "remote", "get-url", "origin").strip().removesuffix(".git")
         self.root, self.tell = root, tell
         self.name = name or origin.rsplit("/", 1)[-1] or root.name
         self.playing = threading.Lock()
-        self.prints: dict[tuple, str] = {}
+        self.prints: dict[tuple[Any, ...], str] = {}
         self.waiting: set[str] = set()
         self.unread = ""
         self.allowed = False
         cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "tellback"
         self.kept = cache / f"{hashlib.sha256(str(root).encode()).hexdigest()[:16]}-{FORMAT}.json"
-        self.runs: dict[str, dict] = (
+        self.runs: dict[str, Data] = (
             json.loads(self.kept.read_text(encoding="utf-8")) if self.kept.is_file() else {}
         )
         self.stamps, self.head = self.look(), self.commit()
@@ -88,7 +90,7 @@ class Live:
         files = set(self.story.scenarios())
         return [t["id"] for t in self.story.tests if t["id"].split("::")[0] in files]
 
-    def news(self) -> dict:
+    def news(self) -> Data:
         """Everything the page shows, from the code now and the last run of each test."""
         known = self.known()
         self.runs = {k: v for k, v in self.runs.items() if k.split("[")[0] in known}
@@ -120,11 +122,11 @@ class Live:
             self.prints[name, stamp] = hashlib.sha256(does(name, text)).hexdigest()
         return self.prints[name, stamp]
 
-    def old(self, run: dict) -> bool:
+    def old(self, run: Data) -> bool:
         """Whether something that this run used has changed since."""
         return run["print"] != self.print_of(run["used"])
 
-    def ends(self) -> dict[str, tuple]:
+    def ends(self) -> dict[str, tuple[Any, ...]]:
         """How each test ended, to see whether a change changed it."""
         told = self.story.tell(list(self.runs.values()))
         return {
@@ -180,7 +182,7 @@ class Live:
         """The ending of a test's file, which tells its language."""
         return Path(test.split("::", maxsplit=1)[0]).suffix or ".py"
 
-    def languages(self) -> dict[str, dict]:
+    def languages(self) -> dict[str, Data]:
         """What the project wrote down for each kind of file."""
         table = self.story.parts.table(".tellback/languages.toml")
         return {end: language for language in table.values() for end in language["files"]}
@@ -208,7 +210,7 @@ class Live:
                                      lambda says: self.tell("run", {"says": says}))  # fmt: skip
         return ""
 
-    def reach(self, tests: list[str]) -> list[dict]:
+    def reach(self, tests: list[str]) -> list[Data]:
         """Where these tests go. Nothing of it is kept."""
         kept, self.measure = self.measure, Measure(self.kept.with_suffix(".once"), self.print_of)
         with self.playing:
@@ -217,7 +219,7 @@ class Live:
             runs, self.measure = self.measure.all["runs"], kept
         return runs
 
-    def probe(self, places: list[dict]) -> None:
+    def probe(self, places: list[Data]) -> None:
         """Break each of these places in a copy, and note for it which test noticed."""
         work = [p for p in places if p["tests"]]
         faults = Faults(self.root, self.story.reader.files, lambda t: self.command("test", t))
@@ -296,7 +298,7 @@ class Live:
             if t["id"] == test.split("[", maxsplit=1)[0]
         )
 
-    def keep(self, run: dict) -> None:
+    def keep(self, run: Data) -> None:
         """Keep one finished run, with a fingerprint of the code it ran."""
         self.fresh[run["test"]] = {
             **run,
@@ -307,7 +309,7 @@ class Live:
         }
 
     @staticmethod
-    def inputs(run: dict) -> list[str]:
+    def inputs(run: Data) -> list[str]:
         """Everything that a run depends on: what it opened, and settings that aren't there yet."""
         file = Path(run["test"].split("::")[0])
         maybe = [str(folder / "conftest.py") for folder in file.parents]

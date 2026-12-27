@@ -3,7 +3,7 @@
 import json
 import re
 
-from tellback.data import held, leaves
+from tellback.data import Data, held, leaves
 
 LINE, CARD = 60, 3
 LABEL = re.compile(r"^(Scenario|Order|Title|Kind): *(.+)$", re.MULTILINE)
@@ -60,7 +60,7 @@ def say(value: object) -> str:
 class Words:
     """Says values the way .tellback/types.toml tells it to."""
 
-    def __init__(self, types: dict, contracts: dict[str, dict]) -> None:
+    def __init__(self, types: Data, contracts: dict[str, Data]) -> None:
         self.says = types.get("says", {})
         self.contracts = contracts
 
@@ -92,7 +92,7 @@ class Words:
         """A sentence of the project with its names in braces filled in."""
         return re.sub(r"\{(\w+)\}", lambda m: say(find(value, m[1])), pattern).strip()
 
-    def main(self, call: dict) -> object:
+    def main(self, call: Data) -> object:
         """What a call is about: its last value of a known kind, or else all that it got."""
         given = [opened(v) for v in call["args"].values()]
         known = [
@@ -101,6 +101,15 @@ class Words:
             if isinstance(v, dict) and (self.contract(v) or v.get("$type") in self.says)
         ]
         return known[-1] if known else call["args"]
+
+    def told(self, value: object) -> str:
+        """The project's own message inside a value, in one line, or else its plain values."""
+        found = self.inside(value)
+        if said := self.short(found):
+            return said
+        plain = opened(found)
+        rows = plain.items() if isinstance(plain, dict) else ()
+        return ", ".join(f"{k} {self.short(v)}" for k, v in rows if k != "$type")
 
     def inside(self, value: object) -> object:
         """The project's own message inside a value, or the value itself."""
@@ -112,7 +121,7 @@ class Words:
             todo += one.values() if isinstance(one, dict) else one if isinstance(one, list) else []
         return value
 
-    def brief(self, call: dict) -> str:
+    def brief(self, call: Data) -> str:
         """What is carried in, in one line: as [says] has it for the function, or for its value."""
         name = call["fn"].split(".")[-1]
         if name in self.says:
@@ -120,18 +129,18 @@ class Words:
         main = self.main(call)
         return self.short(main) if main is not call["args"] else ""
 
-    def contract(self, value: object) -> dict | None:
+    def contract(self, value: object) -> Data | None:
         """The message format of a value, if it has one. Another class may have the same name."""
         if not isinstance(value, dict) or set(value) <= {"$type"}:
             return None
         same = (c for c in self.contracts.values() if c["format"] == value.get("format"))
         return next(same, self.contracts.get(str(value.get("$type"))))
 
-    def messages(self, sent: list[dict]) -> list[object]:
+    def messages(self, sent: list[Data]) -> list[object]:
         """What went in with a format of its own, or everything if nothing has one."""
         return [v for x in sent for v in x.values() if self.contract(v)] or list(sent)
 
-    def parcel(self, main: object, name: str = "") -> dict:
+    def parcel(self, main: object, name: str = "") -> Data:
         """What is carried, as a card: its kind, its format if it has one, and its main fields."""
         main = opened(main)
         if isinstance(main, list):

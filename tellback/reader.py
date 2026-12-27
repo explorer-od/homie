@@ -8,6 +8,7 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.values import labels as told
 
 HEADERS = ("SPEC.md", "README.md")
@@ -109,7 +110,7 @@ class Reader:
         name = posixpath.basename(path)
         return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
-    def rules(self) -> list[dict]:
+    def rules(self) -> list[Data]:
         """Rows of any table whose first column is called Rule, in a part's own document."""
         out = []
         for folder in sorted(self.folders):
@@ -124,7 +125,7 @@ class Reader:
                     out.append({**row, "file": path, "line": number, "tests": 0})
         return out
 
-    def tests(self, rules: list[dict]) -> list[dict]:
+    def tests(self, rules: list[Data]) -> list[Data]:
         """Every test, with the rule that its name begins with. It counts itself at that rule."""
         known, out = {plain(r["id"]): r for r in rules}, []
         for path in filter(self.is_test, self.trees):
@@ -150,7 +151,7 @@ class Reader:
             return {}
         return {k: v for k, v in was.items() if v != labels.get(k)}
 
-    def contracts(self) -> list[dict]:
+    def contracts(self) -> list[Data]:
         """Message formats written as JSON Schema, with what each field means."""
         out = []
         for path in (f for f in self.files if f.endswith(".schema.json")):
@@ -169,7 +170,7 @@ class Reader:
             )
         return out
 
-    def types(self) -> dict[str, dict]:
+    def types(self) -> dict[str, Data]:
         """Every class in the code, by name, with the fields that it declares."""
         out = {}
         for path, tree in self.trees.items():

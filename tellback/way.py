@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 
+from tellback.data import Data
 from tellback.parts import Parts
 
 SMALL = 4
@@ -14,9 +15,9 @@ class Way:
     def __init__(self, parts: Parts) -> None:
         self.parts, self.types = parts, parts.types
 
-    def visits(self, calls: list[dict]) -> list[dict]:
+    def visits(self, calls: list[Data]) -> list[Data]:
         """Calls that stay inside one station are one visit."""
-        at: dict[int, dict] = {}
+        at: dict[int, Data] = {}
         roots = []
         for call in calls:
             place = self.parts.station(call["file"])
@@ -30,7 +31,7 @@ class Way:
             (above["inside"] if above else roots).append(visit)
         return roots
 
-    def keeps(self, visit: dict) -> str:
+    def keeps(self, visit: Data) -> str:
         """Whether this visit itself saves or sends something."""
         for what in ("saves", "sends"):
             kind = self.types.get(what, {})
@@ -41,7 +42,7 @@ class Way:
                 return what
         return ""
 
-    def matters(self, visit: dict) -> bool:
+    def matters(self, visit: Data) -> bool:
         """It saves, sends or breaks something, so it is never folded away."""
         return (
             bool(self.keeps(visit))
@@ -49,13 +50,13 @@ class Way:
             or any(map(self.matters, visit["inside"]))
         )
 
-    def small(self, visit: dict) -> bool:
+    def small(self, visit: Data) -> bool:
         """Whether a visit did so little that it is only a helper."""
         return len({n for c in visit["calls"] for n in c["ran"]}) <= SMALL and not self.matters(
             visit
         )
 
-    def through(self, visits: list[dict], keeper: dict) -> Iterator[dict]:
+    def through(self, visits: list[Data], keeper: Data) -> Iterator[Data]:
         """These visits. Where the keeper does nothing but hand a question on, what it asked."""
         for visit in visits:
             on = [x for x in visit["inside"] if not self.small(x)]
@@ -64,13 +65,13 @@ class Way:
             else:
                 yield visit
 
-    def requests(self, roots: list[dict], holds: Callable[[object], bool]) -> list[dict]:
+    def requests(self, roots: list[Data], holds: Callable[[object], bool]) -> list[Data]:
         """The calls of the test that bring a message in. Without one: what goes through most."""
         came = [r for r in roots
                 if any(holds(c["args"]) for v in self.all(r) for c in v["calls"])]  # fmt: skip
         return came or [max(roots, key=lambda r: len({v["station"] for v in self.all(r)}))]
 
-    def steps(self, roots: list[dict], requests: list[dict]) -> list[dict]:
+    def steps(self, roots: list[Data], requests: list[Data]) -> list[Data]:
         """The visits that are steps: what is asked by the part that asks most others."""
         above, keepers = set(), []
         for request in requests:
@@ -82,9 +83,9 @@ class Way:
                 above.add(id(at))
                 at = at["by"]
         keeper = keepers[-1]
-        out: list[dict] = []
+        out: list[Data] = []
 
-        def walk(visit: dict, depth: int, root: int, by: dict | None = None) -> None:
+        def walk(visit: Data, depth: int, root: int, by: Data | None = None) -> None:
             main = id(visit) in above
             step = {
                 "visit": visit,
@@ -115,7 +116,7 @@ class Way:
             walk(root["inside"][0] if only else root, 0, number)
         return out
 
-    def all(self, visit: dict) -> Iterator[dict]:
+    def all(self, visit: Data) -> Iterator[Data]:
         """A visit and everything inside it."""
         yield visit
         for inner in visit["inside"]:

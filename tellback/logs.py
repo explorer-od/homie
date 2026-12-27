@@ -2,7 +2,7 @@
 
 import re
 
-from tellback.data import SHORT, leaves
+from tellback.data import SHORT, Data, leaves
 from tellback.parts import Parts
 
 
@@ -20,12 +20,12 @@ class Logs:
         self.parts, self.types, self.stations = parts, parts.types, parts.stations
         self.warnings: list[str] = []
 
-    def own(self, call: dict) -> bool:
+    def own(self, call: Data) -> bool:
         """Whether this is the log at work, writing its lines in a thread of its own."""
         name = self.types.get("logs", {}).get("written_by", "").split(".")[0]
         return bool(name) and call["fn"].split(".")[0] == name
 
-    def lines(self, calls: list[dict], steps: list[dict]) -> list[dict]:
+    def lines(self, calls: list[Data], steps: list[Data]) -> list[Data]:
         """The lines that the program itself wrote to its log, and the step that wrote each."""
         where = {n: x["n"] for x in steps for n in x["calls"]}
         above = {c["n"]: c["parent"] for c in calls}
@@ -40,7 +40,7 @@ class Logs:
         return sorted(out, key=lambda x: x["at"])
 
     @staticmethod
-    def chain(call: int | None, above: dict, where: dict) -> list[int]:
+    def chain(call: int | None, above: Data, where: Data) -> list[int]:
         """The steps that a call is part of, from its own up to the first."""
         out = []
         while call is not None:
@@ -48,7 +48,7 @@ class Logs:
             call = above.get(call)
         return out
 
-    def watched(self, title: str, steps: list[dict], log: list[dict]) -> None:
+    def watched(self, title: str, steps: list[Data], log: list[Data]) -> None:
         """Mark each save and failure that no log line tells of, and private words in the log."""
         rules = self.types.get("logs", {})
         by_no = {x["n"]: x for x in steps}

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tellback.data import Data
 from tellback.live import Live
 from tellback.page import page
 from tellback.serve import ADDRESS, Server
@@ -20,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_each_route_shows_its_own_values(shop: Path) -> None:
     many, two = routes(played(shop))
-    assert (two["starts"], two["ends"]) == ("Orders 2 cups", "Pays 4")
-    assert (many["starts"], many["ends"]) == ("Orders 9 cups", "Pays 0")
+    assert (two["starts"], two["ends"]) == ("cups 2", "status done, total 4")
+    assert (many["starts"], many["ends"]) == ("cups 9", "status failed, total 0")
 
 
 def test_a_run_is_old_as_soon_as_a_file_that_it_opened_changes(shop: Path) -> None:
@@ -49,7 +50,7 @@ def test_what_a_run_did_not_use_leaves_it_as_it_was(shop: Path) -> None:
 
 
 def test_a_change_while_the_tests_run_throws_their_results_away(shop: Path) -> None:
-    def meddle(kind: str, _: dict) -> None:
+    def meddle(kind: str, _: Data) -> None:
         if kind == "run":
             (shop / "prices.json").write_text('{"tea": 7}', "utf-8")
 
@@ -74,7 +75,7 @@ def test_a_failed_test_fails_the_check_and_is_what_the_page_opens_on(shop: Path)
     done = tellback("export", str(shop.parent / "page.html"), at=shop)
     assert done.returncode == 1
     told = body((shop.parent / "page.html").read_text("utf-8"))
-    assert [f["kind"] for f in told["findings"]] == ["failed", "pretend"]
+    assert [f["kind"] for f in told["findings"]] == ["failed"]
 
 
 def test_an_answer_that_does_not_fit_what_is_there_is_found(shop: Path) -> None:
@@ -84,7 +85,6 @@ def test_an_answer_that_does_not_fit_what_is_there_is_found(shop: Path) -> None:
         "    if cups > MAX_CUPS:\n        keep(cups)\n",
     )
     change(shop / "test_shop.py", "assert sold() == []", "assert sold() == [9]")
-    change(shop / ".tellback/types.toml", "[saves]", "[settings.x]\n[saves]")
     assert [f["says"] for f in played(shop).news()["findings"]] == [
         "It says that nothing was kept, but “9” is there."
     ]
@@ -134,7 +134,7 @@ def test_somebodys_own_words_go_through_the_real_code(shop: Path) -> None:
     live = Live(shop, quiet)
     [test] = [t for t in live.known() if live.story.typed(t)]
     assert live.play([test], "tea") == ""
-    assert routes(live)[0]["starts"] == "Orders 3 cups"
+    assert routes(live)[0]["starts"] == "cups 3"
 
 
 # ---- how well the parts are thought through
@@ -224,7 +224,7 @@ def test_only_the_page_on_this_computer_can_run_something(shop: Path) -> None:
 def test_a_page_that_holds_a_key_is_not_saved(shop: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     told = body(page(shop, played(shop).news())[0])
     assert leaks(told) == []
-    [step] = [x for x in told["scenarios"][0]["routes"][1]["steps"] if x["fn"] == "keep"]
+    step = told["scenarios"][0]["routes"][1]["steps"][0]
     step["got"] = {"access_token": "canary-in-a-token"}
     assert leaks(told) == ["The page holds what looks like a key: access_token"]
     step["got"] = {"tea": "canary-in-a-setting"}
@@ -232,13 +232,19 @@ def test_a_page_that_holds_a_key_is_not_saved(shop: Path, monkeypatch: pytest.Mo
     assert leaks(told) == ["The page holds what looks like a key: SHOP_API_KEY"]
 
 
-def test_words_kept_out_of_the_code_are_held_to_it(shop: Path) -> None:
-    (shop / ".tellback/says.toml").write_text(
-        '["shop.py"]\nkeep = "Remember it."\n"sell if cups > MAX_CUPS" = "We only have five."\n'
-        '"sell if cups > 3" = "Old."\n',
-        "utf-8",
-    )
-    told = played(shop).news()
-    assert told["code"]["shop.py#keep"]["says"] == "Remember it."
-    assert told["code"]["shop.py#sell"]["checks"][0]["why"] == "We only have five."
-    assert any("cups > 3” isn't in shop.py any more" in x for x in told["problems"])
+def test_nothing_may_take_the_place_of_something_real(shop: Path) -> None:
+    change(shop / "test_shop.py", "def test_two():", "def test_two(monkeypatch):")
+    assert played(shop).news()["problems"] == [
+        (
+            "test_shop.py:18: “monkeypatch” takes the place of something real. "
+            "Play the scenario without it, or leave it out"
+        )
+    ]
+
+
+def test_the_log_is_what_the_program_wrote_and_nothing_else(shop: Path) -> None:
+    assert [r["log"] for r in routes(played(shop))] == [[], []]
+    change(shop / "shop.py", "    keep(cups)\n", "    print('sold', cups)\n    keep(cups)\n")
+    many, two = routes(played(shop))
+    assert many["log"] == []
+    assert [x["what"] for x in two["log"]] == ["sold 2"]

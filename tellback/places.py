@@ -7,6 +7,7 @@ import ast
 import re
 from collections.abc import Iterator
 
+from tellback.data import Data
 from tellback.sentences import holds
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -51,7 +52,7 @@ def settings(tree: ast.AST) -> Iterator[tuple[str, object]]:
 class Places(ast.NodeVisitor):
     """The places in one file."""
 
-    def __init__(self, tree: ast.AST, asks: dict[str, dict]) -> None:
+    def __init__(self, tree: ast.AST, asks: dict[str, Data]) -> None:
         self.asks, self.found, self.path = asks, {}, []
         self.guards: list[ast.If] = []
         self.known = dict(settings(tree))
@@ -153,12 +154,12 @@ class Places(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def places(tree: ast.AST, asks: dict[str, dict]) -> list[dict]:
+def places(tree: ast.AST, asks: dict[str, Data]) -> list[Data]:
     """Every place in one file, in the order of its lines."""
     return sorted(Places(tree, asks).found.values(), key=lambda x: (x["line"], x["kind"]))
 
 
-def passed(tree: ast.AST, fn: str, error: str, asks: dict[str, dict]) -> dict | None:
+def passed(tree: ast.AST, fn: str, error: str, asks: dict[str, Data]) -> Data | None:
     """A function that a test saw handing an error on to whoever asked it."""
     about = [q for q, a in asks.items() if a.get("passes") and match(a.get("errors", []), {error})]
     at = tree

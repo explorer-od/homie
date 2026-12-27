@@ -10,6 +10,7 @@ import os
 import re
 from collections.abc import Iterator
 
+from tellback.data import Data
 from tellback.pack import unpack
 
 CUT = "…"
@@ -41,7 +42,7 @@ def leaves(value: object, name: str = "") -> Iterator[tuple[str, object]]:
 class Seen:
     """Everything that was seen in one run, and the project's own words around values."""
 
-    def __init__(self, run: dict, types: dict) -> None:
+    def __init__(self, run: Data, types: Data) -> None:
         kept = ("args", "result", "raised", "saw", "was", "now", "log")
         found = list(leaves([[c.get(k) for k in kept] for c in run["calls"]]))
         found += leaves(run["proved"])
@@ -76,13 +77,13 @@ class Seen:
         return all(p in self.whole for p in parts)
 
 
-def body(text: str) -> dict:
+def body(text: str) -> Data:
     """What a finished page holds."""
     found = DATA.search(text)
     return dict(unpack(json.loads(found[1]))) if found else {}
 
 
-def shown(route: dict) -> Iterator[tuple[str, object, bool]]:
+def shown(route: Data) -> Iterator[tuple[str, object, bool]]:
     """Every value that a route shows: where, what, and whether it is a sentence."""
     for step in route["steps"]:
         for call in [step, *step["inner"], *step["asked"]]:
@@ -101,7 +102,7 @@ def shown(route: dict) -> Iterator[tuple[str, object, bool]]:
     yield from (("answer", route[k], True) for k in ("who", "starts", "ends"))
 
 
-def made_up(told: dict, runs: dict[str, dict], types: dict) -> list[str]:
+def made_up(told: Data, runs: dict[str, Data], types: Data) -> list[str]:
     """Each value of a page that its own run never saw."""
     out = []
     for route in (r for s in told["scenarios"] for r in s["routes"]):
@@ -116,7 +117,7 @@ def made_up(told: dict, runs: dict[str, dict], types: dict) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def leaks(told: dict) -> list[str]:
+def leaks(told: Data) -> list[str]:
     """What looks like a key on the page. A copy that holds one isn't saved."""
     told = {k: v for k, v in told.items() if k not in {"contracts", "types", "code", "health"}}
     text = json.dumps(told, ensure_ascii=False)

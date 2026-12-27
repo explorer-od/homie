@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from tellback.data import Data
 from tellback.faults import Faults
 from tellback.health import Health
 
@@ -17,7 +18,7 @@ class Measure:
 
     def __init__(self, kept: Path, print_of: Callable[[list[str]], str]) -> None:
         self.kept, self.print_of = kept, print_of
-        self.all: dict = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
+        self.all: Data = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
         self.prints: dict[str, str] = {}
 
     def save(self) -> None:
@@ -32,7 +33,7 @@ class Measure:
         self.all = {"when": time.strftime("%d %b, %H:%M"), **version, "runs": [],
                     "faults": self.all.get("faults", {}), "prints": {}}  # fmt: skip
 
-    def add(self, run: dict) -> None:
+    def add(self, run: Data) -> None:
         """Keep what one test ran."""
         self.all["runs"].append(run)
         for file in self.files(run):
@@ -44,11 +45,11 @@ class Measure:
         self.save()
 
     @staticmethod
-    def files(run: dict) -> set[str]:
+    def files(run: Data) -> set[str]:
         """Every file of the project that a test used, with its own."""
         return {run["test"].split("::")[0], *run["used"], *run["ran"], *run["elsewhere"]}
 
-    def true(self) -> dict:
+    def true(self) -> Data:
         """What still holds: runs and faults whose files are the same as they were."""
         if not self.all:
             return {}
@@ -63,7 +64,7 @@ class Measure:
         gone = sorted({r["test"] for r in self.all["runs"]} - {r["test"] for r in runs})
         return {**self.all, "runs": runs, "faults": faults, "gone": gone}
 
-    def wanted(self, told: dict, parts: list[str]) -> Iterator[dict]:
+    def wanted(self, told: Data, parts: list[str]) -> Iterator[Data]:
         """The places of these parts that no fault has been put into yet, where a test comes by."""
         seen = set()
         for part in parts:
@@ -72,7 +73,7 @@ class Measure:
                     seen.add(one["id"])
                     yield one
 
-    def fault(self, place: dict, found: dict, tests: list[str], prints: dict[str, str]) -> None:
+    def fault(self, place: Data, found: Data, tests: list[str], prints: dict[str, str]) -> None:
         """Keep what came of one fault, with the code and the tests that it rests on."""
         rests = [found["by"]] if "::" in found["by"] else tests
         files = {place["file"], *(t.split("::")[0] for t in rests)}

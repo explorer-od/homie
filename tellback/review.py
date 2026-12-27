@@ -11,7 +11,9 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
+from tellback.data import Data
 from tellback.fields import Fields, read
 from tellback.health import Health
 from tellback.live import Live
@@ -32,13 +34,13 @@ def copy(root: Path, commit: str, into: Path) -> Path:
     return into
 
 
-def shape(log: list[dict]) -> Counter:
+def shape(log: list[Data]) -> Counter:
     """The lines of the program's own log, without what differs from run to run."""
     lines = (x["what"] for x in log)
     return Counter(VARIES.sub("…", x) for x in lines)
 
 
-def lines(change: dict | None) -> list[dict]:
+def lines(change: Data | None) -> list[Data]:
     """Every line of a change file, whatever field it is in."""
     return [x for r in change["fields"].values() for x in r] + change["examples"] if change else []
 
@@ -49,7 +51,7 @@ def worst(results: Iterable[str]) -> str:
     return next((r for r in ("failed", "skipped", "passed") if r in seen), "")
 
 
-def routes(news: dict) -> dict[str, dict]:
+def routes(news: Data) -> dict[str, Data]:
     """Every route of a set of runs, by its test."""
     typed = {k for k, v in news["kinds"].items() if v.get("typed")}
     return {
@@ -59,14 +61,14 @@ def routes(news: dict) -> dict[str, dict]:
     }
 
 
-def sign(route: dict) -> str:
+def sign(route: Data) -> str:
     """What a route did, without what differs from run to run by nature."""
     codes = [x["code"] for x in route["steps"]]
     log = sorted(shape(route.get("log", [])).elements())
     return repr((route.get("ends"), route["result"], bool(route.get("differs")), codes, log))
 
 
-def told(route: dict | None) -> dict:
+def told(route: Data | None) -> Data:
     """The few things about a route that a person compares."""
     if route is None:
         return {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
@@ -75,7 +77,7 @@ def told(route: dict | None) -> dict:
             "there": ", ".join(there)}  # fmt: skip
 
 
-def way(old: dict | None, new: dict) -> dict:
+def way(old: Data | None, new: Data) -> Data:
     """One route before and now, and what is different about it."""
     both = bool(old and old["steps"])
     a, b = (shape(r["log"]) if both else Counter() for r in (old or new, new))
@@ -109,7 +111,7 @@ class Review:
         """Throw the copies away."""
         shutil.rmtree(self.folder, ignore_errors=True)
 
-    def changed(self) -> list[dict]:
+    def changed(self) -> list[Data]:
         """Each changed file: how much, and of which kind."""
         rows = git(self.new, "diff", "--numstat", "-M", "-z", self.base).split("\0")
         out, at = [], 0
@@ -148,13 +150,13 @@ class Review:
     def live(self, root: Path, name: str) -> Live:
         """One version, which says what it is doing."""
 
-        def follow(kind: str, news: dict) -> None:
+        def follow(kind: str, news: Data) -> None:
             if kind == "run" and "station" not in news:
                 self.say(f"{name}: {news['says']}")
 
         return Live(root, follow, name=self.root.name)
 
-    def tell(self) -> tuple[Live, dict]:
+    def tell(self) -> tuple[Live, Data]:
         """Everything about the change, as plain data for the page."""
         files = self.changed()
         own = Story(self.new)
@@ -196,7 +198,7 @@ class Review:
 
     # ---- the same tests on both versions
 
-    def ways(self, then: Live, now: Live) -> list[dict]:
+    def ways(self, then: Live, now: Live) -> list[Data]:
         """Each route, before and now. What differs is played again, in case it always does."""
         old, new = routes(then.news()), routes(now.news())
         ways = [way(old.get(t), r) for t, r in new.items() if r["steps"] and not r["typed"]]
@@ -222,7 +224,7 @@ class Review:
     # ---- what the change touches, and what was asked
 
     @staticmethod
-    def parts(live: Live, files: list[dict]) -> list[dict]:
+    def parts(live: Live, files: list[Data]) -> list[Data]:
         """The parts that the changed files belong to, the most changed first."""
         story, out = live.story, {}
         for one in files:
@@ -237,7 +239,7 @@ class Review:
             part["files"].append(file)
         return sorted(out.values(), key=lambda p: (-p["code"], -p["tests"], p["id"]))
 
-    def change(self, live: Live, paths: list[str]) -> dict | None:
+    def change(self, live: Live, paths: list[str]) -> Data | None:
         """The six fields of this change, held against the request, the code and the tests."""
         pattern = live.story.types.get("changes", {}).get("files", "")
         found = [p for p in paths if pattern and fnmatch.fnmatch(p, pattern)]
@@ -253,21 +255,23 @@ class Review:
         return {**told, "file": found[0], "wrong": wrong}
 
     @staticmethod
-    def found(live: Live, paths: list[str], runs: list[dict]) -> dict[tuple, dict]:
+    def found(live: Live, paths: list[str], runs: list[Data]) -> dict[tuple[Any, ...], Data]:
         """The places in these files that deal with a question, by what they do."""
-        out: dict[tuple, dict] = {}
+        out: dict[tuple[Any, ...], Data] = {}
         for part, places in Health(live.story.parts).places(runs).items():
             for p in (p for p in places if p["file"] in paths):
                 out.setdefault((p["file"], p["fn"], p["says"]), {**p, "part": part, "fault": None})
         return out
 
-    def places(self, then: Live, now: Live, paths: list[str]) -> tuple[set[tuple], list[dict]]:
+    def places(
+        self, then: Live, now: Live, paths: list[str]
+    ) -> tuple[set[tuple[Any, ...]], list[Data]]:
         """The places that are new, and those that are gone."""
         old, new = self.found(then, paths, []), self.found(now, paths, [])
         gone = [{"is": "gone", **{k: old[x][k] for k in SHOWN}} for x in old.keys() - new.keys()]
         return new.keys() - old.keys(), gone
 
-    def probed(self, now: Live, fresh: set[tuple], runs: list[dict]) -> list[dict]:
+    def probed(self, now: Live, fresh: set[tuple[Any, ...]], runs: list[Data]) -> list[Data]:
         """Break each new place on purpose, and see whether a test notices."""
         if not fresh:
             return []
@@ -278,7 +282,7 @@ class Review:
         return [{"is": "new", **{k: r[k] for k in SHOWN}} for r in rows]
 
     @staticmethod
-    def look(whole: dict, live: Live) -> list[dict]:
+    def look(whole: Data, live: Live) -> list[Data]:
         """What a person should look at first, the most serious on top."""
         change, ways = whole["change"], whole["ways"]
         bad = [

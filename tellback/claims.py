@@ -2,17 +2,17 @@
 
 from collections.abc import Iterator
 
-from tellback.data import SHORT, leaves
+from tellback.data import SHORT, Data, leaves
 from tellback.values import find
 
 
 class Claims:
     """What .tellback/types.toml says about answers and changes, held against a run."""
 
-    def __init__(self, types: dict) -> None:
+    def __init__(self, types: Data) -> None:
         self.types, self.claims = types, types.get("claims", {})
 
-    def differs(self, answer: dict, steps: list[dict], looks: list[dict]) -> str:
+    def differs(self, answer: Data, steps: list[Data], looks: list[Data]) -> str:
         """Where the answer says one thing, and what the test found afterwards another."""
         by = self.claims.get("made_by", [])
         calls = [c for x in steps for c in (x, *x["inner"])]
@@ -30,7 +30,7 @@ class Claims:
             return f"It says that it is done, but “{value}” is {'still' if gone else 'not'} there."
         return ""
 
-    def borrowed(self, file: str, doc: dict[str, str], routes: list[dict]) -> Iterator[str]:
+    def borrowed(self, file: str, doc: dict[str, str], routes: list[Data]) -> Iterator[str]:
         """A person's words that hold a value from a run. They would stay when the run changes."""
         names = self.types.get("logs", {}).get("private", [])
         seen = [r["sent"] + [x["got"] for x in r["steps"]] for r in routes]
@@ -44,7 +44,7 @@ class Claims:
                     "Name the field in braces instead"
                 )
 
-    def findings(self, scenarios: list[dict]) -> Iterator[dict]:
+    def findings(self, scenarios: list[Data]) -> Iterator[Data]:
         """What a person should look at first."""
         for number, one in enumerate(scenarios):
             now = [(i, r) for i, r in enumerate(one["routes"]) if not r["old"]]

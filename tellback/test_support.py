@@ -4,7 +4,9 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
+from tellback.data import Data
 from tellback.live import Live
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,10 +68,6 @@ def sold():
 """Somebody buys tea.
 
 Scenario: tea
-Who: a guest
-Where: .
-Starts: Orders {cups} cups
-Wish: drink something warm
 """
 from shop import SOLD, sell, sold
 
@@ -78,7 +76,6 @@ def test_too_many():
     """More than the pot holds.
 
     Kind: breaks
-    Ends: Pays {total}
     """
     SOLD.clear()
     assert sell(9)["status"] == "failed"
@@ -89,7 +86,6 @@ def test_two():
     """Two cups.
 
     Kind: works
-    Ends: Pays {total}
     """
     SOLD.clear()
     assert sell(2)["total"] == 4
@@ -108,11 +104,11 @@ def change(file: Path, was: str, now: str) -> None:
     file.write_text(text.replace(was, now), "utf-8")
 
 
-def routes(live: Live) -> list[dict]:
+def routes(live: Live) -> list[Data]:
     return live.news()["scenarios"][0]["routes"]
 
 
-def played(root: Path, tell: Callable = quiet) -> Live:
+def played(root: Path, tell: Callable[..., Any] = quiet) -> Live:
     live = Live(root, tell)
     assert live.play(live.known()) == ""
     return live
