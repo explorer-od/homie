@@ -194,7 +194,7 @@ def test_run1_a_yes_that_comes_while_the_engine_is_working_is_not_lost() -> None
 
 
 def test_run2_a_job_at_its_own_limit_gets_no_more_bursts() -> None:
-    config = replace(JobConfig(approval_ttl_s=TTL), job_cost=1, price_in_per_million=1_000_000)
+    config = replace(JobConfig(approval_ttl_s=TTL), job_cost=2, price_in_per_million=1_000_000)
     engine = PricedEngine()
     engine.script = [[(FIND, "soap")], "More."]
     world = World(config, engine=engine)
