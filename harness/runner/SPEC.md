@@ -40,7 +40,7 @@ A resent request reports how it ended. A burst's share is saved on the job too. 
 ## Boundaries
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/gate](../gate/SPEC.md)
-- **Used by:** [harness/app](../app/SPEC.md)
+- **Used by:** [harness/app](../app/SPEC.md), [docs/walkthrough](../../docs/walkthrough/SPEC.md)
 - **What others see:** run(decision, ability, input) → result; Jobs: start, answer, pending, undo
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.

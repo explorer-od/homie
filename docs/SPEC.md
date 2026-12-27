@@ -13,6 +13,7 @@ The handbook for people, and the record of decisions.
 
 - The HTML handbook you already have
 - How we work
+- The interactive [walkthrough](walkthrough/SPEC.md) of the code
 - Decisions, their register and reasons
 - Shared vocabulary and terminology changes
 

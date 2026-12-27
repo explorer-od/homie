@@ -25,7 +25,7 @@ The rules of [harness](../SPEC.md) apply here too.
 ## Boundaries
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md)
-- **Used by:** [harness/app](../app/SPEC.md)
+- **Used by:** [harness/app](../app/SPEC.md), [docs/walkthrough](../../docs/walkthrough/SPEC.md)
 - **What others see:** Each one implements a port.
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.

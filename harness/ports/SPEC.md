@@ -25,7 +25,7 @@ The rules of [harness](../SPEC.md) apply here too.
 ## Boundaries
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md)
-- **Used by:** [harness/records](../records/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/gate](../gate/SPEC.md), [harness/runner](../runner/SPEC.md), [harness/planner](../planner/SPEC.md), [harness/clock](../clock/SPEC.md), [harness/delivery](../delivery/SPEC.md), [harness/front_door](../front_door/SPEC.md), [harness/adapters](../adapters/SPEC.md), [harness/app](../app/SPEC.md)
+- **Used by:** [harness/records](../records/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/gate](../gate/SPEC.md), [harness/runner](../runner/SPEC.md), [harness/planner](../planner/SPEC.md), [harness/clock](../clock/SPEC.md), [harness/delivery](../delivery/SPEC.md), [harness/front_door](../front_door/SPEC.md), [harness/adapters](../adapters/SPEC.md), [harness/app](../app/SPEC.md), [docs/walkthrough](../../docs/walkthrough/SPEC.md)
 - **What others see:** Interfaces only.
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.

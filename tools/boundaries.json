@@ -607,6 +607,24 @@
     "DOC-2",
     "DOC-3"
    ]
+  },
+  "docs/walkthrough": {
+   "level": "Documents",
+   "may_use": [
+    "contracts/generated",
+    "harness/adapters",
+    "harness/app",
+    "harness/ports",
+    "harness/runner"
+   ],
+   "owner_approves": false,
+   "rules": [
+    "WLK-1",
+    "WLK-2",
+    "WLK-3",
+    "WLK-4",
+    "WLK-5"
+   ]
   }
  },
  "levels": {

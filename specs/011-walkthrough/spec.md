@@ -1,0 +1,66 @@
+---
+id: 011
+title: A walkthrough of Homie that anyone can open and explore
+status: draft
+owner_approved: 
+folders: [docs, tools/boundaries.json, contracts/generated/SPEC.md, harness/adapters/SPEC.md, harness/app/SPEC.md, harness/ports/SPEC.md, harness/runner/SPEC.md]
+contracts: none
+risk: Critical
+---
+# 011 · A walkthrough of Homie that anyone can open and explore
+
+## Why
+"What really happens when I say that the shampoo is over?" A new contributor has to read fifty SPEC.md files and a
+hundred classes to find out. The owner asked for an interactive 3D walkthrough on 27 December 2026, and then for it to
+be in this repo, in a folder of its own.
+
+Risk is Critical only because the folder map in `tools/` gets one new entry. No server code changes.
+
+## What will be true afterwards
+
+- **R1** One command must build the page from the repo it sits in, and one must show it on this computer.
+- **R2** Every folder, module, class, function, contract, setting, stored table and rule must open in the page, down to
+  its code. Every link must lead somewhere. A build with a broken link stops.
+- **R3** Values must come from Homie's own code, run with Homie's own stand-ins. Where a script plays the AI, or a shop
+  is pretend, the page must say so.
+- **R4** A sentence written by hand must name its place in the code. If that place is gone, the build must say so and
+  the page must mark the sentence as out of date.
+- **R5** No key may be kept in a recording beyond its first four letters.
+- **R6** The outside library must be fetched at one fixed version and refused if its checksum differs.
+- **R7** What isn't built must be marked so.
+
+## Examples
+
+| Given | When | Then |
+|---|---|---|
+| A fresh clone | `uv run python -m docs.walkthrough serve` | The page is built and its address is printed |
+| A function gets a new name | The page is built again | The new name shows, and sentences about the old one are listed |
+| The library's file differs from the approved one | The page is built | The build stops and names the file |
+
+## Not included
+The page is not part of the server, the container image or `./check`. A change to Homie never waits for it: the build
+lists what is out of date, and somebody repairs it later. It is not a design document, and it proves nothing about how
+Homie behaves on a real device. No firmware is in the repo, so the steps inside a patch are sketches, marked so.
+
+## Privacy and safety
+Invented homes and people only. The page sends nothing. It loads two fonts from Google, and works without them.
+
+## Dependencies
+
+| What | For | Version | Licence | Where it goes |
+|---|---|---|---|---|
+| [three.js](https://github.com/mrdoob/three.js) | Drawing in 3D | 0.187.0, by checksum | MIT | Fetched by the build, never committed |
+| [jsdom](https://github.com/jsdom/jsdom) | The optional check that presses everything | 31.3.0, by lock file | MIT | Fetched by `npm ci` for that check only |
+
+To remove them, delete `docs/walkthrough`. Nothing else uses it.
+
+## Questions for the owner
+Approving this spec also says yes to these.
+
+1. The folder is `docs/walkthrough`. The checks refuse page code (`.js`) anywhere else.
+2. The recorder may use five Homie folders. Nothing in Homie may use the walkthrough.
+3. The two dependencies above.
+
+## How we'll know
+The folder's tests pass. Its own check presses everything and finds no dead link. A person opens the page and can tell
+why "Shampoo is over" never reaches the AI.
