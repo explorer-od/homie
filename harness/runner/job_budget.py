@@ -32,7 +32,11 @@ class Budget:
         limits = self._config
         with self._lock:
             cost, seconds = self._store.spent(job.home_id, day)
-            left_cost = min(limits.job_cost - job.cost, limits.day_cost - cost)
+            left_cost = min(
+                limits.job_cost - job.cost,
+                limits.day_cost - cost,
+                limits.total_cost - self._store.total_cost(),
+            )
             left_seconds = min(limits.job_seconds - job.seconds, limits.day_seconds - seconds)
             if left_cost <= 0 or left_seconds <= 0:
                 return None

@@ -10,8 +10,6 @@ from typing import Literal, cast
 from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
 
-KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
-
 KNOWN_KEYS = frozenset(
     {
         "HOMIE_HOST",
@@ -36,6 +34,8 @@ FILE_KEYS = (
     "switch_on",
     *ENGINE_KEYS,
 )
+KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
+AMOUNT_KEYS = ("engine_price_in", "engine_price_out", "engine_day_cost", "engine_total_cost")
 MIN_PORT = 1
 MAX_PORT = 65535
 MIN_MASTER_KEY_LEN = 16
@@ -74,6 +74,8 @@ def _from_file(env: Mapping[str, str]) -> dict[str, str]:
 
 def _as_text(key: str, value: object) -> str:
     """One settings file value as the environment would write it, refused if of the wrong type."""
+    if key in AMOUNT_KEYS and type(value) in (int, float):
+        return str(value)
     if key == "port":
         if type(value) is int:
             return str(value)

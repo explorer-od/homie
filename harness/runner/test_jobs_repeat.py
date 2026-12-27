@@ -26,6 +26,15 @@ class RepeatingEngine(FakeEngine):
         return super().burst(goal, perform, max_rounds=max_rounds, deadline_s=deadline_s)
 
 
+def test_run3_two_long_request_ids_that_start_alike_are_two_jobs() -> None:
+    world = World()
+    world.engine.script = [[(ADD, "soap")], "Added.", [(ADD, "milk")], "Added."]
+    first = world.ask(f"{LONG_ID}-one")
+    second = world.ask(f"{LONG_ID}-two")
+    assert first.job_id != second.job_id
+    assert world.listed("home-a") == ["soap", "milk"]
+
+
 def test_run3_the_same_request_while_it_is_worked_on_does_not_run_twice() -> None:
     engine = RepeatingEngine()
     world = World(engine=engine)

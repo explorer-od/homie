@@ -25,9 +25,6 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
-from harness.app.fixed_replies import TOO_LONG, UNDONE, fixed_reply
-from harness.app.keys import ConfigError
-from harness.app.list_reply import LINE_MAX, SPOKEN_MAX, fit_list
 from harness.app.answers import fits, phrase_answer, plain, too_long
 from harness.app.desk import ONLY_APPROVES, Desk, EngineLinks, NoEngine
 from harness.app.keys import ConfigError
@@ -48,8 +45,6 @@ from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_d
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, StorageCorruptError, StorageError
-from harness.ports.engine import EnginePort
-from harness.ports.errors import PortError, StorageCorruptError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -57,16 +52,15 @@ from harness.runner.job_types import JobParts
 from harness.runner.jobs import Jobs
 from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
-WRONG_KEY = "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
+KEY_MARK_NAMESPACE = "key_mark"
+KEY_MARK = "main_key"
+TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
 KEY_CHECK_S = 2.0
+WRONG_KEY = "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
 UNPROVED_KEY = (
     "HOMIE_MASTER_KEY cannot be checked against the data already in HOMIE_DATA_DIR: "
     "name one of its homes with HOMIE_BOOTSTRAP_HOME or --issue-code"
 )
-
-KEY_MARK_NAMESPACE = "key_mark"
-KEY_MARK = "main_key"
-TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
@@ -134,6 +128,7 @@ class HomieRuntime:
         self.registry = Registry(self.records)
         self.gate = Gate(self.registry)
         self.planner = Planner(self.registry)
+        self.undo_notes = UndoNotes(self.records)
         links = links or EngineLinks()
         self._engine_on = settings.engine.kind != "off"
         if self._engine_on and links.engine is None:
@@ -262,7 +257,7 @@ class HomieRuntime:
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
         if result.added:
             self.desk.changed_without_a_job(caller)
-        raw = phrase_answer(request, plan.phrase, plan.value, result)
+        raw = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
@@ -389,7 +384,6 @@ def run_cli(
         if not (empty or runtime.is_trial()):
             raise ConfigError("--make-trial needs an empty data folder")
         runtime.make_trial()
-    homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     for home_id in filter(None, homes):
         switch_on(runtime.registry, home_id, settings.switch_on)
         for _ in range(args.codes):

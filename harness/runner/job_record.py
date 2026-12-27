@@ -7,7 +7,7 @@ from typing import Any, Literal
 from harness.records.service import RecordsService
 
 JobStatus = Literal["active", "waiting", "finished"]
-Ended = Literal["finished", "waiting", "limit", "failed"]
+Ended = Literal["finished", "waiting", "limit", "failed", "busy"]
 StepStatus = Literal["running", "done", "refused", "failed", "uncertain"]
 JOBS, APPROVALS, PENDING, LAST, SPENT = "jobs", "approvals", "job_pending", "job_last", "job_spent"
 ALL_HOMES, TOTAL = "_system", "total"
