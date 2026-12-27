@@ -58,6 +58,7 @@ Built from [spec 013](../../specs/013-request-log/spec.md). It covers known phra
 - A crash is logged with the error's name and its line of code, never its text.
 - `--log problems`, `--log all` or `--log TRACE` shows the lines and stops. It needs the server's settings and changes nothing.
 - A log that is slow, full or broken never changes an answer.
+- Every way to get an answer, and everything that happens at the door, is in the log. A new one fails `harness/app/test_request_log_complete.py` until it is. No part prints a line of its own; only the owner's commands write to the output.
 
 ## Undo and first run
 

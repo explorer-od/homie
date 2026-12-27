@@ -42,6 +42,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 The shared test set runs against the fake here and against the real thing in adapters.
 
+A new field of a log line fails `harness/ports/test_log_complete.py` until it says what it may hold, and so does a port error whose name the log can't take.
+
 ## Changing this file
 
 Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.
