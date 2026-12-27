@@ -27,7 +27,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 def allowed(host: str, origin: str, port: int) -> bool:
     """Whether a request to run something comes from the page on this computer."""
-    raise NotImplementedError("not implemented")
+    here = {f"{name}:{port}" for name in (ADDRESS, "localhost")}
+    return host in here and origin == f"http://{host}"
 
 
 def serve(out: Path, port: int) -> None:
