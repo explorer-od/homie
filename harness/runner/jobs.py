@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from contracts.generated.homie_approval_1 import Approval
 from harness.gate.gate import ApprovalGrant, compute_payload_digest
-from harness.ports.engine import BurstResult, Goal, Offer, Outcome, PastStep
+from harness.ports.engine import Allowance, BurstResult, Goal, Offer, Outcome, PastStep
 from harness.ports.errors import PortError
 from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
@@ -131,7 +131,10 @@ class Jobs:
         past = tuple(
             PastStep(s.ability_id, s.value, Outcome(told(s.status), s.detail)) for s in job.steps
         )
-        goal = Goal(job.text, job.language, offers, past)
+        allowance = Allowance(
+            hold.cost, self._config.price_in_per_million, self._config.price_out_per_million
+        )
+        goal = Goal(job.text, job.language, offers, past, allowance)
 
         def perform(ability_id: str, value: str) -> Outcome:
             return self._perform(job, ability_id, value)

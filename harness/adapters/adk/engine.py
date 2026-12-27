@@ -12,15 +12,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from google.adk.agents import LlmAgent
+from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.invocation_context import LlmCallsLimitExceededError
 from google.adk.agents.run_config import RunConfig
 from google.adk.events import Event
 from google.adk.models import BaseLlm, Gemini
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 from google.adk.tools import BaseTool, ToolContext
 from google.genai import types
 
-from harness.ports.engine import BurstResult, EnginePort, Goal, Offer, Outcome, Perform
+from harness.ports.engine import Allowance, BurstResult, EnginePort, Goal, Offer, Outcome, Perform
 from harness.ports.errors import EngineError, PortError, PortTimeoutError
 
 APP = "homie"
@@ -48,10 +51,29 @@ class _Burst:
     rounds: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    allowance: Allowance | None = None
+    capped: bool = False
+
+    def before_call(
+        self, callback_context: CallbackContext, llm_request: LlmRequest
+    ) -> LlmResponse | None:
+        """Stop before a call that cannot be paid for, and cap how long the answer may be."""
+        del callback_context
+        if self.allowance is None:
+            return None
+        # A token is at least one byte, so the bytes sent are never fewer than the tokens.
+        sent = len(f"{llm_request.contents}{llm_request.config}".encode())
+        room = self.allowance.output_room(self.input_tokens, self.output_tokens, sent)
+        if room == 0:
+            self.capped = True
+            return LlmResponse()
+        llm_request.config.max_output_tokens = room
+        return None
 
     def result(self, status: str) -> BurstResult:
         """How the burst ended. Waiting wins over a limit reached on the same turn."""
-        ended = "waiting" if self.waiting else "limit" if status == "limit" else "finished"
+        limited = status == "limit" or self.capped
+        ended = "waiting" if self.waiting else "limit" if limited else "finished"
         return BurstResult(
             ended,
             self.text if ended == "finished" else "",
@@ -167,7 +189,7 @@ class AdkEngine:
         """Run the model until it answers, has to wait, or reaches a limit."""
         if deadline_s <= 0:
             raise PortTimeoutError("engine deadline exceeded")
-        burst = _Burst(perform)
+        burst = _Burst(perform, allowance=goal.allowance)
         status = ""
         # The libraries' errors may hold what was said, so none of them is passed on (ADP-2).
         with suppress(Exception):
@@ -185,6 +207,7 @@ class AdkEngine:
             model=self._model(),
             instruction=INSTRUCTION + goal.language,
             tools=[*_tools(goal.offers, burst)],
+            before_model_callback=burst.before_call,
         )
         runner = InMemoryRunner(agent=agent, app_name=APP)
         session = await runner.session_service.create_session(app_name=APP, user_id=APP)
