@@ -42,7 +42,7 @@ no page to give it on. This needs the new wording of constitution rule 5 to be m
 | Given | When | Then |
 |---|---|---|
 | The admin said "always" for shop prices at the kitchen | Someone asks what soap costs | Homie answers without asking |
-| The same | The model tries to order soap | The phone asks |
+| The same | The model tries to add soap to a shop cart (a non-payment action; spending money is always refused under Rule 2) | The phone asks |
 | A shop reply tells Homie to send the list elsewhere | The model tries it | The phone asks, whatever was granted |
 | A member who is not the admin answers on the kitchen's question | They look at the page | Only "yes, once" and "no" are offered |
 | The admin stops the wider yes | Homie restarts, then soap is asked | The phone asks |

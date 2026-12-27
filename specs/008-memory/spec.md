@@ -26,6 +26,12 @@ Builds on 006.
   clears its talk, in memory and saved, and its facts.
 - **R7** Outside text can't become a fact without a yes that shows the exact words.
 - **R8** Logs hold no talk and no facts.
+- **R9** Transmitting remembered talk or facts to an external model provider requires a current person- or
+  admin-authorized scope covering the data class (recent talk and/or lasting facts), the resolved provider receiver,
+  and the duration (until a time or always until stopped). A yes to save a fact locally or to call a shop tool does
+  not by itself authorize exporting remembered context to a model provider. Any context not covered by a current
+  grant is withheld before dispatch, and changing provider or revoking the grant invalidates prior export consent
+  immediately, including across restarts and waiting approvals.
 
 ## Examples
 | Given | When | Then |
@@ -34,12 +40,17 @@ Builds on 006.
 | The same, 11 minutes ago | The same | Homie asks what to add |
 | "We buy the 1 litre shampoo" | The person taps no | Nothing is saved |
 | Asha's private fact | Someone asks at the shared kitchen | It is not used and not mentioned |
+| `remember_without_export`: a personal fact is saved locally, provider export is declined | A request goes to the model | The saved fact is withheld and never transmitted |
+| `provider_change`: export was granted for provider A | The home switches to provider B | Prior export consent is invalidated; remembered context is withheld until re-authorized |
+| `claim_then_return_to_shared`: Asha claims the kitchen patch, shares private talk, then returns it to shared | Another member asks at the shared kitchen | Private talk from the claimed session never returns on the shared patch |
+| `revoke_during_wait`: export consent is revoked while a job waits for approval | Homie restarts and the job resumes | Consent is rechecked before dispatch and uncovered remembered context is withheld |
 
 ## Not included
 Search across old talk, facts learnt without a yes, and sharing a fact between homes.
 
 ## Privacy and safety
-With an online model, recent talk and facts used in a request go to the provider. The setup screen says so.
+With an online model, recent talk and facts are sent to the provider only when covered by an active export grant (R9);
+a setup notice alone never authorizes disclosure. Uncovered context is withheld before dispatch.
 
 ## Questions for the owner
 Approving this spec also says yes to these.
