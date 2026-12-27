@@ -157,3 +157,16 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Test written: `test_shampoo_from_bathroom_to_fridge`
 - [ ] Seen to fail, because: the journey has no list skill switched on, and a core folder that names it is accepted
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
+
+## T14 · Say so when nobody knows whether it was saved
+- **State:** review
+- **Holder:** builder
+- **Owner question:** Is this the wording you want?
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** HAR-3 (from R6). A save whose reply comes too late may have been made, so "I couldn't save that" can be wrong.
+- **Folder:** harness/app
+- **Needs:** T06
+- [x] Test written: `test_har3_a_save_that_nobody_confirmed_is_called_unsure`
+- [x] Seen to fail, because: the answer said that nothing was saved, though the entry was there
+- [x] Least code that passes, folder SPEC.md updated
