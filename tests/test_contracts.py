@@ -67,6 +67,12 @@ EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
     "invalid-missing-item-digest": ("item_digest", "missing"),
     "invalid-negative-ends-at": ("ends_at", "greater_than_equal"),
     "invalid-wrong-grant-format": ("format", "literal_error"),
+    "invalid-missing-receiver": ("receiver", "missing"),
+    "invalid-missing-ends-at": ("ends_at", "missing"),
+    "invalid-missing-stopped": ("stopped", "missing"),
+    "invalid-bad-lasts": ("lasts", "literal_error"),
+    "invalid-negative-until": ("until", "greater_than_equal"),
+    "invalid-bad-offer": ("offers", "literal_error"),
 }
 
 
@@ -196,6 +202,13 @@ def test_con2_a_grant_has_a_format_of_its_own() -> None:
     assert len(list((EXAMPLES / "homie.grant.1").glob("invalid-*.json"))) >= MIN_INVALID
     props = json.loads(schema_path.read_text())["properties"]
     assert {"item_digest", "target_digest", "stopped", "ends_at"} <= set(props)
+
+
+def test_con2_a_grant_leaves_nothing_unsaid() -> None:
+    """A grant that leaves out who receives, when it ends or whether it is stopped is no grant."""
+    schema = json.loads((SCHEMAS / "homie.grant.1.schema.json").read_text())
+    assert set(schema["required"]) == set(schema["properties"])
+    assert not [name for name, field in schema["properties"].items() if "default" in field]
 
 
 def test_con2_the_examples_follow_one_another_pair_hello_request_answer() -> None:
