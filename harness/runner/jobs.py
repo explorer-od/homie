@@ -86,7 +86,7 @@ class Jobs:
             elif job.status != "active":
                 if job.waiting is not None and job.waiting.expires_at <= self._now():
                     return self._expire(job, job.waiting)
-                return self._outcome(job, "waiting" if job.waiting else "finished")
+                return self._outcome(job, "waiting" if job.waiting else job.ended)
         return self._work(job)
 
     def _work(self, job: Job) -> JobOutcome:
@@ -139,9 +139,7 @@ class Jobs:
             result.input_tokens * self._config.price_in_per_million
             + result.output_tokens * self._config.price_out_per_million
         ) / 1_000_000
-        job.cost += cost
-        job.seconds += seconds
-        self._budget.settle(job.home_id, hold, cost, seconds)
+        self._budget.settle(job, hold, cost, seconds)
         self._log(
             f"job={job.job_id} burst={result.status} rounds={result.rounds} "
             f"tokens_in={result.input_tokens} tokens_out={result.output_tokens} "
@@ -151,9 +149,9 @@ class Jobs:
     def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
         outcome = self._outcome(job, status, text)
-        if any(step.changes and step.status == "done" for step in job.steps):
+        if any(step.changes and step.status in ("done", "uncertain") for step in job.steps):
             self._store.set_last(job.home_id, job.patch_id, job.job_id)
-        job.status = "finished"
+        job.status, job.ended = "finished", status
         job.text = ""
         job.waiting = None
         job.steps = [replace(step, value="", detail="") for step in job.steps]
@@ -203,6 +201,8 @@ class Jobs:
             after_outside_text=job.after_outside_text,
             approval_id=approval_id,
             receiver=choice.ability.receiver or "home",
+            # Homie can take back only its own list changes, whatever a tool claims.
+            homie_can_undo=choice.ability.action != "tool.call",
         )
 
     def _decide(
@@ -236,7 +236,11 @@ class Jobs:
         if decision.verdict == "no":
             step.status, step.detail = "refused", decision.reason
         else:
+            previous = self._store.last(job.home_id, job.patch_id)
             self._store.save(job)
+            if step.changes:
+                # Noted before it runs, so "undo" reaches a change cut off by a crash.
+                self._store.set_last(job.home_id, job.patch_id, job.job_id)
             result = self._runner.run(
                 decision,
                 choice.ability,
@@ -250,6 +254,8 @@ class Jobs:
                 ),
             )
             self._record(job, step, result, outside=outside)
+            if not any(s.changes and s.status in ("done", "uncertain") for s in job.steps):
+                self._store.set_last(job.home_id, job.patch_id, previous)
         self._store.save(job)
         return Outcome(_told(step.status), step.detail)
 

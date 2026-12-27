@@ -38,9 +38,14 @@ class Budget:
                 return None
             hold = Hold(day, left_cost, min(left_seconds, limits.burst_deadline_s))
             self._store.add_spent(job.home_id, day, hold.cost, hold.seconds)
+            # The job's own limit must survive a restart too.
+            job.cost += hold.cost
+            self._store.save(job)
             return hold
 
-    def settle(self, home_id: str, hold: Hold, cost: float, seconds: float) -> None:
+    def settle(self, job: Job, hold: Hold, cost: float, seconds: float) -> None:
         """Replace the charged share with what the burst really used."""
         with self._lock:
-            self._store.add_spent(home_id, hold.day, cost - hold.cost, seconds - hold.seconds)
+            job.cost += cost - hold.cost
+            job.seconds += seconds
+            self._store.add_spent(job.home_id, hold.day, cost - hold.cost, seconds - hold.seconds)
