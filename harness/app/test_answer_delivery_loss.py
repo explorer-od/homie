@@ -52,3 +52,12 @@ def test_har3_erase_during_failed_delivery(tmp_path: Path) -> None:
 
     assert trial.runtime.held_answers(trial.patch, consume=False) == []
     assert trial.runtime.desk.held(trial.patch) == []
+
+    # A late approval on an already-forgotten home also queues nothing in desk._held.
+    late = Trial(tmp_path / "late")
+    late.engine.script = [[(FIND, "soap")], "Price."]
+    assert late.say("soap price", request_id="r-late").waiting
+    [asked] = late.runtime.waiting_approvals(late.phone)
+    late.runtime.desk.forget_home(HOME)
+    late.runtime.handle_approval(late.phone, asked.model_copy(update={"decision": "yes"}))
+    assert late.runtime.desk.held(late.patch) == []
