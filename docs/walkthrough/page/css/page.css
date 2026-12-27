@@ -1648,3 +1648,135 @@ footer {
     grid-column: auto;
   }
 }
+
+/* The same controls frame the house, devices and execution traces. */
+:root {
+  --accent: #3148c9;
+  --ink: #15233f;
+  --soft: #4e607b;
+  --wash: #eef1ff;
+}
+header {
+  padding-block: 8px;
+  gap: 12px;
+}
+header h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.18rem;
+}
+header h1::before {
+  content: "";
+  width: 29px;
+  height: 29px;
+  background: var(--accent);
+  clip-path: polygon(50% 4%, 96% 45%, 96% 94%, 63% 94%, 63% 60%, 37% 60%, 37% 94%, 4% 94%, 4% 45%);
+}
+#t-from {
+  border: 0;
+  background: var(--field);
+  min-height: 32px;
+  border-radius: 7px;
+  max-width: 23ch;
+}
+#tools button:hover,
+#tools button[aria-expanded="true"] {
+  background: var(--wash);
+}
+#who {
+  min-height: 24px;
+  margin-bottom: 5px;
+  font-size: 0.88rem;
+}
+.context {
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--soft);
+}
+#say {
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+#more {
+  line-height: 1.35;
+}
+#stage[data-view="real"] #say {
+  font-size: clamp(1.35rem, 2.2vw, 2rem);
+}
+#stage[data-view="real"] #more {
+  max-width: 66ch;
+}
+#acts button,
+#tray,
+#card {
+  box-shadow: 0 3px 9px #24304a0a;
+}
+#hint {
+  background: #24334d;
+  font-size: 0.91rem;
+  padding: 7px 16px;
+  border-radius: 18px;
+}
+#layers {
+  background: var(--field);
+  padding: 3px;
+  border-radius: 13px;
+}
+#layers button {
+  border-radius: 9px;
+  border: 0;
+}
+#layers button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+#track {
+  accent-color: var(--accent);
+}
+#cover.gone,
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 860px) {
+  header {
+    padding: 4px 10px;
+    gap: 5px;
+  }
+  #t-from {
+    max-width: 24vw;
+  }
+  #stage[data-view="real"] {
+    height: max(440px, calc(100dvh - 176px));
+  }
+  #stage[data-view="real"] #lead #more {
+    display: block;
+    font-size: 0.94rem;
+  }
+  #stage[data-view="real"] #acts {
+    left: 14px;
+    right: 14px;
+    bottom: 18px;
+  }
+  #stage[data-view="real"] #acts button {
+    width: 100%;
+  }
+  #stage[data-view="real"] #hint {
+    bottom: 71px;
+    text-align: center;
+  }
+  #app {
+    padding-bottom: 122px;
+  }
+  #drive button {
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 480px) {
+  #tools {
+    margin-left: auto;
+  }
+  #t-from {
+    max-width: calc(100vw - 208px);
+  }
+}

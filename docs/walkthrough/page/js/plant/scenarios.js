@@ -1,10 +1,10 @@
 // Everyday life with homie: each scenario happens somewhere in the house, and says honestly whether it works today.
 // state: works = homie's code does it today, with a stand-in patch; part = some of it; design = homie's documents plan it; open = no document plans it.
 export const STATE = {
-  works: ["ok", "Works today"],
-  part: ["part", "Partly"],
+  works: ["ok", "Works in simulation"],
+  part: ["part", "Partly built"],
   design: ["plan", "Designed, not built"],
-  open: ["new", "Not planned yet"],
+  open: ["new", "Open question"],
 };
 const say = (who, at, says, answer, more = {}) => ({ who, at, says, answer, signal: "ok", from: 0, long: 6, ...more });
 // acts: who holds which patch, what they say, what comes back, and when it starts (seconds). plan: this part is only a plan.
@@ -13,14 +13,14 @@ export const SCENARIOS = [
     id: "add",
     icon: "bathroom",
     pin: [-6.2, -3.3],
-    title: "One person adds to a list",
+    title: "Add shampoo to the shopping list",
     state: "works",
-    line: "Asha holds the bathroom patch and says that the shampoo is over.",
+    line: "Asha sends a request from the bathroom. The shared list updates at home.",
     acts: [say("asha", "bathroom", "Shampoo is over", "Added Shampoo to the list.")],
     tells: [
-      "Asha picks the patch by holding it. homie only listens to a patch that is held.",
+      "The stand-in uses a talk control and typed text. Microphone capture and speech recognition are planned.",
       "The key that travels with the words says: this home, the bathroom patch. So the answer goes back there.",
-      "This patch has a speaker and a light, so the answer is spoken.",
+      "Homie prepares spoken text and a light signal for the simulated patch.",
     ],
     trace: "bathroom",
   },
@@ -110,10 +110,10 @@ export const SCENARIOS = [
     tells: [
       "homie is right to stay silent: a patch in a room is shared.",
       "By the plan, the patch says “Sent to your phone.” and the phone shows the rest. The words for that exist, but nothing calls them yet.",
-      "So today it ends as “I couldn't do that.”, in every room.",
+      "The privacy test checks refusal on a shared patch.",
     ],
     gap: "private-answers",
-    note: "Recorded at the kitchen patch, with a private skill made for the test.",
+    note: "Illustrative diary request. The recorded privacy test uses a bathroom request and a test skill.",
   },
   {
     id: "guest",
@@ -150,9 +150,9 @@ export const SCENARIOS = [
     id: "order",
     icon: "phone",
     pin: [5.4, 5.0],
-    title: "Ordering, approved on a phone",
-    state: "part",
-    line: "Asha wants shampoo from a grocery shop. Each step that leaves the home needs a yes.",
+    title: "Proposed cart approval",
+    state: "design",
+    line: "Illustration only. The recorded trial checks a price at a pretend shop. Cart changes are planned.",
     acts: [
       say("asha", "bathroom", "Order shampoo from the shop", "I need a yes on the approving phone.", { signal: "ask" }),
       {
@@ -173,11 +173,11 @@ export const SCENARIOS = [
     ],
     tells: [
       "The bathroom hears “I need a yes”, and the phone shows exactly what would leave the home.",
-      "In the recorded run the phone says yes four times: addresses, search, cart, bill. Here you see one of them.",
+      "This scene imagines cart approval. The trial currently approves a single price lookup.",
       "homie stops before paying. Its constitution forbids it to spend money.",
     ],
     gap: "pay-rule",
-    note: "A pretend grocery shop, made after the public tool list of a real one, and a scripted model.",
+    note: "The cart, quantity and ₹224 total are illustrative. No purchase is made.",
   },
   {
     id: "pair",
@@ -191,7 +191,7 @@ export const SCENARIOS = [
         kind: "code",
         at: "fridge",
         who: "ravi",
-        says: "Code PAIR-A6…, name “fridge”",
+        says: "Example pairing code, name “fridge”",
         answer: "Its own key",
         from: 0,
         long: 6,
@@ -296,7 +296,7 @@ export const SCENARIOS = [
       }),
     ],
     tells: [
-      "Any tool server that speaks MCP can be plugged in. homie sends it one piece of text and gets text back.",
+      "The trial registers a reviewed price tool for one MCP endpoint. It sends a single text value and expects text back.",
       "Words that leave the home need a yes each time.",
       "homie can't push the answer. The kitchen gets it the next time it connects.",
     ],

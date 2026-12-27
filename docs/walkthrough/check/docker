@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs what the walkthrough shows against the real server, in the image that `./check` uses, without a network.
+# It takes the files of this checkout, changed and new ones included. Extra words go to `docker build`.
+set -eu
+cd "$(dirname "$0")/../../.."
+image=homie-walkthrough:check
+docs/walkthrough/open build
+git ls-files -z --cached --others --exclude-standard |
+  xargs -0 sh -c 'for file; do [ ! -e "$file" ] || printf "%s\0" "$file"; done' sh |
+  COPYFILE_DISABLE=1 tar --null -T - -cf - |
+  docker build -q --target checks -t "$image" "$@" -
+docker run --rm --network none -v "$PWD/docs/walkthrough/build:/app/docs/walkthrough/build:ro" "$image" \
+  .venv/bin/python -m pytest -q docs/walkthrough/tests docs/walkthrough/check/validate.py tests/journeys \
+  harness/app/test_engine_journey.py harness/app/test_wiring.py harness/app/test_wiring_engine.py \
+  harness/runner/test_jobs_target_binding.py harness/adapters/test_mcp.py

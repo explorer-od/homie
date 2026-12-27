@@ -35,6 +35,34 @@ Risk is Critical only because the folder map in `tools/` gets one new entry. No 
   actual. Expected comes from specs and skill files where they say so, else from a recording of a named commit. A known
   fault must show as one, never as passed.
 - **R10** Only the page on the same computer may ask for a run.
+- **R11** Update the walkthrough, its evidence and its tests in the same change whenever behaviour, configuration,
+  contracts, permissions, dependencies or plans change. Review affected claims during every PR, including changes
+  that touch only application code. Use the [walkthrough rules](../../docs/walkthrough/SPEC.md#rules).
+- **R12** Each scene must show the trigger, actors, data read, decisions, side effects, final state and user-visible
+  outcome. Show what ran, which parts were simulated, what failed and what still needs building. Let the reader
+  open each step's implementation, test and latest result directly from the step.
+- **R13** Generate a coverage summary from the evidence for the displayed checkout. Show verified, failed, stale,
+  untested and planned counts with links to the affected claims. Show run time, revision and local changes.
+  A saved page must identify the snapshot it describes. Reopening a prior build after a change must flag stale evidence.
+
+## Acceptance tests for continuous verification
+
+| Change | Required result |
+|---|---|
+| Change a reply and regenerate all recordings | The independent expected reply still catches the regression |
+| Allow a second patch to undo the first patch's addition | The test fails on the unauthorized change even if the final list later looks correct |
+| Keep a function name and change its behaviour | The previous result becomes stale until a fresh run passes |
+| Remove a test, skip it or break the Docker run | The affected claim loses verified status and the verification check fails |
+| Implement one step of a planned purchase | Only the step covered by passing tests can gain verified status |
+| Switch to a different checkout with the same commit and local edits | Check the actual file contents before reusing evidence |
+
+## Verification scope
+
+The requirements above are targets. The [validation guide](../../docs/walkthrough/README.md#keep-it-true) distinguishes
+recorded outcomes, scripted jobs and illustrations. For R2, the build checks structural references and the separate
+Node sweep checks reachable controls. For R4, source anchors detect missing text in gap records. Other prose and
+the meaning of a surviving reference still need human review. For R3 and R7, room animations and proposed cart
+approval illustrate a design. Only the simulated price lookup is exercised against the shop.
 
 ## Examples
 

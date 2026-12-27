@@ -1,7 +1,7 @@
 // Walks the built page from its opening view by what can really be pressed, opens every sheet and counts what was
 // reached. Writes build/coverage.json, and fails if a part can't be reached or a link leads nowhere.
 import fs from "node:fs";
-import { $, errors, page, run, wait } from "./page.mjs";
+import { $, click, errors, page, run, wait } from "./page.mjs";
 
 const { S, W, ctx, get, insideOf, picture, sheetOf } = page;
 const NONSENSE = /undefined|NaN|\[object [A-Z]/;
@@ -104,6 +104,34 @@ function blocks() {
   return count;
 }
 
+function checkScenes() {
+  const select = () => {
+    click($("acts").querySelector("button"));
+    return $("tray").querySelectorAll("ul.choose button");
+  };
+  const count = select().length;
+  const seen = new Set();
+  for (let i = 0; i < count; i++) {
+    click((i ? select() : $("tray").querySelectorAll("ul.choose button"))[i]);
+    S.play = false;
+    const id = S.sc;
+    seen.add(id);
+    if (page.noOf(`S:${id}`) !== `S${i + 1}` || !$("who").textContent.includes(`S${i + 1} `))
+      faults.push([id, "wrong number"]);
+    click($("next"));
+    const first = S.t;
+    click($("next"));
+    click($("back"));
+    if (!first || S.t !== first) faults.push([id, "Back skipped a moment"]);
+    page.layer("inside");
+    page.layer("real");
+    if (S.sc !== id) faults.push([id, "lost scenario"]);
+  }
+  if (seen.size !== 16) faults.push(["house", "expected 16 distinct scenarios"]);
+  click(select()[0]);
+}
+
+checkScenes();
 pictures();
 while (queue.length) {
   const id = queue.shift();

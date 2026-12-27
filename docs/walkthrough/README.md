@@ -2,8 +2,8 @@
 
 An interactive 3D page that shows what Homie does with a request, from the patch in your hand down to the line of code.
 
-**State:** the parts it shows are read from this repo. What isn't built is marked so. The page has been checked by
-script, and not yet in a real browser by its builder.
+The house combines recordings and illustrations. The badge identifies which you are viewing. The checkout and
+local change count are available from the header. Rebuild after editing.
 
 ## Open it
 
@@ -33,7 +33,7 @@ docs/walkthrough/open --port 9000
 - **Try a sentence:** choose a patch, type what somebody says, and Homie's code in your folder answers. You can also
   break the home first: a full disk, a skill switched off, a phrase that can't be read. Then follow your own sentence
   through the machines, step by step.
-- **Check this checkout:** plays 94 recorded runs on your folder's code and shows expected against actual. Each run is
+- **Check this checkout:** plays the recorded runs on your folder's code and shows expected against actual. Each run is
   passed, changed, failed or a known fault, and names the first step that differs.
 
 Both use the files as they are at that moment. The same check works without the page, and exits with 1 if a run failed
@@ -64,8 +64,10 @@ Click a thing to see what it got, did and passed on. Double-click to go inside, 
 
 ## What is real
 
-- Every folder, class, function, contract, setting and rule is read from the repo at the commit the page names.
-- Values come from Homie's own code, run with Homie's own stand-ins and watched from outside.
+- The map reads tracked files in the working tree, including local edits. It excludes the walkthrough itself.
+  The list of changed files also includes untracked paths.
+- Six house scenes read household recordings. Two use scripted jobs. Animation timing, people and room layouts are illustrations.
+  Inside shows recorded examples or a system overview. A nearby example may use a different request.
 - A written script plays the AI, and the shop is the pretend one from `tests/standins`. No model and no shop is asked.
 - Nobody has written the patch's program yet. The steps inside a patch are sketches, marked so.
 
@@ -75,7 +77,7 @@ Click a thing to see what it got, did and passed on. Double-click to go inside, 
 |---|---|
 | `make/` | Reads the repo: the map of the code, the inner parts of each function, the machines and the flows |
 | `record/` | Runs Homie with its stand-ins and keeps every call |
-| `words/` | Sentences written by hand. Each names its place in the code with `file` and `find` |
+| `words/` | Explanations and gap records. Gap records include source anchors |
 | `expected.json` | What one named commit did in every run, for the check |
 | `page/` | The page itself: plain JavaScript and CSS, no build step |
 | `check/` | Presses everything in the built page, and runs Homie from it |
@@ -86,6 +88,16 @@ Click a thing to see what it got, did and passed on. Double-click to go inside, 
 
 If the build prints `CHECK THIS SENTENCE`, the words that sentence points to are gone from Homie's code. Read the new
 code, correct the sentence in `words/` and build again. Until then the page marks it as out of date.
+
+Run `docs/walkthrough/check/docker` from the repository root. The host builds the browser files first. The Docker
+checks image then runs without external networking and reads those same files through a read-only mount.
+
+- Re-record 29 routes and 10 scripted jobs and compare HTTP outcomes and answer content. Random IDs vary by run.
+- Replay nine household cases, including Hindi and Marathi, through a local server with pairing, WebSockets and SQLCipher. Compare answers and final lists.
+- Check schema fields, source files, gap anchors and job outcomes. Run the server journeys and adapter regression tests.
+
+The phone, model and shop are stand-ins. These tests cannot demonstrate speech recognition, physical device behaviour,
+a live purchase or a real provider response. Review narrative claims manually when their supporting code changes.
 
 To press everything in the built page, with Node 22 or later:
 

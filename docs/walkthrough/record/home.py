@@ -39,8 +39,8 @@ def fresh() -> House:
     return house
 
 
-def _say(house: House, at: str, text: str, number: str) -> dict:
-    result = house.socket(at, request(number, text))
+def _say(house: House, at: str, text: str, number: str, language: str = "en") -> dict:
+    result = house.socket(at, request(number, text, language))
     answer = (result.get("sent") or [{}])[-1]
     shown = {key: answer.get(key) for key in SHOWN}
     return {"at": at, "says": text, "http": result.get("http"), "answer": shown, "raw": answer}
@@ -56,6 +56,16 @@ def _act(said: list[tuple[str, str]], before: list[tuple[str, str]]) -> dict:
         _say(house, at, text, f"z-{number}")
     known = len(_log(house))
     heard = [_say(house, at, text, f"{at[0]}-{n}") for n, (at, text) in enumerate(said, 1)]
+    return {"said": heard, "list": house.list_values(), "log": _log(house)[known:]}
+
+
+def _languages() -> dict:
+    house = fresh()
+    known = len(_log(house))
+    heard = [
+        _say(house, "kitchen", "साखर संपली", "k-1", "mr"),
+        _say(house, "nightstand", "चाय खत्म हो गई", "n-1", "hi"),
+    ]
     return {"said": heard, "list": house.list_values(), "log": _log(house)[known:]}
 
 
@@ -80,6 +90,8 @@ def _at_once() -> dict:
 def _tried(name: str) -> dict:
     """One scene. In a check, an error inside homie is its result."""
     try:
+        if name == "languages":
+            return _languages()
         return _at_once() if name == "two-at-once" else _act(*ACTS[name])
     except Exception as error:
         if not WATCHED.keep_errors:
@@ -96,7 +108,7 @@ def _caller(house: House, at: str) -> dict:
 
 def scenes() -> dict:
     """What several people get at several patches."""
-    return {name: _tried(name) for name in (*ACTS, "two-at-once")}
+    return {name: _tried(name) for name in (*ACTS, "languages", "two-at-once")}
 
 
 def home() -> dict:
