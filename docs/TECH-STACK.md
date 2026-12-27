@@ -16,7 +16,7 @@
 | Real patches, later | C with ESP-IDF v6, one source for all four | Arduino, ESPHome | Read |
 | Extensions | Steps, a written guide, or an MCP server. [0012](decisions/0012-simple-extensions.md) | A closed box with its own toolkit | MCP read. Box tried |
 | Text on patch screens | Drawn by the server with HarfBuzz. [0008](decisions/0008-drawn-text.md) | A text engine on each patch | Tried |
-| Speech and AI | Sarvam to start, easy to swap | Running models yourself | Your speech test decides |
+| Speech and AI | Gemini through Vertex AI, easy to swap. [0015](decisions/0015-gemini-models.md) | Running models yourself | Your speech test decides |
 | Formats | Written once as Python types. The rest is generated | Keeping copies in step by hand | Judgement |
 | Licence | Apache-2.0. [0013](decisions/0013-licence.md) | AGPL, MIT | Agreed. Needs a licence check |
 
@@ -139,9 +139,9 @@ So Homie should **connect to it, not sit on it**. If you use Home Assistant late
 
 | | On the internet | Run it yourself |
 |---|---|---|
-| Speech to text | Sarvam Saaras v4 | Indic-Transcribe, about 1.2 GB. Then IndicConformer |
-| Voice | Sarvam Bulbul v4 Flash | Hindi has small, quick ones. For Marathi, Indic Parler-TTS is the first to try, and it's heavy |
-| AI model | sarvam-105b, or any other with the common chat format | Gemma 4 12B is the first to try, on a machine with 16 GB of memory |
+| Speech to text | `gemini-4-hydrogen` | Indic-Transcribe, about 1.2 GB. Then IndicConformer |
+| Voice | `gemini-3.8-flash-lite-tts` | Hindi has small, quick ones. For Marathi, Indic Parler-TTS is the first to try, and it's heavy |
+| AI model | `gemini-4-hydrogen`, at low thinking | Gemma 4 12B is the first to try, on a machine with 16 GB of memory |
 
 - Hold-to-talk makes this easier. There's a clear start and end, so a model that can't listen live is still usable. If you choose a wake phrase in the [hands-free question](HOW-WE-WORK.md#open-product-conflict-hands-free-capture), the patch also has to spot that phrase by itself, and I haven't checked that for Marathi. Indic-Transcribe takes up to 30 seconds at a time.
 - Someone who converted Indic-Transcribe for ordinary processors reports about 2 seconds for an 11-second clip. That's one small test on a machine they don't fully describe.
@@ -178,7 +178,7 @@ Small throwaway samples on a cloud Linux machine. None of the code is kept, and 
 
 ## What it costs
 
-All the software above is free to use. You'd pay for a small always-on server, a domain name, Sarvam (about ₹500 a month at 60 requests a day, my estimate) and a GitHub plan while the repo is private. I haven't compared server prices yet.
+All the software above is free to use. You'd pay for a small always-on server, a domain name, Gemini (very roughly $15 a month at 60 short requests a day, my estimate from list prices, not yet measured) and a GitHub plan while the repo is private. I haven't compared server prices yet.
 
 **Running speech or AI models yourself needs a much larger server.** Start with online services and keep both swappable.
 
