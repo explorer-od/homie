@@ -29,9 +29,15 @@ def gate_request(
 
 
 def waiting_for(
-    choice: Choice, value: str, *, approval_id: str, item_digest: str, expires_at: float
+    choice: Choice,
+    value: str,
+    *,
+    approval_id: str,
+    digests: tuple[str, str],
+    expires_at: float,
 ) -> Waiting:
     """What the job waits for: exactly this ability with exactly this value."""
+    item_digest, target_digest = digests
     return Waiting(
         approval_id=approval_id,
         item_id=choice.item.id,
@@ -43,6 +49,7 @@ def waiting_for(
         undoable=choice.ability.action != "tool.call" and choice.ability.undo == "yes",
         item_digest=item_digest,
         expires_at=expires_at,
+        target_digest=target_digest,
     )
 
 

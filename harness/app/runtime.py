@@ -26,11 +26,12 @@ from harness.adapters.web.http_server import (
     build_web_app,
 )
 from harness.app.answers import fits, phrase_answer, plain, too_long
-from harness.app.desk import ONLY_APPROVES, Desk, EngineLinks, NoEngine
+from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
+from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -376,7 +377,7 @@ def run_cli(
     empty = not any(settings.data_dir.iterdir())
     homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     named = tuple(filter(None, (*homes, str(args.home or "").strip())))
-    runtime = HomieRuntime(replace(settings, named_homes=named))
+    runtime = HomieRuntime(replace(settings, named_homes=named), links=build_links(settings.engine))
     runtime.check_master_key()
     if args.install or args.switch_on:
         owner_change(parser, args, runtime.registry, settings.bootstrap_home)

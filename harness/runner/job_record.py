@@ -40,6 +40,7 @@ class Waiting:
     undoable: bool
     item_digest: str
     expires_at: float
+    target_digest: str = ""
 
 
 @dataclass

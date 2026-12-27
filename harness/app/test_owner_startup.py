@@ -5,11 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from harness.app.desk import EngineLinks
 from harness.app.engine_settings import load_engine
 from harness.app.owner import switch_on
 from harness.app.settings import load_settings
 from harness.app.test_engine_support import HOME, SHOP, Trial
+from harness.app.wiring import EngineLinks
 
 OTHER = "home-other"
 

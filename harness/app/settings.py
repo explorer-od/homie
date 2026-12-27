@@ -7,11 +7,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
-from harness.adapters.engine_metadata import ADAPTER_ENGINE_KINDS
 from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
-
-ENGINE_KINDS: Mapping[str, tuple[str, ...]] = ADAPTER_ENGINE_KINDS
+from harness.app.wiring import ENGINE_KINDS
 
 BASE_KNOWN_KEYS = frozenset(
     {

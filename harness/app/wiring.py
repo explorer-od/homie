@@ -1,0 +1,44 @@
+"""Connects the ports the engine works through to their real adapters."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+from harness.adapters.engine_metadata import ADAPTER_ENGINE_KINDS, REVIEWED_ENDPOINT_TOOLS
+from harness.adapters.mcp_client.client import McpTools
+from harness.app.engine_settings import EngineSettings
+from harness.gate.gate import ToolEffect
+from harness.ports.engine import EnginePort
+from harness.ports.tools import ToolPort
+
+EMPTY_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType({})
+ENGINE_KINDS: Mapping[str, tuple[str, ...]] = ADAPTER_ENGINE_KINDS
+
+
+@dataclass(frozen=True)
+class EngineLinks:
+    """The engine and the tool connections, when the server has them."""
+
+    engine: EnginePort | None = None
+    tools: ToolPort | None = None
+    reviewed_tools: Mapping[tuple[str, str], ToolEffect] = EMPTY_REVIEWED_TOOLS
+
+
+def build_links(
+    settings: EngineSettings,
+    *,
+    endpoint_policies: Mapping[tuple[str, str], ToolEffect] | None = None,
+) -> EngineLinks:
+    """Build the adapters the settings ask for, binding trust to reviewed endpoint digests."""
+    servers = dict(settings.servers)
+    if not servers:
+        return EngineLinks()
+    policies = REVIEWED_ENDPOINT_TOOLS if endpoint_policies is None else endpoint_policies
+    tools = McpTools(servers)
+    reviewed: dict[tuple[str, str], ToolEffect] = {}
+    for conn in servers:
+        digest = tools.target_digest(conn, deadline_s=1.0)
+        for (policy_digest, tool_name), effect in policies.items():
+            if policy_digest == digest:
+                reviewed[(conn, tool_name)] = effect
+    return EngineLinks(tools=tools, reviewed_tools=MappingProxyType(reviewed))

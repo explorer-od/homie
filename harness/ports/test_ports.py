@@ -361,6 +361,12 @@ def test_prt2_a_broken_engine_or_slow_tool_fails_by_name() -> None:
     tools.fail_timeout = True
     with pytest.raises(PortTimeoutError):
         tools.call("demo", "echo", "x", deadline_s=1.0)
+    assert tools.target_digest("demo", deadline_s=1.0)
+    assert tools.target_digest("missing", deadline_s=1.0) == ""
+    tools.targets["demo"] = "http://shop.local/mcp"
+    assert tools.target_digest("demo", deadline_s=1.0)
+    with pytest.raises(PortTimeoutError):
+        tools.target_digest("demo", deadline_s=0.0)
     empty = FakeEngine()
     result = empty.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
     assert result == BurstResult("finished")

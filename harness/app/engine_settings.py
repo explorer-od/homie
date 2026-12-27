@@ -3,6 +3,7 @@
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from urllib.parse import urlsplit
 
 from harness.app.keys import ConfigError
 from harness.runner.job_types import JobConfig
@@ -15,6 +16,7 @@ ENGINE_KEYS = (
     "engine_price_out",
     "engine_day_cost",
     "engine_total_cost",
+    "mcp_servers",
 )
 
 
@@ -26,6 +28,7 @@ class EngineSettings:
     model: str = ""
     own: tuple[tuple[str, str], ...] = ()
     config: JobConfig = field(default_factory=JobConfig)
+    servers: tuple[tuple[str, str], ...] = ()
 
     def setting(self, name: str, default: str = "") -> str:
         """Return one provider-specific setting captured for this engine kind."""
@@ -51,12 +54,44 @@ def _needed(env: Mapping[str, str], name: str) -> str:
     return value
 
 
+def _plain_address(address: str) -> bool:
+    """An http address with a host, and nothing in it that could be a key."""
+    try:
+        parts = urlsplit(address)
+        _ = parts.port  # reading it checks it
+    except ValueError:
+        return False
+    return (
+        parts.scheme in ("http", "https")
+        and bool(parts.hostname)
+        and "@" not in parts.netloc
+        and not parts.query
+        and not parts.fragment
+        and not any(c.isspace() for c in address)
+    )
+
+
+def _servers(env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
+    """Tool servers, written as name=address and separated by commas."""
+    found: dict[str, str] = {}
+    for part in filter(None, (p.strip() for p in env.get("HOMIE_MCP_SERVERS", "").split(","))):
+        name, _, address = part.partition("=")
+        if not name or name != name.strip() or name in found or not _plain_address(address):
+            raise ConfigError(
+                "HOMIE_MCP_SERVERS must be name=http://host/path, comma separated, "
+                "each name once, with no user, query or space"
+            )
+        found[name] = address
+    return tuple(found.items())
+
+
 def load_engine(
     env: Mapping[str, str], kinds: Mapping[str, tuple[str, ...]] | None = None
 ) -> EngineSettings:
     """Read the engine's settings, naming any that is wrong or missing."""
     known: Mapping[str, tuple[str, ...]] = {} if kinds is None else kinds
     kind = env.get("HOMIE_ENGINE", "off").strip() or "off"
+    servers = _servers(env)  # a wrong setting is reported even while the engine is off
     if kind == "off":
         return EngineSettings()
     if kind not in known:
@@ -73,4 +108,4 @@ def load_engine(
         day_cost=_amount(env, "HOMIE_ENGINE_DAY_COST", base.day_cost),
         total_cost=_amount(env, "HOMIE_ENGINE_TOTAL_COST", base.total_cost),
     )
-    return EngineSettings(kind, model, own, config)
+    return EngineSettings(kind, model, own, config, servers)
