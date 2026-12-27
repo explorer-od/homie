@@ -157,6 +157,15 @@ class JobStore:
         updated = json.dumps([old_cost + cost, old_seconds + seconds])
         return self._records.put_kv_if(home_id, SPENT, str(day), raw, updated)
 
+    def reserve_total(self, cost: float, total_cost: float) -> bool:
+        """Atomically reserve aggregate total_cost via CAS, returning False on conflict/limit."""
+        raw = self._records.get_kv(ALL_HOMES, SPENT, TOTAL)
+        old_total = 0.0 if raw is None else float(json.loads(raw))
+        if old_total + cost > total_cost:
+            return False
+        updated = json.dumps(old_total + cost)
+        return self._records.put_kv_if(ALL_HOMES, SPENT, TOTAL, raw, updated)
+
     def add_day_spent(self, home_id: str, day: int, cost: float, seconds: float) -> None:
         """Atomically adjust what this home used on one day."""
         while True:

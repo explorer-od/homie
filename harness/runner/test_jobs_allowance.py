@@ -132,7 +132,7 @@ def test_run2_restart_between_reserve_and_job_save() -> None:
 
     restarted = world.restart()
     outcome = restarted.start(
-        JobRequest("home-a", "patch-home-a", ("mic",), "req-crash", "en", "x")
+        JobRequest("home-a", "patch-home-a", ("mic",), "req-crash", "en", "words")
     )
     assert outcome.status == "limit"
     assert world.saved().spent("home-a", 0) == (0.0, 0.0)
@@ -163,4 +163,6 @@ def test_run2_settle_retries_on_concurrent_day_spend_update() -> None:
 
     assert world.ask("req-settle").status == "finished"
     assert world.saved().spent("home-a", 0) == (1.0, 0.0)
+    assert world.saved().total_cost() == 1.0
     assert not world.saved().reserve_day("home-a", 0, (10.0, 0.0), (5.0, 60.0))
+    assert not world.saved().reserve_total(10.0, 5.0)

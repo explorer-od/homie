@@ -50,7 +50,9 @@ class Budget:
                     (hold.cost, hold.seconds),
                     (limits.day_cost, limits.day_seconds),
                 ):
-                    return hold
+                    if self._store.reserve_total(hold.cost, limits.total_cost):
+                        return hold
+                    self._store.add_day_spent(job.home_id, day, -hold.cost, -hold.seconds)
                 job.cost -= hold.cost
                 self._store.save(job)
 
