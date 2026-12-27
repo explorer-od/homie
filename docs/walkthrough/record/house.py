@@ -85,6 +85,23 @@ def item(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def made(
+    name: str,
+    pattern: str,
+    action: str,
+    *,
+    kind: str = "skill",
+    replies: dict | None = None,
+    **facts: str,
+) -> dict:
+    """A skill invented for one run. It knows one sentence."""
+    phrase = {"language": "en", "pattern": pattern, "reply_done": "Done."}
+    phrase = {**phrase, "reply_failed": "I couldn't do that.", **(replies or {})}
+    ability = {"id": f"{name}.do", "phrases": [phrase], "action": action, **facts}
+    data = {"format": "homie.item/1", "id": name, "kind": kind, "version": "1.0.0", "title": name}
+    return {**data, "collections": ["shopping"], "abilities": [ability]}
+
+
 def request(number: str, text: str, language: str = "en") -> dict:
     """What a patch sends when somebody has spoken."""
     message = {"format": "homie.request/1", "request_id": number, "text": text}

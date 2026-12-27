@@ -1,0 +1,158 @@
+{
+ "about": "What happens in the home. `state`: works today, partly, designed, or open (no document plans it). A scene that was played in a recorded home names it under `scene`, and its answers come from that recording. `down` says what the inside shows. `tells` holds each sentence with where it comes from.",
+ "scenarios": [
+  {"id": "add", "icon": "bathroom", "pin": [-6.2, -3.3], "title": "Add shampoo to the shopping list", "state": "works", "line": "Asha sends a request from the bathroom. The shared list updates at home.", "scene": "one",
+   "acts": [
+    {"who": "asha", "at": "bathroom", "says": "Shampoo is over", "from": 0, "long": 6}
+   ],
+   "tells": [
+    ["A stand-in types the words for the patch. The microphone and speech recognition are planned.", ["g:speech", "g:firmware"]],
+    ["The key that travels with the words tells homie which home and which patch is asking.", ["DOR-1"]],
+    ["homie sends spoken words and a light, because this patch has a speaker and a light.", ["DEL-2"]]
+   ]},
+  {"id": "two", "icon": "person", "pin": [-3.3, 3.9], "title": "Two people speak at once", "state": "works", "line": "Asha is in the bathroom, Ravi in the kitchen. Both speak in the same moment.", "scene": "two-at-once",
+   "acts": [
+    {"who": "asha", "at": "bathroom", "says": "Shampoo is over", "from": 0, "long": 6},
+    {"who": "ravi", "at": "kitchen", "says": "Milk is over", "from": 0, "long": 6, "screen": true}
+   ],
+   "tells": [
+    ["Each patch has its own connection and its own key.", ["DOR-1"]],
+    ["Both things land on the one list of the home.", ["run:acts/two-at-once"]],
+    ["Each answer goes back to the patch that asked.", ["run:acts/two-at-once"]]
+   ]},
+  {"id": "which", "icon": "home", "pin": [-0.1, -3.4], "title": "The same question at all four patches", "state": "works", "line": "All four people ask for the list. Each patch answers in its own way.", "scene": "each-list",
+   "acts": [
+    {"who": "asha", "at": "bathroom", "says": "show list", "from": 0, "long": 6},
+    {"who": "ravi", "at": "kitchen", "says": "show list", "from": 0, "long": 6, "screen": true},
+    {"who": "meera", "at": "nightstand", "says": "show list", "from": 0, "long": 6, "screen": true},
+    {"who": "guest", "at": "fridge", "says": "show list", "from": 0, "long": 6, "screen": true}
+   ],
+   "tells": [
+    ["The words and the list are the same. Only the parts of the patches differ.", ["run:acts/each-list"]],
+    ["The bathroom has no screen, so it reads three things aloud. The fridge has no speaker, so it only shows.", ["DEL-3", "run:acts/each-list"]],
+    ["homie never picks another patch to answer on.", ["g:answer-elsewhere"]]
+   ]},
+  {"id": "lang", "icon": "message", "pin": [-5, 2.5], "title": "Asking in Marathi or Hindi", "state": "part", "line": "Ravi speaks Marathi in the kitchen, Meera Hindi in the bedroom.", "scene": "languages", "gap": "speech",
+   "acts": [
+    {"who": "ravi", "at": "kitchen", "says": "साखर संपली", "from": 0, "long": 6, "screen": true},
+    {"who": "meera", "at": "nightstand", "says": "चाय खत्म हो गई", "from": 2.5, "long": 6, "screen": true}
+   ],
+   "tells": [
+    ["The lists skill knows its phrases in three languages, and answers in the language of the question.", ["ITM-2", "run:acts/languages"]],
+    ["Turning speech into words isn't built. In the runs the words were typed.", ["g:speech"]],
+    ["The patch can't draw these letters itself. By the plan, homie sends it a picture of the words.", ["PAT-4", "g:drawn-text"]]
+   ]},
+  {"id": "undo", "icon": "note", "pin": [-7, 4.6], "title": "Undoing what another person added", "state": "part", "line": "Asha adds shampoo in the bathroom. Ravi says “undo” in the kitchen.", "scene": "undo-elsewhere", "gap": "members",
+   "acts": [
+    {"who": "asha", "at": "bathroom", "says": "Shampoo is over", "from": 0, "long": 6},
+    {"who": "ravi", "at": "kitchen", "says": "undo", "from": 6.5, "long": 6},
+    {"who": "asha", "at": "bathroom", "says": "undo", "from": 13, "long": 6}
+   ],
+   "tells": [
+    ["“Undo” takes back only what was said at the same patch.", ["run:acts/undo-elsewhere"]],
+    ["homie knows the patch and not the person. Anyone in the bathroom can undo it there.", ["g:members"]],
+    ["Ravi hears that it failed, but not why.", ["run:acts/undo-elsewhere"]]
+   ]},
+  {"id": "private", "icon": "vault", "pin": [2.75, -2.6], "title": "A private answer on a shared patch", "state": "part", "line": "Meera asks for something private at the nightstand.", "scene": "private", "gap": "private-answers",
+   "acts": [
+    {"who": "meera", "at": "nightstand", "says": "read my diary", "from": 0, "long": 6, "screen": true}
+   ],
+   "tells": [
+    ["homie keeps silent, because a patch in a room is shared.", ["GATE-3", "run:acts/private"]],
+    ["By the plan, the answer goes to the person's phone instead. That isn't connected yet.", ["g:private-answers"]]
+   ]},
+  {"id": "guest", "icon": "person", "pin": [6.6, 1.7], "title": "A guest or a child uses a patch", "state": "design", "line": "A guest holds the kitchen patch and asks for something.", "down": {"line": "two-2"}, "gap": "patch-ownership",
+   "acts": [
+    {"who": "guest", "at": "kitchen", "says": "Milk is over", "answer": "Added Milk to the list.", "signal": "ok", "from": 0, "long": 6, "screen": true}
+   ],
+   "tells": [
+    ["Today anyone who holds a patch can do what that patch can do.", ["g:members"]],
+    ["Spec 006 plans that the admin says whom a patch belongs to, and who may say yes to what.", ["g:patch-ownership"]],
+    ["We found no document with a rule for guests or children.", ["g:guests"]]
+   ]},
+  {"id": "steps", "icon": "engine", "pin": [-6, 3.4], "title": "A sentence with several steps", "state": "part", "line": "Ravi says two things in one sentence.", "down": {"loop": "engine-two"}, "gap": "engine-homes", "note": "Recorded with a scripted model in place of the AI model.",
+   "acts": [
+    {"who": "ravi", "at": "kitchen", "says": "we're out of rice and dal", "from": 0, "long": 7.5, "screen": true}
+   ],
+   "tells": [
+    ["No phrase fits, so the sentence goes to the AI model. In this run a script plays the model.", ["PLA-1", "run:runs/engine-two"]],
+    ["Every action passes the same gate and the same runner.", ["RUN-1", "run:runs/engine-two"]],
+    ["In a normal home the AI model is off today.", ["g:engine-homes"]]
+   ]},
+  {"id": "order", "icon": "phone", "pin": [5.4, 5], "title": "Proposed cart approval", "state": "design", "line": "Illustration only. The recorded trial checks a price at a pretend shop. Cart changes are planned.", "down": {"loop": "shop-ask"}, "gap": "pay-rule", "note": "The cart, quantity and ₹224 total are illustrative. No purchase is made.",
+   "acts": [
+    {"who": "asha", "at": "bathroom", "says": "Order shampoo from the shop", "answer": "I need a yes on the approving phone.", "signal": "ask", "from": 0, "long": 6},
+    {"kind": "ask", "who": "ravi", "at": "phone", "says": "Pretend shop: fill the cart. Yes or no?", "answer": "yes", "from": 6.5, "long": 4},
+    {"kind": "tool", "at": "tool", "says": "1 x Shampoo 340 ml", "answer": "Rs 224 to pay", "from": 11, "long": 4},
+    {"who": "asha", "at": "bathroom", "says": "", "answer": "It's in your cart: Rs 224 to pay. Please order in the shop's app.", "signal": "ok", "from": 15, "long": 6, "late": true}
+   ],
+   "tells": [
+    ["This scene is an illustration. The trial only looks up one price, after a yes on the phone.", ["run:runs/shop-ask", "g:one-argument"]],
+    ["homie would stop before paying. Its constitution forbids it to spend money.", ["g:pay-rule", "GATE-1"]]
+   ]},
+  {"id": "pair", "icon": "key", "pin": [2, 2.9], "title": "Adding a new patch", "state": "works", "line": "The owner makes a code on homie's computer. The new patch trades it for a key of its own.", "down": {"plant": "grow"}, "gap": "patch-setup",
+   "acts": [
+    {"kind": "code", "at": "fridge", "who": "ravi", "says": "Example pairing code, name “fridge”", "answer": "Its own key", "from": 0, "long": 6}
+   ],
+   "tells": [
+    ["The code is good for five minutes, and for one patch.", ["DOR-4", "run:runs/pair-code-twice"]],
+    ["The patch gets a key of its own. This key is how homie knows it from then on.", ["DOR-1", "run:runs/pair-bathroom"]],
+    ["The patch's side is only designed. Today a stand-in does it.", ["g:patch-setup"]]
+   ]},
+  {"id": "offline", "icon": "link", "pin": [0.4, 1.2], "title": "homie can't be reached", "state": "design", "line": "Meera speaks to the nightstand, but homie's computer is off.", "down": {"line": "offline"}, "gap": "firmware",
+   "acts": [
+    {"who": "meera", "at": "nightstand", "says": "Tea is over", "answer": "homie isn't there. The clock and timers still work.", "signal": "error", "from": 0, "long": 6, "screen": true, "plan": true, "cut": true}
+   ],
+   "tells": [
+    ["By the plan, the patch says so at once.", ["SHL-1", "g:firmware"]],
+    ["It tries again more and more slowly, so that it doesn't flood homie.", ["LNK-3"]]
+   ]},
+  {"id": "timer", "icon": "clock", "pin": [3.4, -4.6], "title": "A timer or a reminder", "state": "design", "line": "“Remind me at eight.” At eight, homie would have to speak first.", "down": {"plan": [["patch", "web", "sends “Remind me at eight”"], ["web", "runtime", "asks for the one answer"], ["runtime", "planner", "asks what the words mean"], ["runtime", "clock", "would save the time"], ["clock", "delivery", "would start an answer at eight"], ["delivery", "web", "would send it to the patch"]]}, "gap": "clock-part",
+   "acts": [
+    {"who": "meera", "at": "nightstand", "says": "Remind me at eight", "answer": "", "signal": "ask", "from": 0, "long": 6, "plan": true, "screen": true},
+    {"kind": "push", "at": "nightstand", "says": "", "answer": "It's eight. Your reminder.", "from": 7, "long": 5, "plan": true, "signal": "ok"}
+   ],
+   "tells": [
+    ["The specs plan a clock for timers and reminders.", ["CLK-1", "g:clock-part"]],
+    ["Today a patch only gets an answer when it asks something, so homie can't speak first.", ["g:clock-part"]]
+   ]},
+  {"id": "weigh", "icon": "scale", "pin": [-2.5, 1.6], "title": "Weighing in the kitchen", "state": "design", "line": "Ravi puts the rice jar on the kitchen patch.", "down": {"plan": [["patch", "web", "would send the weight"], ["web", "contracts", "would check the new message"], ["contracts", "runtime", "would hand it on"], ["runtime", "records", "would save it"]]}, "gap": "sensors",
+   "acts": [
+    {"who": "ravi", "at": "kitchen", "says": "How much rice is left?", "answer": "", "signal": "ask", "from": 0, "long": 6, "plan": true, "screen": true}
+   ],
+   "tells": [
+    ["The kitchen patch is designed as a scale stand. Its accuracy must be measured with known weights.", ["HKI-1"]],
+    ["No message for a reading exists yet.", ["g:sensors"]]
+   ]},
+  {"id": "tools", "icon": "tools", "pin": [8.4, 1.3], "title": "Asking an outside service", "state": "part", "line": "Ravi asks what shampoo costs at the shop.", "down": {"loop": "shop-ask"}, "gap": "one-argument", "note": "Recorded with the repo's pretend shop and a scripted model.",
+   "acts": [
+    {"who": "ravi", "at": "kitchen", "says": "what does shampoo cost at the shop", "from": 0, "long": 6, "screen": true},
+    {"kind": "ask", "who": "asha", "at": "phone", "says": "Pretend shop: demo.shop.price, “shampoo”. Yes or no?", "answer": "yes", "from": 6.5, "long": 4},
+    {"kind": "tool", "at": "tool", "says": "price: shampoo", "answer": "Rs 120", "from": 11, "long": 4},
+    {"who": "ravi", "at": "kitchen", "says": "", "from": 15, "long": 6, "late": true, "screen": true}
+   ],
+   "tells": [
+    ["homie sends the tool one piece of text and gets text back.", ["g:one-argument", "run:runs/shop-yes"]],
+    ["Words that leave the home need a yes each time.", ["GATE-4", "run:runs/shop-ask"]],
+    ["homie can't push the answer. The kitchen gets it when it connects again.", ["run:runs/shop-later"]]
+   ]},
+  {"id": "follow", "icon": "question", "pin": [0.2, 4.7], "title": "Answering where you are now", "state": "open", "line": "Asha asks in the bathroom and walks to the kitchen.", "down": {"line": "add-1"}, "walk": "kitchen", "gap": "answer-elsewhere",
+   "acts": [
+    {"who": "asha", "at": "bathroom", "says": "Shampoo is over", "answer": "Added Shampoo to the list.", "signal": "ok", "from": 0, "long": 6}
+   ],
+   "tells": [
+    ["The answer is spoken in the bathroom, though Asha has left the room.", ["g:answer-elsewhere"]],
+    ["We found no document that plans this.", ["g:answer-elsewhere"]]
+   ]},
+  {"id": "both", "icon": "mic", "pin": [-8, 3.6], "title": "Two patches hear the same words", "state": "open", "line": "Ravi and a guest hold the kitchen and the fridge patch while Ravi speaks.", "scene": "both-hear", "gap": "two-hear",
+   "acts": [
+    {"who": "ravi", "at": "kitchen", "says": "Rice is over", "from": 0, "long": 6, "screen": true},
+    {"who": "guest", "at": "fridge", "says": "Rice is over", "from": 0.3, "long": 6, "screen": true}
+   ],
+   "tells": [
+    ["homie takes it for two requests, and answers both.", ["run:acts/both-hear"]],
+    ["The list still has one entry, because homie knows the same words again.", ["run:acts/both-hear"]],
+    ["Nothing protects anything but a list from this.", ["g:two-hear"]]
+   ]}
+ ]
+}

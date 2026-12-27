@@ -1,15 +1,22 @@
 #!/bin/sh
-# Runs what the walkthrough shows against the real server, in the image that `./check` uses, without a network.
-# It takes the files of this checkout, changed and new ones included. Extra words go to `docker build`.
+# Runs all of Homie's tests, the walkthrough's among them, in the image that `./check` uses and without a network.
+# It takes the files of this checkout, changed and new ones included, and keeps the results for the page: the next
+# `docs/walkthrough/open` shows beside each sentence what its test said. Extra words go to `docker build`.
 set -eu
 cd "$(dirname "$0")/../../.."
 image=homie-walkthrough:check
-docs/walkthrough/open build
+kept=docs/walkthrough/build.kept
+content=$(docs/walkthrough/open content)
 git ls-files -z --cached --others --exclude-standard |
   xargs -0 sh -c 'for file; do [ ! -e "$file" ] || printf "%s\0" "$file"; done' sh |
   COPYFILE_DISABLE=1 tar --null -T - -cf - |
   docker build -q --target checks -t "$image" "$@" -
-docker run --rm --network none -v "$PWD/docs/walkthrough/build:/app/docs/walkthrough/build:ro" "$image" \
-  .venv/bin/python -m pytest -q docs/walkthrough/tests docs/walkthrough/check/validate.py tests/journeys \
-  harness/app/test_engine_journey.py harness/app/test_wiring.py harness/app/test_wiring_engine.py \
-  harness/runner/test_jobs_target_binding.py harness/adapters/test_mcp.py
+failed=0
+box=$(docker create --network none -e WALKTHROUGH_EVIDENCE=/tmp -e WALKTHROUGH_CONTENT="$content" "$image" \
+  .venv/bin/python -m pytest -q -p docs.walkthrough.evidence harness items contracts tests docs/walkthrough)
+docker start -a "$box" || failed=$?
+mkdir -p "$kept"
+docker cp "$box:/tmp/evidence.json" "$kept/evidence.json"
+docker rm "$box" >/dev/null
+[ "$content" = "$(docs/walkthrough/open content)" ] || echo "a file changed while the tests ran, so their results are stale"
+exit "$failed"

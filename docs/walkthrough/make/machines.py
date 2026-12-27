@@ -49,16 +49,10 @@ class Machines:
 
     def _machine(self, given: dict) -> dict:
         made = {k: v for k, v in given.items() if k not in {"classes", "files"}}
-        limits = []
-        for limit in given["limits"]:
-            place = self.repo.place(
-                limit["file"], limit["find"], f"{given['name']}: {limit['says']}"
-            )
-            limits.append({"says": limit["says"], "kind": limit["kind"], **place})
         inside = [key for key in given["inside"] if key in self.parts]
         for key in sorted(set(given["inside"]) - set(inside)):
             self.repo.stale.append(f"{given['name']}: its part {key} is gone")
-        return {**made, "limits": limits, "inside": inside}
+        return {"planned": False, **made, "inside": inside}
 
     def _recorded(self) -> list[dict]:
         """Every kind of call between two machines, with one example."""

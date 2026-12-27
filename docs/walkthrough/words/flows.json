@@ -1,0 +1,34 @@
+{
+ "about": "The routes through homie, each with the recorded runs it is read from; the order in which homie starts, read from the code; the recorded AI jobs; and the ways a job can end, each with a job that shows it.",
+ "ways": [
+  {"id": "start", "name": "Start-up", "what": "homie reads its settings, opens the encrypted files, puts its machines together and starts the web server. After that it waits for messages.", "runs": [], "by": ["harness/app/runtime.py#HomieRuntime.__init__"]},
+  {"id": "request", "name": "A request", "what": "“Shampoo is over”. A known phrase takes the short way. No AI model is asked.", "runs": ["good"], "by": ["PLA-1", "run:routes/good"]},
+  {"id": "job", "name": "The AI job loop", "what": "A sentence no skill knows goes to the job service. The engine picks one action at a time, and each one passes the gate.", "runs": ["engine-two"], "by": ["PLA-3", "run:runs/engine-two"]},
+  {"id": "yes", "name": "An approval", "what": "Something would leave the home. The job stops, a phone is asked, and only its yes starts the job again.", "runs": ["shop-ask", "shop-phone", "shop-yes"], "by": ["GATE-4", "run:runs/shop-yes"]},
+  {"id": "undo", "name": "An undo", "what": "“Undo” takes back the last thing this patch added, within ten minutes.", "runs": ["undo"], "by": ["REC-3", "run:runs/undo"]},
+  {"id": "grow", "name": "Adding a patch and a skill", "what": "The owner makes a code, the patch trades it for a key, and a skill is installed and switched on.", "runs": ["issue-code", "pair-bathroom", "hello-bathroom", "install-item", "switch-on"], "by": ["DOR-4", "REG-1"]},
+  {"id": "fail", "name": "A failure", "what": "The disk is full. Nothing is changed, and the patch hears that it didn't work.", "runs": ["disk-full"], "by": ["run:runs/disk-full"]}
+ ],
+ "start": [
+  ["setup", "setup", "harness/app/settings.py#load_settings", "reads every setting, and stops homie if one is wrong"],
+  ["runtime", "store", "harness/adapters/sqlcipher/store.py#SqlCipherStore", "opens the folder with one locked file for each home"],
+  ["runtime", "records", "harness/records/service.py#RecordsService", "is put together"],
+  ["runtime", "door", "harness/front_door/door.py#FrontDoor", "is put together"],
+  ["runtime", "runtime", "harness/app/runtime.py#HomieRuntime.check_master_key", "stops homie if the main key does not open the locked files"],
+  ["runtime", "registry", "harness/registry/registry.py#Registry", "is put together"],
+  ["runtime", "gate", "harness/gate/gate.py#Gate", "is put together"],
+  ["runtime", "planner", "harness/planner/planner.py#Planner", "is put together"],
+  ["runtime", "undo", "harness/app/undo_notes.py#UndoNotes", "is put together"],
+  ["runtime", "runner", "harness/runner/runner.py#Runner", "is put together"],
+  ["runtime", "jobs", "harness/runner/jobs.py#Jobs", "gets every part that a job works through"],
+  ["runtime", "desk", "harness/app/desk.py#Desk", "is put together"],
+  ["runtime", "web", "harness/app/runtime.py#HomieRuntime.web_app", "opens the web door, and from then on homie waits for messages"]
+ ],
+ "jobs": ["engine-two", "engine-limit", "shop-ask", "shop-yes", "shop-no", "tool-unclear", "invented-ability", "outside-orders", "engine-down", "engine-money"],
+ "ends": [
+  ["Finished", "The engine answers in words instead of naming an ability.", "engine-two", ["run:runs/engine-two"]],
+  ["Waiting", "The gate says “ask”. The job is saved, and goes on after a yes or a no.", "shop-ask", ["run:runs/shop-ask", "run:runs/shop-yes"]],
+  ["Limit", "Six rounds are over, or there is no money or time left to set aside.", "engine-limit", ["PLA-4", "run:runs/engine-money"]],
+  ["Failed", "The engine can't be reached.", "engine-down", ["run:runs/engine-down"]]
+ ]
+}

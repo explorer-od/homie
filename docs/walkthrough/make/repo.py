@@ -64,6 +64,16 @@ class Repo:
             *(folder + end for folder in RUN for end in ("*.py", "*.json")),
         ).strip()
 
+    def content(self) -> str:
+        """A short number that changes with any file of the checkout, the walkthrough and new files included."""
+        found = hashlib.sha256()
+        listed = self._git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        for name in sorted({name for name in listed.split("\0") if name}):
+            path = self.root / name
+            found.update(name.encode() + b"\0")
+            found.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b"gone")
+        return found.hexdigest()[:16]
+
     def _print(self) -> str:
         """A short number that changes with any file that homie runs."""
         found = hashlib.sha256()

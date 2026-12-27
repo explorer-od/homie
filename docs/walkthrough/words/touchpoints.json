@@ -1,0 +1,78 @@
+{
+ "about": "Each way in or out of homie, and what a patch's own program would do. Nobody has written that program: the steps under `inside` follow the specs in patch/, and the code in them is a sketch of ours that was never compiled.",
+ "points": [
+  {"id": "bathroom", "name": "Bathroom patch", "kind": "device", "state": "plan", "parts": ["mic", "speaker", "light"], "papers": ["hardware/bathroom/SPEC.md", "patch/SPEC.md"], "open": true,
+   "says": {
+    "now": ["Only designed. A stand-in in homie's tests speaks for it today.", ["g:firmware"]],
+    "hard": ["A speaker with a light for the bathroom. Its power, cord and moisture stay “not checked” until a qualified person signs.", ["HBA-1"]],
+    "soft": ["One program for all four patches is planned. Only a small board file differs.", ["PAT-1"]],
+    "sends": ["homie.pair/1 once, then homie.hello/1 (which parts work) and homie.request/1 (the words)", ["run:runs/pair-bathroom", "run:runs/hello-bathroom", "run:routes/good"]],
+    "gets": ["homie.answer/1, fitted to its parts: spoken words and a light", ["DEL-2", "run:acts/each-list"]],
+    "off": ["By the plan it says that homie can't be reached, and keeps clock, volume, mute and running timers.", ["SHL-2", "paper:patch/shell/SPEC.md#Clock, volume, mute and running timers without the harness"]]}},
+  {"id": "kitchen", "name": "Kitchen patch", "kind": "device", "state": "plan", "parts": ["mic", "speaker", "screen", "light", "button"], "papers": ["hardware/kitchen/SPEC.md", "patch/SPEC.md"], "open": true,
+   "says": {
+    "now": ["Only designed. A stand-in in homie's tests speaks for it today.", ["g:firmware"]],
+    "hard": ["A scale stand. The stand-in has no scale yet, and no message for a weight exists.", ["HKI-1", "g:sensors"]],
+    "soft": ["One program for all four patches is planned. Only a small board file differs.", ["PAT-1"]],
+    "sends": ["homie.pair/1 once, then homie.hello/1 (which parts work) and homie.request/1 (the words)", ["run:runs/pair-bathroom", "run:runs/hello-bathroom", "run:routes/good"]],
+    "gets": ["homie.answer/1, fitted to its parts: spoken words, text on the screen and a light", ["DEL-2", "run:acts/each-list"]],
+    "off": ["By the plan it says that homie can't be reached, and keeps clock, volume, mute and running timers.", ["SHL-2", "paper:patch/shell/SPEC.md#Clock, volume, mute and running timers without the harness"]]}},
+  {"id": "fridge", "name": "Fridge patch", "kind": "device", "state": "plan", "parts": ["mic", "screen", "light", "button"], "papers": ["hardware/fridge/SPEC.md", "patch/SPEC.md"], "open": true,
+   "says": {
+    "now": ["Only designed. A stand-in in homie's tests speaks for it today.", ["g:firmware"]],
+    "hard": ["A list on the fridge door, on a battery. Its magnets stay “not checked” until a pull test is recorded.", ["HFR-1"]],
+    "soft": ["One program for all four patches is planned. Only a small board file differs.", ["PAT-1"]],
+    "sends": ["homie.pair/1 once, then homie.hello/1 (which parts work) and homie.request/1 (the words)", ["run:runs/pair-bathroom", "run:runs/hello-bathroom", "run:routes/good"]],
+    "gets": ["homie.answer/1, fitted to its parts: text on the screen and a light, no speech", ["DEL-2", "run:acts/each-list"]],
+    "off": ["By the plan it says that homie can't be reached, and keeps clock, volume, mute and running timers.", ["SHL-2", "paper:patch/shell/SPEC.md#Clock, volume, mute and running timers without the harness"]]}},
+  {"id": "nightstand", "name": "Nightstand patch", "kind": "device", "state": "plan", "parts": ["mic", "speaker", "screen", "light", "buzzer"], "papers": ["hardware/nightstand/SPEC.md", "patch/SPEC.md"], "open": true,
+   "says": {
+    "now": ["Only designed. A stand-in in homie's tests speaks for it today.", ["g:firmware"]],
+    "hard": ["A dock that charges a phone. How warm it gets must be measured.", ["HNI-2"]],
+    "soft": ["One program for all four patches is planned. Only a small board file differs.", ["PAT-1"]],
+    "sends": ["homie.pair/1 once, then homie.hello/1 (which parts work) and homie.request/1 (the words)", ["run:runs/pair-bathroom", "run:runs/hello-bathroom", "run:routes/good"]],
+    "gets": ["homie.answer/1, fitted to its parts: spoken words, text on the screen and a light", ["DEL-2", "run:acts/each-list"]],
+    "off": ["By the plan it says that homie can't be reached, and keeps clock, volume, mute and running timers.", ["SHL-2", "paper:patch/shell/SPEC.md#Clock, volume, mute and running timers without the harness"]]}},
+  {"id": "phone", "name": "Approving phone", "kind": "people", "state": "part", "parts": ["screen"], "papers": ["app/SPEC.md"], "gap": "phone-page",
+   "says": {
+    "now": ["homie's half works: an approving phone can pair, sees what waits, and answers. The app is only designed.", ["run:runs/shop-phone", "g:phone-page"]],
+    "hard": ["Any phone.", ["paper:app/SPEC.md#The phone app"]],
+    "soft": ["By the plan, a phone app with five screens: Today, Ask, Inbox, Abilities and Home.", ["paper:app/SPEC.md#Five screens"]],
+    "sends": ["homie.approval/1 with yes or no", ["run:runs/shop-yes"]],
+    "gets": ["homie.approval/1: what would leave the home, who gets it, and until when it waits", ["run:runs/shop-phone"]]}},
+  {"id": "computer", "name": "homie's computer", "kind": "station", "state": "ok", "parts": [], "papers": ["harness/SPEC.md"], "gap": "remove-command",
+   "says": {
+    "now": ["Works today, in Docker.", ["APP-1"]],
+    "hard": ["Any computer that runs Docker. It holds the main key and one encrypted file for each home.", ["REC-6"]],
+    "soft": ["The homie server, written in Python.", ["harness/app/runtime.py#HomieRuntime"]],
+    "sends": ["Pairing codes, on its own screen", ["harness/app/runtime.py#run_cli"]],
+    "gets": ["The owner's commands: --setup, --issue-code, --approver-code, --home, --install, --switch-on and --make-trial", ["harness/app/runtime.py#run_cli"]],
+    "off": ["Patches get no answer. When it stops, it takes nothing new.", ["APP-2", "run:routes/stopping"]]}},
+  {"id": "web", "name": "Web door", "kind": "port", "state": "ok", "parts": [], "papers": ["harness/adapters/web/http_server.py"], "gap": "no-tls",
+   "says": {
+    "now": ["Works today. The line isn't encrypted yet.", ["run:routes/good", "g:no-tls"]],
+    "hard": ["A network port of homie's computer.", ["harness/adapters/web/http_server.py#build_web_app"]],
+    "soft": ["http_server.py, with the aiohttp library. Three addresses: /pair, /ws and /health.", ["harness/adapters/web/http_server.py#build_web_app"]],
+    "sends": ["Answers, and questions for the approving phone", ["run:runs/shop-phone"]],
+    "gets": ["Messages of at most 16,384 bytes, each on a line opened with the patch's own key", ["harness/adapters/web/http_server.py#_handle_ws"]],
+    "off": ["Answers of longer jobs are kept until the patch connects again.", ["run:runs/shop-later", "g:held-lost"]]}},
+  {"id": "tools", "name": "Tool servers", "kind": "outside", "state": "part", "parts": [], "papers": ["harness/adapters/mcp_client/client.py"], "gap": "one-argument",
+   "says": {
+    "now": ["homie can call a tool server that speaks MCP. Each tool must be described by hand in a skill file.", ["ADP-1", "g:tool-discovery"]],
+    "hard": ["Somebody else's computer.", ["harness/adapters/mcp_client/client.py#McpTools"]],
+    "soft": ["Any MCP server. In the runs, homie's own pretend shop.", ["harness/adapters/mcp_client/client.py#McpTools"]],
+    "sends": ["Text", ["harness/adapters/mcp_client/client.py#McpTools._exchange"]],
+    "gets": ["One piece of text for one tool, after a yes", ["GATE-4", "g:one-argument"]],
+    "off": ["homie waits ten seconds. Then it says that it isn't sure whether it happened.", ["RUN-3", "run:runs/tool-unclear"]]}}
+ ],
+ "inside": [
+  {"id": "press", "icon": "button", "module": "shell", "title": "You hold the talk control. The light shows it at once.", "by": ["SHL-1", "PAT-2"], "got": ["your hand", [["talk control", "held"]]], "did": ["Shows a sign within a tenth of a second", "Opens the microphone only now"], "gives": ["“listen”", [["microphone", "open"]]], "wrong": [], "code": "// shell.c\nvoid on_talk(bool held) {\n  light_show(held ? LIGHT_HEARING : LIGHT_OFF);  // SHL-1: at once\n  if (held) mic_open();                          // PAT-2: only while held\n  else      mic_close();\n}"},
+  {"id": "record", "icon": "mic", "module": "parts", "title": "The microphone turns the sound into numbers.", "by": ["PAT-2", "DRV-1"], "got": ["sound", [["you say", "Shampoo is over"]]], "did": ["Reads small pieces of sound", "Stops the moment you let go"], "gives": ["sound as numbers", [["kept in", "memory only"]]], "wrong": [["If the microphone is broken, the patch leaves it out of its hello message.", ["DRV-1", "SET-1"]]], "code": "// parts/mic.c\nsize_t mic_read(int16_t *out, size_t room) {\n  size_t got = 0;\n  if (!talk_is_held()) return 0;                 // PAT-2\n  i2s_channel_read(mic, out, room, &got, pdMS_TO_TICKS(20));\n  return got;                                    // DRV-2: never blocks for long\n}"},
+  {"id": "pack", "icon": "pack", "module": "shell", "title": "The words go into one message with a number of its own.", "by": ["paper:contracts/schemas/homie.request.1.schema.json#\"held\"", "g:speech"], "got": ["sound as numbers", [["from", "microphone"]]], "did": ["Gives the message a number", "Says that the talk control was held", "Turns the sound into words"], "gives": ["a message", [["format", "homie.request/1"], ["number", "b-1"], ["words", "Shampoo is over"]]], "wrong": [["The contract has no place for sound. How speech becomes words isn't decided.", ["g:speech"]]], "gap": "speech", "code": "// shell.c\nvoid pack(const char *words, char *out, size_t room) {\n  char id[16];\n  next_number(id, sizeof id);                    // one number for each request\n  snprintf(out, room, \"{\\\"format\\\":\\\"homie.request/1\\\",\"\n    \"\\\"request_id\\\":\\\"%s\\\",\\\"text\\\":\\\"%s\\\",\"\n    \"\\\"held\\\":true,\\\"language\\\":\\\"en\\\"}\", id, words);   // words must be escaped first\n}"},
+  {"id": "send", "icon": "send", "module": "link", "title": "The link sends it to the one homie it was paired with.", "by": ["LNK-1", "g:patch-link"], "got": ["a message", [["number", "b-1"], ["words", "Shampoo is over"]]], "did": ["Shows its own key", "Speaks only to its own homie"], "gives": ["the message, on the line", [["key", "iGpf…"], ["to", "homie's web door"]]], "wrong": [["If the line is cut, the patch tries again, more slowly each time.", ["LNK-3"]]], "gap": "patch-link", "code": "// link/link.c\nesp_err_t link_send(const char *msg, size_t n) {\n  if (!esp_websocket_client_is_connected(ws)) {\n    reconnect_later(wait_ms);                    // LNK-3\n    wait_ms = MIN(wait_ms * 2, 60000);           // our guess: double, up to a minute\n    return ESP_ERR_INVALID_STATE;\n  }\n  wait_ms = 500;\n  return esp_websocket_client_send_text(ws, msg, n, pdMS_TO_TICKS(1000)) < 0\n    ? ESP_FAIL : ESP_OK;\n}"},
+  {"id": "wait", "icon": "wait", "module": "shell", "title": "The patch waits. homie is working now.", "by": ["SHL-3"], "got": ["the message is out", [["number", "b-1"]]], "did": ["Shows “thinking”", "Remembers which number it waits for"], "gives": ["nothing yet", [["waiting for", "b-1"]]], "wrong": [["No document says how long a patch waits for an answer.", ["g:patch-link"]]], "gap": "patch-link", "code": "// shell.c\nvoid on_sent(const char *id) {\n  strlcpy(waiting_for, id, sizeof waiting_for);\n  light_show(LIGHT_THINKING);\n  // homie's papers don't say how long to wait.\n}"},
+  {"id": "receive", "icon": "message", "module": "link", "title": "The answer comes back to this patch, because its key asked.", "by": ["paper:contracts/schemas/homie.answer.1.schema.json#request_id"], "got": ["an answer", [["number", "b-1"], ["says", "Added Shampoo to the list."], ["light", "ok"]]], "did": ["Is it the number we wait for?", "Checks the message against its contract"], "gives": ["the answer", [["says", "Added Shampoo to the list."], ["light", "ok"]]], "wrong": [], "code": "// link/link.c\nvoid on_message(const char *msg, size_t n) {\n  answer_t a;\n  if (!answer_parse(msg, n, &a)) return;         // homie.answer/1\n  if (strcmp(a.request_id, waiting_for) == 0) waiting_for[0] = 0;\n  shell_show(&a);\n}"},
+  {"id": "show", "icon": "speaker", "module": "parts", "title": "The patch speaks the words and lights up.", "by": ["SHL-1", "PAT-4"], "got": ["the answer", [["says", "Added Shampoo to the list."], ["light", "ok"]]], "did": ["Gives each part its share", "Shows Marathi and Hindi only as a picture it was sent"], "gives": ["what you notice", [["you hear", "Added Shampoo to the list."], ["you see", "a green light"]]], "wrong": [["Marathi and Hindi arrive as a picture. That isn't built.", ["PAT-4", "g:drawn-text"]]], "gap": "drawn-text", "code": "// shell.c\nvoid shell_show(const answer_t *a) {\n  if (a->spoken[0]) speaker_say(a->spoken);      // voice: not decided where it's made\n  if (a->shown[0])  screen_show(a->shown);\n  light_show(a->signal);                         // ok, ask or error\n}"},
+  {"id": "forget", "icon": "trash", "module": "shell", "title": "The patch forgets what was said.", "by": ["PAT-3"], "got": ["the sound and the words", [["still in", "memory"]]], "did": ["Wipes the sound", "Wipes the words"], "gives": ["nothing", [["kept", "nothing you said"]]], "wrong": [], "code": "// shell.c\nvoid forget(void) {\n  mbedtls_platform_zeroize(sound, sizeof sound); // PAT-3\n  mbedtls_platform_zeroize(words, sizeof words);\n  light_show(LIGHT_OFF);\n}"}
+ ]
+}

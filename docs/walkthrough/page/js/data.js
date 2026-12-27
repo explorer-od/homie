@@ -15,10 +15,16 @@ export function load(name) {
   return cache.get(name);
 }
 
-// What this page was built from.
-export const ABOUT = await load("about");
+const all = (...names) => Promise.all(names.map(load));
+// What this page was built from, and what stands behind each sentence.
+export const [ABOUT, CLAIMS] = await all("about", "claims");
 // The names of all departments and machines, in the order that numbers them, why each step exists, and what travels.
-export const [NAMES, WHY, TRAVELS] = await Promise.all([load("names"), load("steps"), load("wires")]);
+export const [NAMES, WHY, TRAVELS] = await all("names", "why", "wires");
+// The scenes in the house, the ways in and out, the program inside a patch, the guided way and the ends of a job.
+export const [SCENES, { points, inside: FLOW }, TOUR, ENDS] = await all("scenes", "touchpoints", "guide", "ends");
+export const POINTS = Object.fromEntries(points.map((point) => [point.id, point]));
+// Every way “Shampoo is over” can go, the usual one first, and the requests of the scenes.
+export const ROUTES = await load("routes");
 export const REPO = "https://github.com/explorer-od/homie";
 
 export function github(file, from, to) {

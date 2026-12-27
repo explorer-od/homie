@@ -4,7 +4,8 @@ import argparse
 import sys
 
 from docs.walkthrough.build import BuildError, build
-from docs.walkthrough.compare import CheckError, check, keep_expected, told
+from docs.walkthrough.compare import ROOT, CheckError, check, keep_expected, told
+from docs.walkthrough.make.repo import Repo
 from docs.walkthrough.serve import PortTakenError, serve
 
 PORT = 8737
@@ -15,10 +16,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="docs/walkthrough/open",
         description="serve: build the page and show it. build: only build it. check: compare what this checkout does "
-        "with what is expected. record: keep what this commit does as what is expected.",
+        "with what is expected. record: keep what this commit does as what is expected. "
+        "content: the number that names the exact state of all files.",
     )
     parser.add_argument(
-        "command", nargs="?", default="serve", choices=["serve", "build", "check", "record"]
+        "command",
+        nargs="?",
+        default="serve",
+        choices=["serve", "build", "check", "record", "content"],
     )
     parser.add_argument(
         "--port", type=int, default=PORT, help=f"where to show it, {PORT} if not given"
@@ -27,6 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if given.command == "record":
             sys.stdout.write(keep_expected() + "\n")
+            return 0
+        if given.command == "content":
+            sys.stdout.write(Repo(ROOT).content() + "\n")
             return 0
         if given.command == "check":
             report = check()

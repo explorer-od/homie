@@ -14,6 +14,7 @@ from docs.walkthrough.record.house import (
     WATCHED,
     hello,
     item,
+    made,
     request,
     new_house,
     watch,
@@ -25,21 +26,6 @@ BATHROOM, KITCHEN = PATCHES["bathroom"], PATCHES["kitchen"]
 PHONE = ["mic", "screen"]
 SCRIPT = "The choices in this run come from a written script (the repo's FakeEngine), not from an AI model. "
 INVENTED = "The item in this run was invented for the walkthrough. "
-
-
-def made(name: str, pattern: str, action: str, **facts: str) -> dict:
-    """A skill invented for one run."""
-    phrase = {"language": "en", "pattern": pattern, "reply_done": "Done."}
-    phrase["reply_failed"] = "I couldn't do that."
-    ability = {"id": f"{name}.do", "phrases": [phrase], "action": action, **facts}
-    data = {
-        "format": "homie.item/1",
-        "id": name,
-        "kind": "skill",
-        "version": "1.0.0",
-        "title": name,
-    }
-    return {**data, "collections": ["shopping"], "abilities": [ability]}
 
 
 class Runs:
@@ -375,8 +361,9 @@ class Runs:
             made("made.diary", "^read my diary$", "collection.list", about="person", **looks)
         )
         house.add_skill(
-            made("made.mcp", "^read the notes$", "collection.list", about="home", **looks)
-            | {"kind": "mcp"}
+            made(
+                "made.mcp", "^read the notes$", "collection.list", kind="mcp", about="home", **looks
+            )
         )
         self.say(
             "forbidden",

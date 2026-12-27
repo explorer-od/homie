@@ -8,7 +8,9 @@ import tempfile
 from pathlib import Path
 
 from docs.walkthrough.asked import HOMES, PLACES
+from docs.walkthrough.evidence import evidence
 from docs.walkthrough.make.atlas import Atlas
+from docs.walkthrough.make.claims import STATES, Claims, counted
 from docs.walkthrough.make.contracts import contracts
 from docs.walkthrough.make.flow import flow
 from docs.walkthrough.make.flows import Flows
@@ -16,11 +18,12 @@ from docs.walkthrough.make.libraries import libraries
 from docs.walkthrough.make.links import broken
 from docs.walkthrough.make.machines import Machines
 from docs.walkthrough.make.repo import HERE, Repo, save, words
+from docs.walkthrough.make.routes import followed, routes
+from docs.walkthrough.make.scenes import scenes
 from docs.walkthrough.make.written import explained
 
 ROOT = HERE.parents[1]
 OUT, KEPT = HERE / "build", HERE / "build.kept"
-SHOWN_JOBS = "engine"
 
 
 class BuildError(Exception):
@@ -63,26 +66,40 @@ def page_data(repo: Repo, seen: dict[str, object], out: Path) -> list[str]:
     blocks = flow(repo, parts)
     gone = explained(parts, blocks["flow"], words("functions")["functions"])
     repo.stale += [f"words/functions.json tells about {name}, which is gone" for name in gone]
+    results = evidence(repo)
+    claims = Claims(repo, parts, results).make()
     machines = Machines(repo, parts, [*seen["runs"], *seen["routes"]])
     plant = machines.make()
     flows = Flows(machines, seen["runs"], seen["routes"])
-    ways = flows.ways()
+    ways, loops = flows.ways(), flows.jobs()
     source = {f: repo.read(f) for f in atlas.code if f not in atlas.tests}
     made = {
-        "about": {**repo.state(), "homes": HOMES, "places": PLACES},
+        "about": {**repo.state(), "content": repo.content(), "homes": HOMES, "places": PLACES},
         "atlas": parts,
         "flow": blocks,
         "plant": plant,
+        "claims": {
+            "states": STATES,
+            "count": counted(claims),
+            "claims": claims,
+            "results": results,
+        },
         "names": words("names"),
-        "steps": words("steps"),
+        "why": words("steps")["why"],
+        "scenes": scenes(seen["home"], seen["runs"]),
+        "touchpoints": words("touchpoints"),
+        "guide": words("guide")["stops"],
         "wires": words("wires")["wires"],
         "gaps": missing,
         "contracts": formats,
         "flows": ways,
-        "loops": flows.jobs(),
-        "routes": seen["routes"],
-        "home": seen["home"],
-        "jobs": [run for run in seen["runs"] if run["id"] in {job["id"] for job in flows.jobs()}],
+        "loops": loops,
+        "routes": [
+            *routes(seen["routes"]),
+            *(followed(run, run["title"]) for run in seen["home"]["traces"].values()),
+        ],
+        "ends": words("flows")["ends"],
+        "jobs": [run for run in seen["runs"] if run["id"] in {job["id"] for job in loops}],
         "sources": atlas.papers | source,
         "tests": atlas.tests,
     }

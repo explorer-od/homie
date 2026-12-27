@@ -12,6 +12,7 @@ from pathlib import Path
 from docs.walkthrough.asked import read
 from docs.walkthrough.compare import ROOT, CheckError, check
 from docs.walkthrough.make.repo import Repo
+from docs.walkthrough.make.routes import followed
 
 ADDRESS = "127.0.0.1"
 LONGEST, PATIENCE_S = 100_000, 60
@@ -91,7 +92,11 @@ def run_typed(body: bytes) -> dict:
     if done.returncode:
         last = (done.stderr.decode("utf-8", "replace").strip().splitlines() or ["no reason"])[-1]
         raise ValueError(f"homie's code stopped with an error. {last}")
-    return {**json.loads(done.stdout), "code": Repo(ROOT).state()["code"]}
+    run = json.loads(done.stdout)
+    status = (run["result"].get("sent") or [{}])[-1].get("status")
+    verdict = {"done": "ok", "ask": "part", "unsupported": "part"}.get(status, "bad")
+    route = followed(run, f"“{run['title']}”", verdict)
+    return {**run, "route": route, "code": Repo(ROOT).state()["code"]}
 
 
 WORK = {"/run": run_typed, "/check": lambda _: check()}

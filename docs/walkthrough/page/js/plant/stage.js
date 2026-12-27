@@ -1,6 +1,6 @@
 // The one renderer, its light and its camera. Each level has a scene of its own; the camera is the same everywhere.
 import { T, clamp, ease, mix } from "./shapes.js";
-export const FOV = 17,
+const FOV = 17,
   TAN = Math.tan((FOV * Math.PI) / 360);
 export class Stage {
   constructor(canvas, { context } = {}) {
@@ -78,6 +78,10 @@ export class Stage {
   at(x, y, z) {
     const v = new T.Vector3(x, y, z).project(this.cam);
     return [((v.x + 1) / 2) * this.W, ((1 - v.y) / 2) * this.H, v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.1];
+  }
+  // How many pixels one step of the scene has at this point.
+  scale(point) {
+    return this.H / (2 * TAN * this.cam.position.distanceTo(point));
   }
   render(s) {
     this.r.render(s, this.cam);

@@ -2,110 +2,9 @@
 
 from collections.abc import Callable
 
+from docs.walkthrough.make.job_steps import job_steps
 from docs.walkthrough.make.machines import Machines
-
-JOBS = (
-    "engine-two",
-    "engine-limit",
-    "shop-ask",
-    "shop-yes",
-    "shop-no",
-    "tool-unclear",
-    "invented-ability",
-    "outside-orders",
-    "engine-down",
-    "engine-money",
-)
-START = [
-    (
-        "setup",
-        "setup",
-        "harness/app/settings.py#load_settings",
-        "reads every setting, and stops homie if one is wrong",
-    ),
-    (
-        "runtime",
-        "store",
-        "harness/adapters/sqlcipher/store.py#SqlCipherStore",
-        "opens the folder with one locked file for each home",
-    ),
-    ("runtime", "records", "harness/records/service.py#RecordsService", "is put together"),
-    ("runtime", "door", "harness/front_door/door.py#FrontDoor", "is put together"),
-    (
-        "runtime",
-        "runtime",
-        "harness/app/runtime.py#HomieRuntime.check_master_key",
-        "stops homie if the main key does not open the locked files",
-    ),
-    ("runtime", "registry", "harness/registry/registry.py#Registry", "is put together"),
-    ("runtime", "gate", "harness/gate/gate.py#Gate", "is put together"),
-    ("runtime", "planner", "harness/planner/planner.py#Planner", "is put together"),
-    ("runtime", "undo", "harness/app/undo_notes.py#UndoNotes", "is put together"),
-    ("runtime", "runner", "harness/runner/runner.py#Runner", "is put together"),
-    (
-        "runtime",
-        "jobs",
-        "harness/runner/jobs.py#Jobs",
-        "gets every part that a job works through",
-    ),
-    ("runtime", "desk", "harness/app/desk.py#Desk", "is put together"),
-    (
-        "runtime",
-        "web",
-        "harness/app/runtime.py#HomieRuntime.web_app",
-        "opens the web door, and from then on homie waits for messages",
-    ),
-]
-"""The order in which homie puts itself together, read from the code by hand."""
-
-
-WAYS = [
-    (
-        "start",
-        "Start-up",
-        "homie reads its settings, opens the locked files, puts its machines together and opens the web door. After "
-        "that it only waits: nothing runs while no one speaks.",
-        (),
-    ),
-    (
-        "request",
-        "A request",
-        "“Shampoo is over”. A known phrase takes the short, straight way. No AI is asked.",
-        ("good",),
-    ),
-    (
-        "job",
-        "The AI job loop",
-        "A sentence no skill knows goes to the job service. The engine picks one action at a time, and each one passes "
-        "the gate.",
-        ("engine-two",),
-    ),
-    (
-        "yes",
-        "An approval",
-        "Something would leave the home. The job stops, a phone is asked, and only its yes starts the job again.",
-        ("shop-ask", "shop-phone", "shop-yes"),
-    ),
-    (
-        "undo",
-        "An undo",
-        "“Undo” takes back the last thing this patch added, within ten minutes.",
-        ("undo",),
-    ),
-    (
-        "grow",
-        "Adding a patch and a skill",
-        "The owner makes a code, the patch trades it for a key, and a skill is installed and switched on.",
-        ("issue-code", "pair-bathroom", "hello-bathroom", "install-item", "switch-on"),
-    ),
-    (
-        "fail",
-        "A failure",
-        "The disk is full. Nothing is changed, and the patch hears that it didn't work.",
-        ("disk-full",),
-    ),
-]
-"""The routes through homie, each with the recorded runs it is read from."""
+from docs.walkthrough.make.repo import words
 
 
 def _under(calls: list[dict], top: dict, name: str) -> list[dict]:
@@ -134,6 +33,7 @@ class Flows:
         """Keep the runs by name."""
         self.machines, self.parts = machines, machines.parts
         self.runs = {run["id"]: run for run in [*runs, *routes]}
+        self.words = words("flows")
 
     def _node(self, call: dict) -> str | None:
         """The part of the code a call belongs to."""
@@ -160,7 +60,7 @@ class Flows:
 
     def _start(self) -> list[list[object]]:
         out = []
-        for caller, to, place, says in START:
+        for caller, to, place, says in self.words["start"]:
             name = place.split("#")[1].split(".")[-1]
             node = next((k for k in (f"c:{place}", f"d:{place}") if k in self.parts), None)
             out.append([caller, to, name, node, 0, says])
@@ -169,24 +69,17 @@ class Flows:
     def ways(self) -> list[dict]:
         """The seven routes through homie."""
         out = []
-        for name, title, what, runs in WAYS:
-            edges = self.edges(*runs) if runs else self._start()
-            out.append(
-                {
-                    "id": name,
-                    "name": title,
-                    "what": what,
-                    "from": ", ".join(runs) or "code",
-                    "edges": edges,
-                }
-            )
+        for way in self.words["ways"]:
+            edges = self.edges(*way["runs"]) if way["runs"] else self._start()
+            out.append({**way, "edges": edges})
         return out
 
     # ---- the job loop
 
     def jobs(self) -> list[dict]:
         """The recorded jobs, round by round."""
-        return [self._job(self.runs[name]) for name in JOBS]
+        found = [self._job(self.runs[name]) for name in self.words["jobs"]]
+        return [{**job, "steps": job_steps(job)} for job in found]
 
     def _job(self, run: dict) -> dict:
         calls = run["calls"]

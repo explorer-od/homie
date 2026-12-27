@@ -1,7 +1,7 @@
 """Record everything and write it to a folder: `python -m docs.walkthrough.record OUT`.
 
 The build runs this in a process of its own, because it puts placeholders in front of four packages. With `--check`
-nothing is timed, and an error inside homie is kept as the result of its run instead of ending the recording. With
+an error inside homie is kept as the result of its run instead of ending the recording. With
 `--server` the runs go over the network to homie's web server and its encrypted store. That needs homie's packages.
 """
 
@@ -22,5 +22,5 @@ if __name__ == "__main__":
 
         house.WATCHED.house = ServerHouse
     save(out, "runs", Runs().all())
-    save(out, "routes", routes(timed=not checking))
+    save(out, "routes", routes())
     save(out, "home", {"acts": scenes()} if checking else home())

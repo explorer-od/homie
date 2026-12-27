@@ -1,8 +1,6 @@
 """One sentence and every way it can go: “Shampoo is over” at the bathroom patch, in a fresh home each time."""
 
 import json
-import statistics
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -13,18 +11,15 @@ from docs.walkthrough.record.house import (
     House,
     hello,
     item,
+    made,
     request,
-    runtime,
     new_house,
     watch,
-    wire,
 )
 from harness.ports.errors import PortTimeoutError, StorageFullError
 
 SAYS = "Shampoo is over"
 BATHROOM = PATCHES["bathroom"]
-MEASURED = 40
-"""How often each way is timed. The page shows the middle value."""
 
 type Act = Callable[[House], object]
 
@@ -58,33 +53,17 @@ def fresh() -> House:
     return house
 
 
-def skill(name: str, title: str, pattern: str, **facts: str) -> dict:
-    """A skill invented for one way."""
-    phrase = {
-        "language": "en",
-        "pattern": pattern,
-        "reply_done": "Done: {entry}.",
-        "reply_exists": "{entry} is there already.",
-        "reply_failed": "I couldn't do that.",
-    }
-    ability = {
-        "id": f"{name}.do",
-        "description": title,
-        "action": "collection.add",
+def adds(name: str, pattern: str, **more: str) -> dict:
+    """Another skill that adds to the list."""
+    facts = {
         "collection": "shopping",
         "undo": "yes",
-        "about": facts.get("about", "home"),
+        "about": "home",
         "effect": "changes",
         "leaves": "no",
-        "phrases": [phrase],
     }
-    data = {
-        "format": "homie.item/1",
-        "id": name,
-        "kind": facts.get("kind", "skill"),
-        "version": "1.0.0",
-    }
-    return {**data, "title": title, "collections": ["shopping"], "abilities": [ability]}
+    replies = {"reply_done": "Done: {entry}.", "reply_exists": "{entry} is there already."}
+    return made(name, pattern, "collection.add", replies=replies, **{**facts, **more})
 
 
 OVER = "^(?P<entry>.+?) is over$"
@@ -190,7 +169,7 @@ WAYS = [
     Way(
         "bad-pattern",
         "Another skill has a broken phrase",
-        lambda h: h.add_skill(skill("made.broken", "A broken one", "add (?P<entry>.+")),
+        lambda h: h.add_skill(adds("made.broken", "add (?P<entry>.+")),
     ),
     # the words
     Way(
@@ -199,7 +178,7 @@ WAYS = [
     Way(
         "two-match",
         "Two skills know it",
-        lambda h: h.add_skill(skill("made.twin", "The twin", OVER)),
+        lambda h: h.add_skill(adds("made.twin", OVER)),
     ),
     Way("question", "It's a question", work=lambda h: say(h, "Shampoo is over?")),
     Way("too-long", "The name is far too long", work=lambda h: say(h, f"Sham{'poo' * 70} is over")),
@@ -207,12 +186,12 @@ WAYS = [
     Way(
         "needs-yes",
         "It needs a person's yes",
-        instead_of_lists(skill("made.outside", "Another list", OVER, kind="mcp")),
+        instead_of_lists(adds("made.outside", OVER, kind="mcp")),
     ),
     Way(
         "private",
         "It's private",
-        instead_of_lists(skill("made.private", "My own list", OVER, about="person")),
+        instead_of_lists(adds("made.private", OVER, about="person")),
     ),
     # the note for undo
     Way("note-full", "The disk is full", breaks("put_kv", FULL, "undo_target")),
@@ -265,63 +244,14 @@ WAYS = [
 ]
 
 
-def _timed(way: Way) -> dict[str, float]:
-    """How long each machine took, without anybody watching: the middle of many tries, in microseconds."""
-    found: dict[str, list[float]] = {}
-    for _ in range(MEASURED):
-        house = fresh()
-        way.prepare(house)
-        rt, took, inner = house.rt, {}, []
-        clocked = [
-            (rt.front_door, "verify", "door"),
-            (rt.registry, "offered_on", "registry"),
-            (rt.planner, "plan", "planner"),
-            (rt.gate, "decide", "gate"),
-            (rt.undo_notes, "note", "undo"),
-            (rt.runner, "run", "runner"),
-            (rt.records, "add", "records"),
-            (house.store, "append_entry", "store"),
-            (wire, "_dispatch_text", "contracts"),
-            (runtime, "phrase_answer", "answers"),
-            (runtime, "deliver", "delivery"),
-            (rt, "_run_pipeline", "runtime"),
-        ]
-        real = [(owner, name, getattr(owner, name)) for owner, name, _ in clocked]
-        for owner, name, machine in clocked:
-            setattr(owner, name, _clock(getattr(owner, name), machine, took, inner))
-        try:
-            way.work(house)
-        finally:
-            for owner, name, function in real:
-                setattr(owner, name, function)
-        for machine, spent in took.items():
-            found.setdefault(machine, []).append(spent)
-    return {machine: round(statistics.median(all_) / 1000, 1) for machine, all_ in found.items()}
-
-
-def _clock(function: Callable, machine: str, took: dict[str, float], inner: list[int]) -> Callable:
-    def call(*args: object, **more: object) -> object:
-        start = time.perf_counter_ns()
-        inner.append(0)
-        try:
-            return function(*args, **more)
-        finally:
-            spent = time.perf_counter_ns() - start
-            took[machine] = took.get(machine, 0) + spent - inner.pop()
-            if inner:
-                inner[-1] += spent
-
-    return call
-
-
-def _way(way: Way, *, timed: bool) -> dict:
+def _way(way: Way) -> dict:
     seen = {}
     try:
         house = fresh()
         way.prepare(house)
         says = {"at": "bathroom", "says": SAYS}
         seen = watch(house, says, lambda: way.work(house))
-        seen = json.loads(json.dumps(seen)) | {"us": _timed(way) if timed else {}}
+        seen = json.loads(json.dumps(seen))
     except Exception as error:
         if not WATCHED.keep_errors:
             raise
@@ -329,6 +259,6 @@ def _way(way: Way, *, timed: bool) -> dict:
     return {"id": way.id, "title": way.title, "note": way.note, **seen}
 
 
-def routes(*, timed: bool = True) -> list[dict]:
-    """Record every way. Timing takes most of the seconds, so a check leaves it out."""
-    return [_way(way, timed=timed) for way in WAYS]
+def routes() -> list[dict]:
+    """Record every way."""
+    return [_way(way) for way in WAYS]

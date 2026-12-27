@@ -31,8 +31,6 @@ def broken(parts: dict[str, dict], plant: dict, flows: list[dict], blocks: dict)
     for machine in plant["machines"]:
         for other in machine["inside"]:
             look(other, parts, machine["name"])
-        for gap in machine["gaps"]:
-            look(f"g:{gap}", parts, machine["name"])
     for call in plant["calls"]:
         look(call["from"], machines, call["fn"])
         look(call["to"], machines, call["fn"])
