@@ -1,4 +1,4 @@
-"""Outside tools: one call to a configured tool server."""
+"""Tool port and fake (PRT-1, PRT-2): one call to a configured tool server."""
 
 import hashlib
 from typing import Protocol

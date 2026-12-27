@@ -170,28 +170,21 @@ class Gate:
         return classified, ""
 
     def _evaluate(self, request: GateRequest, item: Item | None) -> tuple[Verdict, str]:
-        """Check the request step by step, and stop at the first reason against it."""
         verdict: Verdict = "yes"
         reason = "allowed"
-        # Without every fact, the answer is no.
         if request.private is None or request.after_outside_text is None:
             return "no", "missing_fact"
-        # Only a skill that is switched on in this home.
         if item is None or not self._registry.is_enabled(request.home_id, request.item_id):
             return "no", "not_allowed"
         ability = next((a for a in item.abilities if a.id == request.ability_id), None)
-        # Only something that the skill says it can do.
         if ability is None:
             return "no", "unknown_ability"
         classified, blocked = self._classify_tool(ability)
         if ability.action not in SAFE_ACTIONS:
-            # Only the few kinds of action that Homie knows how to do safely.
             verdict, reason = "no", "forbidden_action"
         elif blocked:
-            # A tool that nobody has reviewed is never used.
             verdict, reason = "no", blocked
         elif not set(item.needs_parts).issubset(set(request.patch_parts)):
-            # The patch must have the parts that the skill needs.
             verdict, reason = "no", "missing_parts"
         elif request.private and (
             not request.shared_this_answer
@@ -208,13 +201,12 @@ class Gate:
                 or self._registry.requires_ask(request.home_id, request.item_id)
                 or (ability.action == "tool.call" and is_change and not request.homie_can_undo)
             )
-            # Sending something out, or changing it for good, needs a person's yes first.
             if needs_yes and not self._consume_approval(request, item_digest(item)):
                 verdict, reason = "ask", "needs_approval"
         return verdict, reason
 
     def decide(self, request: GateRequest) -> GateDecision:
-        """Decide: yes, no, or ask a person first. An approval that fits is used up once.
+        """Return yes, no or ask for the request, using up a matching approval at most once.
 
         The decision comes from one read of the item and names that version's digest; a yes or
         an ask for a version replaced while the gate was deciding becomes a no.
@@ -222,7 +214,6 @@ class Gate:
         item = self._registry.find(request.home_id, request.item_id)
         reviewed = "" if item is None else item_digest(item)
         verdict, reason = self._evaluate(request, item)
-        # The skill must still be the one that was looked at.
         if verdict != "no" and reviewed != self._registry.digest(request.home_id, request.item_id):
             verdict, reason = "no", "changed_item"
         return self._decision(request, verdict, reason, reviewed)

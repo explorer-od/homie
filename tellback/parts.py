@@ -18,6 +18,7 @@ class Parts:
         self.root, self.reader = root, Reader(root)
         self.areas = self.table(".tellback/areas.toml")
         self.types = self.table(".tellback/types.toml")
+        self.says = self.table(".tellback/says.toml")
         self.contracts = self.messages()
         self.stations = {s["id"]: s for s in self.find_stations()}
 
@@ -108,12 +109,19 @@ class Parts:
                 "files": files,
             }
             for file in files:
-                doc = ast.get_docstring(self.reader.trees[file]) if file.endswith(".py") else ""
-                named = re.match(r"([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)", first(doc))
-                if named and len(files) > 1 and name.lower() not in named[1].lower():
-                    job = named[2][0].upper() + named[2][1:]
-                    own = {"id": file, "name": named[1], "job": job, "built": True, "files": [file]}
+                called, job = self.called(file)
+                if called and len(files) > 1 and name.lower() not in called.lower():
+                    own = {"id": file, "name": called, "job": job, "built": True, "files": [file]}
                     yield {**self.about(""), "area": self.area(folder), "rules": [], **own}
+
+    def called(self, file: str) -> tuple[str, str]:
+        """The plain name and the job of one file, from .tellback/says.toml or its first text."""
+        told = self.says.get(file, {})
+        if "name" in told:
+            return told["name"], told.get("job", "")
+        doc = ast.get_docstring(self.reader.trees[file]) if file.endswith(".py") else ""
+        named = re.match(r"([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)", first(doc))
+        return (named[1], named[2][0].upper() + named[2][1:]) if named else ("", "")
 
     def station(self, file: str) -> str:
         """Where a call into this file belongs: the named file itself, or its part."""

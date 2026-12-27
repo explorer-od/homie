@@ -10,15 +10,19 @@ from tellback.values import first
 class Source:
     """The functions that a run went through."""
 
-    def __init__(self, reader: Reader) -> None:
-        self.reader = reader
+    def __init__(self, reader: Reader, own: dict[str, dict] | None = None) -> None:
+        self.reader, self.own = reader, own or {}
         self.code: dict[str, dict] = {}
 
     def function(self, file: str, name: str) -> dict:
         """A function: its first sentence, its lines, and its checks told in words."""
         key = f"{file}#{name}"
         if key not in self.code:
-            node = self.locate(self.reader.trees[file], name.split("."))
+            node, own = (
+                self.locate(self.reader.trees[file], name.split(".")),
+                self.own.get(file, {}),
+            )
+            plain = name.replace("<locals>.", "")
             text = self.reader.text(file).splitlines()
             start, end = node.lineno, node.end_lineno
             checks = [
@@ -27,14 +31,14 @@ class Source:
                     "last": x.test.end_lineno,
                     "body": [x.body[0].lineno, x.body[-1].end_lineno],
                     "says": holds(x.test),
-                    "why": self.comment(text, x),
+                    "why": own.get(f"{plain} if {ast.unparse(x.test)}") or self.comment(text, x),
                     "then": told(x.body[0]),
                 }
                 for x in ast.walk(node)
                 if isinstance(x, ast.If)
             ]
             self.code[key] = {
-                "says": first(ast.get_docstring(node)),
+                "says": own.get(plain) or first(ast.get_docstring(node)),
                 "file": file,
                 "start": start,
                 "end": end,
@@ -42,6 +46,22 @@ class Source:
                 "text": "\n".join(text[start - 1 : end]),
             }
         return self.code[key]
+
+    def lost(self) -> list[str]:
+        """The lines of .tellback/says.toml whose file, function or check is gone."""
+        out = []
+        for file, lines in self.own.items():
+            for key in lines.keys() - {"name", "job"} if file in self.reader.trees else [""]:
+                name, _, check = key.partition(" if ")
+                try:
+                    node = self.locate(self.reader.trees[file], name.split("."))
+                    tests = {ast.unparse(x.test) for x in ast.walk(node) if isinstance(x, ast.If)}
+                    fits = not check or check in tests
+                except (KeyError, StopIteration):
+                    fits = False
+                if not fits:
+                    out.append(f".tellback/says.toml: “{key or file}” isn't in {file} any more")
+        return sorted(out)
 
     @staticmethod
     def locate(tree: ast.AST, names: list[str]) -> ast.AST:

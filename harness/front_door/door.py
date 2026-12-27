@@ -217,10 +217,7 @@ class FrontDoor:
         return PairingResult(patch_id=patch_id, token=token, home_id=entry.home_id)
 
     def verify(self, token: str, *, source: str = "default") -> VerifiedCaller:
-        """Look whose key this is.
-
-        Return the patch a token belongs to, or count a failure against the source.
-        """
+        """Return the patch a token belongs to, or count a failure against the source."""
         now = self._clock.now(deadline_s=1.0)
         caller = self._lookup(self._digest(token))
         if caller is None:

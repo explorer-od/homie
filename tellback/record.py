@@ -66,6 +66,8 @@ class Recorder:
         self.secrets: set[str] = set()
         self.used: set[str] = set()
         self.out = sys.stdout
+        for name, value in os.environ.items():
+            self.learn(value, name, DEEPEST)
         self.clear()
 
     def clear(self) -> None:

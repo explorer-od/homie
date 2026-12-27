@@ -16,7 +16,7 @@ from pathlib import Path
 from tellback.live import Live
 from tellback.page import page
 from tellback.serve import ADDRESS, Server
-from tellback.truth import body, made_up
+from tellback.truth import body, leaks, made_up
 
 ABOUT = (
     "A recording of real runs, made {}. Every value comes from a test that ran then. "
@@ -99,7 +99,8 @@ def record(root: Path, name: str, file: Path | None) -> int:
         else:
             found.append(line)
     problems = [*[wrong][: bool(wrong)], *told["problems"], *bad, *found]
-    problems += made_up(body(text), live.runs, live.story.types)
+    keys = leaks(body(text))
+    problems += [*keys, *made_up(body(text), live.runs, live.story.types)]
     for line in problems:
         say(line)
     for line in warnings:
@@ -107,7 +108,7 @@ def record(root: Path, name: str, file: Path | None) -> int:
     routes = [r for s in told["scenarios"] for r in s["routes"]]
     passed = sum(r["result"] == "passed" and not r["old"] for r in routes)
     say(f"{passed} of {len(routes)} tests passed, {len(problems)} problems")
-    if file:
+    if file and not keys:
         file.write_text(text, encoding="utf-8")
         say(f"Saved {file}")
     return int(bool(problems))

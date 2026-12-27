@@ -1,4 +1,4 @@
-"""Desk: passes requests, approvals and undo between a known caller and saved jobs (HAR-3)."""
+"""Passes requests, approvals and undo between a verified caller and the saved jobs (HAR-3)."""
 
 import threading
 

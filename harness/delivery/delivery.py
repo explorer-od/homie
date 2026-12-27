@@ -103,7 +103,7 @@ def _spoken_list(spoken: str, lines: list[str], language: str) -> str:
 
 
 def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
-    """Fit the answer to what this patch can do, and to who may hear it."""
+    """Adapt an Answer for the target patch's working parts and privacy rules."""
     normalized = Answer(
         format="homie.answer/1",
         request_id=answer.request_id,
@@ -116,7 +116,6 @@ def deliver(answer: Answer, target: DeliveryTarget) -> DeliveryResult:
         language=answer.language,
         waiting=answer.waiting,
     )
-    # Something private isn't said aloud on a patch that others use.
     if target.private_answer and target.shared_patch and not target.shared_this_answer:
         stub = Answer(
             format="homie.answer/1",

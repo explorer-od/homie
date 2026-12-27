@@ -44,7 +44,7 @@ class RecordsService:
         dedupe: bool,
         receipt_id: str,
     ) -> WriteOutcome:
-        """Put one thing on a list of this home, or say that it is there already."""
+        """Add one entry to a live home with its log line, or report the entry already there."""
         self._check_active(home_id)
         now = self._clock.now(deadline_s=self._deadline_s)
         req = AppendRequest(
@@ -89,7 +89,7 @@ class RecordsService:
         return self._store.undo_request(home_id, req, deadline_s=self._deadline_s)
 
     def put_kv(self, home_id: str, namespace: str, key: str, value: str) -> None:
-        """Keep one note for this home, under its own name."""
+        """Save one setting of a live home."""
         self._check_active(home_id)
         self._store.put_kv(home_id, namespace, key, value, deadline_s=self._deadline_s)
 

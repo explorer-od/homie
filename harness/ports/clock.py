@@ -1,4 +1,4 @@
-"""Clock: the port that tells the time, and a controllable fake (PRT-1, PRT-2)."""
+"""Clock port and controllable fake (PRT-1, PRT-2)."""
 
 from typing import Protocol
 

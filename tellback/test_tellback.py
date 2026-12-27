@@ -6,11 +6,13 @@ import threading
 from http import HTTPStatus
 from pathlib import Path
 
+import pytest
+
 from tellback.live import Live
 from tellback.page import page
 from tellback.serve import ADDRESS, Server
 from tellback.test_support import change, played, quiet, routes, tellback
-from tellback.truth import body, made_up
+from tellback.truth import body, leaks, made_up
 
 ROOT = Path(__file__).resolve().parents[1]
 # ---- results hold only as long as what they used
@@ -217,3 +219,26 @@ def test_only_the_page_on_this_computer_can_run_something(shop: Path) -> None:
     )
     assert ask("POST", "/run", "nonsense", **own) == HTTPStatus.BAD_REQUEST
     server.shutdown()
+
+
+def test_a_page_that_holds_a_key_is_not_saved(shop: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    told = body(page(shop, played(shop).news())[0])
+    assert leaks(told) == []
+    [step] = [x for x in told["scenarios"][0]["routes"][1]["steps"] if x["fn"] == "keep"]
+    step["got"] = {"access_token": "canary-in-a-token"}
+    assert leaks(told) == ["The page holds what looks like a key: access_token"]
+    step["got"] = {"tea": "canary-in-a-setting"}
+    monkeypatch.setenv("SHOP_API_KEY", "canary-in-a-setting")
+    assert leaks(told) == ["The page holds what looks like a key: SHOP_API_KEY"]
+
+
+def test_words_kept_out_of_the_code_are_held_to_it(shop: Path) -> None:
+    (shop / ".tellback/says.toml").write_text(
+        '["shop.py"]\nkeep = "Remember it."\n"sell if cups > MAX_CUPS" = "We only have five."\n'
+        '"sell if cups > 3" = "Old."\n',
+        "utf-8",
+    )
+    told = played(shop).news()
+    assert told["code"]["shop.py#keep"]["says"] == "Remember it."
+    assert told["code"]["shop.py#sell"]["checks"][0]["why"] == "We only have five."
+    assert any("cups > 3” isn't in shop.py any more" in x for x in told["problems"])

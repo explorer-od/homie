@@ -1,4 +1,4 @@
-"""Engine: the port that chooses abilities until a job is finished."""
+"""Engine port and scripted fake (PRT-1, PRT-2): chooses abilities until a job is finished."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace

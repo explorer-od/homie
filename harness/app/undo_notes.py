@@ -49,7 +49,7 @@ class UndoNotes:
             self._records.put_kv(home_id, UNDO_NAMESPACE, key, _dump(notes))
 
     def note(self, home_id: str, key: str, receipt: str) -> bool:
-        """Write down what “undo” would take back. False when an undo already took it."""
+        """Note a receipt as the newest; False when an undo already took it, so it stays."""
         with self._lock:
             notes = self._read(home_id, key)
             if (receipt, True) in notes:

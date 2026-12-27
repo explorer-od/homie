@@ -28,6 +28,7 @@ Only what a program can't know. Everything else is read from the code or seen in
 - **A part's own document** has a `Name` and says what happens `Without it`, in its table.
 - **A named file inside a part** begins its first text with the name and a colon, like `Desk: passes requests …`.
 - **A check** in the code can have its meaning in a comment above it, beside it, or first under it.
+- **`.tellback/says.toml`** holds the same words for code that should stay as it is: a file's name and job, what a function does, and why a check is there. A line whose code is gone is a problem.
 
 ## What it checks
 

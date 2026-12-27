@@ -28,7 +28,7 @@ class Story:
         self.root, self.reader, self.types = root, self.parts.reader, self.parts.types
         self.stations, self.tests = self.parts.stations, self.parts.tests
         self.words = Words(self.types, self.parts.contracts)
-        self.source = Source(self.reader)
+        self.source = Source(self.reader, self.parts.says)
         self.way = Way(self.parts)
         self.proof = Proof(self.reader, self.source)
         self.classes = self.reader.types()
@@ -357,7 +357,7 @@ class Story:
 
     def tell(self, recorded: list[dict]) -> dict:
         """Everything the page needs, as plain data."""
-        self.problems, self.logs.warnings, self.source.code = [], [], {}
+        self.problems, self.logs.warnings, self.source.code = self.source.lost(), [], {}
         by_file: dict[str, list[dict]] = {file: [] for file in self.scenarios()}
         for run in recorded:
             by_file[run["test"].split("::")[0]].append(run)

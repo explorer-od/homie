@@ -1,4 +1,4 @@
-"""Answer builder: the words Homie itself answers with, for known phrases and jobs (HAR-3)."""
+"""The words Homie itself answers with: for known phrases, and for what a job did (HAR-3)."""
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_item_1 import ItemAbilitiesItemPhrasesItem
@@ -99,7 +99,7 @@ def phrase_answer(
     result: RunResult,
     parts: tuple[str, ...],
 ) -> Answer:
-    """Put what happened into the skill's own words."""
+    """The answer to a known phrase, a long list fitted to the patch that asked."""
     text = reply_text(phrase, value, result, request.language)
     spoken, lines = fit_list(text, result.lines, request.language, parts)
     return Answer(

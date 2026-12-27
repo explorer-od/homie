@@ -206,9 +206,8 @@ class HomieRuntime:
         return result
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
-        """Understand the request, get it allowed, do it and answer, in that order."""
         target = DeliveryTarget(working_parts=caller.parts)
-        if caller.approver:  # A device that only says yes to things can't ask for anything.
+        if caller.approver:
             return plain(request.request_id, request.language, "refused", ONLY_APPROVES)
         plan = self.planner.plan(caller.home_id, caller.parts, request)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
@@ -260,20 +259,19 @@ class HomieRuntime:
             patch_id=caller.patch_id,
         )
         result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
-        if result.added:  # Something was added, so “undo” must now take this back.
+        if result.added:
             self.desk.changed_without_a_job(caller)
         raw = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
         return deliver(raw, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
-        """Pass the request along, and answer it exactly once, also when something breaks."""
+        """Answer every request once, with a failure answer when stopping or anything breaks."""
         handler = self._custom_handler or self._run_pipeline
         return self._answered(
             request.request_id, request.language, lambda: handler(caller, request)
         )
 
     def _answered(self, request_id: str, language: str, work: Callable[[], Answer]) -> Answer:
-        """Make sure of exactly one answer, whatever happens on the way."""
         if self.stopped:
             return _error(request_id, language, "Server is stopping.")
         self.in_flight += 1
@@ -316,7 +314,6 @@ class HomieRuntime:
         return result.patch_id, result.token
 
     def _verify_cb(self, token: str, source: str) -> object:
-        """Ask the front door who is calling, and turn a refusal into a web status."""
         try:
             return self.front_door.verify(token, source=source)
         except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:

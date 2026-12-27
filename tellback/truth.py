@@ -6,6 +6,7 @@ recordings, and looks for each value of the page in the recording of its own tes
 
 import contextlib
 import json
+import os
 import re
 from collections.abc import Iterator
 
@@ -13,6 +14,10 @@ from tellback.pack import unpack
 
 CUT = "…"
 DATA = re.compile(r'<script type="application/json" id="data">(.*?)</script>', re.DOTALL)
+KEY = re.compile(
+    r"token|secret|passw|api_?key|private_?key|credential|authorization", re.IGNORECASE
+)
+LONG = re.compile(r"\S{12,}")
 OWN = {"yes", "no", "nothing", "", "Nothing was sent in this run"}
 """What Tellback itself says for true, false, and nothing."""
 
@@ -107,3 +112,12 @@ def made_up(told: dict, runs: dict[str, dict], types: dict) -> list[str]:
                     for where, value, said in shown(route)
                     if not (seen.sentence(str(value)) if said else seen.value(value))]  # fmt: skip
     return list(dict.fromkeys(out))
+
+
+def leaks(told: dict) -> list[str]:
+    """What looks like a key on the page. A copy that holds one isn't saved."""
+    told = {k: v for k, v in told.items() if k not in {"contracts", "types", "code", "health"}}
+    text = json.dumps(told, ensure_ascii=False)
+    named = {n for n, v in leaves(told) if isinstance(v, str) and KEY.search(n) and LONG.search(v)}
+    known = {n for n, v in os.environ.items() if KEY.search(n) and LONG.fullmatch(v) and v in text}
+    return [f"The page holds what looks like a key: {name}" for name in sorted(named | known)]
