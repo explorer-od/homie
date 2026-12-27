@@ -1,8 +1,9 @@
 """Log lines in one file a day on this computer, written by a thread of its own (ADP-1).
 
 Homie never waits for this: a line is put in a short queue, and the thread writes it. A line that
-can't be put in the file goes to the server's own output instead. The next line that can be
-written is preceded by one that says how many are missing.
+can't be put in the file goes to the server's own output instead. So does one that finds no room
+in the queue, once the thread gets on. The next line that can be written is preceded by one that
+says how many are missing.
 """
 
 import errno
@@ -11,6 +12,7 @@ import os
 import queue
 import sys
 import threading
+from collections import deque
 from collections.abc import Iterator
 from contextlib import suppress
 from datetime import date, timedelta
@@ -21,7 +23,9 @@ from harness.ports.errors import PortError, PortTimeoutError
 from harness.ports.log import LogLine, LogPort, Value, record_of
 
 KEEP_DAYS = 14
-DAY_BYTES = 10_000_000
+LAST_WORDS = b'"event":"log.full"}\n'
+LAST_BYTES = 100  # more than the line that says a day is full takes
+DAY_BYTES = 10_000_000 - LAST_BYTES
 WAITING_LINES = 1000
 FILES = "homie-*.jsonl"
 
@@ -31,7 +35,10 @@ def _text(line: LogLine) -> str:
 
 
 class FileLog:
-    """Writes each line as JSON. A caller never waits for the disk."""
+    """Writes each line as JSON. A caller never waits for the disk.
+
+    ``day_bytes`` is for the lines of a day; the one that says the day is full comes on top.
+    """
 
     ERRORS: tuple[type[PortError], ...] = LogPort.ERRORS
 
@@ -52,13 +59,14 @@ class FileLog:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._missing = 0
-        self._full_day = ""
+        self._aside: deque[LogLine] = deque(maxlen=waiting_lines)
 
     def write(self, line: LogLine, *, deadline_s: float) -> None:
         """Hand the line to the writing thread, or raise in time and count it as lost."""
         try:
             self._put(line, deadline_s)
         except PortTimeoutError:
+            self._aside.append(line)
             self._count(1)
             raise
 
@@ -93,6 +101,8 @@ class FileLog:
                 job.set()
             else:
                 self._keep(job)
+            while self._aside:
+                self._show(_text(self._aside.popleft()))
 
     def _keep(self, line: LogLine) -> None:
         """Write one line to its day's file, or to the server's own output if that fails."""
@@ -102,33 +112,37 @@ class FileLog:
             whole = self._append(line, (_text(note) if missing else "") + text)
         except OSError:
             self._count(1)
-            with suppress(OSError, ValueError):  # no output to write to either: it is counted
-                spare = self._spare or sys.stderr
-                spare.write(text)
-                spare.flush()
+            self._show(text)
             return
         self._count(-missing if whole else 1)
+
+    def _show(self, text: str) -> None:
+        """Write a line that is not in the file to the server's own output."""
+        with suppress(OSError, ValueError):  # no output to write to either: it is counted
+            spare = self._spare or sys.stderr
+            spare.write(text)
+            spare.flush()
 
     def _append(self, line: LogLine, text: str) -> bool:
         """Add the text to the day's file whole or not at all; False once that day is full."""
         day = str(record_of(line)["time"])[:10]
         self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = self._folder / FILES.replace("*", day)
-        file = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        file = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         try:
             size = os.fstat(file).st_size
             if not size:
                 self._forget_before(date.fromisoformat(day) - timedelta(days=self._keep_days - 1))
+            # Asked of the file and not remembered, so a restart says it no second time.
+            if os.pread(file, LAST_BYTES, max(0, size - LAST_BYTES)).endswith(LAST_WORDS):
+                return False
             fits = size + len(text) <= self._day_bytes
             if not fits:
-                if self._full_day == day:
-                    return False
                 text = _text(LogLine(line.at_s, "log.full"))
             data = text.encode()
             if os.write(file, data) < len(data):
                 os.ftruncate(file, size)
                 raise OSError(errno.ENOSPC, "no room for a whole line")
-            self._full_day = "" if fits else day
             return fits
         finally:
             os.close(file)

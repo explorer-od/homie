@@ -1,6 +1,7 @@
 """Tests for the log port: what a line may hold, its fake, and its shared tests (PRT-1, PRT-2)."""
 
 import inspect
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -112,3 +113,18 @@ def test_prt1_no_field_shares_a_name_with_the_start_of_every_line() -> None:
     assert EVENTS
     for _level, fields in EVENTS.values():
         assert not fields & {"time", "level", "trace", "event"}
+
+
+@pytest.mark.parametrize("event", ["request.arrived", "no such event"])
+def test_prt1_a_field_that_is_not_on_the_list_never_gives_its_name_away(event: str) -> None:
+    told = record_of(LogLine(NOON_S, event, TRACE, {"Shampoo is over": "Shampoo", "soap": 1}))
+    assert "hampoo" not in json.dumps(told)
+    assert "soap" not in json.dumps(told)
+    # The line still says that something did not belong.
+    assert told[UNFIT] == UNFIT
+
+
+def test_prt1_a_listed_field_a_line_does_not_have_is_not_made_up() -> None:
+    told = record_of(LogLine(NOON_S, "answer.sent", TRACE))
+    with pytest.raises(KeyError):
+        assert told["chars"]

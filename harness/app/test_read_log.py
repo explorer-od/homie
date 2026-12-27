@@ -86,3 +86,11 @@ def test_app2_the_server_stops_even_when_the_last_lines_cant_be_written(
     served: list[int] = []
     run_cli([], env, serve=lambda *_app, **where: served.append(where["port"]))
     assert served == [8080]
+
+
+def test_rec5_a_line_just_over_a_day_old_is_left_out(tmp_path: Path) -> None:
+    _keep(tmp_path / "logs")
+    first = NOON_S - HOUR_S  # the oldest line of the last day
+    assert "request.arrived" in show_log(tmp_path / "logs", "all", first + DAY_S)
+    for late_s in (0.0005, 0.001, 1.0):
+        assert "request.arrived" not in show_log(tmp_path / "logs", "all", first + DAY_S + late_s)

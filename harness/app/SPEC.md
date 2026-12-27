@@ -55,6 +55,7 @@ Built from [spec 013](../../specs/013-request-log/spec.md). It covers known phra
 
 - Each request writes a line when it arrives, is understood, is allowed or refused, has run, is answered, and when the answer went out or was lost. They share a trace, and so does a repeat of the request (`harness/app/request_log.py`).
 - A job's lines have the trace of the request that asked for it, also when a person says yes an hour later. The yes is a request of its own, and so is undo.
+- A yes and a request never share a trace, even when a phone gives both the same id. A message without a usable id has a trace of its own.
 - A crash is logged with the error's name and its line of code, never its text.
 - `--log problems`, `--log all` or `--log TRACE` shows the lines and stops. It needs the server's settings and changes nothing.
 - A log that is slow, full or broken never changes an answer.

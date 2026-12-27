@@ -19,6 +19,7 @@ from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
+    name_of_approval,
 )
 from harness.app.answers import fits, phrase_answer, plain, too_long
 from harness.app.arguments import make_parser
@@ -156,7 +157,7 @@ class HomieRuntime:
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
-        trail = self._told.trail(caller, approval.approval_id)
+        trail = self._told.trail(caller, name_of_approval(approval.approval_id))
         trail.say("request.arrived", patch=caller.patch_id, kind="approval")
         return self._answered(
             trail, approval.approval_id, "en", lambda: self.desk.decide(caller, approval)

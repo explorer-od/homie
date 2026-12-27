@@ -70,19 +70,19 @@ class WebDoor:
         except FrontDoorError as exc:
             raise self._refused("hello", exc) from None
 
-    def sent(self, caller: object, answer: Answer) -> None:
+    def sent(self, caller: object, answer: Answer, message: str = "") -> None:
         """An answer went out, so it is no longer kept for the patch."""
         known = cast("VerifiedCaller", caller)
         self._desk.ack_held(known, answer.request_id)
-        self._told.trail(known, answer.request_id).say("answer.sent")
+        self._told.trail(known, message or answer.request_id).say("answer.sent")
 
-    def lost(self, caller: object, its_id: str, error: str) -> None:
+    def lost(self, caller: object, message: str, error: str) -> None:
         """The patch or phone was gone before what it should have got."""
-        trail = self._told.trail(cast("VerifiedCaller", caller), its_id)
+        trail = self._told.trail(cast("VerifiedCaller", caller), message)
         trail.say("answer.lost", error=error)
 
-    def failed(self, caller: object, its_id: str, error: str) -> None:
+    def failed(self, caller: object, message: str, error: str) -> None:
         """A message could not be read or handled, and got this failure answer."""
         known = cast("VerifiedCaller", caller)
-        trail = self._told.trail(known, its_id)
+        trail = self._told.trail(known, message)
         trail.say("message.failed", patch=known.patch_id, error=error)

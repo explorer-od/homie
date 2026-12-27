@@ -42,6 +42,7 @@ EVENTS: Mapping[str, tuple[Level, frozenset[str]]] = {
     "log.lost": ("error", frozenset({"lines"})),
     "log.full": ("error", frozenset()),
 }
+FIELD_NAMES = frozenset(name for _level, fields in EVENTS.values() for name in fields)
 # Outcomes that raise a line's level.
 RAISES: Mapping[tuple[str, Value], Level] = {
     ("verdict", "no"): "warn",
@@ -101,6 +102,16 @@ class LogLine:
     fields: Mapping[str, Value] = field(default_factory=dict[str, Value])
 
 
+class Record(dict[str, Value]):
+    """A line as it is written. Asked for a name that is on no list, it answers with the mark."""
+
+    def __missing__(self, name: str) -> Value:
+        """The mark stands for every name that was kept out of the line."""
+        if name in FIELD_NAMES:
+            raise KeyError(name)
+        return UNFIT
+
+
 def _fitted(name: str, value: Value) -> Value:
     """The value if it fits its field, or the mark that says it did not."""
     if name in WORDS:
@@ -112,20 +123,28 @@ def _fitted(name: str, value: Value) -> Value:
     return value if fits else UNFIT
 
 
-def record_of(line: LogLine) -> dict[str, Value]:
-    """The line as it is written: time, level, trace, event, then its fields."""
+def record_of(line: LogLine) -> Record:
+    """The line as it is written: time, level, trace, event, then its fields.
+
+    The name of a field that is on no list is written as the mark too, since it could hold words.
+    """
     level, known = EVENTS.get(line.event, ("error", frozenset[str]()))
-    fields = {n: _fitted(n, v) if n in known else UNFIT for n, v in line.fields.items()}
+    fields = {
+        name if name in FIELD_NAMES else UNFIT: _fitted(name, value) if name in known else UNFIT
+        for name, value in line.fields.items()
+    }
     for name, value in fields.items():
         level = max(level, RAISES.get((name, value), level), key=LEVELS.index)
     at = datetime.fromtimestamp(line.at_s, UTC).isoformat(timespec="milliseconds")
-    return {
-        "time": at.replace("+00:00", "Z"),
-        "level": level,
-        "trace": _fitted("trace", line.trace),
-        "event": line.event if line.event in EVENTS else UNFIT,
-        **fields,
-    }
+    return Record(
+        {
+            "time": at.replace("+00:00", "Z"),
+            "level": level,
+            "trace": _fitted("trace", line.trace),
+            "event": line.event if line.event in EVENTS else UNFIT,
+            **fields,
+        }
+    )
 
 
 class LogPort(Protocol):
