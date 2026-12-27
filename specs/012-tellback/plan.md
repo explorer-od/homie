@@ -1,79 +1,74 @@
 # Order of work for 012 · Tellback
 
-**State:** an outline to read beside the [draft spec](spec.md). Exact files and tests follow when the spec is approved.
+**State:** an outline to read beside the [draft spec](spec.md). Exact files and tests follow when the spec is approved. The work is
+parked until the owner picks it up again.
 
-**You can use the first version today.** It is a trial in Python, kept outside this repo. One command draws the map or the review
-page, and one small file changes how they look. It is the model for the real program and is never merged.
+**The trial.** A prototype in Python plays nine of Homie's everyday scenarios on the real web server, the real encrypted store, the
+real clock and the real log. The pull requests below bring it in piece by piece.
 
 | Pull request | What you get | Folders | Needs |
 |---|---|---|---|
-| **T01** Method and skill file | AI writes the next change with six fields and sources. No program needed | `tellback` `.claude` `AGENTS.md` | Spec approved |
-| **T02** Cases | Small example projects as text, with the map and page each must give. This is how you judge the program | `tellback` | T01 |
-| **T03** Decision: Rust for this folder | A one-page record to approve | `docs` | - |
-| **T04** Homie's checks learn Rust | Formatting, tests, coverage, planted bugs and package names for `tellback/` | `tools` | T03 |
-| **T05** One more CI job | It ends at once when nothing of Tellback's changed, so Homie's checks stay as fast | `.github` | T04 |
-| **T06** `tellback map`, any language | Folders, documents, rules, the panel, the summary and the look file. A made-up language in the tests keeps the core free of any real one | `tellback` `.tellback` | T02, T05 |
-| **T07** Python's reader | Names, links and tests on the map, through the same way in | `tellback` | T06 |
-| **T08** `tellback check` | Gaps, overrides, six fields, sources, and the project's own types, words and icons | `tellback` `.tellback` | T07 |
-| **T09** `tellback review` | The review page, with the project's own tests run | `tellback` | T08 |
-| **T10** A download for Mac and Linux | Nobody has to install Rust | `tellback` `.github` | T09 |
-| **T11** Homie uses it | The commit hook and CI, at one fixed version | `tools` | T10 |
+| **T01** Constitution rule 15 | The exception below, in a pull request of its own | `CONSTITUTION.md` | Spec approved |
+| **T02** Homie's checks learn the folder | `tellback/` is known, and nothing in Homie may use it | `tools` | T01 |
+| **T03** Method and skill file | AI writes the next change with six fields and sources. No program needed | `.claude` `AGENTS.md` `docs` | T01 |
+| **T04** The map | Parts, areas, rules, contracts and tests, and the project's own words, icons and look | `tellback` `.tellback` | T02 |
+| **T05** Scenarios | The tests that play them, with their labels. Homie gains these tests even without Tellback | `harness/app` | T02 |
+| **T06** Runs | The live page: play a scenario, see its data, log lines and tests, or say something yourself | `tellback` | T04, T05 |
+| **T07** Health | Tests by level, questions per part, and faults put in on purpose | `tellback` | T06 |
+| **T08** `tellback check` | Gaps, overrides, six fields, sources and secrets in an export | `tellback` `.tellback` | T04 |
+| **T09** `tellback review` | Old and new code side by side, beside what was asked | `tellback` | T07, T08 |
+| **T10** Homie uses it | The commit hook and the CI job | `tools` `.github` | T09 |
 
-`tools/` and `.github/` can't change together with product code, so T04, T05 and T11 stay separate. T10 is split in two for the
-same reason.
+T04, T06 and T09 are likely to need more than one pull request to stay readable.
+
+## Constitution rule 15: the proposed words
+> **Temporary exception for Tellback.** `tellback/` and `.tellback/` may be built inside this repository for Homie alone, until
+> ten Homie pull requests have been reviewed with it or 90 days have passed since spec 012 was approved, whichever comes first.
+> Then the owner decides: it moves to a repository of its own, or it is removed. Nothing in Homie may use or depend on
+> `tellback/`. All other rules hold for it.
 
 ## What was measured
-On a cloud machine with four cores, on 27 December 2026. "Large" is Home Assistant: 32,029 files, 21,352 of them Python.
+On cloud machines with four cores, on 27 December 2026.
 
-| | First version, Python | Goal | Rust, reading only |
-|---|---|---|---|
-| Homie, the whole check | 0.8 to 1.1 s | Under 1 s | 0.08 s |
-| Homie, page for pull request 67, without tests | 2.8 s | Opens before the tests end | - |
-| Large, the whole map | 174 s and 5.2 GB | Under 10 s for 10,000 files | 7 to 9 s and 0.2 GB for 21,352 files |
-| Large, boxes on one screen | 1,656 | About 30 | - |
-| Large, page for a change of 413 files | Stopped, unfinished after 9 minutes | Opens before the tests end | - |
+| | Trial | Goal |
+|---|---|---|
+| Homie, structure check in the first trial | 0.8 to 1.1 s | Under 1 s |
+| Nine scenarios, 30 routes, played and recorded | About 15 s | - |
+| Page of all scenarios with health | About 7 MB, one file | Opens at once |
+| Review of one pull request, old and new code, 29 routes | 90 to 120 s | Opens before the tests end |
+| Breaking one place on purpose and running its nearest tests | Seconds each, some over a minute | Changed places first |
 
-The Rust numbers are for reading with tree-sitter and finding names, imports and tests. Reading took the first version 61 of its
-174 seconds. The rest is how the first version searches and what it keeps, so Rust alone isn't enough. Huge
-changes don't work yet at all: the page builds both whole maps to compare them. With the first step below it needs only the changed files.
+A map of a very large project (21,352 Python files) took the first trial 174 s and 5.2 GB, with 1,656 boxes on one screen. Rust read
+the same files in 7 to 9 s. That is the case for Rust later. Homie doesn't need it.
 
-1. Keep a small record per file, not everything read from it, and reuse it while the file's content is the same. The records sit in
-   `.git/tellback/`, which is never committed. A hook then reads only changed files.
-2. List the words in all tests once. Searching for each name took 75 seconds.
-3. Fold areas until about 30 boxes are left, and load details when a box is opened.
+**What the trial found in Homie.** On a disk with no room left, Homie's own log calls the failed save "StorageCorruptError", as if the
+data were damaged. The documents of the planner and the delivery say that they aren't built, but both run. 26 answers of the health
+view were checked by hand, and 4 were wrong. The questions were made more exact since, but not all answers have been checked.
 
-## Choices
-**What reads the code.** Both are MIT licensed and were tried on the 21,352 files:
-
-| | Time | Files it couldn't fully read | Other languages | Risk |
-|---|---|---|---|---|
-| tree-sitter | 7 to 9 s | 17 | Many, each with a published grammar | Stable |
-| Ruff's own parser | 1 s | 0 | None | Published for others only by a third party, and it changes often |
-
-Take tree-sitter. It is slower, but one small text file per language is enough, and it stays inside the goal. The patterns were also
-tried on 2,301 TypeScript files: five lines, 0.4 seconds. A project that needs the 17 files gets a gap that names them.
-
-**No reader yet.** The first version already draws a TypeScript repo of 332 folders in 0.8 seconds, with no names, links or tests.
-
-**Which tests run.** With a reader, those that reach a changed file through imports: 59 of 111 test files for pull request 67. When a file changes
-that no import explains, such as a setting or a schema, all of them run. A test that ran on exactly the same code, packages and
-settings isn't run again, and the page says so. *(The reuse is not tried.)*
-
-**Results on the page.** The page is a file, with no server. It opens at once and looks again at a small results file beside it while
-the tests run. If a browser refuses that, the page opens when the tests end. *(Not tried. T09 settles it.)*
-
-**Tests that need more.** Tests start with the project's own command. When a package or Docker is missing, the page says "not run" and
-what is missing. The program installs and starts nothing itself. A project's own command may: `uv run` fetches that
-project's packages.
-
-**A stranger's change.** Drawing it only reads files. Its tests are code that would run on your computer, so they stay off until you add
-`--trust`. A change from a branch of the repo itself runs without asking.
-
-**Getting the program.** A small script downloads one fixed version, compares it with the checksum kept in the repo, and stops if they
-differ. The same script runs on a Mac and in CI.
+## What was taken from the owner's two reviews, and what wasn't
+| Point | Taken? |
+|---|---|
+| Three layers that can run alone | Yes |
+| Python first, Rust and a repo of its own later | Yes. The trial on two other projects waits too, so it is no longer needed to finish the first version |
+| Tested and proven as two words, and never judge from the page alone | Yes |
+| No edits to Homie's comments | Yes, as a rule for the product. The trial did reword comments in Homie's code, and those edits aren't carried over |
+| Secrets without a visible start | Yes, and the trial does it now. So does the check on an export |
+| Every test in CI, and Critical folders never folded | Yes |
+| Leave the step by step view of the code out, or optional | No. It is what the owner asked for first, and the run is recorded without touching the code. It stays off outside a test |
+| Read only Homie's own log lines instead of recording a run | No. A log leaves private values out on purpose, so it can't show the data that passes. The log view does show only Homie's own lines |
+| Richer log lines for test runs | No. Tests would then show a log that nobody has after release |
+| AI drafts the six fields from a plain message | Yes. They show as not confirmed |
+| A map for a repo with no notes | Yes. Notes proposed by an AI are on the roadmap, as proposals only |
+| Look at what goes into a part, what comes out and what is stored, instead of inside a library | Yes. The trial does it after a request. Before and after is not built |
+| Results of other tools (SARIF), made-up inputs, lists of break attempts | On the roadmap, with the other checks that a user can choose |
+| A trace passed on across programs, by a header that Homie sends | On the roadmap. It changes Homie, so it needs a Homie spec of its own |
+| A schema and a format file before anything else | No. The format is written down when the second layer has settled it |
 
 ## What could go wrong
-- **A page that looks right and isn't.** The cases hold planted faults, and each must be caught.
-- **Too many questions.** On 53 merged pull requests the first version asked 46 in total, and 38 got none. If it grows, drop questions, don't mute them.
-- **People stop reading.** The page must fit about a minute. It suggests splitting a change that touches more than ten parts.
+- **A page that looks right and isn't.** Values are looked up in their runs, saving is switched off on purpose, and an independent
+  review stays beside it.
+- **Filling fields only to pass.** Assumptions stand first, and quoted words stand beside the line they are used for.
+- **Too many questions.** On 53 merged pull requests the first trial asked 46 in total, and 38 got none. If it grows, drop
+  questions, don't mute them.
+- **Recording slows the code.** A tight time limit can pass or fail only because it is watched. The same tests also run unwatched in CI.
 - **Going back.** Homie doesn't need Tellback to run. Removing the hook, the job and two folders undoes it.

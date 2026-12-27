@@ -1,14 +1,16 @@
 # Tellback: the method and the format
 
-**State:** draft, for [spec 012](spec.md). It names no programming language. A first version has tried the checks,
-the questions, the map and the review page on Python projects. The loop itself has not yet been used on a real change, and
-parts marked "not tried" are only written down.
+**State:** draft, for [spec 012](spec.md). It names no programming language. A trial in Python has shown the map, the recorded
+scenarios, the health of the parts and a first review page on Homie. The loop itself has not yet been used on a real change, and parts
+marked "not tried" are only written down.
 
 ## The loop
 1. **Say.** A person writes one plain message.
 2. **Fill.** AI fills in the six fields from the message, the code and the rules. It asks only for what none of these answers.
 3. **Build.** Tests first, then code. Nothing is committed while a field is empty.
-4. **Look.** The person opens the review page and answers in plain words. The fields change first, then the code and tests.
+4. **Look.** An independent reviewer, another AI model for Critical folders, tries to break the change: restarts, two at once,
+   broken input, values at the limit, two homes. The person opens the review page, reads what the reviewer found, and answers in
+   plain words. The fields change first, then the code and tests.
 5. **Keep.** After the merge, lasting rules move to the folder's own document. The six fields stay as a record.
 
 ## The six fields
@@ -21,13 +23,13 @@ One short file per change. It opens with the person's message, quoted as they wr
 | Failure | What does the person see when something it needs is missing, slow or wrong? |
 | Touches | Which data, permissions, message formats, limits and outside services? |
 | Must not change | What has to stay as it is? |
-| Proof | Which test shows each line above? It is the last column of every table |
+| Proof | Which test shows each line above, and is it only **tested**, or **proven** by breaking the code? |
 
 "Nothing" is an answer, if it says where that comes from. Each line carries one source:
 
 | Source | Means | What the program checks |
 |---|---|---|
-| `you: "…"` | The person said it | The words are in the quoted message |
+| `you: "…"` | The person said it | The words are in the quoted message, and the page shows them beside the line |
 | `rule: ITM-3` | An existing rule says it | The rule exists |
 | `code: path` | The code already does it | The file exists |
 | `assumed` | AI chose it | It is shown first on the page |
@@ -36,112 +38,111 @@ One short file per change. It opens with the person's message, quoted as they wr
 whether a test proves its line, and what nobody thought to write. The page puts these in front of a person. An AI can't
 hide an assumption by leaving it out, because the program asks its own questions.
 
+**A small change needs no file.** When every scenario goes the same way as before, with the same log lines and message formats,
+nobody is asked to explain anything. *(Not tried.)*
+
 ## Questions the program asks by itself
 A new outside package, stored data, a setting no document names, a limit no test names, an error caught without saying which,
 something kept in memory that only grows, a new way in, or a message field with no example. Each must be named in one of the six fields.
 
-## What it reads from a project
-Every language works from the first day. The last three lines need a reader for the language.
+## What it reads, and what a person writes
+**The code says what exists, a real run says what happens, and a person says only why.** The page shows which of the three it is.
 
 | It finds | From |
 |---|---|
 | A part and its purpose | A folder with code, and the first sentence of its `SPEC.md` or `README.md` |
-| Allowed links | A `May use:` line in that document |
 | A rule | A table whose first column is `Rule` |
 | A message format | `*.schema.json`, with examples named `valid-…` and `invalid-…` |
-| Test results | The JUnit file that the project's own test command writes |
-| Public names and links between parts | The language's reader |
-| A rule's tests | The rule's name anywhere in a test's name: `test_itm3_…`, `"ITM-3: refuses twice"`, `TestITM3_refuses` |
-| Unit, integration or end to end, built or not | How many parts a test uses, and whether each rule has a test |
+| Names, links, checks, limits and errors | The language's reader |
+| Order, values, what was saved, log lines | A run of the project's own tests |
+| Which tests reach a part | The same run, not the names of the tests |
 
-A project with none of these still gets a map. What is missing shows as a gap, and what can't be seen says so.
+A person writes only what neither can know:
+
+| Where | What |
+|---|---|
+| A part's document | Its plain `Name`, if the folder's name isn't enough |
+| A test file that plays a scenario | A title, and `Scenario` with a short name |
+| Each of its tests | A title in plain words, and a `Kind`: works, refused, breaks, again |
+
+Who asked, what they said, what came back and what is there afterwards are read from the run. The run is held against these notes. A test that calls itself "refused" where nothing was refused fails. A project with none of
+this still gets a map. What is missing shows as a gap, and what can't be seen says so.
+
+## Runs
+- **Real parts only.** A scenario runs on the real server, the real store, the real clock and the real log. A test that puts a fake in
+  their place is refused as a scenario. What can't be played that way is listed as not shown.
+- **Three things side by side.** What was asked, what was answered, and what is really there afterwards, read from the store in a
+  second look, also after a restart.
+- **Logs are part of it.** The page shows the lines that the program itself wrote, read from its own log, and no others. A route with
+  no line says "No log exists". Something saved, sent or failed without a line is a warning, and so is a private value in a line.
+- **Old runs don't count.** Each run remembers the code it used. When that code changes, the run is marked as old until it runs again.
+- **No trace in the code.** The recorder sits outside the project. How much the log says is a setting of the log.
+
+## Health
+For each part the program looks for the places in the code that deal with a question: wrong input, not allowed, something breaks,
+too slow, trying again, the same thing twice, two at once, too much, stopped half way, taking it back, private data, log and speed.
+
+| State | Means |
+|---|---|
+| Proven | Tests reach every place, and breaking each one in a copy made a test fail that passes without the fault and uses no stand-in |
+| Only with a stand-in | A test noticed, but it puts something else in the place of a real part |
+| Tested | Tests reach it. Nothing was broken yet |
+| Not noticed | A place could be broken and every test still passed |
+| No test | The code deals with it, and no test goes there |
+| Only promised | The document says it, and no place in the code was recognised |
+| Nothing found | Neither says anything about it |
+
+A question can be marked as not applying, with a reason. Open questions about lost data, private data or permission always ask for
+attention. One fault is tried at each place, so "proven" says that a test watches it, not that every mistake there would be caught.
 
 ## Languages
-A reader is a folder of text, not a program. Python's holds nine lines of patterns. On 289 files of two projects they found the same
-public names, imports and tests as Python's own parser.
-
-| It holds | Example |
-|---|---|
-| Which files are its own, and which are tests | `*.py`, `test_*.py` |
-| The published grammar to use, or none | `tree-sitter-python` |
-| Patterns for: a public name, a use of another file, a test, and the things the questions above ask about | `(import_statement name: (dotted_name) @uses)` |
-| How a use becomes a file | `dotted` for `harness.gate`, `path` for `./gate` |
-
-For every file, the core gets back the same small record: names, uses, tests and findings. It never sees the language.
-
-**Why text and not a program:** it is quick to write, it can't do anything to the computer, and it keeps the commit hook fast.
-Grammars are built into the download, so a language whose grammar isn't in it needs a new release, but no change to the core. A
-language with no grammar can use plain line patterns. *(Line patterns, and patterns for every question above, are not tried.)*
-
-**With no reader,** a test is found by looking for its name as plain text, and every test runs. *(Not tried.)*
-
-## Tests
-A project gives one command for each language, with a place for the files to run and one for the results. The results are read from
-JUnit's format, because most test tools can write it:
-
-| Writes it by itself | Needs a small add-on |
-|---|---|
-| pytest, Vitest, Node's own, PHPUnit, Gradle, Maven, GoogleTest | Jest, Mocha, Go, Rust, .NET, RSpec, Flutter |
-
-The format has no official standard. pytest and Vitest say which file a test is in, and Node's own doesn't. When two tests share a name and
-no file is given, the page shows the result but doesn't link it to a line. Following a run step by step needs a recorder, and
-only Python has one.
+A reader finds names, links, checks and tests, and a recorder follows a run. Both hand the core the same small records, so it never sees
+the language. Python has both. A language with neither still gets folders, documents, rules and test results from JUnit's format,
+which most test tools can write. *(No second language has been tried with the current version.)*
 
 ## The project's own folder, `.tellback/`
-Everything in it is written by people, and each file is optional. *(Only the look has been tried.)*
+Everything in it is written by people, and each file is optional.
 
-| File | Holds | Refused |
+| File | Holds | Tried |
 |---|---|---|
-| `types.toml` | Kinds of parts and links: name, plain meaning, icon, and how to spot one | An unknown field or type, a type that finds nothing |
-| `words.toml` | The project's word, its plain meaning, and words not to use for it. Or the path of a table that has them, such as Homie's vocabulary | A word with two meanings, a word on the "not to use" list |
-| `icons/` | One small `.svg` picture per name | A missing icon, a script or web address inside it, over 20 KB |
-| `look.toml` | Light or dark, colours, fonts, sizes, spacing, how boxes and lines are drawn, which panels show and in which order | An unknown setting, text that is hard to read, leaving out the gaps |
-| `languages.toml` | Which folder uses which reader and test command. Needed only when a repo has several, or an unusual command | A reader or folder that isn't there |
-| `overrides.toml` | A gap's name and the reason it is accepted | No reason, a gap that is gone, a map that disagrees with the code |
+| `areas.toml` | What the parts are for, in groups | Yes |
+| `types.toml` | Which calls save or send, where the log is, and the kinds of scenario with what each must show | Yes |
+| `levels.toml` | What makes a test a unit, integration or end to end test | Yes |
+| `languages.toml` | How each language's tests are run | Yes |
+| `icons.toml` | Small pictures | Yes |
+| `look.toml` | Colours, fonts, sizes, shapes. A setting that makes text hard to read is refused | Yes |
+| `skips.toml` | Gaps and questions that are accepted, each with a reason. They show as warnings | Yes |
+| `words.toml` | The project's words, their plain meaning, and words not to use | No |
 
-```toml
-# types.toml
-[patch]
-means = "A device in a room that listens and shows"
-icon = "patch"
-folder = "patch/*"        # or: file, name, table, package. These five are all the ways to spot a type
+Warnings, assumptions, failed tests and faults that nobody noticed have no setting, so a look can't hide them.
 
-# languages.toml
-["harness"]
-reader = "python"
-test = "uv run pytest --junitxml={results} {files}"
+**No notes at all?** The map is made from folders, code, message formats and tests. An AI may propose notes, and `tellback check` holds
+them against the code, but a note that fits the code can still be wrong. So it counts only when a person takes it. *(Not tried.)*
 
-# look.toml
-base = "dark"
-[lines]
-shape = "square"
-```
-**The data and the drawing stay apart.** The page reads only the map's format, so anyone can replace the whole page. The review page's
-warnings, assumptions and failed tests have no setting, so a look can't hide them. A page that somebody else writes can't promise that.
+**Later:** more kinds of checks beside health, chosen and changed by the person who uses it. *(On the roadmap, not in spec 012.)*
 
-**Adding a kind later:** a kind is one file and one schema that lists its fields. The program reads and checks any kind that
-has a schema, so a new one needs no change to how the map is made. Only a new way to draw needs new code.
+## Secrets
+A value is hidden everywhere once its name says that it is a secret, also inside a text or a log line, and `[redacted]` stands in its
+place. Values from the environment go the same way. An export is searched for what looks like a key before it is written. *(Values that a
+program reads from its own key files are not covered yet.)*
 
-Two words for one thing are caught only when one of them is on the "not to use" list. A program can't know that they mean the same.
-
-## The map's format, `tellback/1`
-One JSON file that every view and check reads. It has a published schema, and it only changes by adding.
-
-| Key | Holds |
+## What Tellback can't do
+| Limit | What to do about it |
 |---|---|
-| `about` | Project, commit, languages, counts |
-| `parts`, `links` | What there is, its purpose and state, and who uses whom |
-| `rules`, `tests`, `contracts` | What must hold, what shows it, and the messages between parts |
-| `questions`, `gaps` | What the program asks, and what is missing |
-| `change` | Two commits compared, and the six fields |
-| `runs` | What the tests did, step by step |
+| A quote can be real and still not support the line | It stands beside the line, and the independent reviewer checks the meaning |
+| It shows what tests play. What nobody thought of is missing | Never judge from the page alone. The reviewer looks for what isn't there |
+| A log line can say "saved" when nothing was | Look in the store itself |
+| Watching a run changes its timing, and it can't see inside a C library or another container | The same tests also run unwatched. The page shows what went in, what came back and what the store holds afterwards, and marks where it couldn't look |
+| Folding can hide a risky file | Critical folders are never folded |
 
 ## The commands
 | Command | Does |
 |---|---|
-| `tellback map` | Draws the codebase and opens it |
-| `tellback review 67` | Draws a pull request, runs its tests and opens the page |
-| `tellback check` | Everything the hook and CI refuse. `--changed` reads only changed files *(not tried)* |
+| `tellback open` | Opens the live page |
+| `tellback review 67` | Compares a pull request with what it changes, and opens the page *(first version)* |
+| `tellback health` | Runs all tests, and breaks what changed |
+| `tellback check` | Everything the hook and CI refuse. `--quick` does only what takes under a second *(not tried)* |
+| `tellback export FILE.html` | Saves a copy to send or keep |
 
 ## Approval
 A person approves in GitHub, after looking at the page. A delegation is a line in the change's file: who gave it, to whom, for
