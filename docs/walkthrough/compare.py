@@ -13,7 +13,7 @@ from docs.walkthrough.make.repo import HERE, Repo, runs, words
 
 ROOT = HERE.parents[1]
 EXPECTED = HERE / "expected.json"
-KEPT = ("status", "spoken", "shown", "lines", "signal", "waiting", "title", "what", "error")
+KEPT = set("status spoken shown lines signal waiting title what error details receiver".split())
 HANDED_OUT = re.compile(r"\b(job|patch|rc|ask|ev|PAIR)-[0-9A-Za-z]+")
 GROUPS = {"runs": "One home, from the first patch on", "routes": "Every way of “Shampoo is over”"}
 GROUPS |= {"acts": "Several people in one home"}
@@ -85,10 +85,14 @@ def _scene(act: dict) -> dict:
     }
 
 
-def played() -> dict[str, dict[str, dict]]:
-    """Every run on the code of this checkout, in a process of its own. An error stops one run, not the check."""
+def played(*, server: bool = False) -> dict[str, dict[str, dict]]:
+    """Every run on the code of this checkout, in a process of its own. An error stops one run, not the check.
+
+    With `server`, the runs go over the network to homie's web server and its encrypted store.
+    """
     with tempfile.TemporaryDirectory() as folder:
         command = [sys.executable, "-m", "docs.walkthrough.record", folder, "--check"]
+        command += ["--server"] * server
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
         if done.returncode:
             last = (done.stderr.strip().splitlines() or ["no reason given"])[-1]
@@ -104,8 +108,9 @@ def played() -> dict[str, dict[str, dict]]:
     }
 
 
-def _briefly(group: str, run: dict) -> dict:
-    return _scene(run) if group == "acts" else brief(run)
+def briefly(name: str, run: dict) -> dict:
+    """The part of a run that is compared. The name begins with its group."""
+    return _scene(run) if name.startswith("acts") else brief(run)
 
 
 def _title(group: str, run: dict) -> str:
@@ -130,7 +135,7 @@ def keep_expected() -> str:
     kept: dict[str, dict] = {}
     for group, found in played().items():
         for name, run in found.items():
-            short = _briefly(group, run)
+            short = briefly(group, run)
             if "broken" in short:
                 raise CheckError(f"{name} stopped with an error: {short['broken']}")
             steps = [names.setdefault(step, len(names)) for step in short.pop("steps")]
@@ -141,10 +146,10 @@ def keep_expected() -> str:
             }
     day = datetime.datetime.now(tz=datetime.UTC).date().isoformat()
     top = json.dumps({"commit": repo.code_commit(), "day": day})[1:-1]
-    runs = ",\n".join(
+    lines = ",\n".join(
         f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in kept.items()
     )
-    text = f'{{\n{top},\n"functions": {json.dumps(list(names))},\n"runs": {{\n{runs}\n}}\n}}\n'
+    text = f'{{\n{top},\n"functions": {json.dumps(list(names))},\n"runs": {{\n{lines}\n}}\n}}\n'
     EXPECTED.write_text(text, encoding="utf-8")
     return f"kept {len(kept)} runs of commit {repo.code_commit()[:7]} as what is expected"
 
@@ -196,7 +201,7 @@ def check() -> dict:
         for name, run in all_.items():
             key = f"{group}/{name}"
             known.add(key)
-            now, before = _briefly(group, run), kept["runs"].get(key)
+            now, before = briefly(group, run), kept["runs"].get(key)
             if before is None:
                 verdict = Verdict("changed", "This run is new. Nothing is expected of it yet.")
             else:

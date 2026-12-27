@@ -2,6 +2,7 @@
 
 The invented homes, people and shop are for illustration only. The server is put together as `harness/app` does it;
 only the web server around it is left out, so a message is handed straight to the code that would receive it.
+`server.py` plays the same runs over the network, with the encrypted store.
 """
 
 import copy
@@ -33,9 +34,12 @@ WATCHER = Watcher(ROOT)
 
 @dataclass
 class Watched:
-    """How the recording goes on after an error inside homie."""
+    """How the runs are played."""
 
     keep_errors: bool = False
+    """An error inside homie becomes the result of its run, instead of ending the recording."""
+    house: "type[House] | None" = None
+    """Another kind of house to play in."""
 
 
 WATCHED = Watched()
@@ -98,25 +102,34 @@ class House:
     def __init__(self, *, engine: bool = True, config: JobConfig | None = None) -> None:
         """Start homie with a practice store, a clock that stands still and, if wanted, a scripted engine."""
         self.engine, self.shop = FakeEngine(), Shop()
-        self.store, self.clock = FakeStore(), FakeClock(START)
+        self.store, self.clock = self.new_store(), FakeClock(START)
         self._settings = EngineSettings(
             kind="fake" if engine else "off", config=config or JobConfig()
         )
         self.logs: list[str] = []
         self.tokens: dict[str, str] = {}
-        self._put_together()
+        self.put_together()
         if engine:
             self.rt.make_trial()  # homie uses an engine only in a trial home
-        self.door = self.rt.web_app()
+        self.open()
+
+    def new_store(self) -> FakeStore:
+        """Where this house keeps its data."""
+        return FakeStore()
 
     def restart(self) -> None:
         """Start homie anew on the same store, as after a power cut."""
-        self._put_together()
+        self.put_together()
+        self.open()
+
+    def open(self) -> None:
+        """Let the patches in."""
+        runtime.build_web_app = lambda callbacks: callbacks
         self.door = self.rt.web_app()
 
-    def _put_together(self) -> None:
+    def put_together(self) -> None:
+        """Make homie's server parts."""
         runtime.log_line = self.logs.append
-        runtime.build_web_app = lambda callbacks: callbacks
         self.rt = runtime.HomieRuntime(
             Settings("127.0.0.1", 8080, Path("/nowhere"), "a-key-for-tests", engine=self._settings),
             store=self.store,
@@ -176,19 +189,27 @@ class House:
         saved = self.store._kv[HOME].items()
         return next(k[1] for k, v in saved if k[0] == "patches" and json.loads(v)["label"] == label)
 
+    def tamper(self, item_id: str, old: str, new: str) -> None:
+        """Change an installed item in the store, behind homie's back."""
+        saved = self.store.get_kv(HOME, "registry", item_id, deadline_s=2)
+        self.store.put_kv(HOME, "registry", item_id, saved.replace(old, new), deadline_s=2)
+
     def list_values(self) -> list[str]:
         """What is on the shopping list."""
         return [entry.value for entry in self.rt.records.read(HOME, "shopping")]
 
     def snapshot(self) -> dict:
-        """Everything the practice store holds, home by home."""
+        """Everything the store holds, home by home."""
         store, out = self.store, {}
-        for home in sorted({*store._entries, *store._kv, *store._events}):
-            kept = sorted(store._kv.get(home, {}).items())
+        for home, saved in sorted(store._kv.items()):
+            entries = store.list_entries(home, "shopping", deadline_s=2)
+            events = store.read_events(home, deadline_s=2)
             out[home] = {
-                "entries": [_fields(entry) for entry in store._entries.get(home, [])],
-                "settings": {f"{space}/{key}": _readable(value) for (space, key), value in kept},
-                "log": [_fields(event) for event in store._events.get(home, [])],
+                "entries": [_fields(entry) for entry in entries],
+                "settings": {
+                    f"{a}/{b}": _readable(value) for (a, b), value in sorted(saved.items())
+                },
+                "log": [_fields(event) for event in events],
             }
         out["_erased"] = sorted(store._erased)
         return copy.deepcopy(out)
@@ -210,6 +231,11 @@ def _readable(value: str) -> object:
     ):
         return {**data, "item": f"(the whole {data['item']['id']} item file)"}
     return data
+
+
+def new_house(**more: object) -> House:
+    """A new house of the kind that is wanted."""
+    return (WATCHED.house or House)(**more)
 
 
 def changes(before: dict, after: dict) -> list[dict]:

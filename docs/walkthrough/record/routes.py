@@ -15,6 +15,7 @@ from docs.walkthrough.record.house import (
     item,
     request,
     runtime,
+    new_house,
     watch,
     wire,
 )
@@ -46,7 +47,7 @@ def say(house: House, text: str = SAYS, number: str = "b-1", at: str = "bathroom
 
 def fresh() -> House:
     """A home with four patches, the approving phone and the lists skill."""
-    house = House(engine=False)
+    house = new_house(engine=False)
     house.pair("bathroom", BATHROOM)
     house.pair("kitchen", PATCHES["kitchen"])
     house.pair("lamp", ["mic", "light"])
@@ -136,8 +137,7 @@ def _three_wrong(house: House) -> None:
 
 
 def _tamper(house: House) -> None:
-    saved, key = house.store._kv[HOME], ("registry", "homie.lists")
-    saved[key] = saved[key].replace("Household Lists", "Household Listz")
+    house.tamper("homie.lists", "Household Lists", "Household Listz")
 
 
 def _new_version(house: House, _: object) -> None:

@@ -13,6 +13,8 @@ from types import ModuleType
 
 VENDORS = ("aiohttp", "sqlcipher3", "google.adk", "google.genai", "mcp")
 SUBMODULES = {"web", "types"}
+WANTED = "--server" not in sys.argv
+"""The real packages are used when the runs are played against the real server."""
 
 
 class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
@@ -45,4 +47,5 @@ class _Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 def install() -> None:
     """Put the placeholders in front of whatever is installed, so that every computer records the same."""
-    sys.meta_path.insert(0, _Finder())
+    if WANTED:
+        sys.meta_path.insert(0, _Finder())

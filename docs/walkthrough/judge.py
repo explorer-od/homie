@@ -27,8 +27,10 @@ def shown(value: object) -> str:
     return f"“{value}”" if isinstance(value, str) else str(value)
 
 
-def _found(promise: dict, now: dict) -> object:
+def found(promise: dict, now: dict) -> object:
     """The value a promise speaks of."""
+    if "noted" in promise or "not_noted" in promise:
+        return now["noted"]
     if "stored" in promise:
         return now["stored"]
     try:
@@ -37,23 +39,30 @@ def _found(promise: dict, now: dict) -> object:
         return None
 
 
-def _kept(promise: dict, now: dict) -> bool:
-    found = _found(promise, now)
+def kept(promise: dict, now: dict) -> bool:
+    """Whether homie did what the promise says."""
+    is_ = found(promise, now)
+    if "noted" in promise:
+        return promise["noted"] in is_
+    if "not_noted" in promise:
+        return promise["not_noted"] not in is_
     if "stored" in promise:
-        return found == promise["stored"]
+        return is_ == promise["stored"]
     if "not" in promise:
-        return found != promise["not"]
-    return found == promise["is"]
+        return is_ != promise["not"]
+    return is_ == promise["is"]
 
 
-def _broken(promise: dict, now: dict) -> str:
+def broken(promise: dict, now: dict) -> str:
     """Why a promise is not kept, in words."""
-    found = shown(_found(promise, now))
+    is_ = shown(found(promise, now))
+    if "noted" in promise or "not_noted" in promise:
+        return f"{promise['says']}. What was noted: {is_}."
     if "stored" in promise:
-        return f"Expected on the list: {shown(promise['stored'])}. It was: {found}."
+        return f"Expected on the list: {shown(promise['stored'])}. It was: {is_}."
     if "not" in promise:
         return f"The answer's {promise['field']} must not be {shown(promise['not'])}, and it is."
-    return f"Expected {promise['field']}: {shown(promise['is'])}. It was: {found}."
+    return f"Expected {promise['field']}: {shown(promise['is'])}. It was: {is_}."
 
 
 def _step(before: dict, now: dict) -> tuple[int | None, str]:
@@ -99,10 +108,10 @@ def judge(before: dict, stated: list[dict], now: dict) -> Verdict:
     step, words = _step(before, now)
     differs = " ".join(x for x in (_difference(before, now), words) if x)
     for promise in stated:
-        if "fault" not in promise and not _kept(promise, now):
-            return Verdict("failed", _broken(promise, now), step)
+        if "fault" not in promise and not kept(promise, now):
+            return Verdict("failed", broken(promise, now), step)
     faults = [promise for promise in stated if "fault" in promise]
-    gone = [promise["fault"] for promise in faults if _kept(promise, now)]
+    gone = [promise["fault"] for promise in faults if kept(promise, now)]
     if gone:
         return Verdict(
             "fixed", f"This known fault no longer shows: {gone[0]} {differs}".strip(), step

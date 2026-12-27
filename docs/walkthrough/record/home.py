@@ -2,7 +2,17 @@
 
 import threading
 
-from docs.walkthrough.record.house import HOME, PATCHES, WATCHED, House, hello, item, request, watch
+from docs.walkthrough.record.house import (
+    HOME,
+    PATCHES,
+    WATCHED,
+    House,
+    hello,
+    item,
+    new_house,
+    request,
+    watch,
+)
 
 SAYS = "Shampoo is over"
 SHOWN = ("request_id", "status", "spoken", "shown", "lines", "signal")
@@ -29,7 +39,7 @@ ACTS = {
 
 def fresh() -> House:
     """A home with all four patches, the approving phone and the lists skill."""
-    house = House(engine=False)
+    house = new_house(engine=False)
     for label, parts in PATCHES.items():
         house.pair(label, parts)
     house.pair("phone", ["mic", "screen"], approver=True)

@@ -4,7 +4,6 @@ The order matters, because each run finds the house as the one before left it. W
 written script does. No model is asked.
 """
 
-import json
 from collections.abc import Callable
 
 from docs.walkthrough.record.house import (
@@ -13,10 +12,10 @@ from docs.walkthrough.record.house import (
     PATCHES,
     PRICES,
     WATCHED,
-    House,
     hello,
     item,
     request,
+    new_house,
     watch,
 )
 from harness.ports.errors import EngineError
@@ -48,7 +47,7 @@ class Runs:
 
     def __init__(self) -> None:
         """Start with an empty house."""
-        self.house = House()
+        self.house = new_house()
         self.kept: list[dict] = []
 
     def keep(
@@ -418,10 +417,7 @@ class Runs:
             "f-3",
             note=INVENTED,
         )
-        saved, key = house.store._kv[HOME], ("registry", "made.twin")
-        changed = json.loads(saved[key])
-        changed["item"]["title"] = "made.twin!"
-        saved[key] = json.dumps(changed)
+        house.tamper("made.twin", '"title": "made.twin"', '"title": "made.twin!"')
         title = "One changed byte in an installed item switches it off"
         self.say("tampered", title, "fridge", "show the list", "f-4", note=INVENTED)
         for name in ("made.geyser", "made.diary", "made.mcp", "made.twin"):
@@ -579,9 +575,9 @@ class Runs:
         self.keep("erase-home", "Erase a home for good", says, erased)
 
     def _other_houses(self) -> None:
-        plain = House(engine=False)
+        plain = new_house(engine=False)
         prices = {"price_in_per_million": 100.0, "price_out_per_million": 400.0}
-        poor = House(config=JobConfig(**prices, day_cost=1.0, job_cost=1.0))
+        poor = new_house(config=JobConfig(**prices, day_cost=1.0, job_cost=1.0))
         poor.engine.turn_tokens = (2000, 1000)
         for house in (plain, poor):
             house.add_skill(item("lists"))
