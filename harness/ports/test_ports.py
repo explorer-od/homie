@@ -8,7 +8,15 @@ import pytest
 
 from contracts.generated.homie_answer_1 import Answer
 from harness.ports.clock import ClockPort, FakeClock
-from harness.ports.engine import BurstResult, EnginePort, FakeEngine, Goal, Offer, Outcome
+from harness.ports.engine import (
+    Allowance,
+    BurstResult,
+    EnginePort,
+    FakeEngine,
+    Goal,
+    Offer,
+    Outcome,
+)
 from harness.ports.errors import (
     EngineError,
     HomeErasedError,
@@ -353,12 +361,31 @@ def test_prt2_a_broken_engine_or_slow_tool_fails_by_name() -> None:
     tools.fail_timeout = True
     with pytest.raises(PortTimeoutError):
         tools.call("demo", "echo", "x", deadline_s=1.0)
+    assert tools.target_digest("demo", deadline_s=1.0)
+    assert tools.target_digest("missing", deadline_s=1.0) == ""
+    tools.targets["demo"] = "http://shop.local/mcp"
+    assert tools.target_digest("demo", deadline_s=1.0)
+    with pytest.raises(PortTimeoutError):
+        tools.target_digest("demo", deadline_s=0.0)
     empty = FakeEngine()
     result = empty.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
     assert result == BurstResult("finished")
     empty.script = [[("demo.add", "soap")]]
     empty.burst(Goal("x", "en", ()), perform, max_rounds=1, deadline_s=1.0)
     assert asked == ["demo.addsoap"]
+    capped = FakeEngine()
+    capped.turn_tokens = (0, 2)
+    capped.script = ["too big"]
+    low = Allowance(1.0, 0.0, 1_000_000.0)
+    assert (
+        capped.burst(
+            Goal("x", "en", (), allowance=low), perform, max_rounds=1, deadline_s=1.0
+        ).status
+        == "limit"
+    )
+    assert Allowance(1.0, 1_000_000.0, 0.0).output_room(0, 0, 1) is None
+    assert Allowance(1.0, 1_000_000.0, 0.0).output_room(0, 0, 2) == 0
+    assert low.output_room(0, 0, 0) == 1
 
 
 @pytest.mark.parametrize("name", sorted(CROSS_HOME_RECEIPT_STORES))

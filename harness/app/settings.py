@@ -7,22 +7,34 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
-from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
+from harness.app.engine_settings import (
+    ENGINE_KEYS,
+    KINDS,
+    EngineSettings,
+    load_engine,
+    register_kind,
+)
 from harness.app.keys import ConfigError, read_key_file
 
-KNOWN_KEYS = frozenset(
-    {
-        "HOMIE_HOST",
-        "HOMIE_PORT",
-        "HOMIE_DATA_DIR",
-        "HOMIE_MASTER_KEY",
-        "HOMIE_MODE",
-        "HOMIE_BOOTSTRAP_HOME",
-        "HOMIE_CONFIG_FILE",
-        "HOMIE_MASTER_KEY_FILE",
-        "HOMIE_SWITCH_ON",
-    }
-) | {f"HOMIE_{key.upper()}" for key in ENGINE_KEYS}
+register_kind("adk", ("HOMIE_GOOGLE_PROJECT",))
+
+KNOWN_KEYS = (
+    frozenset(
+        {
+            "HOMIE_HOST",
+            "HOMIE_PORT",
+            "HOMIE_DATA_DIR",
+            "HOMIE_MASTER_KEY",
+            "HOMIE_MODE",
+            "HOMIE_BOOTSTRAP_HOME",
+            "HOMIE_CONFIG_FILE",
+            "HOMIE_MASTER_KEY_FILE",
+            "HOMIE_SWITCH_ON",
+        }
+    )
+    | {f"HOMIE_{key.upper()}" for key in ENGINE_KEYS}
+    | {name for names in KINDS.values() for name in names}
+)
 # What the settings file may hold. A secret never goes in it, only the path of one.
 FILE_KEYS = (
     "bootstrap_home",
@@ -32,6 +44,7 @@ FILE_KEYS = (
     "mode",
     "port",
     "switch_on",
+    "google_project",
     *ENGINE_KEYS,
 )
 KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
