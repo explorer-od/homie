@@ -68,7 +68,7 @@ class Trial:
             settings_for(data_dir, kind, config),
             store=self.store,
             clock=FakeClock(1000.0),
-            links=EngineLinks(self.engine, self.tools),
+            links=EngineLinks(self.engine, self.tools, {("demo", "find"): "looks"}),
         )
         if mark:
             self.runtime.make_trial()
