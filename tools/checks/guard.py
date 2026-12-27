@@ -28,7 +28,8 @@ KEYS = re.compile(
     r"|\bAKIA[0-9A-Z]{16}|\bsk-[A-Za-z0-9_-]{32,}|\bAIza[0-9A-Za-z_-]{35}"
 )
 # Files that hold secrets by their name, whatever is inside. ".env.example" is the one to commit.
-SECRET_NAMES = ("*.env", "master_key", "*.key")
+SECRET_NAMES = ("*.env", ".env.*", "master_key", "*.key")
+EXAMPLE = ".env.example"
 SOUND = {".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".aac"}
 
 
@@ -80,7 +81,8 @@ def _secrets(root: Path, paths: list[str]) -> list[Finding]:
             fix = "keep recordings outside the repo"
             found.append(Finding("CON-13", path, "is a sound recording", fix))
             continue
-        if any(fnmatch(Path(path).name, pattern) for pattern in SECRET_NAMES):
+        name = Path(path).name
+        if name != EXAMPLE and any(fnmatch(name, pattern) for pattern in SECRET_NAMES):
             fix = "remove it, keep secrets outside the repo, and revoke what it held"
             found.append(Finding("CON-13", path, "is a secret file", fix))
             continue

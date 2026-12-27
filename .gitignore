@@ -7,6 +7,7 @@ mutants/
 # Secrets stay outside the repo. These are the names a mistake would use.
 .env
 *.env
+.env.*
 !.env.example
 master_key
 *.key
