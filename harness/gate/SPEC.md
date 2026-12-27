@@ -44,6 +44,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | GATE-6 | No soul file, item, model or message can widen a permission. | Each one asking for more than it has |
 | GATE-7 | Identical verified inputs, policy revision, grants, approval state and supplied time always give the same decision. | Run each decision twice and compare |
 
+A change an outside tool makes is asked about when Homie cannot take it back itself, whatever the item claims (GATE-2).
+
 ## When things go wrong
 
 | If | Then |

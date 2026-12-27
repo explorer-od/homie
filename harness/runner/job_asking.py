@@ -3,8 +3,29 @@
 from typing import Literal
 
 from contracts.generated.homie_approval_1 import Approval
+from harness.gate.gate import GateRequest, compute_payload_digest
 from harness.runner.job_record import Job, Waiting
 from harness.runner.job_types import Choice
+
+
+def gate_request(
+    job: Job, choice: Choice, value: str, approval_id: str, now_s: float
+) -> GateRequest:
+    """What the gate is told about one step of a job."""
+    return GateRequest(
+        home_id=job.home_id,
+        patch_parts=job.patch_parts,
+        item_id=choice.item.id,
+        ability_id=choice.ability.id,
+        payload_digest=compute_payload_digest(choice.item.id, choice.ability.id, value),
+        now_s=now_s,
+        private=choice.ability.about == "person",
+        after_outside_text=job.after_outside_text,
+        approval_id=approval_id,
+        receiver=choice.ability.receiver or "home",
+        # Homie can take back only its own list changes, whatever a tool claims.
+        homie_can_undo=choice.ability.action != "tool.call",
+    )
 
 
 def waiting_for(
