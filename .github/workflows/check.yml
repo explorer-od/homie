@@ -102,9 +102,31 @@ jobs:
           done
           homie --home home-a --switch-on homie.lists >/dev/null ||
             fail "home-a lost its item over a restart" APP-2 "keep the data on the volume"
-          if homie --home home-b --switch-on homie.lists >/dev/null 2>&1; then
+          if out="$(homie --home home-b --switch-on homie.lists 2>&1)"; then
             fail "home-b was given home-a's item" CON-17 "keep homes apart"
           fi
+          echo "$out" | grep -q "no item homie.lists is installed in home home-b" || {
+            echo "$out"
+            fail "home-b refusal did not report missing item" CON-17 "verify home-b CLI and isolation"
+          }
+          homeb_item="$(mktemp)"
+          trap 'rm -f "$homeb_item"; docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm -f "$name" >/dev/null 2>&1 || true; docker image rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          cat <<'JSON' > "$homeb_item"
+          {"format":"homie.item/1","id":"demo.homeb","kind":"skill","version":"1.0.0","title":"Home B Notes","collections":["notes"],"abilities":[{"id":"demo.homeb.read","action":"collection.list","collection":"notes"}]}
+          JSON
+          chmod 644 "$homeb_item"
+          docker run --rm --network none -v "$name:/data" -v "$homeb_item:/tmp/homeb.json:ro" \
+            -e HOMIE_MASTER_KEY="$key" "$name" --home home-b --install /tmp/homeb.json >/dev/null ||
+            fail "home-b could not install its own item" CON-17 "keep home-b working independently"
+          homie --home home-b --switch-on demo.homeb >/dev/null ||
+            fail "home-b could not switch on its own item" CON-17 "keep home-b working independently"
+          if out="$(homie --home home-a --switch-on demo.homeb 2>&1)"; then
+            fail "home-a was given home-b's item" CON-17 "keep homes apart"
+          fi
+          echo "$out" | grep -q "no item demo.homeb is installed in home home-a" || {
+            echo "$out"
+            fail "home-a refusal did not report missing item" CON-17 "verify home-a isolation"
+          }
           if out="$(docker run --rm --network none -v "$name:/data" \
             -e HOMIE_MASTER_KEY="ci-another-main-key-000002" "$name" \
             --home home-a --switch-on homie.lists 2>&1)"; then
