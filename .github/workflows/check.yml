@@ -63,8 +63,7 @@ jobs:
           trap 'docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm -f "$name" >/dev/null 2>&1 || true; docker image rm -f "$name" >/dev/null 2>&1 || true' EXIT
           fail() { echo "FAILED $1. Rule $2. Fix: $3"; exit 1; }
           homie() {
-            docker run --rm --network none -v "$name:/data" -e HOMIE_MASTER_KEY="$key" "$name" \
-              uv run --no-dev python -m harness.app "$@"
+            docker run --rm --network none -v "$name:/data" -e HOMIE_MASTER_KEY="$key" "$name" "$@"
           }
           docker build -t "$name" .
           [ "$(docker run --rm --entrypoint whoami "$name")" = "homie" ] ||
@@ -106,11 +105,15 @@ jobs:
           if homie --home home-b --switch-on homie.lists >/dev/null 2>&1; then
             fail "home-b was given home-a's item" CON-17 "keep homes apart"
           fi
-          if docker run --rm -v "$name:/data" -e HOMIE_MASTER_KEY="ci-another-main-key-000002" \
-            "$name" uv run --no-dev python -m harness.app --home home-a --switch-on homie.lists \
-            >/dev/null 2>&1; then
+          if out="$(docker run --rm --network none -v "$name:/data" \
+            -e HOMIE_MASTER_KEY="ci-another-main-key-000002" "$name" \
+            --home home-a --switch-on homie.lists 2>&1)"; then
             fail "another key opened the data" APP-1 "refuse a key the data was not written with"
           fi
+          echo "$out" | grep -q "does not open the data already" || {
+            echo "$out"
+            fail "the refusal of another key does not say why" APP-1 "name the setting and say it does not open the data"
+          }
           echo "Container build, user, missing key, two homes, restart and wrong key all passed."
   all-checks:
     if: always()
