@@ -8,10 +8,8 @@ from dataclasses import replace
 from contracts.generated.homie_approval_1 import Approval
 from harness.gate.gate import ApprovalGrant, compute_payload_digest
 from harness.ports.engine import BurstResult, Goal, Offer, Outcome, PastStep
-from harness.ports.errors import EngineError, PortError
-from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.ports.errors import PortError
-from harness.runner.job_asking import approval_for, told, waiting_for
+from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
 from harness.runner.job_record import Job, JobStore, Step, Waiting
 from harness.runner.job_types import (
