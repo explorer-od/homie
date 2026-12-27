@@ -18,7 +18,9 @@ import dis
 import json
 import logging
 import os
+import shutil
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -64,6 +66,7 @@ class Recorder:
     def clear(self) -> None:
         """Start with an empty recording."""
         self.calls: list[dict] = []
+        self.proved: list[dict] = []
         self.order = 0
         self.frames: dict[int, dict] = {}
         self.begun = self.told = time.perf_counter()
@@ -254,7 +257,8 @@ class Recorder:
         """Keep a line of the log with the call that wrote it."""
         now = INSIDE.get()
         if self.on and now and line.strip():
-            now["log"].append(self.text(line.rstrip()))
+            at = time.perf_counter() - self.begun
+            now["log"].append({"at": at, "line": self.text(line.rstrip())})
 
     def left(self, event: str, args: tuple) -> None:
         """Another program was started. What it does isn't seen here, and the page says so."""
@@ -277,6 +281,11 @@ class Recorder:
         threading.settrace(self.called)
         sys.settrace(self.called)
 
+    def pytest_assertion_pass(self, lineno: int, orig: str, expl: str) -> None:
+        """A check of the test held. Pytest tells what it saw."""
+        seen = {"line": lineno, "says": orig, "saw": self.text(expl), "calls": len(self.calls)}
+        self.proved.append(seen)
+
     def pytest_runtest_logreport(self, report: object) -> None:
         """Stop watching, and send what was recorded."""
         sys.settrace(None)
@@ -292,6 +301,7 @@ class Recorder:
                         "why": why,
                         "took": report.duration,
                         "calls": self.calls,
+                        "proved": self.proved,
                     }
                 }
             )
@@ -317,4 +327,17 @@ if __name__ == "__main__":
     recorder = Recorder(root)
     logging.getLogger().addHandler(Lines(recorder))
     sys.addaudithook(recorder.left)
-    sys.exit(int(pytest.main(["-q", "-p", "no:cacheprovider", *sys.argv[2:]], plugins=[recorder])))
+    # Its own place for compiled files: pytest only tells of checks in files compiled for that.
+    sys.pycache_prefix = tempfile.mkdtemp(prefix="tellback-")
+    own = [
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-o",
+        "enable_assertion_pass_hook=true",
+        "-o",
+        "verbosity_assertions=2",
+    ]
+    code = pytest.main([*own, *sys.argv[2:]], plugins=[recorder])
+    shutil.rmtree(sys.pycache_prefix, ignore_errors=True)
+    sys.exit(int(code))

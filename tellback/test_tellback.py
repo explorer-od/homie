@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -11,11 +12,15 @@ from pathlib import Path
 
 import pytest
 
+from tellback.data import held
+from tellback.reader import git
 from tellback.record import MARK, SHOWN
 from tellback.serve import ADDRESS, Server
 from tellback.story import Story, labels
 
 ROOT = Path(__file__).resolve().parents[1]
+TEST = Path(__file__)
+REQUEST = "contracts/schemas/homie.request.1.schema.json"
 SHAMPOO = "harness/app/test_shampoo_is_over.py"
 SHOP = """
 import asyncio, subprocess, sys
@@ -63,14 +68,18 @@ def recorded(project: Path, *tests: str) -> dict[str, dict]:
     return {run["test"].split("::")[1]: run for run in runs}
 
 
+def held_by(file: Path) -> dict:
+    """The data inside a saved page."""
+    return json.loads(file.read_text("utf-8").partition('id="data">')[2].partition("</script>")[0])
+
+
 @pytest.fixture(scope="module")
 def page(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """What the exported page holds, after a real run of every scenario."""
     folder = tmp_path_factory.mktemp("page")
     done = tellback("export", str(folder / "page.html"), cache=folder)
     assert done.returncode == 0, done.stdout + done.stderr
-    text = (folder / "page.html").read_text("utf-8")
-    return json.loads(text.partition('id="data">')[2].partition("</script>")[0])
+    return held_by(folder / "page.html")
 
 
 def test_every_route_passes_and_fits_its_label(page: dict) -> None:
@@ -99,6 +108,81 @@ def test_the_good_route_goes_from_the_door_to_the_disk_and_back(page: dict) -> N
 def test_no_key_of_the_test_home_is_on_the_page(page: dict) -> None:
     keys = [r["steps"][0]["got"]["token"] for r in page["scenarios"][0]["routes"]]
     assert all(len(key.removesuffix("…")) == SHOWN for key in keys)
+
+
+def test_the_page_names_nothing_of_this_project(page: dict) -> None:
+    """What stands on the page about the project can only come from the project."""
+    here = Path(__file__).parent
+    files = [f for f in here.iterdir() if f.suffix in {".py", ".html", ".toml"} and f != TEST]
+    own = "\n".join(f.read_text("utf-8") for f in files).lower()
+    scenario = page["scenarios"][0]
+    words = [page["name"], *page["contracts"], scenario["title"], scenario["who"], scenario["wish"]]
+    words += [r["title"] for r in scenario["routes"]]
+    words += [s for s in page["stations"] if "/" in s]
+    words += [a["means"] for a in page["areas"].values()]
+    others = {k: s for k, s in page["stations"].items() if not k.startswith("tellback")}
+    words += [s["job"] for s in others.values() if s["job"]]
+    assert [w for w in words if w.lower() in own] == []
+
+
+def test_the_page_follows_the_project_without_any_other_change(tmp_path: Path) -> None:
+    copy = tmp_path / "copy"
+    for path in git(ROOT, "ls-files", "-z", "-co", "--exclude-standard").split("\0"):
+        if path and (ROOT / path).is_file():
+            (copy / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / path, copy / path)
+    git(copy, "init", "-q")
+    for file, was, now in (
+        ("harness/gate/SPEC.md", "| Name | Gate |", "| Name | Doorkeeper |"),
+        (SHAMPOO, "Shampoo", "Milk"),
+        (REQUEST, "Words captured while the talk control was held.", "What was said."),
+    ):
+        text = (copy / file).read_text("utf-8")
+        assert was in text
+        (copy / file).write_text(text.replace(was, now), "utf-8")
+    done = tellback("export", str(tmp_path / "page.html"), "--project", str(copy), cache=tmp_path)
+    assert done.returncode == 0, done.stdout + done.stderr
+    told = held_by(tmp_path / "page.html")
+    good = told["scenarios"][0]["routes"][0]
+    assert "Added Milk to the list" in good["ends"]
+    assert "Doorkeeper" in [told["stations"][x["station"]]["name"] for x in good["steps"]]
+    message = next(x["in"] for x in good["steps"] if x["in"]["contract"])
+    assert [h["says"] for h in message["held"] if h["name"] == "text"] == ["What was said."]
+    assert "Shampoo" not in json.dumps(told["scenarios"])
+
+
+def test_every_check_of_a_test_is_shown_with_the_step_it_proves(page: dict) -> None:
+    good = page["scenarios"][0]["routes"][0]
+    said, kept = good["proof"]["checks"]
+    assert said["expected"] == said["actual"]
+    assert said["answer"]
+    assert (kept["actual"], good["steps"][kept["steps"][0] - 1]["keeps"]) == (
+        "['Shampoo']",
+        "saves",
+    )
+
+
+def test_a_message_is_held_against_its_contract(page: dict) -> None:
+    contract = next(c for c in page["contracts"].values() if c["type"] == "Request")
+    good = {"format": contract["format"], "request_id": "b", "text": "Hi", "held": True}
+    assert [h["name"] for h in held(contract, good) if h["bad"]] == []
+    assert [h["name"] for h in held(contract, {**good, "text": "", "held": False}) if h["bad"]] == [
+        "text",
+        "held",
+    ]
+
+
+def test_a_failure_that_nobody_logged_is_a_warning(page: dict) -> None:
+    assert any("The disk is full" in w and "no log line" in w for w in page["warnings"])
+
+
+def test_a_private_word_in_the_log_is_a_warning() -> None:
+    logs = Story(ROOT).logs
+    step = {"n": 1, "no": "1", "depth": 0, "at": 0, "by": None, "keeps": "", "code": "x"}
+    line = {"kind": "log", "step": 1, "at": 1, "what": "INFO heard Shampoo is over"}
+    logs.watched("Way", [{**step, "got": {"text": "Shampoo is over"}}], [line])
+    assert logs.warnings == ["Way: a log line at step 1 holds a private value"]
+    assert line["private"]
 
 
 def test_a_label_that_does_not_fit_is_a_problem() -> None:

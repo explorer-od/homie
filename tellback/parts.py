@@ -61,6 +61,17 @@ class Parts:
             )
             if (link := re.search(r"\((.+?)\)", rows.get("Runs", "")))
             else "",
+            "doc": path,
+            "lines": {
+                name: next(
+                    (n for n, x in enumerate(text.splitlines(), 1) if x.startswith(start)), 0
+                )
+                for name, start in {
+                    "without": "| Without it |",
+                    "never": "## Must never",
+                    "wrong": "## When things go wrong",
+                }.items()
+            },
             "never": [
                 x[2:].strip()
                 for x in (never[1] if never else "").splitlines()
@@ -99,7 +110,7 @@ class Parts:
             for file in files:
                 doc = ast.get_docstring(self.reader.trees[file]) if file.endswith(".py") else ""
                 named = re.match(r"([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)", first(doc))
-                if named and name.lower() not in named[1].lower():  # else it is the part itself
+                if named and len(files) > 1 and name.lower() not in named[1].lower():
                     job = named[2][0].upper() + named[2][1:]
                     own = {"id": file, "name": named[1], "job": job, "built": True, "files": [file]}
                     yield {**self.about(""), "area": self.area(folder), "rules": [], **own}

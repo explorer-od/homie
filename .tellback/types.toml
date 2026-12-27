@@ -10,6 +10,17 @@ means = "Something leaves the home."
 file = "harness/ports/tools.py"
 names = ["call"]
 
+[logs]
+means = "What Homie writes to its log while it runs."
+needed = ["saves", "sends", "failed"]
+private = ["text", "value", "spoken", "shown", "lines"]
+
+[audits]
+means = "What Homie writes down for the household about its own acts."
+file = "harness/ports/storage.py"
+names = ["_record_event"]
+says = "{event_type}, {detail}"
+
 [kinds.works]
 means = "It goes the way it should."
 status = ["done"]

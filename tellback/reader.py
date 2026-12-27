@@ -106,12 +106,13 @@ class Reader:
         for folder in sorted(self.folders):
             table = False
             path = self.header(folder)
-            for line in self.text(path).splitlines() if path else []:
+            for number, line in enumerate(self.text(path).splitlines() if path else [], 1):
                 cells = [c.strip() for c in line.strip("|").split("|")] if line[:1] == "|" else []
                 if not cells or cells[0].lower() == "rule":
                     table = bool(cells)
                 elif table and re.fullmatch(r"[A-Z]+-\d+", cells[0]):
-                    out.append({"id": cells[0], "part": folder, "says": cells[1], "tests": 0})
+                    row = {"id": cells[0], "part": folder, "says": cells[1]}
+                    out.append({**row, "file": path, "line": number, "tests": 0})
         return out
 
     def tests(self, rules: list[dict]) -> list[dict]:
@@ -134,12 +135,33 @@ class Reader:
         out = []
         for path in (f for f in self.files if f.endswith(".schema.json")):
             schema = json.loads(self.text(path))
-            needed = schema.get("required", [])
-            fields = [
-                {"name": n, "needed": n in needed, "says": sentence(f.get("description"))}
-                for n, f in schema.get("properties", {}).items()
-            ]
             name = posixpath.basename(path).removesuffix(".schema.json")
-            says = sentence(schema.get("description"))
-            out.append({"id": name, "file": path, "says": says, "fields": fields})
+            shown = [f for f in self.files if posixpath.basename(posixpath.dirname(f)) == name]
+            out.append(
+                {
+                    "id": name,
+                    "file": path,
+                    "says": sentence(schema.get("description")),
+                    "needed": schema.get("required", []),
+                    "properties": schema.get("properties", {}),
+                    "examples": [{"file": f, "text": self.text(f)} for f in shown],
+                }
+            )
+        return out
+
+    def types(self) -> dict[str, dict]:
+        """Every class in the code, by name, with the fields that it declares."""
+        out = {}
+        for path, tree in self.trees.items():
+            for node in tree.body if not self.is_test(path) else []:
+                if isinstance(node, ast.ClassDef):
+                    own = [x for x in node.body if isinstance(x, ast.AnnAssign)]
+                    fields = {ast.unparse(x.target): ast.unparse(x.annotation) for x in own}
+                    says = sentence(ast.get_docstring(node))
+                    out[node.name] = {
+                        "file": path,
+                        "line": node.lineno,
+                        "says": says,
+                        "fields": fields,
+                    }
         return out

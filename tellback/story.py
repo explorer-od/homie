@@ -4,13 +4,17 @@ It keeps three things apart: the code, the recorded run, and the few lines a per
 """
 
 import ast
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
+from tellback.data import change, follow, leaves
+from tellback.logs import Logs
 from tellback.parts import Parts
+from tellback.proof import Proof, table
 from tellback.source import Source
-from tellback.values import Words, find, first, labels, opened
+from tellback.values import Words, find, labels, opened
 from tellback.way import Way
 
 
@@ -24,7 +28,10 @@ class Story:
         self.words = Words(self.types, self.parts.contracts)
         self.source = Source(self.reader)
         self.way = Way(self.parts)
+        self.proof = Proof(self.reader, self.source)
+        self.classes = self.reader.types()
         self.problems: list[str] = []
+        self.logs = Logs(self.parts, self.words, self.call)
 
     # ---- one step in words and values
 
@@ -76,6 +83,8 @@ class Story:
             "code": f"{call['file']}#{call['fn']}",
             "checks": list(self.checks(call)),
             **given,
+            "in": self.words.parcel(self.words.main(call), call["fn"].split(".")[-1]),
+            "out": self.words.parcel(call.get("result")),
         }
 
     def step(self, found: dict) -> dict:
@@ -111,6 +120,7 @@ class Story:
             "by": {
                 "station": found["by"]["station"],
                 "fn": by["fn"],
+                "code": f"{by['file']}#{by['fn']}",
                 "says": self.source.function(by["file"], by["fn"])["says"],
             }
             if by
@@ -118,7 +128,15 @@ class Story:
             "inner": [self.call(c) for c in visit["calls"][1:]],
             "asked": list(asked.values()),
             "state": [{"name": k, "was": a, "now": b} for k, (a, b) in state.items()],
-            "log": [x for c in visit["calls"] for x in c["log"]],
+            "calls": [
+                c["n"]
+                for v in [visit, *found["asked"], *found["helpers"]]
+                for w in self.way.all(v)
+                for c in w["calls"]
+            ],
+            "change": change(entry["args"], opened(entry.get("result")))
+            if "result" in entry
+            else {},
         }
 
     # ---- a route, and a whole scenario
@@ -148,6 +166,12 @@ class Story:
         for number, step in enumerate(steps, 1):
             step["n"] = number
         self.number(steps)
+        main_calls = 1 + max(
+            c["n"] for r in roots[: last + 1] for v in self.way.all(r) for c in v["calls"]
+        )
+        log = self.logs.lines(calls, steps)
+        self.logs.watched(doc["title"], steps, log)
+        sent = [opened(r["calls"][0]["args"]) for r in roots[: last + 1]]
         kind = doc.get("kind", "")
         self.judge(kind, test, answer, calls, recorded["result"])
         return {
@@ -157,7 +181,10 @@ class Story:
             "kind": kind,
             "result": recorded["result"],
             "rule": test["rule"],
-            "before": self.before(test["id"]),
+            "proof": self.proof.read(test["id"], recorded, steps, answer, main_calls),
+            "log": log,
+            "follow": follow(steps, self.words.messages(sent)),
+            "counts": self.counts(calls, steps),
             "steps": steps,
             "answer": answer,
             "looks": looks,
@@ -167,8 +194,21 @@ class Story:
             "ends": self.fill(doc.get("ends", ""), answer, test["id"]),
             "took": round(1000 * recorded["took"], 1),
             "why": recorded["why"],
-            "sent": [opened(r["calls"][0]["args"]) for r in roots[: last + 1]],
+            "sent": sent,
         }
+
+    def counts(self, calls: list[dict], steps: list[dict]) -> dict[str, int]:
+        """How much of a route comes from the run, from the code, and from a person."""
+        used = {f"{c['file']}#{c['fn']}" for c in calls}
+        code = [self.source.code[x] for x in used]
+        checks = [k for c in code for k in c["checks"]]
+        parts = [self.stations[x] for x in {x["station"] for x in steps}]
+        values = [v for c in calls for v in leaves([c["args"], c.get("result"), c["saw"]])]
+        said = [c["says"] for c in code] + [k["why"] for k in checks]
+        said += [x for p in parts for x in (p["name"], p["job"], p["without"], *p["never"])]
+        said += [x["says"] for p in parts for x in p["rules"]]
+        return {"calls": len(calls), "values": len(values), "functions": len(used),
+                "checks": len(checks), "sentences": len([x for x in said if x])}  # fmt: skip
 
     @staticmethod
     def number(steps: list[dict]) -> None:
@@ -203,25 +243,6 @@ class Story:
             )
         if result != "passed":
             self.problems.append(f"{test['id']}: the test {result}")
-
-    def before(self, test: str) -> list[str]:
-        """What was set up first, from the names of the fixtures."""
-        file, name = test.split("::")
-        node = self.source.locate(self.reader.trees[file], [name.split("[")[0]])
-        used = [a.arg for a in node.args.args]
-        for mark in node.decorator_list:
-            if isinstance(mark, ast.Call) and "usefixtures" in ast.unparse(mark.func):
-                used += [a.value for a in mark.args if isinstance(a, ast.Constant)]
-        out = []
-        for one in used:
-            try:
-                out.append(
-                    first(ast.get_docstring(self.source.locate(self.reader.trees[file], [one])))
-                    or one.replace("_", " ")
-                )
-            except StopIteration:
-                continue
-        return out
 
     @staticmethod
     def differs(a: dict, b: dict) -> bool:
@@ -291,6 +312,7 @@ class Story:
             "starts": started,
             "file": file,
             "routes": routes,
+            "table": table(routes, self.stations),
             "waiting": len(known) - len(routes),
         }
 
@@ -304,7 +326,7 @@ class Story:
 
     def tell(self, recorded: list[dict]) -> dict:
         """Everything the page needs, as plain data."""
-        self.problems, self.source.code = [], {}
+        self.problems, self.logs.warnings, self.source.code = [], [], {}
         by_file: dict[str, list[dict]] = {file: [] for file in self.scenarios()}
         for run in recorded:
             by_file[run["test"].split("::")[0]].append(run)
@@ -315,8 +337,12 @@ class Story:
                 self.problems.append(
                     f"{self.reader.header(one)} says that this part isn't built, but it ran"
                 )
+        text = json.dumps([s["routes"] for s in scenarios])
+        types = {k: v for k, v in self.classes.items() if f'"$type": "{k}"' in text}
         return {
-            "format": "tellback/2",
+            "format": "tellback/3",
+            "types": types,
+            "own": self.types.get("audits", {}).get("means", ""),
             "name": self.root.name,
             "says": self.reader.purpose("."),
             "areas": self.parts.areas,
@@ -325,6 +351,7 @@ class Story:
             "scenarios": scenarios,
             "code": self.source.code,
             "problems": self.problems,
+            "warnings": list(dict.fromkeys(self.logs.warnings)),
             "kinds": self.types.get("kinds", {}),
             "stand_in": self.types.get("stand_ins", {}).get("means", ""),
             "tests": len(self.tests),

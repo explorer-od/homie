@@ -19,6 +19,8 @@ from tellback.reader import git
 from tellback.record import MARK
 from tellback.story import Story
 
+FORMAT = 3
+"""Goes up when a recording holds something new, so that older ones are left alone."""
 USUAL = "uv run python -m tellback open"
 LONGEST_RUN = 300
 """Seconds after which a run is stopped."""
@@ -34,7 +36,7 @@ class Live:
         self.playing = threading.Lock()
         self.allowed = False
         cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "tellback"
-        self.kept = cache / f"{hashlib.sha256(str(root).encode()).hexdigest()[:16]}.json"
+        self.kept = cache / f"{hashlib.sha256(str(root).encode()).hexdigest()[:16]}-{FORMAT}.json"
         self.runs: dict[str, dict] = (
             json.loads(self.kept.read_text(encoding="utf-8")) if self.kept.is_file() else {}
         )

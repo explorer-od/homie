@@ -65,6 +65,8 @@ def record(root: Path, name: str, file: Path | None) -> int:
     problems = [wrong] * bool(wrong) + told["problems"] + bad
     for line in problems:
         say(line)
+    for line in told["warnings"]:
+        say(f"warning: {line}")
     routes = sum(len(s["routes"]) for s in told["scenarios"])
     say(f"{len(told['scenarios'])} scenarios, {routes} routes, {len(problems)} problems")
     if file:

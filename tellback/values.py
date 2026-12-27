@@ -3,7 +3,9 @@
 import json
 import re
 
-LINE = 60
+from tellback.data import held, leaves
+
+LINE, CARD = 60, 3
 LABEL = re.compile(r"^(Scenario|Who|Where|Wish|Starts|Kind|Ends): *(.+)$", re.MULTILINE)
 
 
@@ -81,14 +83,55 @@ class Words:
         """A sentence of the project with its names in braces filled in."""
         return re.sub(r"\{(\w+)\}", lambda m: str(find(value, m[1]) or ""), pattern).strip()
 
+    def main(self, call: dict) -> object:
+        """What a call is about: its last value of a known kind, or else all that it got."""
+        given = [opened(v) for v in call["args"].values()]
+        known = [
+            v
+            for v in given
+            if isinstance(v, dict) and (self.contract(v) or v.get("$type") in self.says)
+        ]
+        return known[-1] if known else call["args"]
+
     def brief(self, call: dict) -> str:
-        """What is carried in: as [says] has it for the function, or its last value that has one."""
+        """What is carried in, in one line: as [says] has it for the function, or for its value."""
         name = call["fn"].split(".")[-1]
         if name in self.says:
             return self.said(self.says[name], call["args"])
-        known = [
-            self.short(v)
-            for v in call["args"].values()
-            if isinstance(v, dict) and v.get("$type") in self.says
-        ]
-        return known[-1] if known else ""
+        main = self.main(call)
+        return self.short(main) if main is not call["args"] else ""
+
+    def contract(self, value: object) -> dict | None:
+        """The message format of a value, if it has one."""
+        if not isinstance(value, dict):
+            return None
+        same = (c for c in self.contracts.values() if c["format"] == value.get("format"))
+        return next(same, self.contracts.get(str(value.get("$type"))))
+
+    def messages(self, sent: list[dict]) -> list[object]:
+        """What went in with a format of its own, or everything if nothing has one."""
+        return [v for x in sent for v in x.values() if self.contract(v)] or list(sent)
+
+    def parcel(self, main: object, name: str = "") -> dict:
+        """What is carried, as a card: its kind, its format if it has one, and its main fields."""
+        main = opened(main)
+        if isinstance(main, list):
+            known = [v for x in main for v in (x if isinstance(x, list) else [x])]
+            known = [v for v in known if isinstance(v, dict)]
+            main = known[-1] if known else main
+        if not isinstance(main, dict):
+            return {"type": "", "contract": "", "held": [], "fields": []}
+        contract, kind = self.contract(main), str(main.get("$type", ""))
+        named = re.findall(
+            r"\{(\w+)\}",
+            self.says.get(name) or self.says.get(contract["type"] if contract else kind, ""),
+        )
+        names = [*named, *(n for n, _ in leaves(main) if n != "format")]
+        fields = [[n, find(main, n)] for n in dict.fromkeys(names)]
+        fields = [[n, self.short(v)] for n, v in fields if v not in (None, "", [])]
+        return {
+            "type": kind or (contract["type"] if contract else ""),
+            "contract": contract["format"] if contract else "",
+            "held": held(contract, main) if contract else [],
+            "fields": fields[:CARD],
+        }
