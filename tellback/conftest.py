@@ -1,5 +1,6 @@
 """The small shop, ready to play its tests."""
 
+import webbrowser
 from pathlib import Path
 
 import pytest
@@ -19,3 +20,12 @@ def shop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         (root / name).write_text(text.lstrip(), "utf-8")
     git(root, "init", "-q")
     return root
+
+
+@pytest.fixture
+def opened(tmp_path: Path) -> Path:
+    """A file in which this computer's browser writes the addresses that it is given."""
+    file = tmp_path / "opened"
+    note = webbrowser.GenericBrowser(["/bin/sh", "-c", f"echo $0 >> {file}", "%s"])
+    webbrowser.register("note", None, note, preferred=True)
+    return file

@@ -41,3 +41,16 @@ def test_the_command_says_which_answers_a_change_changed(
         "status failed, total 0",
         "",
     )  # it stopped before it looked
+
+
+def test_the_review_opens_in_the_browser_and_says_what_no_test_notices(
+    shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], opened: Path
+) -> None:
+    commit(shop, "A shop")
+    change(shop / "shop.py", "raise ValueError", "raise LookupError")
+    assert review(shop, monkeypatch) == 0
+    said = capsys.readouterr().out
+    assert "0 of 2 routes go another way now" in said
+    saved = said.rsplit("Saved ", 1)[1].strip()
+    assert opened.read_text("utf-8").strip() == Path(saved).as_uri()
+    Path(saved).unlink()
