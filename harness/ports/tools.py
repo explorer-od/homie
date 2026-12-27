@@ -1,5 +1,6 @@
 """Tool port and fake (PRT-1, PRT-2): one call to a configured tool server."""
 
+import hashlib
 from typing import Protocol
 
 from harness.ports.errors import PortError, PortTimeoutError, ToolError
@@ -18,6 +19,10 @@ class ToolPort(Protocol):
         """Run one tool once and return its reply as untrusted text."""
         ...
 
+    def target_digest(self, connection: str, *, deadline_s: float) -> str:
+        """Stable digest of the resolved destination behind ``connection``, or '' if unknown."""
+        ...
+
 
 class FakeTools:
     """In-memory tool servers for tests."""
@@ -26,6 +31,7 @@ class FakeTools:
 
     def __init__(self) -> None:
         self.replies: dict[tuple[str, str], str] = {}
+        self.targets: dict[str, str] = {}
         self.calls: list[tuple[str, str, str]] = []
         self.fail_timeout = False
 
@@ -38,3 +44,16 @@ class FakeTools:
             raise ToolError("no such tool")
         self.calls.append((connection, tool, value))
         return reply
+
+    def target_digest(self, connection: str, *, deadline_s: float) -> str:
+        """Return a stable digest of this fake connection's destination."""
+        if deadline_s <= 0:
+            raise PortTimeoutError("tool deadline exceeded")
+        if connection in self.targets:
+            raw = f"target:{connection}\0{self.targets[connection]}"
+            return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        bound = sorted((t, r) for (c, t), r in self.replies.items() if c == connection)
+        if not bound:
+            return ""
+        raw = f"fake:{connection}\0{bound}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()

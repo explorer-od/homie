@@ -248,7 +248,7 @@ def test_run2_an_engine_that_never_finishes_stops_after_its_rounds() -> None:
 
 def test_run2_a_home_over_its_day_limit_gets_no_more_engine_time() -> None:
     config = replace(
-        JobConfig(), day_cost=1.0, price_in_per_million=1_000_000, price_out_per_million=1
+        JobConfig(), day_cost=2.0, price_in_per_million=1_000_000, price_out_per_million=1
     )
     engine = PricedEngine()
     world = World(config, engine=engine)
