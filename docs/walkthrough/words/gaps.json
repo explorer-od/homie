@@ -608,7 +608,7 @@
    "state": "blocked",
    "today": "The second rule of homie's constitution forbids it. A tool marked as paying is refused, and no approval can change that.",
    "hears": "“✗” beside that step, and whatever the model says about it",
-   "needs": "The rule itself would have to change first. Until then homie can fill a cart, and a person pays.",
+   "needs": "The rule itself would have to change first. The trial only checks a price. A future cart would still require a person to pay.",
    "how": "seen in a run",
    "spec": null,
    "machines": [

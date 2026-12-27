@@ -15,3 +15,8 @@ mutants
 **/*.pem
 **/*.key
 **/.homie
+
+# The walkthrough builds its own recordings and local JS test dependencies.
+docs/walkthrough/build*
+!docs/walkthrough/build.py
+docs/walkthrough/check/node_modules

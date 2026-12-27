@@ -41,7 +41,6 @@ DEPARTMENTS = {
     "inspectors": ["tools", "tests", ".github"],
     "papers": ["docs", "specs", ""],
 }
-LONGEST_PAPER, CUT_PAPER = 60_000, 4_000
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 type Part = dict[str, object]
@@ -188,9 +187,7 @@ class CodeMap:
                 dept=department(path),
                 size=len(text),
             )
-            whole = path.endswith("SPEC.md") or path == "CONSTITUTION.md"
-            short = len(text) < LONGEST_PAPER and not path.startswith("LICENSES")
-            self.papers[path] = text if whole or short else text[:CUT_PAPER] + "\n…"
+            self.papers[path] = text
 
     # ---- code
 

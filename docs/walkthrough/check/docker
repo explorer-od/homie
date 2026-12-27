@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../../.."
+docs/walkthrough/open build
+image=homie-walkthrough:check
+docker build -q --target checks -t "$image" .
+docker run --rm --network none -v "$PWD/docs/walkthrough/build:/app/docs/walkthrough/build:ro" "$image" \
+  .venv/bin/python -m pytest -q docs/walkthrough/tests docs/walkthrough/check/validate.py tests/journeys \
+  harness/app/test_engine_journey.py harness/app/test_wiring.py harness/app/test_wiring_engine.py \
+  harness/runner/test_jobs_target_binding.py harness/adapters/test_mcp.py

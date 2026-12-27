@@ -314,7 +314,7 @@ export class Home {
       small = st.small,
       D = ease(clamp(dive)),
       f = focus === "hub" ? HUB : (PATCH[focus] ?? HUB),
-      w = small ? 21 : 23.6;
+      w = small ? 25 : 25.4;
     st.look(mix(1.0, f.x, D), mix(0.2, f.y, D), mix(small ? 0.15 : -0.65, f.z, D), {
       w: mix(w, 2.4, D),
       h: mix(small ? 10 : 11.4, 1.6, D),

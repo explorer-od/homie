@@ -991,6 +991,11 @@ export function layer(to) {
         job(f[1]);
         S.k = 0;
       }
+    } else if (from === "real" && !["add", "two"].includes(S.sc)) {
+      // A planned scenario has no matching execution trace.
+      S.view = "plant";
+      S.on = [];
+      S.e = 0;
     } else {
       S.view = "line";
       A.zoom = 1;
@@ -1026,17 +1031,11 @@ export function layer(to) {
     if (to === "touch") {
       S.tp = S.view === "loop" ? "tools" : patch;
       S.fw = POINTS[S.tp].open ? ({ say: "press", receive: "send", send: "receive" }[id] ?? "wait") : null;
-    } else {
-      S.sc =
-        S.view === "loop"
-          ? "steps"
-          : S.view === "plant" && S.flow === "undo"
-            ? "undo"
-            : S.view === "plant" && S.flow === "grow"
-              ? "pair"
-              : S.sc && ["add", "two", "which", "lang"].includes(S.sc)
-                ? S.sc
-                : "add";
+    } else if (S.view === "loop") {
+      const target = S.loop.startsWith("shop-") ? "tools" : "steps";
+      if (S.sc !== target) S.t = 0;
+      S.sc = target;
+    } else if (S.view === "line" && ["add", "two"].includes(S.sc)) {
       const b = scene().acts[0];
       S.t = b.from + b.long * ({ say: 0.05, receive: 0.4, send: 0.62 }[id] ?? 0.52);
     }
@@ -1141,23 +1140,19 @@ export function go(k) {
   S.sel = null;
   sync();
 }
+function moments(s) {
+  return [
+    0,
+    ...s.acts.flatMap((a) => [0.1, 0.35, 0.53, 0.95].map((fraction) => a.from + a.long * fraction)),
+    lasts(s),
+  ].sort((a, b) => a - b);
+}
 function next() {
   const d = drawn(),
     [n, k] = LEN();
   if (d === "real") {
     const s = scene(),
-      T1 = lasts(s),
-      marks = [
-        0,
-        ...s.acts.flatMap((a) => [
-          a.from + a.long * 0.1,
-          a.from + a.long * 0.35,
-          a.from + a.long * 0.53,
-          a.from + a.long * 0.95,
-        ]),
-        T1,
-      ].sort((a, b) => a - b),
-      m = marks.find((x) => x > S.t + 0.15);
+      m = moments(s).find((x) => x > S.t + 0.001);
     if (m === undefined) {
       const i = SCENARIOS.indexOf(s);
       S.sc = SCENARIOS[(i + 1) % SCENARIOS.length].id;
@@ -1174,7 +1169,7 @@ function prev() {
   const d = drawn(),
     [, k] = LEN();
   if (d === "real") {
-    S.t = Math.max(0, S.t - scene().acts[0].long * 0.22);
+    S.t = moments(scene()).findLast((x) => x < S.t - 0.001) ?? 0;
     S.play = false;
     S.sel = null;
     return sync();
@@ -1261,7 +1256,9 @@ function words() {
     more = "Solid lines were used by this request. Press a neighbour, or pick a connection.";
   } else if (d === "real") {
     const s = scene();
-    who = [tag(s.state)];
+    const index = SCENARIOS.indexOf(s) + 1;
+    const source = s.recorded ? "Recorded run" : ["tools", "steps"].includes(s.id) ? "Scripted model" : "Illustration";
+    who = [tag(s.state), h("span.context", index + " / " + SCENARIOS.length + " · " + source)];
     say = s.title;
     more = s.line;
   } else if (d === "touch") {
@@ -1288,8 +1285,8 @@ function words() {
           : `${cap(the(`x:${e[0]}`))} ${f.id === "start" ? "starts" : "asks"} ${the(`x:${e[1]}`)}.`;
       more = S.e ? h("span", h("code", e[2]), " ", e[5] || get(e[3])?.says || "") : f.what;
     } else {
-      say = "homie's plant";
-      more = "Twelve areas, one for each department. Press one to see what it does.";
+      say = "How Homie is organized";
+      more = "System overview. Select a department to see what it does.";
     }
   } else if (d === "line") {
     const s = R.steps[S.i];
@@ -1310,7 +1307,7 @@ function words() {
             : "";
   } else if (d === "loop") {
     const s = JS[S.k];
-    who = [h("strong", get(`x:${s.machine}`).name), h("span", J.title)];
+    who = [h("strong", get(`x:${s.machine}`).name), h("span", "Scripted model · " + J.title)];
     say = s.title;
     more = s.note ?? "";
   } else {
@@ -1345,6 +1342,7 @@ function words() {
           )
         : (n.says ?? "");
   }
+  $("stage").dataset.view = d;
   $("who").replaceChildren(...who.filter(Boolean));
   $("say").textContent = say;
   $("more").replaceChildren(more);
@@ -2043,7 +2041,7 @@ function about() {
       ),
       ABOUT.changed.length ? h("ul.plain", ...ABOUT.changed.map((file) => h("li", h("code", file)))) : "",
       p(
-        "The values come from runs of that code, made when the page was built. The names of the machines and departments are ours; the class stands beneath each.",
+        "Recorded runs use typed requests, simulated patches and a test store. The house illustrates the experience. Hardware, speech and planned scenarios are visual examples. Inside uses recorded traces and explanatory diagrams.",
       ),
       h("h3", "What the colours mean"),
       h(
@@ -2366,7 +2364,8 @@ $("t-bench").onclick = () => {
 };
 $("t-from").onclick = about;
 $("t-from").textContent =
-  `${ABOUT.branch} · ${ABOUT.commit.slice(0, 7)}${ABOUT.changed.length ? ` · ${ABOUT.changed.length} changed` : ""}`;
+  `${ABOUT.commit.slice(0, 7)}${ABOUT.changed.length ? ` · ${ABOUT.changed.length} changed` : ""}`;
+$("t-from").title = ABOUT.branch + " · " + $("t-from").textContent;
 $("t-tree").onclick = () => {
   const e = $("tree");
   e.hidden = !e.hidden;
@@ -2435,13 +2434,42 @@ export {
 };
 export const ready = (async () => {
   const hash = location.hash.slice(1);
-  const [, list, hm] = await Promise.all([
+  const [, list, hm, jobs] = await Promise.all([
     world(),
     load("routes"),
     load("home"),
+    load("jobs"),
     document.fonts?.load?.('600 20px "Anek Devanagari"').catch(() => {}),
   ]);
   runs = Object.fromEntries(list.map((r) => [r.id, r]));
+  engineRuns = jobs;
+  // Match simultaneous actions by patch, never by completion order.
+  const recordings = { add: "one", two: "two-at-once", which: "each-list", undo: "undo-elsewhere", lang: "languages", both: "both-hear" };
+  for (const scene of SCENARIOS) {
+    if (scene.state === "design") scene.acts.forEach((action) => (action.plan = true));
+    if (scene.id === "steps" || scene.id === "tools") {
+      const run = jobs.find((job) => job.id === (scene.id === "steps" ? "engine-two" : "shop-ask"));
+      const first = scene.acts[0];
+      first.says = run.input.says;
+      first.answer = run.result.sent[0].spoken;
+      if (scene.id === "tools") {
+        const approved = jobs.find((job) => job.id === "shop-yes");
+        scene.acts.at(-1).answer = approved.result.sent[0].spoken;
+      }
+    }
+    if (!recordings[scene.id]) continue;
+    const rows = [...hm.acts[recordings[scene.id]].said];
+    for (const action of scene.acts) {
+      const index = rows.findIndex((row) => row.at === action.at && row.says === action.says);
+      if (index < 0) throw new Error("Recording mismatch for " + scene.title);
+      const { answer } = rows.splice(index, 1)[0];
+      action.answer = answer.spoken;
+      action.signal = answer.signal;
+      action.shown = answer.lines.length ? answer.lines.join(", ") : answer.shown;
+    }
+    if (rows.length) throw new Error("Incomplete scene for " + scene.title);
+    scene.recorded = true;
+  }
   home = { ...hm, runs: Object.fromEntries(Object.entries(hm.traces).map(([k, v]) => [`good-${k}`, v])) };
   try {
     st = new Stage($("view"));
@@ -2473,14 +2501,12 @@ export const ready = (async () => {
   A.zoom = S.wideView ? 1 : 0;
   fit(true);
   new ResizeObserver(() => fit()).observe($("stage"));
-  if (!hash && !calm.matches) S.play = true;
+  S.play = false;
   sync({ fresh: true });
-  $("cover").classList.add("gone");
-  hint("Press anything in the picture to see what it is. Press it again to go inside.");
-  load("jobs")
-    .then((L) => {
-      engineRuns = L;
-      jobRun();
-    })
-    .catch(() => {});
+  $("cover").hidden = true;
+  hint("Select a point for details. Select it again to explore.");
 })();
+ready.catch((error) => {
+  console.error(error);
+  $("loading").textContent = "Walkthrough data is incomplete. Rebuild with docs/walkthrough/open and reload.";
+});

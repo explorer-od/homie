@@ -49,7 +49,7 @@ class Repo:
         return {
             "commit": self._git("rev-parse", "HEAD").strip(),
             "branch": self._git("branch", "--show-current").strip() or "no branch",
-            "changed": sorted(name for name in changed if not name.startswith(OWN)),
+            "changed": sorted(changed),
             "root": self.root.name,
             "code": self._print(),
         }
