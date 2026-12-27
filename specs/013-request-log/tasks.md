@@ -13,7 +13,7 @@ One builder, in order.
 - **Needs:** nothing
 
 ## T02 · The engine's jobs in the same log
-- **State:** planned
+- **State:** review
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
@@ -23,11 +23,11 @@ One builder, in order.
 - **Needs:** T01
 
 ## T03 · A new part can't leave its lines out
-- **State:** planned
+- **State:** review
 - **Holder:** builder
-- **Owner question:**
+- **Owner question:** The tests are built under rules that exist. Homie's checks can't take in a new rule number for a folder that has code: the map and the test may not change together, each fails without the other, and the list of waiting rules may only shrink. Leave the tests under HAR-3, DOR-5, REC-5, PRT-1, PRT-2 and ADP-2, or change the check first?
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** a new one in each of harness/app, harness/ports and harness/adapters (question 2)
+- **Rule:** meant as a new one in each of harness/app, harness/ports and harness/adapters (question 2)
 - **Folder:** harness/app
 - **Needs:** T02

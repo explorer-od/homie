@@ -13,7 +13,7 @@ from typing import Literal, Protocol
 from harness.ports.errors import PortError, PortTimeoutError
 
 Level = Literal["info", "warn", "error"]
-Value = str | int | bool
+Value = str | int | float | bool
 UNFIT = "?"
 
 # Every line there is, with the level it starts at and the fields it may have.
@@ -27,6 +27,11 @@ EVENTS: Mapping[str, tuple[Level, frozenset[str]]] = {
     "ability.ended": (
         "info",
         frozenset({"item", "ability", "status", "reason", "error", "saved", "repeat", "ms"}),
+    ),
+    "engine.ended": (
+        "info",
+        frozenset({"status", "reason", "error", "rounds", "tokens_in", "tokens_out"})
+        | frozenset({"cost", "ms", "profile"}),
     ),
     "request.crashed": ("error", frozenset({"error", "place"})),
     "request.answered": ("info", frozenset({"status", "ms"})),
@@ -44,6 +49,7 @@ RAISES: Mapping[tuple[str, Value], Level] = {
     ("reason", "unavailable"): "error",
     ("status", "refused"): "warn",
     ("status", "unsupported"): "warn",
+    ("status", "limit"): "warn",
     ("status", "failed"): "error",
     ("status", "uncertain"): "error",
 }
@@ -53,7 +59,9 @@ WORDS: Mapping[str, frozenset[str]] = {
     "kind": frozenset({"request", "approval"}),
     "result": frozenset({"match", "ask", "unsupported"}),
     "verdict": frozenset({"yes", "no", "ask"}),
-    "status": frozenset({"done", "refused", "ask", "failed", "unsupported", "uncertain"}),
+    "status": frozenset({"done", "refused", "ask", "failed", "unsupported", "uncertain"})
+    # How a turn of the engine ended.
+    | frozenset({"finished", "waiting", "limit"}),
     "saved": frozenset({"yes", "no", "unknown"}),
     "step": frozenset({"pair", "key", "hello"}),
     "reason": frozenset(
@@ -64,6 +72,9 @@ WORDS: Mapping[str, frozenset[str]] = {
         | {"unknown_ability", "added", "called", "changed_ability", "execution_error", "exists"}
         | {"invalid_decision", "listed", "no_tools", "timeout", "undeclared_collection", "undone"}
         | {"changed", "expired", "missing", "removed", "wrong_collection"}
+        # The jobs of the engine: why a step was not taken, or the engine not asked.
+        | {"not_available", "not_an_entry", "declined", "removed_patch", "cut_off", "no_undo"}
+        | {"no_budget"}
     ),
 }
 # Fields whose value has a fixed shape: ids Homie made, ids from an installed item, and code.
@@ -73,10 +84,12 @@ SHAPES: Mapping[str, re.Pattern[str]] = {
     "language": re.compile(r"[a-z]{2,3}"),
     "item": re.compile(r"[a-z0-9][a-z0-9._-]{0,63}"),
     "ability": re.compile(r"[a-z0-9][a-z0-9._-]{0,63}"),
+    "profile": re.compile(r"[a-z0-9][a-z0-9._-]{0,63}"),
     "error": re.compile(r"[A-Z][A-Za-z0-9]{0,63}"),
     "place": re.compile(r"[a-z0-9_][a-z0-9_/]{0,119}\.py:[0-9]{1,5}"),
 }
-NUMBERS = frozenset({"chars", "ms", "lines"})
+NUMBERS = frozenset({"chars", "ms", "lines", "rounds", "tokens_in", "tokens_out"})
+DECIMALS = frozenset({"cost"})
 
 
 @dataclass(frozen=True)
@@ -106,7 +119,7 @@ def _fitted(name: str, value: Value) -> Value:
     elif name in SHAPES:
         fits = isinstance(value, str) and SHAPES[name].fullmatch(value) is not None
     else:
-        fits = type(value) is (int if name in NUMBERS else bool)
+        fits = type(value) is (int if name in NUMBERS else float if name in DECIMALS else bool)
     return value if fits else UNFIT
 
 

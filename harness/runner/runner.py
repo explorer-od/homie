@@ -51,6 +51,16 @@ class RunResult:
     # The port error behind a failed or uncertain run, by name only.
     error: str = ""
 
+    @property
+    def saved(self) -> Literal["unknown", "yes", "no"]:
+        """Whether the run changed anything Homie keeps."""
+        done = "yes" if self.added or self.reason == "removed" else "no"
+        return done if self.status != "uncertain" else "unknown"
+
+    def repeats(self, own_receipt: str) -> bool:
+        """Whether the same request had already done this, so this time did nothing."""
+        return self.receipt_id == own_receipt and not self.added
+
 
 @dataclass(frozen=True)
 class ContainerPolicy:

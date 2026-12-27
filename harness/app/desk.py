@@ -81,7 +81,7 @@ class Desk:
         job_id = self.jobs.last_change(caller.home_id, caller.patch_id)
         if not job_id:
             return None
-        _count, kept = self.jobs.undo(caller.home_id, job_id)
+        _count, kept = self.jobs.undo(caller.home_id, job_id, request_id=request.request_id)
         return undo_answer(request, kept)
 
     def changed_without_a_job(self, caller: VerifiedCaller) -> None:
