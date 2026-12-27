@@ -25,6 +25,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         """Say nothing for each file."""
 
 
+def allowed(host: str, origin: str, port: int) -> bool:
+    """Whether a request to run something comes from the page on this computer."""
+    raise NotImplementedError("not implemented")
+
+
 def serve(out: Path, port: int) -> None:
     """Hand out the page until Ctrl+C."""
     handler = functools.partial(Handler, directory=str(out))

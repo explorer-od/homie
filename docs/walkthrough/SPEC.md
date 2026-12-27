@@ -38,6 +38,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | WLK-3 | A hand-written sentence whose place in the code is gone is marked and listed. | Remove the words it points to |
 | WLK-4 | A recording holds at most the first four letters of a key. | Record a call that takes and returns one |
 | WLK-5 | Only the approved file of the outside library is used. | Offer a file with one byte changed |
+| WLK-6 | The check of a checkout calls a run passed only if it does what is expected, names the first difference, and shows a known fault as a known fault. | Change an answer, a step and what is stored |
+| WLK-7 | Only the page on this computer can ask the walkthrough to run something. | Ask with another site's name |
 
 ## When things go wrong
 

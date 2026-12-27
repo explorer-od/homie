@@ -101,5 +101,7 @@ def build(out: Path = OUT) -> Path:
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     state = repo.state()
     changed = f", with {len(state['changed'])} changed files" if state["changed"] else ""
-    sys.stdout.write(f"built {size / 1e6:.1f} MB from {state['branch']} at {state['commit'][:7]}{changed}\n")
+    sys.stdout.write(
+        f"built {size / 1e6:.1f} MB from {state['branch']} at {state['commit'][:7]}{changed}\n"
+    )
     return out
