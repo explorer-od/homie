@@ -36,6 +36,7 @@ import { build, ending, ROUTES, route } from "../line/route.js";
 import { steps as stepsOf } from "../line/steps.js";
 import { routesAt, VERDICT } from "../line/facts.js";
 import { loopSteps, EXITS } from "./loop.js";
+import { bench } from "./bench.js";
 import { sheet as sections, tag, kindOf, iconOf, linker, short } from "./sheet.js";
 const $ = (id) => document.getElementById(id),
   calm = matchMedia("(prefers-reduced-motion: reduce)"),
@@ -93,12 +94,24 @@ export const node = () => S.open.at(-1) ?? null,
   inside = () => S.layer === "inside";
 
 // ---- the request that is playing
+const typed = (run) => ({
+  id: "typed",
+  name: `“${run.title}”`,
+  verdict: { done: "ok", ask: "part", unsupported: "part" }[run.result.sent?.at(-1)?.status] ?? "bad",
+  run,
+  steps: stepsOf(run),
+  fork: 0,
+});
 function choose(id) {
+  if (id === "typed" && !runs.typed) id = "good";
   S.run = id;
   const h1 = id.startsWith("good-") ? home.runs[id] : null;
-  R = h1
-    ? { id: "good", name: "All goes well", verdict: "ok", run: h1, steps: stepsOf(h1), fork: -1 }
-    : build(id, runs);
+  R =
+    id === "typed"
+      ? typed(runs.typed)
+      : h1
+        ? { id: "good", name: "All goes well", verdict: "ok", run: h1, steps: stepsOf(h1), fork: -1 }
+        : build(id, runs);
   if (built.line) built.line.show(R.steps);
   cache = new Map();
   lines = new Map();
@@ -1970,7 +1983,7 @@ function treeView() {
 }
 // ---- search and about
 function closeAll() {
-  $("find").hidden = $("about").hidden = true;
+  $("find").hidden = $("about").hidden = $("bench").hidden = true;
   $("app").inert = false;
 }
 function finder() {
@@ -2025,7 +2038,7 @@ function about() {
         `This is the homie in your folder “${ABOUT.root}”: branch ${ABOUT.branch}, commit `,
         h("a", { href: `${REPO}/tree/${ABOUT.commit}`, target: "_blank", rel: "noopener" }, ABOUT.commit.slice(0, 7)),
         ABOUT.changed.length
-          ? `, with ${ABOUT.changed.length} changed files, listed below.`
+          ? `, with ${ABOUT.changed.length} changed file${ABOUT.changed.length === 1 ? "" : "s"}, listed below.`
           : ". No file differs from that commit.",
       ),
       ABOUT.changed.length ? h("ul.plain", ...ABOUT.changed.map((file) => h("li", h("code", file)))) : "",
@@ -2329,6 +2342,28 @@ $("track").oninput = (e) => {
 for (const b of $("layers").children) b.onclick = () => layer(b.dataset.layer);
 $("t-find").onclick = finder;
 $("t-about").onclick = about;
+// ---- the homie in this folder, run from here
+const runner = bench($("bench"), {
+  close: closeAll,
+  open: (id) => open(id),
+  homes: ABOUT.homes,
+  places: ABOUT.places,
+  follow: (run) => {
+    runs.typed = run;
+    closeAll();
+    keepPlace();
+    S.layer = "inside";
+    S.open = [];
+    S.who = null;
+    take("typed");
+  },
+});
+$("t-bench").onclick = () => {
+  S.play = false;
+  $("bench").hidden = false;
+  $("app").inert = true;
+  runner("try");
+};
 $("t-from").onclick = about;
 $("t-from").textContent =
   `${ABOUT.branch} · ${ABOUT.commit.slice(0, 7)}${ABOUT.changed.length ? ` · ${ABOUT.changed.length} changed` : ""}`;
@@ -2343,14 +2378,14 @@ $("view").onclick = () => {
   if (S.sel) unselect();
   hint(null);
 };
-for (const id of ["find", "about"])
+for (const id of ["find", "about", "bench"])
   $(id).onclick = (e) => {
     if (e.target === $(id)) closeAll();
   };
 globalThis.addEventListener("keydown", (e) => {
   if (!A.ready || e.ctrlKey || e.metaKey || e.altKey) return;
   const inBox = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName ?? "") && e.target.id !== "track",
-    over = !$("find").hidden || !$("about").hidden;
+    over = ["find", "about", "bench"].some((id) => !$(id).hidden);
   if (e.key === "Escape") {
     if (over) return closeAll();
     if (!$("tray").hidden) {

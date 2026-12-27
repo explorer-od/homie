@@ -25,7 +25,7 @@ def play(asked: Asked) -> dict:
     says = {"at": at, "says": text}
     seen = watch(house, says, lambda: house.socket(at, message))
     note = "" if asked.home == "good" else f"In this home: {HOMES[asked.home]}. {way.note}".strip()
-    found = {"id": "typed", "title": text, "note": note, **seen}
+    found = {"id": "typed", "way": asked.home, "title": text, "note": note, **seen}
     return {**found, "heard": [*heard, seen["result"]], "list": house.list_values()}
 
 

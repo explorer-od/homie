@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from docs.walkthrough.asked import HOMES, PLACES
 from docs.walkthrough.make.atlas import Atlas
 from docs.walkthrough.make.contracts import contracts
 from docs.walkthrough.make.flow import flow
@@ -65,7 +66,7 @@ def page_data(repo: Repo, seen: dict[str, object], out: Path) -> list[str]:
     ways = flows.ways()
     source = {f: repo.read(f) for f in atlas.code if f not in atlas.tests}
     made = {
-        "about": repo.state(),
+        "about": {**repo.state(), "homes": HOMES, "places": PLACES},
         "atlas": parts,
         "flow": blocks,
         "plant": plant,
@@ -100,7 +101,8 @@ def build(out: Path = OUT) -> Path:
         sys.stdout.write(f"CHECK THIS SENTENCE  {note}\n")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     state = repo.state()
-    changed = f", with {len(state['changed'])} changed files" if state["changed"] else ""
+    files = len(state["changed"])
+    changed = f", with {files} changed file{'s' * (files != 1)}" if files else ""
     sys.stdout.write(
         f"built {size / 1e6:.1f} MB from {state['branch']} at {state['commit'][:7]}{changed}\n"
     )

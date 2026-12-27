@@ -3,7 +3,13 @@
 import json
 from dataclasses import dataclass
 
-PLACES = ("bathroom", "kitchen", "fridge", "nightstand", "phone")
+PLACES = {
+    "bathroom": "Bathroom",
+    "kitchen": "Kitchen",
+    "fridge": "Fridge",
+    "nightstand": "Nightstand",
+    "phone": "The approving phone",
+}
 LANGUAGES = ("en", "mr", "hi")
 MOST_SAID, LONGEST = 20, 1000
 HOMES = {
@@ -36,11 +42,11 @@ def _sentence(given: object) -> tuple[str, str, str]:
     if not isinstance(given, dict):
         raise ValueError("a sentence needs a patch, words and a language")
     at, text, language = (given.get(name) for name in ("at", "text", "language"))
-    if at not in PLACES:
+    if not isinstance(at, str) or at not in PLACES:
         raise ValueError("that patch isn't in this home")
     if not isinstance(text, str) or len(text) > LONGEST:
         raise ValueError(f"a sentence has at most {LONGEST} letters")
-    if language not in LANGUAGES:
+    if not isinstance(language, str) or language not in LANGUAGES:
         raise ValueError("that language isn't one of the three")
     return at, text, language
 

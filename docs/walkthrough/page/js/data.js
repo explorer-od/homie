@@ -29,3 +29,16 @@ export async function source(file) {
   const text = (await load("sources"))[file];
   return text ?? (/test/.test(file) ? (await load("tests"))[file] : undefined);
 }
+
+// Asks the server on this computer to run the homie in this folder.
+export async function ask(what, given) {
+  let answer;
+  try {
+    answer = await fetch(new URL(`../${what}`, base), { method: "POST", body: JSON.stringify(given) });
+  } catch {
+    throw new Error("The walkthrough is no longer running. Start docs/walkthrough/open again.");
+  }
+  const found = await answer.json().catch(() => ({ error: `It answered ${answer.status}.` }));
+  if (!answer.ok) throw new Error(found.error);
+  return found;
+}

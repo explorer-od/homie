@@ -77,7 +77,8 @@ export function steps(run) {
       out.push({ ok: true, state: "built", ...s, cls: CLASS[s.who] });
       return s;
     },
-    us = run.us ?? {};
+    us = run.us ?? {},
+    way = run.way ?? run.id; // what was wrong in this home, if anything
   const door = all("FrontDoor.verify").at(-1),
     read = one("_read_object"),
     raw = read ? JSON.parse(read.args.raw) : { request_id: "b-1", text: "Shampoo is over", language: "en" },
@@ -94,6 +95,8 @@ export function steps(run) {
     did = one("Runner.run"),
     R = did?.result,
     save = one("RecordsService.add"),
+    undone = did && one("RecordsService.undo"),
+    listed = !undone && did && one("RecordsService.read"),
     kept = one("FakeStore.append_entry"),
     phrase = one("phrase_answer"),
     fit = one("deliver"),
@@ -328,11 +331,11 @@ export function steps(run) {
   const skills = (offer?.result ?? []).map((x) => x.$item.split("@")[0]);
   if (offer) {
     const off =
-        run.id === "skill-off"
+        way === "skill-off"
           ? "switched off"
-          : run.id === "skill-changed"
+          : way === "skill-changed"
             ? "seal broken"
-            : run.id === "no-mic"
+            : way === "no-mic"
               ? "needs a microphone"
               : "",
       has = who.parts.includes("mic");
@@ -343,11 +346,11 @@ export function steps(run) {
       ok: skills.length > 0,
       title: skills.length
         ? "The skill shelf fetches the skills that work here."
-        : {
+        : ({
             "switched off": "The skill shelf has nothing that is switched on.",
             "seal broken": "The skill shelf finds that somebody changed the skill.",
             "needs a microphone": "The skill shelf has nothing that this patch can use.",
-          }[off],
+          }[off] ?? "The skill shelf has nothing for this patch."),
       got: card(
         "a question",
         [
@@ -358,16 +361,16 @@ export function steps(run) {
         1,
       ),
       did: [
-        ["Is the skill switched on?", run.id !== "skill-off"],
-        ["Is its seal unbroken?", run.id === "skill-off" ? null : run.id !== "skill-changed"],
-        ["Does the patch have the parts it needs?", off && run.id !== "no-mic" ? null : has],
+        ["Is the skill switched on?", way !== "skill-off"],
+        ["Is its seal unbroken?", way === "skill-off" ? null : way !== "skill-changed"],
+        ["Does the patch have the parts it needs?", off && way !== "no-mic" ? null : has],
       ],
       op: {
         k: "ticks",
         items: [
-          ["on", run.id !== "skill-off"],
-          ["seal", run.id === "skill-off" ? null : run.id !== "skill-changed"],
-          ["microphone", off && run.id !== "no-mic" ? null : has],
+          ["on", way !== "skill-off"],
+          ["seal", way === "skill-off" ? null : way !== "skill-changed"],
+          ["microphone", off && way !== "no-mic" ? null : has],
         ],
       },
       gives: skills.length
@@ -382,9 +385,9 @@ export function steps(run) {
   }
   if (plan) {
     const k = P?.kind,
-      twin = run.id === "two-match",
-      q = run.id === "question",
-      long = run.id === "too-long",
+      q = k === "ask" && /\?\s*$/.test(words),
+      twin = k === "ask" && !q,
+      long = k === "match" && !gate,
       broke = !!plan.raised,
       hit = k === "match",
       val = P?.value ?? "",
@@ -425,8 +428,12 @@ export function steps(run) {
         : hit
           ? [
               ["Tries the phrases, one by one", true],
-              ["One fits: “… is over”", true],
-              long ? ["Is the name short enough for one line?", false] : [`Takes out the name: ${cut(val, 16)}`, true],
+              [/ is over$/.test(words) ? "One fits: “… is over”" : "One fits", true],
+              long
+                ? ["Is the name short enough for one line?", false]
+                : val
+                  ? [`Takes out the name: ${cut(val, 16)}`, true]
+                  : ["There is no name to take out", true],
             ]
           : twin
             ? [
@@ -465,10 +472,7 @@ export function steps(run) {
         : hit
           ? card(
               "a plan",
-              [
-                ["do", P.ability_id],
-                ["with", val],
-              ],
+              [["do", P.ability_id], ...(val ? [["with", val]] : [])],
               { kind: P.kind, item_id: P.item_id, ability_id: P.ability_id, value: P.value },
               1,
             )
@@ -562,7 +566,10 @@ export function steps(run) {
       say = {
         yes: "The permission gate stamps a yes that lasts a few seconds.",
         ask: "The permission gate wants a person's yes first.",
-        no: "The permission gate says no: this is private.",
+        no:
+          G.reason === "private"
+            ? "The permission gate says no: this is private."
+            : "The permission gate says no: this is never allowed.",
       }[v];
     add({
       id: "gate",
@@ -570,15 +577,7 @@ export function steps(run) {
       us: us.officer,
       ok: v === "yes",
       title: say,
-      got: card(
-        "a plan",
-        [
-          ["do", P.ability_id],
-          ["with", P.value],
-        ],
-        gate.args.request,
-        1,
-      ),
+      got: card("a plan", [["do", P.ability_id], ...(P.value ? [["with", P.value]] : [])], gate.args.request, 1),
       did:
         v === "yes"
           ? [
@@ -667,20 +666,20 @@ export function steps(run) {
       why =
         {
           invalid_decision:
-            G.verdict !== "yes" ? "isn't a yes" : run.id === "old-decision" ? "older than 5 s" : "used before",
+            G.verdict !== "yes" ? "isn't a yes" : way === "old-decision" ? "older than 5 s" : "used before",
           changed_item: "another version",
           undeclared_collection: "the skill is gone",
         }[R.reason] ?? "",
       rows = [
         ["verdict", G.verdict],
         ["number", short(G.decision_id, 9)],
-        ["with", cut(P.value, 18)],
+        ...(P.value ? [["with", cut(P.value, 18)]] : []),
       ];
     const Q = {
       invalid_decision:
         G.verdict !== "yes"
           ? "The runner won't do it without a yes."
-          : run.id === "old-decision"
+          : way === "old-decision"
             ? "The runner refuses: the yes is too old."
             : "The runner refuses: this yes was used before.",
       changed_item: "The runner refuses: the skill is another one now.",
@@ -714,15 +713,26 @@ export function steps(run) {
             R,
             1,
           )
-        : card(
-            "one thing to save",
-            [
-              ["put", P.value],
-              ["on the list", save?.args.collection ?? "shopping"],
-              ["receipt", short(save?.args.receipt_id ?? "", 9)],
-            ],
-            save?.args ?? {},
-          ),
+        : listed || undone
+          ? card(
+              listed ? "a question for the records" : "one thing to take back",
+              listed
+                ? [["read", listed.args.collection]]
+                : [
+                    ["take back", short(undone.args.receipt_id || "nothing", 9)],
+                    ["from", undone.args.collection],
+                  ],
+              (listed || undone).args,
+            )
+          : card(
+              "one thing to save",
+              [
+                ["put", P.value],
+                ["on the list", save?.args.collection ?? "shopping"],
+                ["receipt", short(save?.args.receipt_id ?? "", 9)],
+              ],
+              save?.args ?? {},
+            ),
       code: bad
         ? R.reason === "changed_item"
           ? [F.run, "if not decision.item_digest or", 2]
@@ -733,8 +743,9 @@ export function steps(run) {
   if (save) {
     const r = save.raised,
       S = save.result,
-      unclear = run.id === "store-unclear",
+      unclear = way === "store-unclear",
       seen = !r && !S.added && S.entry_id,
+      fresh = way === "already" || run.id === "typed", // a new message about something that is on the list
       gone = !r && !S.added && !S.entry_id;
     add({
       id: "record",
@@ -783,7 +794,7 @@ export function steps(run) {
           : r
             ? "The store can't get at the file: it's busy."
             : seen
-              ? run.id === "already"
+              ? fresh
                 ? "The store finds that it's on the list already."
                 : "The store has seen this very message before."
               : gone
@@ -818,12 +829,8 @@ export function steps(run) {
             : [["Gets the file for itself, within 2 seconds", false]]
         : seen || gone
           ? [
-              [
-                run.id === "already" ? "Is this receipt new?" : "Is this receipt new?",
-                run.id === "already",
-                run.id === "already" ? "Yes" : "No, seen before",
-              ],
-              ...(run.id === "already"
+              ["Is this receipt new?", fresh, fresh ? "Yes" : "No, seen before"],
+              ...(fresh
                 ? [["Is it on the list?", true, "Yes, already"]]
                 : gone
                   ? [["Is its entry still there?", false, "No, it was undone"]]
@@ -844,7 +851,7 @@ export function steps(run) {
             ? "the disk is full"
             : r
               ? "the file is busy"
-              : run.id === "already"
+              : fresh
                 ? "on the list already"
                 : seen
                   ? "seen before"
@@ -874,6 +881,79 @@ export function steps(run) {
       code: r ? ["harness/adapters/sqlcipher/files.py", "def map_db_error(", 8] : [F.store, "def append_entry(", 42],
     });
   }
+  if (listed || undone) {
+    const call = listed || undone,
+      S = call.result,
+      no = call.raised || (undone && !S.undone),
+      ask = card(
+        listed ? "a question for the records" : "one thing to take back",
+        listed
+          ? [["read", call.args.collection]]
+          : [
+              ["take back", short(call.args.receipt_id || "nothing", 9)],
+              ["from", call.args.collection],
+            ],
+        call.args,
+      );
+    add({
+      id: "record",
+      who: "keeper",
+      us: us.keeper,
+      title: listed
+        ? "The records station asks the store for the list."
+        : "The records station asks the store to take the entry back.",
+      got: ask,
+      did: [
+        ["This home still exists", true],
+        listed ? ["Asks for this home's list only", true] : ["Allows ten minutes at most", true],
+      ],
+      op: { k: "send", a: listed ? "the list" : short(call.args.receipt_id || "nothing", 9), b: "the store" },
+      gives: { ...ask, what: listed ? "a question" : "an order to take it back" },
+      code: [F.rec, listed ? "def read(" : "def undo(", 12],
+    });
+    add({
+      id: "store",
+      who: "vault",
+      us: us.vault,
+      ok: !no,
+      title: listed
+        ? "The store reads the entries, in order."
+        : no
+          ? "The store finds nothing that it may take back."
+          : "The store takes the entry out, and writes a line in the log.",
+      got: ask,
+      did: listed
+        ? [["Reads this home's file and no other", true]]
+        : [
+            ["Is there an entry from this receipt?", !no],
+            ["Is it unchanged, and not too old?", no ? null : true],
+          ],
+      op: listed
+        ? {
+            k: "join",
+            a: `${S.length} ${S.length === 1 ? "entry" : "entries"}`,
+            b: cut(and(S.map((e) => e.value)), 26),
+          }
+        : { k: "drop", a: "the entry", b: no ? "nothing to undo" : "taken out", ok: !no },
+      gives: call.raised
+        ? card("an error", [["error", call.raised.type]], call.raised)
+        : listed
+          ? card(
+              "the list",
+              S.length ? S.slice(0, 3).map((e, i) => [String(i + 1), cut(e.value, 20)]) : [["entries", "none"]],
+              S,
+            )
+          : card(
+              "what happened",
+              [
+                ["taken back", S.undone ? "yes" : "no"],
+                ["reason", S.reason],
+              ],
+              S,
+            ),
+      code: [F.store, listed ? "def list_entries(" : "def undo_request(", 20],
+    });
+  }
   if (phrase) {
     const A = phrase.result,
       res = phrase.args.result ?? R ?? {};
@@ -881,7 +961,7 @@ export function steps(run) {
       id: "sentence",
       who: "wordsmith",
       us: us.wordsmith,
-      ok: run.id !== "store-unclear",
+      ok: way !== "store-unclear",
       title:
         A.status === "done"
           ? "The reply writer picks the sentence that is true."
@@ -899,7 +979,11 @@ export function steps(run) {
         A.status === "done"
           ? [
               ["Takes the skill's own reply", true],
-              [`Puts ${cut(phrase.args.value, 14)} into it`, true],
+              phrase.args.value
+                ? [`Puts ${cut(phrase.args.value, 14)} into it`, true]
+                : A.lines?.length
+                  ? [`Adds the ${A.lines.length} entries`, true]
+                  : ["Needs no name in it", true],
             ]
           : [
               ["Takes the skill's reply for a failure", true],
@@ -931,7 +1015,10 @@ export function steps(run) {
       id: "fit",
       who: "announcer",
       us: us.announcer,
-      title: b.spoken ? "The fitter keeps what this patch can do." : "The fitter has only a light to answer with.",
+      title:
+        b.spoken || b.shown
+          ? "The fitter keeps what this patch can do."
+          : "The fitter has only a light to answer with.",
       got: card(
         "an answer",
         [
@@ -955,7 +1042,7 @@ export function steps(run) {
       gives: card(
         "a fitted answer",
         [
-          ...(b.spoken ? [["says", cut(b.spoken, 26)]] : []),
+          ...(b.spoken ? [["says", cut(b.spoken, 26)]] : b.shown ? [["shows", cut(b.shown, 26)]] : []),
           ["light", { ok: "green", ask: "amber", error: "red" }[b.signal] ?? "off"],
         ],
         b,
@@ -1012,13 +1099,11 @@ export function steps(run) {
             ["the patch knows", HTTP[http]],
           ]
         : [
-            [
-              "you hear",
-              cut(answer.spoken || (answer.shown && who.parts.includes("screen") ? answer.shown : "nothing"), 26),
-            ],
+            ["you hear", cut(answer.spoken || "nothing", 26)],
+            ...(answer.shown ? [["you read", cut(answer.shown, 26)]] : []),
             [
               "you see",
-              { ok: "a green light", ask: "an amber light", error: "a red light" }[answer.signal] ?? "nothing",
+              { ok: "a green light", ask: "an amber light", error: "a red light" }[answer.signal] ?? "no light",
             ],
           ],
       turned ? run.result : { spoken: answer.spoken, signal: answer.signal },

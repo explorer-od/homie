@@ -29,6 +29,12 @@ Risk is Critical only because the folder map in `tools/` gets one new entry. No 
 - **R5** No key may be kept in a recording beyond its first four letters.
 - **R6** Outside files must be fetched at one fixed version and refused if their checksum differs.
 - **R7** What isn't built must be marked so.
+- **R8** A person must be able to type a request on the page and get the answer of the code in their folder, as its files
+  are at that moment. The page must say what stands in for the real server.
+- **R9** One command, and one button on the page, must play every recorded run on that code and show expected against
+  actual. Expected comes from specs and skill files where they say so, else from a recording of a named commit. A known
+  fault must show as one, never as passed.
+- **R10** Only the page on the same computer may ask for a run.
 
 ## Examples
 
@@ -37,11 +43,13 @@ Risk is Critical only because the folder map in `tools/` gets one new entry. No 
 | A fresh clone | `docs/walkthrough/open` | The page is built and its address is printed |
 | A function gets a new name | The page is built again | The new name shows, and sentences about the old one are listed |
 | A fetched file differs from the approved one | The page is built | The build stops and names the file |
+| The lists skill's answer has other words | `docs/walkthrough/open check` | The run fails, with the expected and the actual words |
+| A wrong key must be refused, and is | The check runs | That run passes |
 
 ## Not included
 The page is not part of the server, the container image or `./check`. A change to Homie never waits for it: the build
-lists what is out of date, and somebody repairs it later. It is not a design document, and it proves nothing about how
-Homie behaves on a real device. No firmware is in the repo, so the steps inside a patch are sketches, marked so.
+lists what is out of date, and somebody repairs it later. It is not a design document. Its check doesn't replace
+`./check`, and it proves nothing about the encrypted database, the web server or a real device. No firmware is in the repo, so the steps inside a patch are sketches, marked so.
 
 ## Privacy and safety
 Invented homes and people only. The page is shown to this computer only, and asks no other server for anything.

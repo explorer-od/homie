@@ -13,6 +13,7 @@ An interactive 3D walkthrough of Homie, built from the code of the repo it sits 
 
 - The page: its pictures, its words and its way of moving around
 - The build that reads the repo, and the recorder that runs Homie's own code with its stand-ins
+- The check of a checkout: expected against actual, on the page and in a terminal
 - Hand-written sentences in `words/`, each tied to a place in the code
 
 ## Must never

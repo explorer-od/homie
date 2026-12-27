@@ -84,10 +84,17 @@ for (const name of [
   offered[name] = view[name];
 for (const [name, value] of Object.entries(offered))
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-globalThis.fetch = async (address) => ({
-  ok: true,
-  json: async () => JSON.parse(fs.readFileSync(fileURLToPath(address), "utf8")),
-});
+const network = globalThis.fetch;
+globalThis.fetch = async (address, asked) =>
+  asked?.method === "POST"
+    ? network(new URL(new URL(address).pathname.split("/").pop(), process.env.SERVED), {
+        ...asked,
+        headers: { Origin: new URL(process.env.SERVED).origin },
+      })
+    : {
+        ok: true,
+        json: async () => JSON.parse(fs.readFileSync(fileURLToPath(address), "utf8")),
+      };
 
 // Let the page live for some seconds, in steps of a twentieth.
 export function run(seconds) {

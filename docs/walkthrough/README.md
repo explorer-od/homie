@@ -26,6 +26,31 @@ stand at the top of the page. If the port is taken:
 docs/walkthrough/open --port 9000
 ```
 
+## Run the Homie in your folder
+
+**Run your homie**, at the top of the page, has two parts.
+
+- **Try a sentence:** choose a patch, type what somebody says, and Homie's code in your folder answers. You can also
+  break the home first: a full disk, a skill switched off, a phrase that can't be read. Then follow your own sentence
+  through the machines, step by step.
+- **Check this checkout:** plays 94 recorded runs on your folder's code and shows expected against actual. Each run is
+  passed, changed, failed or a known fault, and names the first step that differs.
+
+Both use the files as they are at that moment. The same check works without the page, and exits with 1 if a run failed
+or changed:
+
+```sh
+docs/walkthrough/open check
+```
+
+What is expected comes from the specs, SPEC.md files and skill files where they say so
+(`words/promises.json`). Everything else is what one named commit did (`expected.json`). After a change that is meant,
+commit it, then keep the new behaviour with `docs/walkthrough/open record` and look at the difference before you commit
+that file.
+
+This is not the whole server. A store in memory stands in for the encrypted database, direct calls for the web server, and a
+script for the AI. The real server parts run in Docker, with `tests/standins/local.sh`.
+
 ## What you see
 
 | Layer | Shows |
@@ -51,8 +76,9 @@ Click a thing to see what it got, did and passed on. Double-click to go inside, 
 | `make/` | Reads the repo: the map of the code, the inner parts of each function, the machines and the flows |
 | `record/` | Runs Homie with its stand-ins and keeps every call |
 | `words/` | Sentences written by hand. Each names its place in the code with `file` and `find` |
+| `expected.json` | What one named commit did in every run, for the check |
 | `page/` | The page itself: plain JavaScript and CSS, no build step |
-| `check/` | Presses everything in the built page |
+| `check/` | Presses everything in the built page, and runs Homie from it |
 
 `build/` is made by the build and never committed.
 
