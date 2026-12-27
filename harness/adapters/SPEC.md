@@ -45,6 +45,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | The service changes its replies | Fail with a clear error. Never guess the shape |
 | A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
 | A log line can't be written | Write it to the server's own output, and say in the next line of the file how many are missing |
+| The disk is so slow that the log's queue is full | The caller goes on. The newest lines that found no room go to the server's own output once the disk moves again, and every one is counted |
 | A start must prove the main key before it writes | Open the named homes' files read-only, as immutable, so that no file is made or changed whatever the key; a file that does not open is a named error |
 
 ## Testing

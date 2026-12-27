@@ -5,6 +5,7 @@ import io
 import os
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -181,3 +182,42 @@ def test_adp1_a_line_cut_off_by_a_power_failure_is_passed_over(tmp_path: Path) -
     file = tmp_path / "homie-2026-12-27.jsonl"
     file.write_text('{"event":"server.started"}\n[1]\n{"event":"request.arr')
     assert _events(tmp_path) == ["server.started"]
+
+
+def test_adp1_a_day_never_grows_past_ten_megabytes_even_after_a_restart(tmp_path: Path) -> None:
+    folder, most = tmp_path / "logs", 10_000_000
+    folder.mkdir()
+    file = folder / "homie-2026-12-27.jsonl"
+    file.write_text("x" * (most - 131) + "\n")  # room for one more line, but not for two
+    for _start in range(3):
+        # A short line comes after the long ones, and might still have fitted.
+        _write(FileLog(folder), _line(chars=1), _line(chars=1), LogLine(NOON_S, "answer.sent"))
+    assert file.stat().st_size <= most
+    assert _events(folder).count("log.full") == 1
+    assert _events(folder)[-1] == "log.full"
+
+
+def test_adp1_a_line_that_finds_no_room_in_the_queue_is_shown_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    moving, reached, spare = threading.Event(), threading.Event(), io.StringIO()
+    real = os.write
+
+    def stuck(file: int, data: bytes) -> int:
+        reached.set()
+        assert moving.wait(10.0)
+        return real(file, data)
+
+    log = FileLog(tmp_path / "logs", waiting_lines=2, spare=spare)
+    monkeypatch.setattr(os, "write", stuck)
+    log.write(_line(chars=0), deadline_s=1.0)
+    assert reached.wait(5.0)
+    for number in range(1, 7):
+        with suppress(PortTimeoutError):
+            log.write(_line(chars=number), deadline_s=0.01)
+    moving.set()
+    log.flush(deadline_s=5.0)
+    # Two lines waited in the queue. No more than that are kept aside, the newest, and all count.
+    assert [text[-3] for text in spare.getvalue().splitlines(keepends=True)] == ["5", "6"]
+    [lost] = [line for line in read_log(tmp_path / "logs") if line["event"] == "log.lost"]
+    assert lost["lines"] == len(range(3, 7))
