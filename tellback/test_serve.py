@@ -112,6 +112,17 @@ def test_a_name_that_is_not_there_is_said_so(served: Callable[[], Server]) -> No
     assert line.getresponse().status == http.HTTPStatus.NOT_FOUND
 
 
+@pytest.mark.parametrize(("path", "size"), [("/walk", "2"), ("/run", "two"), ("/run", "99999")])
+def test_a_request_that_the_page_never_sends_is_refused(
+    served: Callable[[], Server], path: str, size: str
+) -> None:
+    here = Page(served()).here
+    line = http.client.HTTPConnection(here, timeout=SOON)
+    own = {"Origin": f"http://{here}", "X-Tellback": "1", "Content-Length": size}
+    line.request("POST", path, headers=own)
+    assert line.getresponse().status == http.HTTPStatus.NOT_FOUND
+
+
 def test_a_changed_file_is_news_for_every_open_page(
     shop: Path, served: Callable[[], Server]
 ) -> None:

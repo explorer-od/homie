@@ -114,3 +114,24 @@ def test_a_test_that_never_ends_noticed_it_too(
     copies.close()
     with pytest.raises(ProcessLookupError):
         os.kill(int(file.read_text("utf-8")), 0)
+
+
+def test_a_test_that_fails_anyway_is_left_out_until_one_is_left(tmp_path: Path) -> None:
+    (tmp_path / "shop.py").write_text("OPEN = True\nif OPEN:\n    SAID = 1\n", "utf-8")
+
+    def run(tests: list[str]) -> list[str]:
+        """The first two always fail, and the last one looks at what the shop said."""
+        looks = "import shop, sys\n"
+        always = "".join(f"print('FAILED {t}'); sys.exit(1)\n" for t in tests[:1] if t != "c")
+        last = "if not hasattr(shop, 'SAID'): print('FAILED c'); sys.exit(1)"
+        return [sys.executable, "-c", f"{looks}{always}{last}"]
+
+    copies = Faults(tmp_path, ["shop.py"], run)
+    where = place("check", ast.parse("OPEN = True\nif OPEN:\n    SAID = 1\n").body[1])
+    found = copies.one("shop.py", where, ["a", "b", "c"], {})
+    assert (found["by"], found["tests"]) == ("c", 1)
+    assert copies.one("shop.py", where, ["c"], {})["by"] == "c"
+    again = copies.one("shop.py", where, ["a", "b"], {})  # both are known to fail by now
+    assert again == {"did": "", "by": "", "tests": 0}
+    assert copies.steady == {"a": False, "b": False, "c": True}
+    copies.close()

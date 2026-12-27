@@ -5,10 +5,11 @@ from pathlib import Path
 import pytest
 
 from tellback import values
-from tellback.data import wrong
+from tellback.data import limit, wrong
 from tellback.live import Live
 from tellback.programs import git
 from tellback.test_support import change, played, quiet, routes
+from tellback.truth import made_up
 
 KINDS = ".tellback/types.toml"
 
@@ -156,3 +157,52 @@ def test_a_value_is_held_against_its_format(
 def test_a_list_of_words_is_said_as_words() -> None:
     assert values.say(["green", "black"]) == "green, black"
     assert (values.say(None), values.say(3)) == ("", "3")
+
+
+def test_a_route_without_a_run_is_caught(shop: Path) -> None:
+    live = played(shop)
+    told = live.news()
+    runs = dict(live.runs)
+    del runs["test_shop.py::test_two"]
+    told["scenarios"][0]["routes"][0]["steps"] = []
+    assert made_up(told, runs, live.story.types) == [
+        "test_shop.py::test_two: the page shows it, but no run of it is known"
+    ]
+
+
+def test_a_part_that_only_hands_the_question_on_is_no_step(shop: Path) -> None:
+    """The till asks itself, then the shop. What the shop does is the step."""
+    (shop / "till").mkdir()
+    (shop / "till/__init__.py").write_text("", "utf-8")
+    (shop / "till/desk.py").write_text(
+        "from shop import sell\n\n\ndef take(cups):\n    return sell(cups)\n", "utf-8"
+    )
+    (shop / "bell").mkdir()
+    (shop / "bell/__init__.py").write_text("", "utf-8")
+    bell = "from till.desk import take\n\n\ndef ring(cups):\n    a = 1\n    b = 2\n    c = 3\n"
+    bell += (
+        "    d = 4\n    e = back(cups)\n    return e\n\n\ndef back(cups):\n    return take(cups)\n"
+    )
+    (shop / "bell/rings.py").write_text(bell, "utf-8")
+    change(
+        shop / "test_shop.py", "from shop import", "from bell.rings import ring\nfrom shop import"
+    )
+    change(shop / "test_shop.py", 'sell(2)["total"]', 'ring(2)["total"]')
+    steps = [(x["station"], x["main"]) for x in routes(played(shop))[1]["steps"]]
+    assert steps[0] == ("bell", True)
+    assert (".", False) in steps
+
+
+@pytest.mark.parametrize(
+    ("field", "says"),
+    [
+        ({"const": 1}, "always 1"),
+        ({"enum": ["a", 2]}, "one of a, 2"),
+        ({"minLength": 1, "maxLength": 9}, "1 to 9 characters"),
+        ({"maxItems": 3}, "at most 3 items"),
+        ({"minimum": 0}, "at least 0"),
+        ({"pattern": "^a"}, "written like ^a"),
+    ],
+)
+def test_what_a_format_allows_is_said_in_words(field: dict[str, object], says: str) -> None:
+    assert limit(field) == says

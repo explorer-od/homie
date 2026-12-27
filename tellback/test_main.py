@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from tellback import __main__ as command
+from tellback import serve
 from tellback.programs import git
 from tellback.serve import ADDRESS
 from tellback.test_support import change
@@ -136,6 +137,32 @@ def test_a_port_that_is_taken_is_named_with_the_next_one(
     assert f"add --port {port + 1}" in capsys.readouterr().out
 
 
-def test_an_address_that_can_not_be_had_is_not_hidden(run: Run) -> None:
-    with pytest.raises((OSError, OverflowError)):
-        run("open", "--no-browser", "--port", "99999")
+def test_an_address_that_can_not_be_had_is_not_hidden(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(serve, "ADDRESS", "192.0.2.1")  # an address that no computer has
+    with pytest.raises(OSError, match="assign"):
+        run("open", "--no-browser", "--port", "0")
+
+
+def test_an_older_python_is_told_what_is_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "hexversion", 0x030C0000)
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(Path(command.__file__).with_name("__init__.py")))
+    assert "Tellback needs Python 3.13" in str(stopped.value)
+
+
+def test_only_the_tests_are_told_not_each_part_that_they_go_through(
+    run: Run, shop: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    change(shop / "shop.py", "import json\n", "import json\nimport time\n")
+    slow = "    time.sleep(0.1)\n    if cups > MAX_CUPS:"
+    change(shop / "shop.py", "    if cups > MAX_CUPS:", slow)
+    assert run("check") == 0
+    assert " ms" not in capsys.readouterr().out
+
+
+def test_without_a_browser_the_address_is_said(run: Run, opened: Path) -> None:
+    threading.Timer(1.5, _thread.interrupt_main).start()
+    assert run("open", "--no-browser", "--port", "0") == 0
+    assert not opened.exists()
