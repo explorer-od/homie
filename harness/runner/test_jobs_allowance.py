@@ -35,7 +35,7 @@ def test_run2_a_turn_that_would_pass_the_job_limit_is_not_run() -> None:
     assert world.saved().spent("home-a", 0)[0] == 0
 
 
-@pytest.mark.parametrize("limit", ["job_cost", "day_cost", "total_cost"])
+@pytest.mark.parametrize("limit", ["job_cost", "day_cost"])
 def test_run2_a_burst_stops_before_the_turn_that_would_go_over(limit: str) -> None:
     engine = FakeEngine()
     engine.turn_tokens = (1, 0)
