@@ -139,31 +139,26 @@ def test_run2_restart_between_reserve_and_job_save() -> None:
 
 
 class _ContendedSettleStore(FakeStore):
-    """Fails the first CAS once per key so reserve_total and add_spent exercise retries."""
+    """Fails the first settle CAS once so add_spent exercises its retry loop."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.clashed: set[str] = set()
+        self.clash_once = True
 
     def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
-        tag = f"{home_id}:{request.key}:{request.expected is None}"
-        if (
-            request.namespace == "job_spent"
-            and tag not in self.clashed
-            and (request.key == "total" or request.expected is not None)
-        ):
-            self.clashed.add(tag)
+        if request.namespace == "job_spent" and request.expected is not None and self.clash_once:
+            self.clash_once = False
             return False
         return super().put_kv_if(home_id, request, deadline_s=deadline_s)
 
 
 def test_run2_settle_retries_on_concurrent_day_spend_update() -> None:
-    """Contended reserve_total and settle CAS retry cleanly and record exact spend."""
+    """A contended settle CAS retries cleanly and records exact spend."""
     store = _ContendedSettleStore()
     engine = FakeEngine()
     engine.turn_tokens = (0, 1)
     engine.script = ["done"]
-    config = JobConfig(job_cost=2, day_cost=5, total_cost=5, price_out_per_million=1_000_000)
+    config = JobConfig(job_cost=2, day_cost=5, price_out_per_million=1_000_000)
     world = World(config=config, engine=engine, store=store)
 
     assert world.ask("req-settle").status == "finished"

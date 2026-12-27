@@ -35,7 +35,15 @@ class EngineSettings:
     model: str = ""
     own: tuple[tuple[str, str], ...] = ()
     config: JobConfig = field(default_factory=JobConfig)
-    servers: tuple[tuple[str, str], ...] = ()
+    own: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.project:
+            object.__setattr__(self, "project", self.setting("HOMIE_GOOGLE_PROJECT"))
+
+    def setting(self, name: str, default: str = "") -> str:
+        """Return one provider-specific setting captured for this engine kind."""
+        return dict(self.own).get(name, default)
 
     def setting(self, name: str, default: str = "") -> str:
         """Return one provider-specific setting captured for this engine kind."""
@@ -120,4 +128,4 @@ def load_engine(
         day_cost=_amount(env, "HOMIE_ENGINE_DAY_COST", base.day_cost),
         total_cost=_amount(env, "HOMIE_ENGINE_TOTAL_COST", base.total_cost),
     )
-    return EngineSettings(kind, model, own, config, servers)
+    return EngineSettings(kind, model, config=config, own=own)
