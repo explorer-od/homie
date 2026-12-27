@@ -112,3 +112,10 @@ def test_tst1_the_trial_runs_as_a_program(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("sys.argv", ["trial"])
     runpy.run_path(trial.__file__, run_name="__main__")
     assert ran == [True]
+
+
+def test_tst1_a_no_at_the_phone_is_sent_as_a_no() -> None:
+    server = PretendServer()
+    said = asyncio.run(_run(server, ["price of shampoo", "no"]))
+    assert "phone: [done] said no" in said
+    assert [d["decision"] for d in server.got if d.get("format") == "homie.approval/1"] == ["no"]
