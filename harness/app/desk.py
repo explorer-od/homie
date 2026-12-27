@@ -1,5 +1,7 @@
 """Passes requests, approvals and undo between a verified caller and the saved jobs (HAR-3)."""
 
+import threading
+
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_request_1 import Request
@@ -13,6 +15,7 @@ from harness.runner.jobs import Jobs
 ONLY_APPROVES = "This phone only approves."
 NOT_AN_APPROVER = "Only an approving phone can say yes."
 NOTHING_WAITS = "Nothing is waiting for that."
+MAX_HELD = 5
 
 
 class NoEngine(EnginePort):
@@ -31,6 +34,33 @@ class Desk:
 
     def __init__(self, jobs: Jobs) -> None:
         self.jobs = jobs
+        # Held in memory only, so no words are saved; a restart drops them.
+        self._held: dict[tuple[str, str], list[Answer]] = {}
+        self._erased: set[str] = set()
+        self._held_lock = threading.Lock()  # sockets are served by several threads
+
+    def held(self, caller: VerifiedCaller, *, consume: bool = True) -> list[Answer]:
+        """Return ready answers for this patch, consuming only when ``consume`` is True."""
+        key = (caller.home_id, caller.patch_id)
+        with self._held_lock:
+            return self._held.pop(key, []) if consume else list(self._held.get(key, []))
+
+    def ack_held(self, caller: VerifiedCaller, request_id: str) -> None:
+        """Remove one held answer after it has been written to the patch socket."""
+        key = (caller.home_id, caller.patch_id)
+        with self._held_lock:
+            kept = [a for a in self._held.get(key, []) if a.request_id != request_id]
+            if kept:
+                self._held[key] = kept
+            else:
+                self._held.pop(key, None)
+
+    def forget_home(self, home_id: str) -> None:
+        """Drop what is held for that home's patches and prevent re-queueing."""
+        with self._held_lock:
+            self._erased.add(home_id)
+            for key in [key for key in self._held if key[0] == home_id]:
+                del self._held[key]
 
     def start(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Give a request no phrase knows to the engine."""
@@ -70,4 +100,10 @@ class Desk:
         outcome = self.jobs.answer(caller.home_id, asked, yes=approval.decision == "yes")
         if outcome is None:
             return plain(asked, "en", "failed", NOTHING_WAITS)
+        key = (caller.home_id, outcome.patch_id)
+        ready = job_answer(outcome, outcome.request_id)
+        with self._held_lock:
+            if caller.home_id not in self._erased:
+                prev = [a for a in self._held.get(key, []) if a.request_id != ready.request_id]
+                self._held[key] = [*prev, ready][-MAX_HELD:]
         return job_answer(outcome, asked)

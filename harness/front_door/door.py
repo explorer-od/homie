@@ -5,6 +5,7 @@ import hmac
 import json
 import secrets
 import threading
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import NoReturn
@@ -87,6 +88,8 @@ class FrontDoor:
         self._failures: dict[str, tuple[int, float]] = {}
         self._codes_lock = threading.Lock()
         self._keys_lock = threading.Lock()
+        # What else holds a home's words in memory is told when the home is erased.
+        self.on_erase: list[Callable[[str], None]] = []
 
     @staticmethod
     def _digest(token: str) -> str:
@@ -257,4 +260,6 @@ class FrontDoor:
         with self._codes_lock:
             self._codes = {c: e for c, e in self._codes.items() if e.home_id != home_id}
         self._forget_keys(home_id)
+        for forget in self.on_erase:
+            forget(home_id)
         self._records.erase_home(home_id)

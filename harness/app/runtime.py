@@ -31,7 +31,7 @@ from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
-from harness.app.wiring import EngineLinks, build_links
+from harness.app.wiring import EngineLinks, build_links, log_line
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -68,6 +68,7 @@ RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
 ServeFn = Callable[..., None]
 MAX_CODES = 20
+OUTPUT_PARTS = {"screen", "speaker", "light", "buzzer"}
 
 
 class HandlerCrashError(Exception):
@@ -84,12 +85,6 @@ def _run_handler(work: Callable[[], Answer]) -> Answer:
 
 def _error(request_id: str, language: str, text: str) -> Answer:
     return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
-
-
-def _log_line(line: str) -> None:
-    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
-    sys.stdout.write(f"ENGINE {line}\n")
-    sys.stdout.flush()
 
 
 def _translate_auth_error(exc: Exception) -> HttpAuthError:
@@ -142,10 +137,11 @@ class HomieRuntime:
             runner=self.runner,
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
-            log=_log_line,
+            log=log_line,
             patch_present=self.front_door.has,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
+        self.front_door.on_erase.append(self.desk.forget_home)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -158,6 +154,13 @@ class HomieRuntime:
     def waiting_approvals(self, caller: VerifiedCaller) -> list[Approval]:
         """What an approving phone is asked."""
         return self.desk.waiting(caller)
+
+    def held_answers(self, caller: VerifiedCaller, *, consume: bool = True) -> list[Answer]:
+        """Answers that became ready after the patch stopped listening, fitted to it now."""
+        if not set(caller.parts) & OUTPUT_PARTS:
+            return []
+        target = DeliveryTarget(working_parts=caller.parts)
+        return [deliver(a, target).patch_answer for a in self.desk.held(caller, consume=consume)]
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
@@ -190,9 +193,8 @@ class HomieRuntime:
             caller, ability.collection, run_input.request_id
         ):
             return self.runner.run(decision, ability, run_input)
-        # If the note fails, nothing is saved. If the add then saves nothing, the note goes
-        # again; should that fail, or the process stop before the add, the note names a
-        # change that is not there, and undo passes over it.
+        # If the note fails, nothing is saved. If the add saves nothing, the note goes again;
+        # one left behind names a change that is not there, and undo passes over it.
         own = receipt_for(home_id, caller.patch_id, run_input.request_id)
         try:
             noted = self.undo_notes.note(home_id, undo_key, own)
@@ -283,10 +285,9 @@ class HomieRuntime:
     def check_master_key(self) -> None:
         """Refuse to start when the main key does not open the data already stored (APP-1).
 
-        The first start writes a key mark before anything else is stored, so every later start
-        reads it and a different key is refused before any home is touched. A folder from an
-        earlier version has no mark but may hold homes: the key must open the files of the
-        homes this start names before the mark is written, and nothing changes if it does not.
+        The first start writes a key mark, so a later start with another key is refused before
+        any home is touched. An earlier version's folder has no mark: the key must open the
+        homes this start names before the mark is written, or nothing changes.
         """
         try:
             if self.records.get_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK) is None:
@@ -326,29 +327,26 @@ class HomieRuntime:
         except FrontDoorError as exc:
             raise _translate_auth_error(exc) from None
 
-    def _request_cb(self, caller: object, req: Request) -> Answer:
-        return self.handle_request(cast("VerifiedCaller", caller), req)
-
-    def _approval_cb(self, caller: object, approval: Approval) -> Answer:
-        return self.handle_approval(cast("VerifiedCaller", caller), approval)
-
-    def _waiting_cb(self, caller: object) -> list[Approval]:
-        return self.waiting_approvals(cast("VerifiedCaller", caller))
+    def _waiting_cb(self, caller: object) -> list[Answer | Approval]:
+        known = cast("VerifiedCaller", caller)
+        return [*self.held_answers(known, consume=False), *self.waiting_approvals(known)]
 
     def web_app(self) -> web.Application:
         """Build the web application that serves pairing, health and the patch socket."""
         if self._engine_on and not self.is_trial():
             raise ConfigError("an online HOMIE_ENGINE serves only a trial home")
-        callbacks = WebCallbacks(
-            pair=self._pair_cb,
-            verify=self._verify_cb,
-            on_hello=self._hello_cb,
-            on_request=self._request_cb,
-            on_stop=self.stop,
-            on_approval=self._approval_cb,
-            waiting=self._waiting_cb,
+        return build_web_app(
+            WebCallbacks(
+                pair=self._pair_cb,
+                verify=self._verify_cb,
+                on_hello=self._hello_cb,
+                on_request=lambda c, r: self.handle_request(cast("VerifiedCaller", c), r),
+                on_stop=self.stop,
+                on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
+                waiting=self._waiting_cb,
+                on_sent=lambda c, a: self.desk.ack_held(cast("VerifiedCaller", c), a.request_id),
+            )
         )
-        return build_web_app(callbacks)
 
 
 def run_cli(

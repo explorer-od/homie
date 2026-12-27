@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** issue_code, pair, verify, update_parts, remove, erase_home
+- **What others see:** issue_code, pair, verify, update_parts, remove, has, erase_home, on_erase (told the home being erased)
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 

@@ -1,5 +1,6 @@
 """Connects the ports the engine works through to their real adapters."""
 
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -52,3 +53,9 @@ def build_links(
             if policy_digest == digest:
                 reviewed[(conn, tool_name)] = effect
     return EngineLinks(engine=engine, tools=tools, reviewed_tools=MappingProxyType(reviewed))
+
+
+def log_line(line: str) -> None:
+    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
+    sys.stdout.write(f"ENGINE {line}\n")
+    sys.stdout.flush()

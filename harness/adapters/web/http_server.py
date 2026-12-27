@@ -41,7 +41,8 @@ class WebCallbacks:
     on_request: Callable[[object, Request], Answer]
     on_stop: Callable[[], None]
     on_approval: Callable[[object, Approval], Answer]
-    waiting: Callable[[object], list[Approval]]
+    waiting: Callable[[object], list[Answer | Approval]]
+    on_sent: Callable[[object, Answer], None] | None = None
 
 
 def _extract_bearer(header: str) -> str:
@@ -131,6 +132,8 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
         )
         for reply in replies:
             await ws.send_str(reply.model_dump_json())
+            if isinstance(reply, Answer) and callbacks.on_sent is not None:
+                await asyncio.to_thread(callbacks.on_sent, caller, reply)
     return ws
 
 
