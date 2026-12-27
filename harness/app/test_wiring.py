@@ -5,11 +5,17 @@ import sys
 
 import pytest
 
+from contracts.generated.homie_item_1 import Item
 from harness.adapters.mcp_client.client import McpTools
 from harness.app import wiring
 from harness.app.engine_settings import EngineSettings, load_engine
 from harness.app.keys import ConfigError
 from harness.app.wiring import build_links
+from harness.gate.gate import Gate, GateRequest, compute_payload_digest
+from harness.ports.clock import FakeClock
+from harness.ports.storage import FakeStore
+from harness.records.service import RecordsService
+from harness.registry.registry import Registry
 
 ON = {
     "HOMIE_ENGINE": "adk",
@@ -88,3 +94,65 @@ def test_app1_wiring_fresh_process() -> None:
         [sys.executable, "-c", script], capture_output=True, text=True, check=False
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_app1_rebound_alias_requires_new_review() -> None:
+    """Trusted tool classification follows the reviewed destination digest, never the alias."""
+    item = Item.model_validate(
+        {
+            "format": "homie.item/1",
+            "id": "demo.shop",
+            "kind": "skill",
+            "version": "1",
+            "title": "Demo shop",
+            "abilities": [
+                {
+                    "id": "demo.shop.price",
+                    "action": "tool.call",
+                    "connection": "shop",
+                    "tool": "price",
+                    "about": "home",
+                    "effect": "looks",
+                    "leaves": "no",
+                }
+            ],
+        }
+    )
+    registry = Registry(RecordsService(FakeStore(), FakeClock(100.0)))
+    registry.install("h1", item)
+    assert registry.switch_on("h1", item.id)
+    req = GateRequest(
+        home_id="h1",
+        patch_parts=(),
+        item_id=item.id,
+        ability_id="demo.shop.price",
+        payload_digest=compute_payload_digest(item.id, "demo.shop.price"),
+        now_s=1.0,
+        private=False,
+        after_outside_text=False,
+    )
+
+    assert dict(build_links(EngineSettings()).reviewed_tools) == {}
+
+    original = build_links(
+        load_engine(
+            ON | {"HOMIE_MCP_SERVERS": "shop=http://shop:8000/mcp"}, kinds=wiring.ENGINE_KINDS
+        )
+    )
+    restarted = build_links(
+        load_engine(
+            ON | {"HOMIE_MCP_SERVERS": "shop=http://shop:8000/mcp"}, kinds=wiring.ENGINE_KINDS
+        )
+    )
+    rebound = build_links(
+        load_engine(
+            ON | {"HOMIE_MCP_SERVERS": "shop=https://different.invalid/mcp"},
+            kinds=wiring.ENGINE_KINDS,
+        )
+    )
+
+    for links in (original, restarted):
+        decision = Gate(registry, reviewed_tools=links.reviewed_tools).decide(req)
+        assert (decision.verdict, decision.reason) == ("yes", "allowed")
+    decision_rebound = Gate(registry, reviewed_tools=rebound.reviewed_tools).decide(req)
+    assert (decision_rebound.verdict, decision_rebound.reason) == ("no", "unclassified_tool")
