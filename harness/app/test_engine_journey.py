@@ -87,7 +87,11 @@ def _server(data_dir: Path, model: Recorded) -> HomieRuntime:
         named_homes=(SHOP_HOME, PLAIN_HOME),
         engine=EngineSettings(kind="adk"),
     )
-    links = EngineLinks(AdkEngine(lambda: model), McpTools({"shop": _shop()}))
+    links = EngineLinks(
+        AdkEngine(lambda: model),
+        McpTools({"shop": _shop()}),
+        reviewed_tools={("shop", "price"): "looks"},
+    )
     return HomieRuntime(settings, links=links)
 
 
