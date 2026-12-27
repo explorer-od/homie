@@ -204,7 +204,7 @@ class Recorder:
                         self.saw(call, frame, checks[frame.f_lineno])
             elif event == "exception":
                 failed[:] = [value[1]]
-            elif event == "return":
+            else:  # it returns
                 last = dis.opname[frame.f_code.co_code[frame.f_lasti]]
                 if last not in WAITS:  # else it comes back later
                     with alone():

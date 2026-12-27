@@ -4,6 +4,8 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from queue import SimpleQueue
+from threading import Thread
 from typing import Any
 
 from tellback.data import Data
@@ -96,6 +98,53 @@ def test_two():
 
 type Play = Callable[..., list[Data]]
 """Runs a program that plays tests, right here, and gives every line that it sends."""
+
+
+class Watched:
+    """Lets a program run in a thread of its own, and hears here of each thing that it does.
+
+    Python tells nobody what a function does that is told about another one. So the recorder is
+    called here, with the real frames, while the program waits.
+    """
+
+    def __init__(self, hears: Callable[..., Any]) -> None:
+        self.hears = hears
+        self.asked: SimpleQueue[tuple[Callable[..., Any], tuple[object, ...]] | None] = (
+            SimpleQueue()
+        )
+        self.answered: SimpleQueue[Any] = SimpleQueue()
+
+    def here(self, does: Callable[..., Any], *given: object) -> Any:
+        """Have this done where the recorder is called, and wait for the answer."""
+        self.asked.put((does, given))
+        return self.answered.get()
+
+    def told(self, does: Callable[..., Any]) -> Callable[..., Any]:
+        """Something that Python can call at each thing that a program does."""
+
+        def event(*given: object) -> Any:
+            more = self.here(does, *given)
+            return self.told(more) if more else None
+
+        return event
+
+    def run(self, program: Callable[[], object]) -> None:
+        """Run it to its end."""
+
+        def inside() -> None:
+            sys.settrace(self.told(self.hears))
+            try:
+                program()
+            finally:
+                sys.settrace(None)
+                self.asked.put(None)
+
+        thread = Thread(target=inside)
+        thread.start()
+        while one := self.asked.get():
+            does, given = one
+            self.answered.put(does(*given))
+        thread.join()
 
 
 def quiet(*_: object) -> None:
