@@ -1,0 +1,258 @@
+{
+ "about": "The names of everything in the walkthrough, in one place. The order decides the numbers. A name is homie's own technical term; `means` says it in everyday words.",
+ "departments": [
+  {
+   "id": "devices",
+   "name": "Home and patches",
+   "means": "the devices people use"
+  },
+  {
+   "id": "access",
+   "name": "Access",
+   "means": "lets in only messages with a known key and the right form"
+  },
+  {
+   "id": "understanding",
+   "name": "Understanding",
+   "means": "finds out what a sentence asks for"
+  },
+  {
+   "id": "skills",
+   "name": "Skills",
+   "means": "the skills each home has installed"
+  },
+  {
+   "id": "permissions",
+   "name": "Permissions",
+   "means": "decides what may happen"
+  },
+  {
+   "id": "coordination",
+   "name": "Coordination",
+   "means": "starts homie and passes each request along"
+  },
+  {
+   "id": "execution",
+   "name": "Execution",
+   "means": "does what was allowed"
+  },
+  {
+   "id": "storage",
+   "name": "Storage",
+   "means": "keeps each home's data in its own encrypted file"
+  },
+  {
+   "id": "outside",
+   "name": "Outside services",
+   "means": "the AI model and outside tools"
+  },
+  {
+   "id": "delivery",
+   "name": "Answer delivery",
+   "means": "fits each answer to the patch"
+  },
+  {
+   "id": "checks",
+   "name": "Code checks",
+   "means": "test every change to homie's code"
+  },
+  {
+   "id": "documents",
+   "name": "Documents",
+   "means": "specs, decisions and licences"
+  }
+ ],
+ "machines": [
+  {
+   "id": "patch",
+   "dept": "devices",
+   "name": "Patch program",
+   "means": "records your voice only while you hold the patch"
+  },
+  {
+   "id": "members",
+   "dept": "devices",
+   "name": "Members",
+   "means": "says who belongs to the home"
+  },
+  {
+   "id": "web",
+   "dept": "access",
+   "name": "Web server",
+   "means": "takes every message in and sends every answer out"
+  },
+  {
+   "id": "door",
+   "dept": "access",
+   "name": "Front door",
+   "means": "finds out from the key which patch is calling"
+  },
+  {
+   "id": "contracts",
+   "dept": "access",
+   "name": "Message contracts",
+   "means": "check that each field of a message fits its rule"
+  },
+  {
+   "id": "speech",
+   "dept": "understanding",
+   "name": "Speech port",
+   "means": "turns sound into words, and answers into sound"
+  },
+  {
+   "id": "planner",
+   "dept": "understanding",
+   "name": "Planner",
+   "means": "matches your words to a known phrase"
+  },
+  {
+   "id": "memory",
+   "dept": "understanding",
+   "name": "Memory",
+   "means": "keeps what was just said, and facts you agreed to"
+  },
+  {
+   "id": "registry",
+   "dept": "skills",
+   "name": "Registry",
+   "means": "the skills this home has switched on"
+  },
+  {
+   "id": "gate",
+   "dept": "permissions",
+   "name": "Gate",
+   "means": "allows, refuses or asks"
+  },
+  {
+   "id": "runtime",
+   "dept": "coordination",
+   "name": "Runtime",
+   "means": "passes the request along and makes sure of one answer"
+  },
+  {
+   "id": "undo",
+   "dept": "coordination",
+   "name": "Undo notes",
+   "means": "keep what “undo” would take back"
+  },
+  {
+   "id": "answers",
+   "dept": "coordination",
+   "name": "Answer builder",
+   "means": "picks the sentence that fits the result"
+  },
+  {
+   "id": "desk",
+   "dept": "coordination",
+   "name": "Desk",
+   "means": "holds an answer until its patch is back"
+  },
+  {
+   "id": "setup",
+   "dept": "coordination",
+   "name": "Owner commands",
+   "means": "set homie up from the command line"
+  },
+  {
+   "id": "clock",
+   "dept": "coordination",
+   "name": "Clock",
+   "means": "starts work at a set time"
+  },
+  {
+   "id": "runner",
+   "dept": "execution",
+   "name": "Runner",
+   "means": "does one allowed action, once"
+  },
+  {
+   "id": "jobs",
+   "dept": "execution",
+   "name": "Jobs",
+   "means": "run requests that take several steps"
+  },
+  {
+   "id": "budget",
+   "dept": "execution",
+   "name": "Budget",
+   "means": "keeps the AI model within the day's limits"
+  },
+  {
+   "id": "records",
+   "dept": "storage",
+   "name": "Records",
+   "means": "the only way to the store, one home at a time"
+  },
+  {
+   "id": "store",
+   "dept": "storage",
+   "name": "Store",
+   "means": "writes each home's own encrypted file"
+  },
+  {
+   "id": "engine",
+   "dept": "outside",
+   "name": "Engine",
+   "means": "asks the AI model what to do next"
+  },
+  {
+   "id": "mcp",
+   "dept": "outside",
+   "name": "MCP client",
+   "means": "calls outside tools and returns their text"
+  },
+  {
+   "id": "delivery",
+   "dept": "delivery",
+   "name": "Delivery",
+   "means": "fits the answer to what the patch can do"
+  },
+  {
+   "id": "checks",
+   "dept": "checks",
+   "name": "Checks",
+   "means": "refuse a change that breaks a rule"
+  }
+ ],
+ "gone": [
+  "Line control",
+  "Key check",
+  "Format check",
+  "Phrase match",
+  "Skill shelf",
+  "Permission gate",
+  "Undo note ",
+  "Reply writer",
+  "Fit to the patch",
+  "Held answers",
+  "Job line",
+  "Cost meter",
+  "AI engine",
+  "Tool connector",
+  "Setup bench",
+  "Check rig",
+  "Member records",
+  "Speech to text",
+  "Control room",
+  "front desk",
+  "the fitter",
+  "records station",
+  "the vault",
+  "Skill library",
+  "The plant",
+  "Go close",
+  "Other ways",
+  "Whole line",
+  "Out to all touchpoints"
+ ],
+ "persons": [
+  "knows everybody",
+  "from one person to the next",
+  "holds the gauges",
+  "the only one who",
+  "nobody goes round",
+  "does nothing alone",
+  "the slip",
+  "stamps a yes"
+ ]
+}
