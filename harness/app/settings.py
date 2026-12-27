@@ -7,9 +7,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
+from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
+from harness.app.wiring import ENGINE_KINDS
 
-KNOWN_KEYS = frozenset(
+BASE_KNOWN_KEYS = frozenset(
     {
         "HOMIE_HOST",
         "HOMIE_PORT",
@@ -21,10 +23,20 @@ KNOWN_KEYS = frozenset(
         "HOMIE_MASTER_KEY_FILE",
         "HOMIE_SWITCH_ON",
     }
-)
+) | {f"HOMIE_{key.upper()}" for key in ENGINE_KEYS}
 # What the settings file may hold. A secret never goes in it, only the path of one.
-FILE_KEYS = ("bootstrap_home", "data_dir", "host", "master_key_file", "mode", "port", "switch_on")
+FILE_KEYS = (
+    "bootstrap_home",
+    "data_dir",
+    "host",
+    "master_key_file",
+    "mode",
+    "port",
+    "switch_on",
+    *ENGINE_KEYS,
+)
 KEY_SOURCES = ("HOMIE_MASTER_KEY", "HOMIE_MASTER_KEY_FILE")
+AMOUNT_KEYS = ("engine_price_in", "engine_price_out", "engine_day_cost", "engine_total_cost")
 MIN_PORT = 1
 MAX_PORT = 65535
 MIN_MASTER_KEY_LEN = 16
@@ -41,9 +53,20 @@ class Settings:
     mode: Literal["home", "cloud"] = "home"
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
+    # The homes a start names, so a key can be proved on a folder with no key mark.
+    named_homes: tuple[str, ...] = ()
+    engine: EngineSettings = field(default_factory=EngineSettings)
 
 
-def _from_file(env: Mapping[str, str]) -> dict[str, str]:
+def _provider_env_keys(kinds: Mapping[str, tuple[str, ...]]) -> frozenset[str]:
+    return frozenset(name for names in kinds.values() for name in names)
+
+
+def _provider_file_keys(kinds: Mapping[str, tuple[str, ...]]) -> frozenset[str]:
+    return frozenset(name.removeprefix("HOMIE_").lower() for name in _provider_env_keys(kinds))
+
+
+def _from_file(env: Mapping[str, str], extra_file_keys: frozenset[str]) -> dict[str, str]:
     """The settings file's values, named like the environment's."""
     path = env.get("HOMIE_CONFIG_FILE", "").strip()
     if not path:
@@ -53,13 +76,15 @@ def _from_file(env: Mapping[str, str]) -> dict[str, str]:
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         raise ConfigError("HOMIE_CONFIG_FILE is missing or is not valid TOML") from None
     for key in sorted(found):
-        if key not in FILE_KEYS:
+        if key not in FILE_KEYS and key not in extra_file_keys:
             raise ConfigError(f"unknown setting in the settings file: {key}")
     return {f"HOMIE_{key.upper()}": _as_text(key, value) for key, value in found.items()}
 
 
 def _as_text(key: str, value: object) -> str:
     """One settings file value as the environment would write it, refused if of the wrong type."""
+    if key in AMOUNT_KEYS and type(value) in (int, float):
+        return str(value)
     if key == "port":
         if type(value) is int:
             return str(value)
@@ -74,9 +99,9 @@ def _as_text(key: str, value: object) -> str:
     raise ConfigError(f"{key} in the settings file must be {wanted}")
 
 
-def _layered(environment: Mapping[str, str]) -> dict[str, str]:
+def _layered(environment: Mapping[str, str], extra_file_keys: frozenset[str]) -> dict[str, str]:
     """The settings file under the environment. A key named there replaces the file's."""
-    stored = _from_file(environment)
+    stored = _from_file(environment, extra_file_keys)
     if any(environment.get(name, "").strip() for name in KEY_SOURCES):
         stored = {name: value for name, value in stored.items() if name not in KEY_SOURCES}
     return {**stored, **environment}
@@ -114,12 +139,18 @@ def _validate_host(raw_host: str, port: int) -> str:
     return host
 
 
-def load_settings(environment: Mapping[str, str]) -> Settings:
+def load_settings(
+    environment: Mapping[str, str],
+    *,
+    engine_kinds: Mapping[str, tuple[str, ...]] | None = None,
+) -> Settings:
     """Validate the settings file and environment, and fail naming any bad setting."""
+    kinds: Mapping[str, tuple[str, ...]] = ENGINE_KINDS if engine_kinds is None else engine_kinds
+    known_keys = BASE_KNOWN_KEYS | _provider_env_keys(kinds)
     for key in sorted(environment):
-        if key.startswith("HOMIE_") and key not in KNOWN_KEYS:
+        if key.startswith("HOMIE_") and key not in known_keys:
             raise ConfigError(f"unknown setting: {key}")
-    env = _layered(environment)
+    env = _layered(environment, _provider_file_keys(kinds))
 
     data_dir = _validate_data_dir(env.get("HOMIE_DATA_DIR", "").strip())
     master_key = _master_key(env, data_dir)
@@ -148,4 +179,5 @@ def load_settings(environment: Mapping[str, str]) -> Settings:
         switch_on=tuple(
             Path(part.strip()) for part in env.get("HOMIE_SWITCH_ON", "").split(",") if part.strip()
         ),
+        engine=load_engine(env, kinds=kinds),
     )

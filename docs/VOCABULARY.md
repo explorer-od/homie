@@ -24,6 +24,9 @@ Use these terms in specs, decisions, code reviews and task handoffs. Keep existi
 | Harness | Runtime that coordinates identity, policy, context and execution | A Python server in one Docker container |
 | Patch | Paired endpoint for sensing and presenting | A bathroom is a deployment location. A patch does not infer permissions |
 | Phone app | Personal interface for requests, private delivery and approvals | A spare phone in patch mode has patch authority only |
+| Event | Something that wakes the harness: a person, timer, sensor or service | Its source is verified. It carries no authority beyond its grants |
+| Job | Saved work started by an event, owned by one person or the home | The engine holds nothing between bursts |
+| Engine | Replaceable adapter that chooses abilities until a job is finished | Acts only through the gate and runner |
 | Item | Versioned installable unit with a manifest | Can declare several abilities |
 | Ability | Named operation with typed inputs, effects and results | Capability in operation contracts means ability. Device capability means a physical feature |
 | Skill | Item implementing a user workflow | A coding tool's development skill belongs to the authoring environment |

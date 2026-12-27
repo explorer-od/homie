@@ -2,7 +2,20 @@
 
 
 class PortError(Exception):
-    """Base error for all harness ports."""
+    """Base error for all harness ports, with what a model had used by then."""
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        usage_unknown: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+        self.usage_unknown = usage_unknown
 
 
 class PortTimeoutError(PortError):
@@ -39,3 +52,11 @@ class PatchLinkError(PortError):
 
 class PatchOfflineError(PatchLinkError):
     """Raised when a patch is not connected."""
+
+
+class EngineError(PortError):
+    """Raised when the engine or its model cannot be used."""
+
+
+class ToolError(PortError):
+    """Raised when a tool server refuses or cannot be reached before anything was done."""

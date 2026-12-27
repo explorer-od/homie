@@ -35,6 +35,8 @@ class RegistryBusyError(StorageError):
 class _Entry:
     item: Item
     digest: str
+    raw_digest: str
+    raw_record: str
     enabled: bool
     ask_each_time: bool
     install_id: str
@@ -64,9 +66,13 @@ class Registry:
         self._records = records
 
     @staticmethod
-    def _digest(item: Item) -> str:
-        canonical = json.dumps(item.model_dump(), sort_keys=True, separators=(",", ":"))
+    def _raw_digest(payload: object) -> str:
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @classmethod
+    def _digest(cls, item: Item) -> str:
+        return cls._raw_digest(item.model_dump())
 
     def _index(self, home_id: str) -> _Index:
         raw = self._records.get_kv(home_id, *_INDEX)
@@ -124,10 +130,13 @@ class Registry:
             # A switch set for an earlier install of this item does not carry over (REG-1).
             if switch["install_id"] == install_id:
                 enabled = bool(switch["on"])
-        item = Item.model_validate(data["item"])
+        raw_item = data["item"]
+        item = Item.model_validate(raw_item)
         return _Entry(
             item=item,
             digest=str(data["digest"]),
+            raw_digest=self._raw_digest(raw_item),
+            raw_record=raw,
             enabled=enabled,
             # Taken from the kind, which the digest covers, never from a stored flag (REG-3).
             ask_each_time=item.kind == "mcp",
@@ -173,7 +182,7 @@ class Registry:
     def verify_integrity(self, home_id: str, item: Item) -> bool:
         """Return True only if the item matches its installed digest, switching it off otherwise."""
         entry = self._entry(home_id, item.id)
-        if entry is None:
+        if entry is None or not self._intact(home_id, item.id, entry):
             return False
         if self._digest(item) != entry.digest:
             self.switch_off(home_id, item.id)
@@ -199,7 +208,9 @@ class Registry:
     def digest(self, home_id: str, item_id: str) -> str:
         """Return the digest the item was installed with, or "" if it is not installed."""
         entry = self._entry(home_id, item_id)
-        return "" if entry is None else entry.digest
+        if entry is None or not self._intact(home_id, item_id, entry):
+            return ""
+        return entry.digest
 
     def find(self, home_id: str, item_id: str) -> Item | None:
         """Return the unchanged installed item, or switch a changed one off and return None."""
@@ -209,8 +220,21 @@ class Registry:
         return entry.item
 
     def _intact(self, home_id: str, item_id: str, entry: _Entry) -> bool:
-        """Return True if the stored item matches its digest; switch a changed one off (REG-2)."""
-        if self._digest(entry.item) == entry.digest:
+        """Return True if the stored item matches its digest; switch a changed one off (REG-2).
+
+        An item saved before optional fields were added to homie.item/1 keeps its exact stored
+        bytes matching its stored digest; once validated, it is upgraded in place to the current
+        canonical form without losing its enabled state (CON-12).
+        """
+        current = self._digest(entry.item)
+        if current == entry.digest:
+            return True
+        if entry.raw_digest == entry.digest:
+            data = json.loads(entry.raw_record)
+            data["item"] = entry.item.model_dump()
+            data["digest"] = current
+            self._records.put_kv_if(home_id, _RECORDS, item_id, entry.raw_record, json.dumps(data))
+            entry.digest = current
             return True
         self.switch_off(home_id, item_id)
         return False

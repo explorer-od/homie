@@ -3,6 +3,7 @@
 import json
 import stat
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -250,7 +251,7 @@ def _paired(runtime: HomieRuntime, home: str) -> Any:
 
 def _started(env: dict[str, str]) -> HomieRuntime:
     """One start of two homes, switched on as the start command does it."""
-    runtime = HomieRuntime(load_settings(env), homes=("home-a", "home-b"))
+    runtime = HomieRuntime(replace(load_settings(env), named_homes=("home-a", "home-b")))
     for home in ("home-a", "home-b"):
         switch_on(runtime.registry, home, runtime.settings.switch_on)
     return runtime

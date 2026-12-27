@@ -70,6 +70,94 @@ services:
       timeout: 3s
       retries: 15
 
+  # The pretend shop: on a network of its own with no way out, and none of Homie's data.
+  shop:
+    <<: *owner
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    image: homie-checks
+    build: {context: ., target: checks}
+    profiles: [trial]
+    read_only: true
+    mem_limit: 256m
+    pids_limit: 64
+    entrypoint: [/app/.venv/bin/python, -m, tests.standins.shop, --host, "0.0.0.0"]
+    networks: [shops]
+
+  # Trying the engine (spec 005): its own empty data, your own Google sign-in, invented words only.
+  trial-disk:
+    image: homie-server
+    build: {context: ., target: server}
+    profiles: [trial]
+    user: "0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    network_mode: none
+    entrypoint: [chown, "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}", /data]
+    volumes:
+      - {type: volume, source: trial-data, target: /data, volume: {nocopy: true}}
+
+  trial:
+    <<: *owner
+    depends_on:
+      trial-disk: {condition: service_completed_successfully}
+      shop: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    mem_limit: 512m
+    pids_limit: 256
+    image: homie-server
+    build: {context: ., target: server}
+    profiles: [trial]
+    read_only: true
+    command: [--make-trial, --issue-code, home-trial, --approver-code, home-trial]
+    environment:
+      HOME: /tmp
+      HOMIE_MASTER_KEY_FILE: /run/secrets/trial_key
+      HOMIE_SWITCH_ON: /app/items/skills/lists/item.json,/app/items/skills/demo-shop/item.json
+      HOMIE_ENGINE: adk
+      HOMIE_ENGINE_MODEL: "${TRIAL_MODEL:-gemini-3.8-flash}"
+      HOMIE_GOOGLE_PROJECT: "${TRIAL_PROJECT:-}"
+      # Rupees for a million tokens, set high on purpose: the estimate must stop early, not late.
+      HOMIE_ENGINE_PRICE_IN: "${TRIAL_PRICE_IN:-150}"
+      HOMIE_ENGINE_PRICE_OUT: "${TRIAL_PRICE_OUT:-750}"
+      HOMIE_ENGINE_DAY_COST: "200"
+      HOMIE_ENGINE_TOTAL_COST: "1000"
+      HOMIE_MCP_SERVERS: shop=http://shop:8000/mcp
+      GOOGLE_APPLICATION_CREDENTIALS: /run/google/adc.json
+    secrets: [trial_key]
+    volumes:
+      - {type: volume, source: trial-data, target: /data, volume: {nocopy: true}}
+      - "${TRIAL_SIGN_IN:-/dev/null}:/run/google/adc.json:ro"
+    tmpfs: [/tmp]
+    networks: [default, shops]
+
+  # The trial's own key: the house's key never goes near a server that is on the internet.
+  trial-setup:
+    <<: *owner
+    image: homie-server
+    build: {context: ., target: server}
+    profiles: [trial]
+    network_mode: none
+    command: [--setup]
+    environment:
+      HOMIE_MASTER_KEY_FILE: "${LOCAL_FOLDER:?start with tests/standins/local.sh}/trial_key"
+    volumes:
+      - "${LOCAL_FOLDER}:${LOCAL_FOLDER}"
+
+  trial-window:
+    <<: *owner
+    image: homie-checks
+    build: {context: ., target: checks}
+    profiles: [trial]
+    entrypoint: [/app/.venv/bin/python, -m, tests.standins.trial]
+
   house:
     <<: *owner
     image: homie-checks
@@ -106,9 +194,16 @@ services:
         exec ./check "$$@"
       - checks
 
+networks:
+  shops:
+    internal: true
+
 volumes:
   data:
+  trial-data:
 
 secrets:
   master_key:
     file: "${LOCAL_FOLDER}/master_key"
+  trial_key:
+    file: "${LOCAL_FOLDER}/trial_key"

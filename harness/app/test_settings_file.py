@@ -13,6 +13,7 @@ KEY = "k7Qm2Xv9Lp4Rt8Wn3Bz6Hd1Fs5Jc0Ya2Pq"
 OTHER = "p3Nf8Gk1Vw6Sx2Cm9Tq4Zr7Ub5Ej0Ld4Mt"
 SHORT = "k7Qm2Xv9Lp4Rt8Wn3Bz6Hd1Fs5Jc0Ya"
 PORT = 9000
+PRICE_OUT = 750.5
 OWNER_ONLY_FOLDER = 0o700
 
 
@@ -98,3 +99,18 @@ def test_app1_a_pipe_in_place_of_the_key_is_refused_without_waiting_for_it(tmp_p
 
     with pytest.raises(ConfigError, match="not found as a file"):
         read_key_file(tmp_path / "master_key", tmp_path / "data")
+
+
+def test_app1_an_engine_amount_may_be_written_as_a_number(tmp_path: Path) -> None:
+    text = 'engine = "adk"\nengine_model = "m"\ngoogle_project = "p"\n'
+    text += "engine_price_in = 150\nengine_price_out = 750.5\n"
+
+    loaded = load_settings(
+        {
+            "HOMIE_CONFIG_FILE": str(_written(tmp_path, text)),
+            "HOMIE_DATA_DIR": str(tmp_path / "data"),
+            "HOMIE_MASTER_KEY": KEY,
+        }
+    )
+
+    assert loaded.engine.config.price_out_per_million == PRICE_OUT
