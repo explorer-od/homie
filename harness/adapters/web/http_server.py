@@ -113,6 +113,7 @@ async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Res
 
 
 async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.StreamResponse:
+    """Check the patch's key, then keep its line open for one message after another."""
     token = _extract_bearer(request.headers.get("Authorization", ""))
     source = request.remote or "unknown"
     try:
@@ -148,6 +149,7 @@ def build_web_app(callbacks: WebCallbacks) -> web.Application:
         return await _handle_pair(callbacks, request)
 
     async def ws_route(request: web.Request) -> web.StreamResponse:
+        """A patch opens its line."""
         return await _handle_ws(callbacks, request)
 
     async def on_shutdown(_app: web.Application) -> None:

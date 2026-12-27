@@ -2,12 +2,13 @@
 
 [saves]
 means = "Something is kept for later."
-file = "harness/ports/storage.py"
+files = ["harness/ports/storage.py", "harness/adapters/sqlcipher/store.py"]
 names = ["append_entry", "edit_entry", "undo_request", "put_kv", "put_kv_if", "delete_kv", "log_event", "erase_home"]
+removes = ["undo_request", "delete_kv", "erase_home"]
 
 [sends]
 means = "Something leaves the home."
-file = "harness/ports/tools.py"
+files = ["harness/ports/tools.py", "harness/adapters/mcp_client/client.py"]
 names = ["call"]
 
 [logs]
@@ -17,8 +18,8 @@ private = ["text", "value", "spoken", "shown", "lines"]
 
 [audits]
 means = "What Homie writes down for the household about its own acts."
-file = "harness/ports/storage.py"
-names = ["_record_event"]
+files = ["harness/ports/storage.py", "harness/adapters/sqlcipher/rows.py"]
+names = ["_record_event", "insert_raw_event"]
 says = "{event_type}, {detail}"
 
 [kinds.works]
@@ -27,16 +28,32 @@ status = ["done"]
 
 [kinds.refused]
 means = "Homie says no, on purpose."
+needed = true
 status = ["refused", "unsupported", "ask"]
 error = true
 
 [kinds.breaks]
 means = "Something fails on the way."
+needed = true
 caught = true
 
 [kinds.again]
 means = "The same thing arrives a second time."
 status = ["done"]
+
+# What an answer claims about what is kept, by its status. "value" is the name of what was to be kept.
+# Tellback compares that with what the test finds there afterwards.
+[claims]
+made_by = ["append_entry", "edit_entry"]
+value = "value"
+changed = ["done"]
+unchanged = ["failed", "refused", "unsupported"]
+
+# What a change really did, by a field in the answer of the function that made it.
+[effects.append_entry]
+field = "added"
+yes = "A new entry"
+no = "No new entry: it was there already"
 
 # How to say a value in one line, by the name of its type, or what goes into a function, by the function's name.
 # The names in braces are fields, found anywhere inside.
@@ -64,3 +81,18 @@ add = "{value} on {collection}"
 [stand_ins]
 starts = "Fake"
 means = "A stand-in from the test. The real part has tests of its own."
+
+# A test can play one scenario in several settings. These are the names that it gives them, as in test_x[real].
+[settings.real]
+name = "Real disk and web server"
+means = "The request goes over a real connection, and is kept in a real encrypted file."
+
+[settings.pretend]
+name = "Pretend disk"
+means = "The disk is a stand-in from the test, so this run doesn't prove that anything is kept."
+stand_in = true
+
+# The names of the layers on the map, from the one who asks to the thing that they use.
+[stage]
+asks = "At home"
+reach = "In reach"

@@ -24,13 +24,16 @@ class Logs:
         for c in calls:
             name, at = c["fn"].split(".")[-1], round(1000 * c["at"], 2)
             line = {"at": at, "step": where.get(c["n"], 0)}
-            line["station"] = self.parts.station(c["file"])
+            line |= {
+                "station": self.parts.station(c["file"]),
+                "stand_in": self.words.stand_in(c["fn"]),
+            }
             told = self.call(c)
             kind = "step" if at in entries and line["step"] else "call"
             result = told["returned"] or ("" if told.get("gave") is None else "a value")
             what = told["says"] or name.strip("_").replace("_", " ")
             out.append({**line, "kind": kind, "what": what, "result": result, "bad": "raised" in c})
-            if c["file"] == own.get("file") and name in own.get("names", []):
+            if c["file"] in own.get("files", []) and name in own.get("names", []):
                 out.append({**line, "kind": "own", "what": self.words.said(own["says"], c["args"])})
             out += [
                 {**line, "at": round(1000 * x["at"], 2), "kind": "log", "what": x["line"]}

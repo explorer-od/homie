@@ -35,7 +35,7 @@ class Way:
         for what in ("saves", "sends"):
             kind = self.types.get(what, {})
             if any(
-                c["file"] == kind.get("file") and c["fn"].split(".")[-1] in kind["names"]
+                c["file"] in kind.get("files", []) and c["fn"].split(".")[-1] in kind["names"]
                 for c in visit["calls"]
             ):
                 return what
@@ -55,15 +55,24 @@ class Way:
             visit
         )
 
+    def through(self, visits: list[dict], keeper: dict) -> Iterator[dict]:
+        """These visits. Where the keeper does nothing but hand a question on, what it asked."""
+        for visit in visits:
+            on = [x for x in visit["inside"] if not self.small(x)]
+            if visit["station"] == keeper["station"] and self.small(visit) and on:
+                yield from on
+            else:
+                yield visit
+
     def request(self, roots: list[dict]) -> dict:
         """The call of the test that goes through most of the project: the request itself."""
         return max(roots, key=lambda r: len({v["station"] for v in self.all(r)}))
 
     def steps(self, roots: list[dict]) -> list[dict]:
         """The visits that are steps: what is asked by the part that asks most others."""
-        keeper = max(
-            self.all(self.request(roots)), key=lambda v: len({x["station"] for x in v["inside"]})
-        )
+        whole = list(enumerate(self.all(self.request(roots))))
+        # Where two ask equally many, it is the inner one: the outer one only let the request in.
+        keeper = max(whole, key=lambda v: (len({x["station"] for x in v[1]["inside"]}), v[0]))[1]
         above, at = set(), keeper
         while at:
             above.add(id(at))
@@ -82,7 +91,7 @@ class Way:
                 "depth": depth,
             }
             out.append(step)
-            for inner in visit["inside"]:
+            for inner in self.through(visit["inside"], keeper):
                 if self.small(inner):
                     step["helpers"].append(inner)
                 elif main or self.matters(inner):
@@ -93,7 +102,7 @@ class Way:
         for root in roots:
             only = (
                 len(root["inside"]) == 1
-                and len(set(root["calls"][0]["ran"])) <= SMALL
+                and len({n for c in root["calls"] for n in c["ran"]}) <= SMALL
                 and not self.keeps(root)
             )
             walk(

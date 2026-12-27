@@ -1,0 +1,31 @@
+# The kinds of test that Homie has, from the closest look to the widest. The first one that fits a test's file is its level.
+
+[journey]
+name = "Whole journey"
+means = "Starts the real server and the real encrypted store, and uses them from outside."
+files = "tests/journeys/*"
+
+[recovery]
+name = "Recovery"
+means = "Stops the program at a bad moment, starts it again and looks at what is left."
+files = "tests/recovery/*"
+
+[tricks]
+name = "Tricks"
+means = "Tries to get round the rules from outside."
+files = "tests/tricks/*"
+
+[contract]
+name = "Contract"
+means = "Checks messages, and that a stand-in and the real thing behave the same."
+files = "tests/test_contracts.py|contracts/*|harness/ports/*|tests/standins/*"
+
+[together]
+name = "Parts together"
+means = "Several parts of Homie, joined as in the real program."
+files = "harness/app/*|harness/adapters/*"
+
+[alone]
+name = "One part"
+means = "One part by itself, close up."
+files = "*"

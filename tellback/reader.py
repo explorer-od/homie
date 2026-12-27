@@ -8,6 +8,8 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from tellback.values import labels as told
+
 HEADERS = ("SPEC.md", "README.md")
 CODE = {".py", ".ts", ".tsx", ".js", ".c", ".h", ".go", ".rs", ".java", ".rb", ".sh", ".cpp"}
 ONE_PART = {"docs", "doc", "examples", "scripts", "test", "tests"}
@@ -19,6 +21,12 @@ def git(root: Path, *args: str) -> str:
     """What git says about this checkout, or nothing where git has nothing to say."""
     done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)  # noqa: S603, S607
     return done.stdout.decode()
+
+
+def names(root: Path) -> list[str]:
+    """Every file of the project that git knows or doesn't ignore, without what Python compiled."""
+    found = git(root, "ls-files", "-z", "-co", "--exclude-standard").split("\0")
+    return sorted(n for n in found if n and "__pycache__/" not in n and (root / n).is_file())
 
 
 def plain(name: str) -> str:
@@ -38,8 +46,7 @@ class Reader:
 
     def __init__(self, root: Path) -> None:
         self.root = root
-        names = git(root, "ls-files", "-z", "-co", "--exclude-standard").split("\0")
-        self.files = sorted(n for n in names if n and (root / n).is_file())
+        self.files = names(root)
         self.trees = {f: ast.parse(self.text(f)) for f in self.files if f.endswith(".py")}
         self.homes: dict[str, str] = {}
         self.folders = self.find_folders()
@@ -126,9 +133,20 @@ class Reader:
                 if rule:
                     rule["tests"] += 1
                 says = sentence(ast.get_docstring(node)) or node.name[5:].replace("_", " ")
+                start = min([node.lineno, *(d.lineno for d in node.decorator_list)])
                 out.append({"id": f"{path}::{node.name}", "line": node.lineno,
+                            "span": [start, node.end_lineno],
                             "rule": rule["id"] if rule else None, "says": says})  # fmt: skip
         return out
+
+    def before(self, path: str, labels: dict[str, str]) -> dict[str, str]:
+        """The labels of a file that read differently in the last commit."""
+        old = git(self.root, "show", f"HEAD:{path}")
+        try:
+            was = told(ast.get_docstring(ast.parse(old))) if old else {}
+        except SyntaxError:
+            return {}
+        return {k: v for k, v in was.items() if v != labels.get(k)}
 
     def contracts(self) -> list[dict]:
         """Message formats written as JSON Schema, with what each field means."""

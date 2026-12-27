@@ -6,7 +6,7 @@ import re
 from tellback.data import held, leaves
 
 LINE, CARD = 60, 3
-LABEL = re.compile(r"^(Scenario|Who|Where|Wish|Starts|Kind|Ends): *(.+)$", re.MULTILINE)
+LABEL = re.compile(r"^(Scenario|Title|Who|Where|Wish|Starts|Kind|Ends): *(.+)$", re.MULTILINE)
 
 
 def first(text: str | None) -> str:
@@ -102,8 +102,8 @@ class Words:
         return self.short(main) if main is not call["args"] else ""
 
     def contract(self, value: object) -> dict | None:
-        """The message format of a value, if it has one."""
-        if not isinstance(value, dict):
+        """The message format of a value, if it has one. Another class may have the same name."""
+        if not isinstance(value, dict) or set(value) <= {"$type"}:
             return None
         same = (c for c in self.contracts.values() if c["format"] == value.get("format"))
         return next(same, self.contracts.get(str(value.get("$type"))))

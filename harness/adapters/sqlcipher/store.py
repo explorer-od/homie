@@ -1,4 +1,4 @@
-"""SQLCipher per-home encrypted storage adapter (ADP-1, ADP-2, ADP-3, REC-4, REC-6).
+"""Encrypted store: keeps each home in its own SQLCipher file (ADP-1, ADP-2, ADP-3, REC-4, REC-6).
 
 Every write runs in one ``BEGIN IMMEDIATE`` transaction, so looking and writing are one step
 and requests at the same time are served one after another. A home file only ever appears

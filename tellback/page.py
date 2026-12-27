@@ -25,6 +25,7 @@ def page(root: Path, told: dict) -> tuple[str, list[str]]:
     whole, bad = look(root / ".tellback/look.toml")
     data = json.dumps({**told, "icons": icons(root)}, ensure_ascii=False).replace("<", "\\u003c")
     text = (HERE / "page.html").read_text(encoding="utf-8").replace("/*LOOK*/", css(whole))
+    text = text.replace("/*HEALTH*/", (HERE / "health.js").read_text(encoding="utf-8"))
     text = re.sub(
         r"<title>.*?</title>", lambda _: f"<title>{escape(told['name'])}, told back</title>", text
     )

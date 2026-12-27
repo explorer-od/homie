@@ -54,6 +54,7 @@ folders = ["patch", "app", "hardware"]
 name = "Checks"
 means = "Test every change to Homie's code."
 folders = ["tools", "tests", ".github", "tellback"]
+health = false   # what checks the rest is not measured by it
 
 [documents]
 name = "Documents"

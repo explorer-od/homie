@@ -1,0 +1,154 @@
+# What a part has to have an answer for. A project changes these, or adds its own, in .tellback/questions.toml.
+#
+# asks      the question, in plain words
+# to        which kinds of part have to answer it. Without this line: every part
+# errors    names of errors that are about it. A program looks for where they are caught, and where they are raised
+# words     names of settings and values that are about it, in a check or given to a function
+# calls     names of functions that are about it
+# promise   words in a part's document that are about it
+# serious   without an answer, data or trust can be lost. The part then needs attention, whatever else it has
+#
+# Every name here is a regular expression. Capitals don't matter.
+
+[ask.wrong]
+name = "Wrong input"
+asks = "What if what it gets is wrong?"
+errors = ["ValueError", "ValidationError", "TypeError", "JSONDecodeError", ".*(Malformed|Invalid|Unreadable|Decode).*"]
+words = ["valid", "is_valid", "malformed", ".*_empty", "strip"]
+promise = "wrong form|malformed|not valid|invalid|can.t be read|bad input|broken"
+
+[ask.refused]
+name = "Not allowed"
+asks = "What if it isn't allowed?"
+to = ["acts", "decides", "listens"]
+errors = [".*(Permission|Unauthorized|Forbidden|Refused|Auth).*"]
+words = ["verdict", "is_enabled", ".*approv.*", ".*allowed", "authori[sz]e.*", ".*digest"]
+calls = ["is_enabled", ".*(approve|authori[sz]e|verify)", ".*_approval"]
+promise = "permission|without a decision|approv|allowed|a yes|refus"
+serious = true
+
+[ask.fails]
+name = "Something breaks"
+asks = "What if something it needs fails?"
+to = ["waits"]
+errors = ["Exception", "OSError", "ConnectionError", ".*(Port|Storage|Database|Unavailable|Crash|Http|Client)Error"]
+passes = true
+promise = "fails|crash|breaks|damaged|unavailable|drops"
+
+[ask.late]
+name = "Too slow"
+asks = "What if something it needs takes too long?"
+to = ["waits"]
+errors = [".*(Timeout|Deadline|Cancelled).*"]
+words = [".*deadline.*", ".*timeout.*"]
+calls = ["wait_for", "timeout"]
+passes = true
+promise = "time limit|too long|timeout|deadline|hangs|cost and time"
+
+[ask.retry]
+name = "Trying again"
+asks = "Does it try again, how often, and how long does it wait?"
+to = ["waits"]
+words = [".*retr(y|ies).*", ".*backoff.*", ".*attempts?", "jitter"]
+calls = [".*retr(y|ies).*", "sleep"]
+promise = "try again|tries again|never repeated|repeat a|retr(y|ies)|back ?off"
+
+[ask.twice]
+name = "The same thing twice"
+asks = "What if the same thing arrives twice?"
+to = ["stores", "acts", "decides"]
+errors = [".*(Conflict|Duplicate|Exists).*"]
+words = ["dedupe", ".*idempot.*", "used_.*", "_used.*", ".*receipt_id", "used", "seen", "already.*"]
+promise = "twice|repeat|duplicate|only once|exactly once|used once|resent|single-use"
+
+[ask.together]
+name = "Two at once"
+asks = "What if two ask at the same moment?"
+to = ["stores", "acts", "remembers"]
+words = [".*lock", ".*mutex", "transaction", "semaphore"]
+calls = [".*_if", "transaction"]
+promise = "at once|at a time|two writers|two owners|same moment|concurrent"
+
+[ask.full]
+name = "Too much"
+asks = "What if it is too big, too many, or full?"
+errors = [".*(Full|TooLarge|Limit|Quota).*"]
+words = ["max_.*", ".*_max", ".*_limit", "limit", ".*quota.*", "left_.*", ".*max_age.*"]
+promise = "full|too (big|long|many|large)|limits? on|floods|memory"
+
+[ask.halfway]
+name = "Stopped half way"
+asks = "What if it stops half way and starts again?"
+to = ["stores", "acts"]
+words = ["uncertain", "running"]
+calls = [".*recover.*", ".*resume.*", "rollback", "commit", ".*restart.*", "fsync"]
+promise = "restart|half ?way|power|cut off|crash|whole or not at all|every write step"
+serious = true
+
+[ask.undo]
+name = "Taking it back"
+asks = "Can what it did be taken back?"
+to = ["stores", "acts"]
+words = [".*undo.*"]
+calls = [".*undo.*", ".*revert.*", ".*restore.*"]
+promise = "undo|restore|take.? back"
+
+[ask.private]
+name = "Private data"
+asks = "Can private data get out, or reach the wrong person?"
+to = ["stores", "listens", "acts"]
+errors = [".*Erased.*"]
+words = [".*secret.*", ".*token.*", ".*erased?.*"]
+calls = [".*encrypt.*", ".*erased?.*", ".*redact.*", "compare_digest", ".*_active"]
+promise = "private|another home|another person|own key|erase|secret|log.*words"
+serious = true
+
+[ask.told]
+name = "Log and alert"
+asks = "Can somebody see afterwards what happened?"
+to = ["stores", "acts", "listens", "waits"]
+words = [".*audit.*"]
+calls = ["_?log", "log_.*", "_?audit.*", "_record_event", "warning", "error", "info", "exception"]
+promise = "\\blogs?\\b|log line|alert"
+
+[ask.quick]
+name = "Speed"
+asks = "How fast must it be, and does something measure it?"
+to = ["listens", "waits"]
+words = [".*latency.*", ".*elapsed.*", "p95.*"]
+promise = "within \\d|milliseconds|\\d+ ?(ms|seconds)\\b"
+
+# What a part does, seen in its code: it calls one of these functions, or uses one of these names.
+# "types.saves" means: the names under [saves] in .tellback/types.toml.
+[does.stores]
+means = "It keeps something for later."
+names = ["types.saves"]
+
+[does.acts]
+means = "It changes something for a person, or sends something away."
+names = ["types.sends", "execute", "append_entry"]
+
+[does.waits]
+means = "It needs something outside itself that can fail or be slow."
+names = [".*deadline.*", ".*timeout.*", "connect", "urlopen", "open"]
+
+[does.listens]
+means = "Messages from outside come in here."
+names = ["model_validate", "model_validate_json"]
+
+[does.decides]
+means = "It says yes or no."
+names = ["verdict"]
+
+[does.remembers]
+means = "It keeps something while it runs."
+names = [".*lock", "setdefault"]
+
+# How to break a setting on purpose: the setting's name, and what stands there instead.
+[instead]
+"dedupe|yes" = "not ({})"
+".*deadline.*|.*timeout.*|max_.*|.*_max|.*limit" = "1e6"
+
+# Chapters of a part's document that promise nothing about how it behaves.
+[documents]
+leave = ["Boundaries", "Testing", "Changing this file", "Folders inside"]

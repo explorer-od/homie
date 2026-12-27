@@ -12,12 +12,14 @@ leaves this program.
 """
 
 import ast
+import contextlib
 import contextvars
 import dataclasses
 import dis
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -26,7 +28,13 @@ import time
 from pathlib import Path
 from types import FrameType
 
-SECRET = {"token", "password", "secret", "master_key", "api_key", "key_hex"}
+from tellback.child.sitecustomize import is_test, looks
+
+SECRET = re.compile(
+    r"(token|secret|password|passphrase|apikey|privatekey|masterkey|keyhex|credentials?|cookie|"
+    r"authorization)$"
+)
+"""How the names of values end that nobody may see. Only their first letters are ever kept."""
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
 DEEPEST, LONGEST, BIG, SHOWN = 5, 600, 400, 4
 MARK = "::tellback:: "
@@ -47,12 +55,6 @@ def send(line: dict) -> None:
     OUT.flush()
 
 
-def is_test(path: str) -> bool:
-    """Whether a file holds tests or what tests need."""
-    name = path.rsplit("/", 1)[-1]
-    return name.startswith("test_") or name == "conftest.py"
-
-
 class Recorder:
     """Watches one test at a time."""
 
@@ -61,6 +63,7 @@ class Recorder:
         self.on = False
         self.asks: dict[str, dict[int, list[tuple[str, object]]]] = {}
         self.secrets: set[str] = set()
+        self.used: set[str] = set()
         self.clear()
 
     def clear(self) -> None:
@@ -75,16 +78,31 @@ class Recorder:
 
     def text(self, value: str) -> str:
         """A text, cut short, with every known secret in it cut to four letters."""
-        for secret in self.secrets:
+        for secret in sorted(self.secrets, key=len, reverse=True):
             if secret in value:
                 value = value.replace(secret, secret[:SHOWN] + "…")
         return value if len(value) <= LONGEST else value[:LONGEST] + "…"
 
+    def hidden(self, value: object) -> object:
+        """The same again without secrets that only later turned out to be one."""
+        if isinstance(value, str):
+            return self.text(value)
+        if isinstance(value, dict):
+            return {k: self.hidden(v) for k, v in value.items()}
+        return [self.hidden(v) for v in value] if isinstance(value, list) else value
+
+    def learn(self, value: str, name: str, depth: int) -> None:
+        """Remember what must not be shown, by the name it has here or inside a message."""
+        if SECRET.search(re.sub("[^a-z0-9]", "", name.casefold())) and len(value) > SHOWN:
+            self.secrets |= {value, value.rsplit(maxsplit=1)[-1]}
+        if value[:1] in "{[" and depth < DEEPEST:
+            with contextlib.suppress(ValueError):
+                self.plain(json.loads(value), name, depth + 1)
+
     def plain(self, value: object, name: str = "", depth: int = 0) -> object:  # noqa: PLR0911
         """A value as plain data, without the secrets in it."""
         if isinstance(value, str):
-            if name in SECRET and len(value) > SHOWN:
-                self.secrets.add(value)
+            self.learn(value, name, depth)
             return self.text(value)
         if value is None or isinstance(value, bool | int | float):
             return value
@@ -261,7 +279,8 @@ class Recorder:
             now["log"].append({"at": at, "line": self.text(line.rstrip())})
 
     def left(self, event: str, args: tuple) -> None:
-        """Another program was started. What it does isn't seen here, and the page says so."""
+        """A file is opened, or another program starts. What that does isn't seen here."""
+        self.used.add(looks(event, args, self.start))
         if (
             self.on
             and event in {"subprocess.Popen", "os.fork", "os.posix_spawn"}
@@ -278,7 +297,7 @@ class Recorder:
         write = sys.stdout.write
         sys.stdout.write = lambda text: (self.logged(text), write(text))[1]
         self.on = True
-        threading.settrace(self.called)
+        threading.settrace_all_threads(self.called)
         sys.settrace(self.called)
 
     def pytest_assertion_pass(self, lineno: int, orig: str, expl: str) -> None:
@@ -289,22 +308,21 @@ class Recorder:
     def pytest_runtest_logreport(self, report: object) -> None:
         """Stop watching, and send what was recorded."""
         sys.settrace(None)
-        threading.settrace(None)
+        threading.settrace_all_threads(None)
         self.on = False
         if report.when == "call" or report.outcome != "passed":
-            why = self.text(report.longreprtext[-LONGEST:]) if report.outcome == "failed" else ""
-            send(
-                {
-                    "done": {
-                        "test": report.nodeid,
-                        "result": report.outcome,
-                        "why": why,
-                        "took": report.duration,
-                        "calls": self.calls,
-                        "proved": self.proved,
-                    }
-                }
-            )
+            said = [x for x in report.longreprtext.splitlines() if x.startswith("E  ")]
+            why = self.text(said[0].removeprefix("E").strip()) if said else ""
+            done = {
+                "test": report.nodeid,
+                "result": report.outcome,
+                "why": why,
+                "took": report.duration,
+                "used": sorted(self.used - {""}),
+                "calls": self.calls,
+                "proved": self.proved,
+            }
+            send({"done": self.hidden(done)})
 
 
 class Lines(logging.Handler):

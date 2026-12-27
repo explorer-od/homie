@@ -5,6 +5,7 @@ import json
 import queue
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from tellback.live import Live
@@ -39,10 +40,10 @@ class Server(http.server.ThreadingHTTPServer):
                 self.tell("story", self.live.news())
                 self.tell("done", {"says": says})
 
-    def play(self, tests: list[str]) -> None:
-        """Play tests because the page asked, and send what came out."""
+    def do(self, work: Callable[[], str]) -> None:
+        """Run something because the page asked, and send what came out."""
         self.live.allowed = True
-        says = self.live.play(tests)
+        says = work()
         self.tell("story", self.live.news())
         self.tell("done", {"says": says})
 
@@ -86,19 +87,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(404, "There is nothing to run under this name.")
         try:
             asked = json.loads(self.rfile.read(int(size)))
-            wanted = {str(asked.get("test", "")).split("[")[0], str(asked.get("scenario", ""))} - {
-                ""
-            }
+            work = self.wanted(asked)
         except (ValueError, AttributeError):
             return self.answer(400, "This is not a request that the page would send.")
-        live = self.server.live
-        tests = [t for t in live.known() if wanted & {t, t.split("::")[0]}]
-        if not tests:
-            return self.answer(404, "This project has no labelled test with this name.")
-        if live.playing.locked():
+        if not work:
+            return self.answer(404, "This project has no labelled test or part with this name.")
+        if self.server.live.playing.locked():
             return self.answer(409, "Another run is still going on.")
-        threading.Thread(target=self.server.play, args=(tests,), daemon=True).start()
+        threading.Thread(target=self.server.do, args=(work,), daemon=True).start()
         return self.answer(202, "It runs.")
+
+    def wanted(self, asked: dict) -> Callable[[], str] | None:
+        """What the page asks for, as work to do. Every name in it must be one of the project's."""
+        live = self.server.live
+        if asked.get("measure") is True:
+            return live.measure_all
+        if (part := str(asked.get("break", ""))) in live.story.stations:
+            return lambda: live.break_all([part])
+        names = {str(asked.get("test", "")).split("[")[0], str(asked.get("scenario", ""))} - {""}
+        tests = [t for t in live.known() if names & {t, t.split("::")[0]}]
+        return (lambda: live.play(tests)) if tests else None
 
     def stream(self) -> None:
         """Keep one line open, and write each piece of news to it."""

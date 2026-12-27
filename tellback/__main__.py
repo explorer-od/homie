@@ -2,7 +2,8 @@
 
 python -m tellback open              a live page on this computer
 python -m tellback export FILE.html  one page with recordings, which opens without this program
-python -m tellback check             plays every scenario, and fails if a label doesn't fit
+python -m tellback check             plays every scenario, and fails if anything doesn't fit
+python -m tellback health [PART...]  runs all tests, breaks parts on purpose, tells what is proven
 """
 
 import argparse
@@ -15,6 +16,7 @@ from pathlib import Path
 from tellback.live import Live
 from tellback.page import page
 from tellback.serve import ADDRESS, Server
+from tellback.truth import body, made_up
 
 ABOUT = (
     "A recording of real runs, made {}. Every value comes from a test that ran then. "
@@ -33,8 +35,8 @@ def main() -> int:
     ask = argparse.ArgumentParser(
         prog="tellback", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ask.add_argument("do", choices=["open", "export", "check"])
-    ask.add_argument("file", nargs="?", type=Path, help="where export saves the page")
+    ask.add_argument("do", choices=["open", "export", "check", "health"])
+    ask.add_argument("what", nargs="*", help="where export saves the page, or the parts to look at")
     ask.add_argument("--project", type=Path, default=Path.cwd())
     ask.add_argument("--name", default="", help="what to call the project, if not by its folder")
     ask.add_argument("--port", type=int, default=8790)
@@ -45,13 +47,38 @@ def main() -> int:
         ask.error(f"{root} has no .tellback folder. Start this in the project's own folder")
     if said.do == "open":
         return show(root, said.port, said.name, browser=not said.no_browser)
-    if said.do == "export" and not said.file:
+    if said.do == "health":
+        return health(root, said.what)
+    if said.do == "export" and len(said.what) != 1:
         ask.error("say where to save the page: python -m tellback export FILE.html")
-    return record(root, said.name, said.file)
+    return record(root, said.name, Path(said.what[0]) if said.do == "export" else None)
+
+
+def health(root: Path, wanted: list[str]) -> int:
+    """Measure the parts, and fail where one is worse than the project allows."""
+    live = Live(root, lambda _, news: say(news["says"]) if "station" not in news else None)
+    wrong = live.measure_all()
+    if wrong:
+        say(wrong)
+        return 1
+    live.break_all(wanted or [p for p, x in live.news()["health"]["parts"].items() if x["tests"]])
+    told, bad = live.news()["health"], []
+    for part, one in sorted(told["parts"].items(), key=lambda x: (-len(x[1]["attention"]), x[0])):
+        if wanted and part not in wanted:
+            continue
+        open_ones = [f"{told['asks'][a['id']]['name']} ({a['state']})" for a in one["asks"]
+                     if a["state"] not in ("proven", "skipped")]  # fmt: skip
+        proven = f"{part}: {one['proven']} of {one['of']} proven"
+        say(f"{proven}. Open: {', '.join(open_ones) or 'nothing'}")
+        if one["proven"] < one["least"]:
+            bad.append(f"{proven}, but .tellback/questions.toml asks for {one['least']}")
+    for line in bad:
+        say(line)
+    return bool(bad)
 
 
 def record(root: Path, name: str, file: Path | None) -> int:
-    """Play every scenario. Save the page, or without a file fail when something doesn't fit."""
+    """Play every scenario, and fail when something doesn't fit. Save the page if asked to."""
 
     def follow(kind: str, news: dict) -> None:
         if kind == "run" and "station" not in news:
@@ -62,17 +89,28 @@ def record(root: Path, name: str, file: Path | None) -> int:
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
     told = {**live.news(), "live": False, "state": "A recording", "about": about}
     text, bad = page(root, told)
-    problems = [wrong] * bool(wrong) + told["problems"] + bad
+    known = live.story.parts.table(".tellback/skips.toml").get("findings", {})
+    found, warnings = [], list(told["warnings"])
+    for one in told["findings"]:
+        route = told["scenarios"][one["scenario"]]["routes"][one["route"]]
+        line = f"{route['test']}: {one['says']}"
+        if route["test"] in known:
+            warnings.append(f"{line} A person knows: {known[route['test']]}")
+        else:
+            found.append(line)
+    problems = [*[wrong][: bool(wrong)], *told["problems"], *bad, *found]
+    problems += made_up(body(text), live.runs, live.story.types)
     for line in problems:
         say(line)
-    for line in told["warnings"]:
+    for line in warnings:
         say(f"warning: {line}")
-    routes = sum(len(s["routes"]) for s in told["scenarios"])
-    say(f"{len(told['scenarios'])} scenarios, {routes} routes, {len(problems)} problems")
+    routes = [r for s in told["scenarios"] for r in s["routes"]]
+    passed = sum(r["result"] == "passed" and not r["old"] for r in routes)
+    say(f"{passed} of {len(routes)} tests passed, {len(problems)} problems")
     if file:
         file.write_text(text, encoding="utf-8")
         say(f"Saved {file}")
-    return 0 if file and not wrong else bool(problems)
+    return int(bool(problems))
 
 
 def show(root: Path, port: int, name: str, *, browser: bool) -> int:
