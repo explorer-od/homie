@@ -51,7 +51,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## The log of requests
 
-Spec 013 is a draft, and this is its first trial. It covers known phrases, not yet the engine's jobs.
+Built from [spec 013](../../specs/013-request-log/spec.md). It covers known phrases. The lines about the engine's jobs join it in task T02.
 
 - Each request writes a line when it arrives, is understood, is allowed or refused, has run, is answered, and when the answer went out or was lost. They share a trace, and so does a repeat of the request (`harness/app/request_log.py`).
 - A crash is logged with the error's name and its line of code, never its text.

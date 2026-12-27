@@ -1,8 +1,8 @@
 ---
 id: 013
 title: Follow any request in the log, from arrival to answer
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-27
 folders: [harness/app, harness/ports, harness/adapters, harness/runner, tests/standins, tools/boundaries.json, docs]
 contracts: none
 risk: Critical
