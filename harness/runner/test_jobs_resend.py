@@ -98,3 +98,12 @@ def test_run3_an_addition_cut_off_at_any_write_can_still_be_taken_back() -> None
             world.jobs.undo("home-a", last)
 
         assert world.listed("home-a") == [], after
+
+
+def test_run1_a_change_that_did_not_happen_leaves_the_last_one_undoable() -> None:
+    world = World()
+    world.engine.script = [[(ADD, "soap")], "Added.", [(ADD, "soap")], "Already there."]
+    first = world.ask("r1")
+    world.ask("r2")
+
+    assert world.jobs.last_change("home-a", PATCH) == first.job_id
