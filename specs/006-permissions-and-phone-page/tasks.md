@@ -46,7 +46,7 @@
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** RUN-3 (from R7, R8). The runner is given the verified caller by the server; it never imports the front door
+- **Rule:** RUN-3 (from R3, R7, R8). The runner is given the verified caller by the server; it never imports the front door. Claiming has one atomic winner, invalidates stale prompts on other phones, and rechecks routing immediately before queued-answer delivery. Required tests: `two_claimants_one_winner`, `claim_with_queued_answer`, `stopped_grant_after_restart`, `same_alias_new_endpoint`
 - **Folder:** harness/runner
 - **Needs:** T02, T04
 
