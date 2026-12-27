@@ -14,4 +14,5 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--home", default="")
     parser.add_argument("--install", default="", metavar="ITEM_JSON")
     parser.add_argument("--switch-on", dest="switch_on", default="", metavar="ITEM_ID")
+    parser.add_argument("--log", default="", metavar="all|problems|TRACE", help="show the log")
     return parser

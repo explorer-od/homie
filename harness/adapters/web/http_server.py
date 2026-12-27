@@ -31,6 +31,10 @@ class HttpAuthError(Exception):
         self.code = code
 
 
+def _nobody_asks(_caller: object, _its_id: str, _error: str) -> None:
+    """Stands in where nobody wants to know."""
+
+
 @dataclass(frozen=True)
 class WebCallbacks:
     """Callbacks invoked by the HTTP/WebSocket adapter."""
@@ -43,6 +47,9 @@ class WebCallbacks:
     on_approval: Callable[[object, Approval], Answer]
     waiting: Callable[[object], list[Answer | Approval]]
     on_sent: Callable[[object, Answer], None] | None = None
+    # Told which reply couldn't be sent, or which message couldn't be handled, and the error's name.
+    on_lost: Callable[[object, str, str], None] = _nobody_asks
+    on_failed: Callable[[object, str, str], None] = _nobody_asks
 
 
 def _extract_bearer(header: str) -> str:
@@ -94,8 +101,10 @@ def _dispatch_text(
             return caller, [callbacks.on_approval(caller, Approval.model_validate(data))]
         req = Request.model_validate(data)
         return caller, [callbacks.on_request(caller, req)]
-    except (*UNREADABLE_ERRORS, PortError, HttpAuthError):
-        return caller, [_failure_answer(raw_id)]
+    except (*UNREADABLE_ERRORS, PortError, HttpAuthError) as exc:
+        answer = _failure_answer(raw_id)
+        callbacks.on_failed(caller, answer.request_id, type(exc).__name__)
+        return caller, [answer]
 
 
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
@@ -110,6 +119,20 @@ async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Res
     except HttpAuthError as exc:
         return web.json_response({"error": exc.code}, status=exc.status)
     return web.json_response({"patch_id": patch_id, "token": token})
+
+
+async def _send(
+    callbacks: WebCallbacks, ws: web.WebSocketResponse, caller: object, reply: Answer | Approval
+) -> None:
+    """Send one reply, and say whether it went out."""
+    try:
+        await ws.send_str(reply.model_dump_json())
+    except ConnectionError as exc:
+        its_id = reply.request_id if isinstance(reply, Answer) else reply.approval_id
+        await asyncio.to_thread(callbacks.on_lost, caller, its_id, type(exc).__name__)
+        raise
+    if isinstance(reply, Answer) and callbacks.on_sent is not None:
+        await asyncio.to_thread(callbacks.on_sent, caller, reply)
 
 
 async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.StreamResponse:
@@ -131,9 +154,7 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
             _dispatch_text, callbacks, caller, str(message.data)
         )
         for reply in replies:
-            await ws.send_str(reply.model_dump_json())
-            if isinstance(reply, Answer) and callbacks.on_sent is not None:
-                await asyncio.to_thread(callbacks.on_sent, caller, reply)
+            await _send(callbacks, ws, caller, reply)
     return ws
 
 

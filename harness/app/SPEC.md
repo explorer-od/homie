@@ -49,6 +49,15 @@ Anything not listed is refused by the boundary check. To add a line, change this
 - Switching on an item prints, for each tool ability, the facts the owner is accepting.
 - The developer log has job, step, decision, size, cost and time, and no words anyone said.
 
+## The log of requests
+
+Spec 013 is a draft, and this is its first trial. It covers known phrases, not yet the engine's jobs.
+
+- Each request writes a line when it arrives, is understood, is allowed or refused, has run, is answered, and when the answer went out or was lost. They share a trace, and so does a repeat of the request (`harness/app/request_log.py`).
+- A crash is logged with the error's name and its line of code, never its text.
+- `--log problems`, `--log all` or `--log TRACE` shows the lines and stops. It needs the server's settings and changes nothing.
+- A log that is slow, full or broken never changes an answer.
+
 ## Undo and first run
 
 - Undo takes back the last new change that the same patch made with the same item. The runtime keeps that receipt in the home's own store, so it survives a restart and goes when the home is erased. A duplicate add, another patch's add, a list read or a late repeat of the patch's own older request never moves it. Receipts are opaque.

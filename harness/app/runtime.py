@@ -3,6 +3,7 @@
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import replace
 from typing import cast
 
@@ -13,6 +14,7 @@ from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
+from harness.adapters.file_log.file_log import FileLog
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.adapters.web.http_server import (
     WebCallbacks,
@@ -24,6 +26,8 @@ from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
+from harness.app.read_log import show_log
+from harness.app.request_log import RequestLog, Trail
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
 from harness.app.web_door import WebDoor
@@ -35,9 +39,10 @@ from harness.front_door.door import (
     VerifiedCaller,
 )
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
-from harness.planner.planner import Planner
+from harness.planner.planner import Planner, PlanOutcome
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, StorageError
+from harness.ports.log import LogPort
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -54,6 +59,7 @@ RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
 ServeFn = Callable[..., None]
 MAX_CODES = 20
+LOG_FOLDER, LAST_LINES_S = "logs", 2.0
 OUTPUT_PARTS = {"screen", "speaker", "light", "buzzer"}
 
 
@@ -71,6 +77,11 @@ def _run_handler(work: Callable[[], Answer]) -> Answer:
 
 def _error(request_id: str, language: str, text: str) -> Answer:
     return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
+
+
+def _not_noted(exc: PortError) -> RunResult:
+    """Nothing was saved, because the note that undo needs could not be."""
+    return RunResult(status="failed", reason="execution_error", error=type(exc).__name__)
 
 
 class HomieRuntime:
@@ -93,13 +104,15 @@ class HomieRuntime:
             # An earlier version's erase list that does not open under this key.
             raise ConfigError(WRONG_KEY) from None
         self._clock: ClockPort = clock or SystemClock()
+        links = links or EngineLinks()
+        self.log: LogPort = links.log or FileLog(settings.data_dir / LOG_FOLDER)
+        self._told = RequestLog(self.log, self._clock)
         self._custom_handler = handler
         self.in_flight = 0
         self.stopped = False
         self.records = RecordsService(self._store, self._clock)
         self.front_door = FrontDoor(self.records, self._clock)
         self.check_master_key()
-        links = links or EngineLinks()
         self.registry = Registry(self.records)
         self.gate = Gate(self.registry, reviewed_tools=links.reviewed_tools)
         self.planner = Planner(self.registry)
@@ -120,7 +133,7 @@ class HomieRuntime:
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
         self.front_door.on_erase.append(self.desk.forget_home)
-        self.web_door = WebDoor(self.front_door, self.desk)
+        self.web_door = WebDoor(self.front_door, self.desk, self._told)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -143,8 +156,10 @@ class HomieRuntime:
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
+        trail = self._told.trail(caller, approval.approval_id)
+        trail.say("request.arrived", patch=caller.patch_id, kind="approval")
         return self._answered(
-            approval.approval_id, "en", lambda: self.desk.decide(caller, approval)
+            trail, approval.approval_id, "en", lambda: self.desk.decide(caller, approval)
         )
 
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
@@ -166,8 +181,8 @@ class HomieRuntime:
         if ability.action == "collection.undo" and run_input.target_receipt_id:
             try:
                 self.undo_notes.take(home_id, undo_key, run_input.target_receipt_id)
-            except PortError:
-                return RunResult(status="failed", reason="execution_error")
+            except PortError as exc:
+                return _not_noted(exc)
         if ability.action != "collection.add" or self._is_replay(
             caller, ability.collection, run_input.request_id
         ):
@@ -177,18 +192,37 @@ class HomieRuntime:
         own = receipt_for(home_id, caller.patch_id, run_input.request_id)
         try:
             noted = self.undo_notes.note(home_id, undo_key, own)
-        except PortError:
-            return RunResult(status="failed", reason="execution_error")
+        except PortError as exc:
+            return _not_noted(exc)
         result = self.runner.run(decision, ability, run_input)
         if noted and not result.added and result.status != "uncertain":
             self.undo_notes.drop(home_id, undo_key, own)
         return result
 
-    def _run_pipeline(self, caller: VerifiedCaller, request: Request) -> Answer:
+    def _decide(
+        self, caller: VerifiedCaller, plan: PlanOutcome, ability: ItemAbilitiesItem, digest: str
+    ) -> GateDecision:
+        """Ask the gate about exactly this plan."""
+        return self.gate.decide(
+            GateRequest(
+                home_id=caller.home_id,
+                patch_parts=caller.parts,
+                item_id=plan.item_id,
+                ability_id=plan.ability_id,
+                payload_digest=digest,
+                now_s=self._clock.now(deadline_s=1.0),
+                private=ability.about == "person",
+                after_outside_text=False,
+            )
+        )
+
+    def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
         if caller.approver:
+            trail.say("request.refused", reason="only_approves")
             return plain(request.request_id, request.language, "refused", ONLY_APPROVES)
         plan = self.planner.plan(caller.home_id, caller.parts, request)
+        trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
         engine_wanted = plan.kind == "unsupported" and self._engine_on and request.text.strip()
         answer = self.desk.start(caller, request) if engine_wanted else None
@@ -207,6 +241,7 @@ class HomieRuntime:
             return deliver(raw, target).patch_answer
 
         if plan.ability.action == "collection.add" and not fits(plan.phrase, plan.value):
+            trail.say("request.refused", reason="too_long")
             return too_long(request, target)
         undo_key = json.dumps([caller.patch_id, plan.item_id])
         previous = ""
@@ -215,19 +250,8 @@ class HomieRuntime:
             receipts = (entry.receipt_id for entry in entries)
             previous = self.undo_notes.target(caller.home_id, undo_key, receipts)
         digest = compute_payload_digest(plan.item_id, plan.ability_id, plan.value, previous)
-        now = self._clock.now(deadline_s=1.0)
-        decision = self.gate.decide(
-            GateRequest(
-                home_id=caller.home_id,
-                patch_parts=caller.parts,
-                item_id=plan.item_id,
-                ability_id=plan.ability_id,
-                payload_digest=digest,
-                now_s=now,
-                private=plan.ability.about == "person",
-                after_outside_text=False,
-            )
-        )
+        decision = self._decide(caller, plan, plan.ability, digest)
+        trail.decided(decision)
         run_input = RunInput(
             home_id=caller.home_id,
             item_id=plan.item_id,
@@ -237,7 +261,12 @@ class HomieRuntime:
             target_receipt_id=previous,
             patch_id=caller.patch_id,
         )
-        result = self._run_noted(caller, decision, plan.ability, run_input, undo_key)
+        ability = plan.ability
+        result = trail.ran(
+            run_input,
+            ability.id,
+            lambda: self._run_noted(caller, decision, ability, run_input, undo_key),
+        )
         if result.added:
             self.desk.changed_without_a_job(caller)
         raw = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
@@ -245,19 +274,28 @@ class HomieRuntime:
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Answer every request once, with a failure answer when stopping or anything breaks."""
-        handler = self._custom_handler or self._run_pipeline
-        return self._answered(
-            request.request_id, request.language, lambda: handler(caller, request)
-        )
+        trail = self._told.arrived(caller, request)
+        handler = self._custom_handler
 
-    def _answered(self, request_id: str, language: str, work: Callable[[], Answer]) -> Answer:
+        def work() -> Answer:
+            if handler is not None:
+                return handler(caller, request)
+            return self._run_pipeline(caller, request, trail)
+
+        return self._answered(trail, request.request_id, request.language, work)
+
+    def _answered(
+        self, trail: Trail, request_id: str, language: str, work: Callable[[], Answer]
+    ) -> Answer:
         if self.stopped:
-            return _error(request_id, language, "Server is stopping.")
+            trail.say("request.refused", reason="stopping")
+            return trail.answered(_error(request_id, language, "Server is stopping."))
         self.in_flight += 1
         try:
-            return _run_handler(work)
-        except HandlerCrashError:
-            return _error(request_id, language, "I couldn't do that.")
+            return trail.answered(_run_handler(work))
+        except HandlerCrashError as exc:
+            trail.crashed(exc.__cause__ or exc)
+            return trail.answered(_error(request_id, language, "I couldn't do that."))
         finally:
             self.in_flight -= 1
 
@@ -265,9 +303,14 @@ class HomieRuntime:
         """Refuse to start when the main key does not open the data already stored (APP-1)."""
         check_key_mark(self.records, self._store, self._homes)
 
+    def say_started(self) -> None:
+        """Log that the server starts serving."""
+        self._told.server("server.started")
+
     def stop(self) -> None:
         """Refuse new requests from now on."""
         self.stopped = True
+        self._told.server("server.stopping")
 
     def _waiting_cb(self, caller: object) -> list[Answer | Approval]:
         known = cast("VerifiedCaller", caller)
@@ -287,6 +330,8 @@ class HomieRuntime:
                 on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
                 waiting=self._waiting_cb,
                 on_sent=self.web_door.sent,
+                on_lost=self.web_door.lost,
+                on_failed=self.web_door.failed,
             )
         )
 
@@ -306,6 +351,10 @@ def run_cli(
     if not 1 <= args.codes <= MAX_CODES:
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
+    if args.log:
+        now_s = SystemClock().now(deadline_s=1.0)
+        sys.stdout.write(show_log(settings.data_dir / LOG_FOLDER, args.log, now_s))
+        return
     empty = not any(settings.data_dir.iterdir())
     homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     named = tuple(filter(None, (*homes, str(args.home or "").strip())))
@@ -327,4 +376,8 @@ def run_cli(
         code = runtime.front_door.issue_code(home_id, approver=True)
         sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")
     sys.stdout.flush()
-    (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)
+    app = runtime.web_app()
+    runtime.say_started()
+    (serve or web.run_app)(app, host=settings.host, port=settings.port)
+    with suppress(PortError):  # the log is stuck, and the server must still stop
+        runtime.log.flush(deadline_s=LAST_LINES_S)
