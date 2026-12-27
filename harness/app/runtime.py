@@ -138,6 +138,7 @@ class HomieRuntime:
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
             log=log_line,
+            patch_present=self.front_door.has,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
 
