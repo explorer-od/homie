@@ -10,15 +10,19 @@ from harness.runner.job_types import JobConfig
 ENGINE_KEYS = (
     "engine",
     "engine_model",
-    "google_project",
     "engine_profile",
     "engine_price_in",
     "engine_price_out",
     "engine_day_cost",
     "engine_total_cost",
 )
-# Each engine an adapter provides, with the settings only it needs.
-KINDS: Mapping[str, tuple[str, ...]] = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
+# Provider adapters register their required env names at the wiring boundary.
+KINDS: dict[str, tuple[str, ...]] = {}
+
+
+def register_kind(kind: str, required_env: tuple[str, ...]) -> None:
+    """Register one engine provider kind and the environment names it requires."""
+    KINDS[kind] = required_env
 
 
 @dataclass(frozen=True)
@@ -27,8 +31,17 @@ class EngineSettings:
 
     kind: str = "off"
     model: str = ""
-    project: str = ""
+    own: tuple[tuple[str, str], ...] = ()
     config: JobConfig = field(default_factory=JobConfig)
+
+    def setting(self, name: str, default: str = "") -> str:
+        """Return one provider-specific setting captured for this engine kind."""
+        return dict(self.own).get(name, default)
+
+    @property
+    def project(self) -> str:
+        """Convenience accessor for the Google project setting when present."""
+        return self.setting("HOMIE_GOOGLE_PROJECT")
 
 
 def _amount(env: Mapping[str, str], name: str, default: float) -> float:
@@ -62,8 +75,7 @@ def load_engine(
         raise ConfigError(f"HOMIE_ENGINE must be 'off' or one of: {', '.join(sorted(kinds))}")
     base = JobConfig()
     model = _needed(env, "HOMIE_ENGINE_MODEL")
-    own = {name: _needed(env, name) for name in kinds[kind]}
-    project = own.get("HOMIE_GOOGLE_PROJECT", "")
+    own = tuple((name, _needed(env, name)) for name in kinds[kind])
     config = replace(
         base,
         version=env.get("HOMIE_ENGINE_PROFILE", "").strip() or base.version,
@@ -73,4 +85,4 @@ def load_engine(
         day_cost=_amount(env, "HOMIE_ENGINE_DAY_COST", base.day_cost),
         total_cost=_amount(env, "HOMIE_ENGINE_TOTAL_COST", base.total_cost),
     )
-    return EngineSettings(kind, model, project, config)
+    return EngineSettings(kind, model, own, config)
