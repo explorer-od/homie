@@ -48,7 +48,8 @@ class Reach:
             env = self.added(os.environ if more.get("env") is None else more["env"])
             start(new, *args, **{**more, "env": env})
 
-        pytest.MonkeyPatch().setattr(subprocess.Popen, "__init__", watched)
+        self.patch = pytest.MonkeyPatch()
+        self.patch.setattr(subprocess.Popen, "__init__", watched)
 
     def added(self, env: Mapping[str, str]) -> dict[str, str]:
         """What a test gives a program that it starts, and what that program needs to be watched."""
@@ -101,12 +102,15 @@ class Reach:
 
 def main(words: list[str]) -> int:
     """Run these tests of a project, and send which lines they ran."""
-    root = Path(words[0]).resolve()
+    root, path = Path(words[0]).resolve(), [*sys.path]
     sys.path.insert(0, str(root))
     reach = Reach(root)
-    code = pytest.main(["-q", "-p", "no:cacheprovider", *words[1:]], plugins=[reach])
-    shutil.rmtree(reach.folder, ignore_errors=True)
-    return int(code)
+    try:
+        return int(pytest.main(["-q", "-p", "no:cacheprovider", *words[1:]], plugins=[reach]))
+    finally:
+        shutil.rmtree(reach.folder, ignore_errors=True)
+        sys.path[:] = path
+        reach.patch.undo()
 
 
 if __name__ == "__main__":

@@ -318,6 +318,7 @@ class Recorder:
         self.err, aside = sys.stderr, sys.stderr.write
         self.err.write = lambda text: (self.aside.append(text), aside(text))[1]
         self.on = True
+        self.watched = sys.gettrace(), threading.gettrace()
         threading.settrace_all_threads(self.called)
         sys.settrace(self.called)
 
@@ -331,11 +332,17 @@ class Recorder:
         }
         self.proved.append(seen)
 
+    def stop(self) -> None:
+        """Stop watching. Who watched before, such as a debugger, goes on."""
+        if self.on:
+            here, others = self.watched
+            threading.settrace_all_threads(others)
+            sys.settrace(here)
+        self.on = False
+
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """Stop watching, and send what was recorded."""
-        sys.settrace(None)
-        threading.settrace_all_threads(None)
-        self.on = False
+        self.stop()
         vars(self.out).pop("write", None)
         vars(self.err).pop("write", None)
         self.written()
@@ -369,25 +376,22 @@ class Lines(logging.Handler):
 def main(words: list[str]) -> int:
     """Play these tests of a project, and send what happens."""
     root = Path(words[0]).resolve()
-    sys.path.insert(0, str(root))
     recorder = Recorder(root)
-    logging.getLogger().addHandler(Lines(recorder))
+    lines, path, cache = Lines(recorder), [*sys.path], sys.pycache_prefix
+    sys.path.insert(0, str(root))
+    logging.getLogger().addHandler(lines)
     sys.addaudithook(recorder.left)
     # Its own place for compiled files: pytest only tells of checks in files compiled for that.
-    sys.pycache_prefix = tempfile.mkdtemp(prefix="tellback-")
-    own = [
-        "-q",
-        "--capture=sys",
-        "-p",
-        "no:cacheprovider",
-        "-o",
-        "enable_assertion_pass_hook=true",
-        "-o",
-        "verbosity_assertions=2",
-    ]
-    code = pytest.main([*own, *words[1:]], plugins=[recorder])
-    shutil.rmtree(sys.pycache_prefix, ignore_errors=True)
-    return int(code)
+    sys.pycache_prefix = compiled = tempfile.mkdtemp(prefix="tellback-")
+    own = ["-q", "--capture=sys", "-p", "no:cacheprovider"]
+    for more in ("enable_assertion_pass_hook=true", "verbosity_assertions=2"):
+        own += ["-o", more]
+    try:
+        return int(pytest.main([*own, *words[1:]], plugins=[recorder]))
+    finally:
+        shutil.rmtree(compiled, ignore_errors=True)
+        sys.path[:], sys.pycache_prefix = path, cache
+        logging.getLogger().removeHandler(lines)
 
 
 if __name__ == "__main__":
