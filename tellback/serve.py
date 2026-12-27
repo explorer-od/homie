@@ -16,6 +16,8 @@ from tellback.page import page
 
 ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
 LONGEST_SAID = 200
+QUIET = 15.0
+"""Seconds without news after which an open page hears that this program is still here."""
 
 
 type News = queue.Queue[tuple[str, Data]]
@@ -134,7 +136,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             while True:
                 try:
-                    kind, news = mine.get(timeout=15)
+                    kind, news = mine.get(timeout=QUIET)
                     self.wfile.write(
                         f"event: {kind}\ndata: {json.dumps(news, ensure_ascii=False)}\n\n".encode()
                     )
