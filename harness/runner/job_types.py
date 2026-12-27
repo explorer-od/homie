@@ -13,6 +13,11 @@ from harness.runner.job_record import Ended, Job, Step
 from harness.runner.runner import Runner
 
 
+def always(_home_id: str, _patch_id: str) -> bool:
+    """A job's patch, when nobody keeps a list of patches."""
+    return True
+
+
 def quiet(_line: str) -> None:
     """The developer log when nobody is reading it."""
 
@@ -28,6 +33,7 @@ class JobParts:
     engine: EnginePort
     clock: ClockPort
     log: Callable[[str], None] = quiet
+    patch_present: Callable[[str, str], bool] = always
 
 
 @dataclass(frozen=True)
@@ -66,6 +72,7 @@ class JobConfig:
     approval_ttl_s: float = 3600.0
     job_cost: float = 10.0
     day_cost: float = 50.0
+    total_cost: float = 1000.0
     job_seconds: float = 120.0
     day_seconds: float = 900.0
     price_in_per_million: float = 0.0

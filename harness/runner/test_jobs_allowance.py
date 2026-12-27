@@ -132,22 +132,27 @@ def test_run2_restart_between_reserve_and_job_save() -> None:
 
     restarted = world.restart()
     outcome = restarted.start(
-        JobRequest("home-a", "patch-home-a", ("mic",), "req-crash", "en", "x")
+        JobRequest("home-a", "patch-home-a", ("mic",), "req-crash", "en", "words")
     )
     assert outcome.status == "limit"
     assert world.saved().spent("home-a", 0) == (0.0, 0.0)
 
 
 class _ContendedSettleStore(FakeStore):
-    """Fails the first settle CAS once so add_spent exercises its retry loop."""
+    """Fails the first CAS once per key so reserve_total and add_spent exercise retries."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.clash_once = True
+        self.clashed: set[str] = set()
 
     def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
-        if request.namespace == "job_spent" and request.expected is not None and self.clash_once:
-            self.clash_once = False
+        tag = f"{home_id}:{request.key}:{request.expected is None}"
+        if (
+            request.namespace == "job_spent"
+            and tag not in self.clashed
+            and (request.key == "total" or request.expected is not None)
+        ):
+            self.clashed.add(tag)
             return False
         return super().put_kv_if(home_id, request, deadline_s=deadline_s)
 
@@ -163,4 +168,6 @@ def test_run2_settle_retries_on_concurrent_day_spend_update() -> None:
 
     assert world.ask("req-settle").status == "finished"
     assert world.saved().spent("home-a", 0) == (1.0, 0.0)
+    assert world.saved().total_cost() == 1.0
     assert not world.saved().reserve_day("home-a", 0, (10.0, 0.0), (5.0, 60.0))
+    assert not world.saved().reserve_total(10.0, 5.0)

@@ -4,12 +4,12 @@ import hashlib
 import secrets
 import threading
 from dataclasses import replace
-from typing import Literal
 
 from contracts.generated.homie_approval_1 import Approval
-from harness.gate.gate import ApprovalGrant, GateRequest, compute_payload_digest
+from harness.gate.gate import ApprovalGrant, compute_payload_digest
 from harness.ports.engine import Allowance, BurstResult, Goal, Offer, Outcome, PastStep
 from harness.ports.errors import EngineError, PortError
+from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
 from harness.runner.job_record import Job, JobStore, Step, Waiting
 from harness.runner.job_types import (
@@ -27,6 +27,7 @@ from harness.runner.runner import RunInput, RunResult
 DAY_S = 86400
 MAX_DETAIL = 1000
 MAX_VALUE = 1500
+MAX_ENTRY = 200  # one list line of homie.answer/1
 
 
 class Jobs:
@@ -45,6 +46,7 @@ class Jobs:
         self._locks: dict[str, threading.RLock] = {}
         self._job_locks: dict[tuple[str, str], threading.RLock] = {}
         self._budget = Budget(self._store, self._config)
+        self._running: set[tuple[str, str]] = set()
 
     def _lock(self, home_id: str) -> threading.RLock:
         """One lock for each home, so jobs that change the same home take turns."""
@@ -63,6 +65,11 @@ class Jobs:
         # A digest, so that a long id stays distinct and no caller text reaches the log.
         said = f"{request.patch_id}\0{request.request_id}"
         job_id = f"job-{hashlib.sha256(said.encode()).hexdigest()[:32]}"
+        with self._lock(home_id):
+            # A repeat of a request still being worked on is told so, and does not wait.
+            job = self._store.load(home_id, job_id)
+            if job is not None and (home_id, job_id) in self._running:
+                return self._outcome(job, "busy")
         with self._job_lock(home_id, job_id):
             return self._start(request, job_id)
 
@@ -80,14 +87,24 @@ class Jobs:
                     language=request.language,
                     text=request.text,
                     created_at=self._now(),
+                    said=_digest(request.text),
                     profile=self._config.version,
                 )
                 self._store.save(job)
+            elif job.said and job.said != _digest(request.text):
+                return self._outcome(job, "reused")
             elif job.status != "active":
                 if job.waiting is not None and job.waiting.expires_at <= self._now():
                     return self._expire(job, job.waiting)
                 return self._outcome(job, "waiting" if job.waiting else job.ended)
-        return self._work(job)
+            self._running.add((home_id, job_id))
+        return self._finish_burst(job)
+
+    def _finish_burst(self, job: Job) -> JobOutcome:
+        try:
+            return self._work(job)
+        finally:
+            self._running.discard((job.home_id, job.job_id))
 
     def _work(self, job: Job) -> JobOutcome:
         """One burst of the engine, then save what it cost and where the job stands."""
@@ -99,6 +116,7 @@ class Jobs:
             return self._end(job, "failed", "")
         if job.waiting is not None:
             job.status = "waiting"
+            self._note_changes(job)
             self._store.save(job)
             return self._outcome(job, "waiting")
         return self._end(job, "limit" if result.status == "limit" else "finished", result.text)
@@ -108,9 +126,10 @@ class Jobs:
         offers = tuple(
             Offer(ability_id, choice.ability.description or ability_id)
             for ability_id, choice in sorted(choices(self._registry, job).items())
+            if choice.ability.action != "collection.undo"
         )
         past = tuple(
-            PastStep(s.ability_id, s.value, Outcome(_told(s.status), s.detail)) for s in job.steps
+            PastStep(s.ability_id, s.value, Outcome(told(s.status), s.detail)) for s in job.steps
         )
         allowance = Allowance(
             hold.cost, self._config.price_in_per_million, self._config.price_out_per_million
@@ -152,14 +171,17 @@ class Jobs:
     def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
         outcome = self._outcome(job, status, text)
-        if any(step.changes and step.status in ("done", "uncertain") for step in job.steps):
-            self._store.set_last(job.home_id, job.patch_id, job.job_id)
+        self._note_changes(job)
         job.status, job.ended = "finished", status
         job.text = ""
         job.waiting = None
         job.steps = [replace(step, value="", detail="") for step in job.steps]
         self._store.save(job)
         return outcome
+
+    def _note_changes(self, job: Job) -> None:
+        if any(step.changes and step.status in ("done", "uncertain") for step in job.steps):
+            self._store.set_last(job.home_id, job.patch_id, job.job_id)
 
     def _outcome(self, job: Job, status: Ended, text: str = "") -> JobOutcome:
         return JobOutcome(
@@ -181,32 +203,18 @@ class Jobs:
                 (s for s in job.steps if s.ability_id == ability_id and s.value == value), None
             )
             if earlier is not None and earlier.status != "running":
-                return Outcome(_told(earlier.status), earlier.detail)
+                return Outcome(told(earlier.status), earlier.detail)
             choice = choices(self._registry, job).get(ability_id)
             if earlier is not None and choice is not None and choice.ability.action == "tool.call":
                 # It was sent before a restart and no reply was kept: never send it again.
                 earlier.status, earlier.detail = "uncertain", "not known whether it happened"
                 self._store.save(job)
                 return Outcome("uncertain", earlier.detail)
-            if choice is None or len(value) > MAX_VALUE:
+            if choice is None or choice.ability.action == "collection.undo":
                 return Outcome("refused", "not available")
+            if len(value) > MAX_VALUE:
+                return Outcome("refused", "too long")
             return self._decide(job, choice, value, approval_id="", earlier=earlier)
-
-    def _request(self, job: Job, choice: Choice, value: str, approval_id: str) -> GateRequest:
-        return GateRequest(
-            home_id=job.home_id,
-            patch_parts=job.patch_parts,
-            item_id=choice.item.id,
-            ability_id=choice.ability.id,
-            payload_digest=compute_payload_digest(choice.item.id, choice.ability.id, value),
-            now_s=self._now(),
-            private=choice.ability.about == "person",
-            after_outside_text=job.after_outside_text,
-            approval_id=approval_id,
-            receiver=choice.ability.receiver or "home",
-            # Homie can take back only its own list changes, whatever a tool claims.
-            homie_can_undo=choice.ability.action != "tool.call",
-        )
 
     def _decide(
         self,
@@ -217,7 +225,7 @@ class Jobs:
         approval_id: str,
         earlier: Step | None,
     ) -> Outcome:
-        request = self._request(job, choice, value, approval_id)
+        request = gate_request(job, choice, value, approval_id, self._now())
         decision = self._gate.decide(request)
         self._log(
             f"job={job.job_id} ability={choice.ability.id} verdict={decision.verdict} "
@@ -236,7 +244,12 @@ class Jobs:
             if outside
             else (choice.ability.action != "collection.list")
         )
-        if decision.verdict == "no":
+        unfit = choice.ability.action == "collection.add" and not (
+            value.strip() and len(value) <= MAX_ENTRY
+        )
+        if unfit:
+            step.status, step.detail = "refused", "not a list entry"
+        elif decision.verdict == "no":
             step.status, step.detail = "refused", decision.reason
         else:
             previous = self._store.last(job.home_id, job.patch_id)
@@ -260,7 +273,7 @@ class Jobs:
             if not any(s.changes and s.status in ("done", "uncertain") for s in job.steps):
                 self._store.set_last(job.home_id, job.patch_id, previous)
         self._store.save(job)
-        return Outcome(_told(step.status), step.detail)
+        return Outcome(told(step.status), step.detail)
 
     def _record(self, job: Job, step: Step, result: RunResult, *, outside: bool) -> None:
         step.status = result.status
@@ -273,15 +286,10 @@ class Jobs:
 
     def _ask(self, job: Job, choice: Choice, value: str) -> None:
         approval_id = f"ask-{secrets.token_hex(8)}"
-        job.waiting = Waiting(
+        job.waiting = waiting_for(
+            choice,
+            value,
             approval_id=approval_id,
-            item_id=choice.item.id,
-            ability_id=choice.ability.id,
-            value=value,
-            title=f"{choice.item.title}: {choice.ability.id}"[:200],
-            receiver=choice.ability.receiver,
-            # Homie can take back only its own list changes, whatever a tool claims.
-            undoable=choice.ability.action != "tool.call" and choice.ability.undo == "yes",
             item_digest=self._registry.digest(job.home_id, choice.item.id),
             expires_at=self._now() + self._config.approval_ttl_s,
         )
@@ -302,18 +310,7 @@ class Jobs:
                 if waiting.expires_at <= self._now():
                     self._expire(job, waiting)
                     continue
-                found.append(
-                    Approval(
-                        format="homie.approval/1",
-                        approval_id=approval_id,
-                        job_id=job.job_id,
-                        title=waiting.title,
-                        receiver=waiting.receiver,
-                        details=waiting.value or "(no details)",
-                        undoable=waiting.undoable,
-                        expires_at=int(waiting.expires_at),
-                    )
-                )
+                found.append(approval_for(job, waiting))
         return found
 
     def answer(self, home_id: str, approval_id: str, *, yes: bool) -> JobOutcome | None:
@@ -333,8 +330,9 @@ class Jobs:
                 # The answer counts once the job says so; the list is tidied after.
                 self._store.save(job)
                 self._store.drop(home_id, approval_id)
+                self._running.add((home_id, job_id))
                 self._carry_out(job, waiting, yes=yes)
-            return self._work(job)
+            return self._finish_burst(job)
 
     def _expire(self, job: Job, waiting: Waiting) -> JobOutcome:
         """Close a job nobody answered in time: no answer means no."""
@@ -347,12 +345,14 @@ class Jobs:
 
     def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool) -> None:
         """Run exactly what was shown, or record that it was not allowed."""
-        choice = choices(self._registry, job).get(waiting.ability_id)
+        present = self._parts.patch_present(job.home_id, job.patch_id)
+        choice = choices(self._registry, job).get(waiting.ability_id) if present else None
         expired = waiting.expires_at <= self._now()
         changed = self._registry.digest(job.home_id, waiting.item_id) != waiting.item_digest
         if not yes or expired or choice is None or changed:
             why = "expired" if expired else "the person said no"
             why = "it changed or was switched off" if choice is None or changed else why
+            why = why if present else "the patch was removed"
             job.steps.append(
                 Step(waiting.ability_id, waiting.item_id, waiting.value, "refused", why)
             )
@@ -375,6 +375,10 @@ class Jobs:
         """The last job from this patch that changed something, or ""."""
         return self._store.last(home_id, patch_id)
 
+    def forget_last(self, home_id: str, patch_id: str) -> None:
+        """A later change was made another way, so undo no longer means a job."""
+        self._store.set_last(home_id, patch_id, "")
+
     def undo(self, home_id: str, job_id: str) -> tuple[int, list[str]]:
         """Take back every change of a job that can be; name the abilities that can't."""
         with self._lock(home_id):
@@ -386,11 +390,5 @@ class Jobs:
         return result
 
 
-def _told(status: str) -> Literal["done", "refused", "failed", "uncertain"]:
-    """How a stored step is told to the engine; a step still running is not known."""
-    known: dict[str, Literal["done", "refused", "failed"]] = {
-        "done": "done",
-        "refused": "refused",
-        "failed": "failed",
-    }
-    return known.get(status, "uncertain")
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()

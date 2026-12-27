@@ -33,13 +33,15 @@ class Budget:
         with self._lock:
             while True:
                 cost, seconds = self._store.spent(job.home_id, day)
-                left_cost = min(limits.job_cost - job.cost, limits.day_cost - cost)
+                left_cost = min(
+                    limits.job_cost - job.cost,
+                    limits.day_cost - cost,
+                    limits.total_cost - self._store.total_cost(),
+                )
                 left_seconds = min(limits.job_seconds - job.seconds, limits.day_seconds - seconds)
                 if left_cost <= 0 or left_seconds <= 0:
                     return None
                 hold = Hold(day, left_cost, min(left_seconds, limits.burst_deadline_s))
-                # Save job.cost before reserving the day share so a crash never drops the job
-                # cap or charges the day twice for an unstarted burst.
                 job.cost += hold.cost
                 self._store.save(job)
                 if self._store.reserve_day(
@@ -48,7 +50,9 @@ class Budget:
                     (hold.cost, hold.seconds),
                     (limits.day_cost, limits.day_seconds),
                 ):
-                    return hold
+                    if self._store.reserve_total(hold.cost, limits.total_cost):
+                        return hold
+                    self._store.add_day_spent(job.home_id, day, -hold.cost, -hold.seconds)
                 job.cost -= hold.cost
                 self._store.save(job)
 

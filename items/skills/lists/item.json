@@ -9,6 +9,11 @@
   "abilities": [
     {
       "id": "homie.lists.add",
+      "description": "Add one thing to the home's shopping list. The value is the thing.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "yes",
       "action": "collection.add",
       "collection": "shopping",
       "dedupe": true,
@@ -38,6 +43,11 @@
     },
     {
       "id": "homie.lists.read",
+      "description": "Read the home's shopping list.",
+      "about": "home",
+      "effect": "looks",
+      "leaves": "no",
+      "undo": "no",
       "action": "collection.list",
       "collection": "shopping",
       "phrases": [
@@ -63,6 +73,11 @@
     },
     {
       "id": "homie.lists.undo",
+      "description": "Take back the last thing added.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "no",
       "action": "collection.undo",
       "collection": "shopping",
       "phrases": [

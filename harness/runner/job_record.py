@@ -7,9 +7,10 @@ from typing import Any, Literal
 from harness.records.service import RecordsService
 
 JobStatus = Literal["active", "waiting", "finished"]
-Ended = Literal["finished", "waiting", "limit", "failed"]
+Ended = Literal["finished", "waiting", "limit", "failed", "busy", "reused"]
 StepStatus = Literal["running", "done", "refused", "failed", "uncertain"]
 JOBS, APPROVALS, PENDING, LAST, SPENT = "jobs", "approvals", "job_pending", "job_last", "job_spent"
+ALL_HOMES, TOTAL = "_system", "total"
 
 
 @dataclass
@@ -56,6 +57,8 @@ class Job:
     profile: str
     status: JobStatus = "active"
     ended: Ended = "finished"
+    # A digest of the words asked, kept after the words are dropped.
+    said: str = ""
     steps: list[Step] = field(default_factory=list[Step])
     waiting: Waiting | None = None
     after_outside_text: bool = False
@@ -154,8 +157,17 @@ class JobStore:
         updated = json.dumps([old_cost + cost, old_seconds + seconds])
         return self._records.put_kv_if(home_id, SPENT, str(day), raw, updated)
 
-    def add_spent(self, home_id: str, day: int, cost: float, seconds: float) -> None:
-        """Atomically add to what this home used on one day."""
+    def reserve_total(self, cost: float, total_cost: float) -> bool:
+        """Atomically reserve aggregate total_cost via CAS, returning False on conflict/limit."""
+        raw = self._records.get_kv(ALL_HOMES, SPENT, TOTAL)
+        old_total = 0.0 if raw is None else float(json.loads(raw))
+        if old_total + cost > total_cost:
+            return False
+        updated = json.dumps(old_total + cost)
+        return self._records.put_kv_if(ALL_HOMES, SPENT, TOTAL, raw, updated)
+
+    def add_day_spent(self, home_id: str, day: int, cost: float, seconds: float) -> None:
+        """Atomically adjust what this home used on one day."""
         while True:
             raw = self._records.get_kv(home_id, SPENT, str(day))
             old_cost, old_seconds = (
@@ -164,3 +176,17 @@ class JobStore:
             total = json.dumps([old_cost + cost, old_seconds + seconds])
             if self._records.put_kv_if(home_id, SPENT, str(day), raw, total):
                 return
+
+    def add_spent(self, home_id: str, day: int, cost: float, seconds: float) -> None:
+        """Atomically add to what this home used on one day and the all-homes total."""
+        self.add_day_spent(home_id, day, cost, seconds)
+        while True:
+            raw = self._records.get_kv(ALL_HOMES, SPENT, TOTAL)
+            old_total = 0.0 if raw is None else float(json.loads(raw))
+            if self._records.put_kv_if(ALL_HOMES, SPENT, TOTAL, raw, json.dumps(old_total + cost)):
+                return
+
+    def total_cost(self) -> float:
+        """What every home together has cost so far."""
+        raw = self._records.get_kv(ALL_HOMES, SPENT, TOTAL)
+        return 0.0 if raw is None else float(json.loads(raw))
