@@ -293,7 +293,12 @@ def test_run1_a_tool_call_fails_when_no_tools_are_connected() -> None:
     world = World(shop=shop_item(leaves="no", receiver=""))
     runner = Runner(world.records, world.registry, world.clock)
     parts = JobParts(
-        world.records, world.registry, Gate(world.registry), runner, world.engine, world.clock
+        world.records,
+        world.registry,
+        Gate(world.registry, reviewed_tools=world.reviewed_tools),
+        runner,
+        world.engine,
+        world.clock,
     )
     world.jobs = Jobs(parts)
     world.engine.script = [[(FIND, "soap")], "No."]

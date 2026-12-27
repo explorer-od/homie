@@ -4,6 +4,7 @@
 #   tests/standins/local.sh check [...]     run ./check [...] in Docker, without internet
 #   tests/standins/local.sh trial PROJECT   try the engine with your Google project and sign-in.
 #                                           What you type goes to Google. Invented words only.
+#   tests/standins/local.sh trial-restart   restart the running trial container for recovery checks
 # The key stays in ~/.homie, or in LOCAL_FOLDER if you set it. The data stays in the Docker
 # volume homie_data. A second home needs both LOCAL_FOLDER and COMPOSE_PROJECT_NAME.
 set -eu
@@ -22,6 +23,13 @@ if [ "${1:-}" = check ]; then
   export LOCAL_GIT LOCAL_BRANCH LOCAL_REV
   docker compose build -q checks
   exec docker compose run --rm -T checks "$@"
+fi
+if [ "${1:-}" = trial-restart ]; then
+  mkdir -p "$LOCAL_FOLDER"
+  LOCAL_FOLDER=$(cd "$LOCAL_FOLDER" && pwd)
+  COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-homie}-trial"
+  export LOCAL_FOLDER COMPOSE_PROJECT_NAME
+  exec docker compose --profile trial restart trial
 fi
 TRIAL_PROJECT=
 if [ "${1:-}" = trial ]; then
@@ -45,7 +53,7 @@ if [ "${1:-}" = trial ]; then
   COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-homie}-trial"
   export COMPOSE_PROJECT_NAME TRIAL_PROJECT TRIAL_SIGN_IN TRIAL_MODEL TRIAL_PRICE_IN TRIAL_PRICE_OUT
 elif [ $# -gt 0 ]; then
-  echo "unknown word $1: use nothing, check, or trial PROJECT" >&2
+  echo "unknown word $1: use nothing, check, trial PROJECT, or trial-restart" >&2
   exit 2
 fi
 
