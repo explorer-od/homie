@@ -80,3 +80,33 @@ def test_pat2_the_typed_patch_shows_what_was_held() -> None:
     asyncio.run(run())
     assert "Rs 120" in out.getvalue()
     assert "second" in out.getvalue()
+
+
+class Old:
+    """Hands over an answer from before the restart ahead of the reply."""
+
+    async def socket(self, request: web.Request) -> web.WebSocketResponse:
+        """Send the held answer at the hello, and each reply under its own number."""
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        async for message in ws:
+            data: dict[str, Any] = json.loads(str(message.data))
+            if data.get("format") == "homie.hello/1":
+                await ws.send_json(_answer("before-the-restart", "old"))
+            else:
+                await ws.send_json(_answer(data["request_id"], "new"))
+        return ws
+
+
+def test_pat2_an_answer_from_before_a_restart_is_not_taken_for_the_reply() -> None:
+    async def run() -> tuple[str, list[str]]:
+        app = web.Application()
+        app.router.add_get("/ws", Old().socket)
+        async with TestServer(app) as running, aiohttp.ClientSession() as session:
+            patch = StandInPatch("kitchen")
+            patch.hold_talk()
+            url = str(running.make_url("/"))
+            reply = await patch.send_over_ws(url, "now", "list", session=session)
+        return reply.shown, [a.shown for a in patch.later]
+
+    assert asyncio.run(run()) == ("new", ["old"])
