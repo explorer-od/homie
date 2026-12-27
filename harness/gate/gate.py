@@ -60,6 +60,8 @@ class GateRequest:
     after_outside_text: bool | None = None
     approval_id: str = ""
     receiver: str = "home"
+    # False when Homie has no way of its own to take the change back, whatever the item says.
+    homie_can_undo: bool = True
 
 
 @dataclass(frozen=True)
@@ -174,6 +176,11 @@ class Gate:
             request.after_outside_text
             or _sends_or_unknown(ability)
             or self._registry.requires_ask(request.home_id, request.item_id)
+            or (
+                ability.action == "tool.call"
+                and ability.effect == "changes"
+                and not request.homie_can_undo
+            )
         ) and not self._consume_approval(request, item_digest(item)):
             verdict, reason = "ask", "needs_approval"
         return verdict, reason

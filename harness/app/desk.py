@@ -43,6 +43,12 @@ class Desk:
         with self._held_lock:
             return self._held.pop((caller.home_id, caller.patch_id), [])
 
+    def forget_home(self, home_id: str) -> None:
+        """Drop what is held for that home's patches."""
+        with self._held_lock:
+            for key in [key for key in self._held if key[0] == home_id]:
+                del self._held[key]
+
     def start(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Give a request no phrase knows to the engine."""
         outcome = self.jobs.start(

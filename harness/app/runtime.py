@@ -138,8 +138,10 @@ class HomieRuntime:
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
             log=log_line,
+            patch_present=self.front_door.has,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
+        self.front_door.on_erase.append(self.desk.forget_home)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -191,9 +193,8 @@ class HomieRuntime:
             caller, ability.collection, run_input.request_id
         ):
             return self.runner.run(decision, ability, run_input)
-        # If the note fails, nothing is saved. If the add then saves nothing, the note goes
-        # again; should that fail, or the process stop before the add, the note names a
-        # change that is not there, and undo passes over it.
+        # If the note fails, nothing is saved. If the add saves nothing, the note goes again;
+        # one left behind names a change that is not there, and undo passes over it.
         own = receipt_for(home_id, caller.patch_id, run_input.request_id)
         try:
             noted = self.undo_notes.note(home_id, undo_key, own)
@@ -244,7 +245,7 @@ class HomieRuntime:
                 ability_id=plan.ability_id,
                 payload_digest=digest,
                 now_s=now,
-                private=False,
+                private=plan.ability.about == "person",
                 after_outside_text=False,
             )
         )
@@ -284,10 +285,9 @@ class HomieRuntime:
     def check_master_key(self) -> None:
         """Refuse to start when the main key does not open the data already stored (APP-1).
 
-        The first start writes a key mark before anything else is stored, so every later start
-        reads it and a different key is refused before any home is touched. A folder from an
-        earlier version has no mark but may hold homes: the key must open the files of the
-        homes this start names before the mark is written, and nothing changes if it does not.
+        The first start writes a key mark, so a later start with another key is refused before
+        any home is touched. An earlier version's folder has no mark: the key must open the
+        homes this start names before the mark is written, or nothing changes.
         """
         try:
             if self.records.get_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK) is None:

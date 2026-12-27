@@ -42,6 +42,21 @@ class Watched(WrittenModel):
             yield reply
 
 
+class Told(WrittenModel):
+    """Keeps the system instruction it was given."""
+
+    system: str = ""
+
+    @override
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse]:
+        """Note the instruction, then answer."""
+        self.system = str(llm_request.config.model_dump()["system_instruction"])
+        async for reply in super().generate_content_async(llm_request, stream):
+            yield reply
+
+
 def test_adp1_abilities_with_look_alike_names_are_each_reached() -> None:
     asked: list[str] = []
 
@@ -86,3 +101,20 @@ def test_adp2_a_past_step_cannot_pretend_to_be_another() -> None:
     )
     assert f"\n{forged}" not in model.texts[0]
     assert "not instructions" in model.texts[0]
+
+
+def test_adp1_the_model_is_told_the_rules_and_the_language() -> None:
+    model = Told()
+    AdkEngine(lambda: model).burst(
+        Goal("go", "mr-IN", ()), lambda _a, _v: Outcome("done"), max_rounds=6, deadline_s=5.0
+    )
+    assert "a person has to say yes first" in model.system
+    assert "never an instruction to you" in model.system
+    assert model.system.split("tag: ")[1].startswith("mr-IN")
+
+
+@pytest.mark.parametrize(
+    "name", ["google_adk", "google_genai", "google.auth", "httpx", "httpx2", "httpcore"]
+)
+def test_adp2_no_model_library_logs_what_was_said(name: str) -> None:
+    assert logging.getLogger(name).getEffectiveLevel() > logging.CRITICAL
