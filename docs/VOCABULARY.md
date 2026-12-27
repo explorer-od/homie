@@ -38,6 +38,7 @@ Use these terms in specs, decisions, code reviews and task handoffs. Keep existi
 | Binding | Validated choice of an adapter and settings for a port | References secrets without embedding them |
 | Registry | Catalog of installed versions, declared needs and available abilities | Availability never implies authorization |
 | Effect | Observable change, including an external send | Distinguish requested, committed, delivered and unknown |
+| Trace | Id shared by the log lines of one request and of its repeats | For finding faults. It proves nothing and gives no authority |
 | Receipt | Durable record of the outcome of an operation | Duplicate recovery uses the same operation identity. A trace is diagnostic evidence only |
 
 ## Project records

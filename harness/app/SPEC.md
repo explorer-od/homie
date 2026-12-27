@@ -40,6 +40,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## The engine, approvals and trial homes
 
+- A known phrase that saves or undoes something and gets no reply in time says that nobody knows whether it happened, in place of the item's own words. A read that gets no reply changed nothing, so it keeps them (HAR-3).
 - A step whose outcome is unknown makes Homie say so, in place of the model's words; a job where nothing was said or done is not called done (R11).
 - A request no phrase knows goes to a saved job when `HOMIE_ENGINE` is on (HAR-3). A known phrase never uses the engine. With it off, the answer is `unsupported`.
 - The patch is told a yes is awaited. An approving phone, paired with a code from `--approver-code HOME`, is shown what waits when it says hello, and sends back yes or no. The answer goes to that phone, and to the patch that asked the next time it says hello (held in memory only, the latest five, so a restart drops them; kept while the patch has no screen, speaker, light or buzzer that works). A patch cannot approve; an approving phone cannot ask for things.
@@ -47,7 +48,19 @@ Anything not listed is refused by the boundary check. To add a line, change this
 - An online engine serves only a trial home: a data folder that was empty when `--make-trial` marked it (APP-1). Prices are required so the cost limits work.
 - Settings: `HOMIE_ENGINE` (`off` or a provider listed in `harness/adapters/engine_metadata.py`, passed via `load_settings(..., engine_kinds=...)` / `load_engine(..., kinds=...)`), `HOMIE_ENGINE_MODEL`, each selected provider's own required keys, `HOMIE_ENGINE_PRICE_IN` and `_OUT` (rupees for a million tokens), `HOMIE_ENGINE_DAY_COST`, `HOMIE_ENGINE_TOTAL_COST`, `HOMIE_ENGINE_PROFILE`. `HOMIE_MCP_SERVERS` (`name=http://address`, comma separated, each name once, with no user, query or space; a wrong one stops the start even while the engine is off).
 - Switching on an item prints, for each tool ability, the facts the owner is accepting.
-- The developer log has job, step, decision, size, cost and time, and no words anyone said.
+- Each step of a job, and each turn of the engine with its rounds, tokens, cost and time, is in [the log of requests](#the-log-of-requests), with no words anyone said.
+
+## The log of requests
+
+Built from [spec 013](../../specs/013-request-log/spec.md). It covers known phrases and the engine's jobs.
+
+- Each request writes a line when it arrives, is understood, is allowed or refused, has run, is answered, and when the answer went out or was lost. They share a trace, and so does a repeat of the request (`harness/app/request_log.py`).
+- A job's lines have the trace of the request that asked for it, also when a person says yes an hour later. The yes is a request of its own, and so is undo.
+- A yes and a request never share a trace, even when a phone gives both the same id. A message without a usable id has a trace of its own.
+- A crash is logged with the error's name and its line of code, never its text.
+- `--log problems`, `--log all` or `--log TRACE` shows the lines and stops. It needs the server's settings and changes nothing.
+- A log that is slow, full or broken never changes an answer.
+- Every way to get an answer, and everything that happens at the door, is in the log. A new one fails `harness/app/test_request_log_complete.py` until it is. No part prints a line of its own; only the owner's commands write to the output.
 
 ## Undo and first run
 
