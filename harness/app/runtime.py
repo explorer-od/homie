@@ -31,7 +31,7 @@ from harness.app.request_log import RequestLog, Trail
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
 from harness.app.web_door import WebDoor
-from harness.app.wiring import EngineLinks, build_links, log_line
+from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
@@ -128,7 +128,7 @@ class HomieRuntime:
             runner=self.runner,
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
-            log=log_line,
+            log=self._told.job,
             patch_present=self.front_door.has,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))

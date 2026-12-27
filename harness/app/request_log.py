@@ -14,6 +14,7 @@ from harness.planner.planner import PlanOutcome
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
 from harness.ports.log import LogLine, LogPort, Value
+from harness.runner.job_types import JobFact
 from harness.runner.runner import RunInput, RunResult, receipt_for
 
 HAND_OVER_S = 0.01  # the longest one line may hold up a request
@@ -31,10 +32,9 @@ def _place(error: BaseException) -> str:
     return f"{name.relative_to(CODE) if own else name.name}:{found.lineno}"
 
 
-def _saved(result: RunResult) -> str:
-    if result.status == "uncertain":
-        return "unknown"
-    return "yes" if result.added or result.reason == "removed" else "no"
+def _trace(receipt: str) -> str:
+    """The start of a request's receipt, so it holds nothing the patch sent."""
+    return "tr-" + receipt.removeprefix("rc-")[:12]
 
 
 class Trail:
@@ -87,8 +87,8 @@ class Trail:
             status=result.status,
             reason=result.reason,
             error=result.error,
-            saved=_saved(result),
-            repeat=(result.receipt_id == own and not result.added) or "",
+            saved=result.saved,
+            repeat=result.repeats(own) or "",
             ms=self._since(start_s),
         )
         return result
@@ -112,12 +112,13 @@ class RequestLog:
         self._slowed_until_s = 0.0
 
     def trail(self, caller: VerifiedCaller, request_id: str) -> Trail:
-        """The trail of this patch's request; a repeat of the request gets the same trace.
-
-        The trace is the start of the request's receipt, so it holds nothing the patch sent.
-        """
+        """The trail of this patch's request; a repeat of the request gets the same trace."""
         receipt = receipt_for(caller.home_id, caller.patch_id, request_id)
-        return Trail(self._log, self._clock, "tr-" + receipt.removeprefix("rc-")[:12])
+        return Trail(self._log, self._clock, _trace(receipt))
+
+    def job(self, fact: JobFact) -> None:
+        """Log one step of a job of the engine, under the trace of its request."""
+        Trail(self._log, self._clock, _trace(fact.receipt)).say(fact.event, **fact.fields)
 
     def arrived(self, caller: VerifiedCaller, request: Request) -> Trail:
         """Start the trail of a request, logging how long it is and never what it says."""

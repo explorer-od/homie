@@ -24,6 +24,8 @@ A resent request reports how it ended. A burst's share is saved on the job too. 
 
 A run that fails on a port names the port's error, so that the log can say what broke.
 
+A job tells the log each step it takes or does not take, and how each turn of the engine ended (`harness/runner/job_log.py`). A fact names its request by the receipt, never by the id the patch sent. An ability the home doesn't have is told without its name, since the engine may have made it out of what was said.
+
 ## Saved jobs
 
 - A change sent before a restart is marked uncertain before anything else is asked or sent.
