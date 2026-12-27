@@ -5,8 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from harness.app.desk import EngineLinks
 from harness.app.engine_settings import load_engine
 from harness.app.owner import switch_on
+from harness.app.settings import load_settings
 from harness.app.test_engine_support import HOME, SHOP, Trial
 
 OTHER = "home-other"
@@ -92,3 +94,48 @@ def test_app1_provider_settings_in_fresh_process() -> None:
         [sys.executable, "-c", script], capture_output=True, text=True, check=False
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_app1_empty_links_have_no_reviewed_tools() -> None:
+    """Default EngineLinks carry no pre-approved tool classifications."""
+    assert dict(EngineLinks().reviewed_tools) == {}
+
+
+def test_app1_second_provider_through_settings(tmp_path: Path) -> None:
+    """load_settings accepts an injected provider's keys from env and TOML config file."""
+    kinds = {"local": ("HOMIE_LOCAL_KEY",)}
+    master_key = "x" * 16
+    env = {
+        "HOMIE_DATA_DIR": str(tmp_path / "env-data"),
+        "HOMIE_MASTER_KEY": master_key,
+        "HOMIE_ENGINE": "local",
+        "HOMIE_ENGINE_MODEL": "local-7b",
+        "HOMIE_LOCAL_KEY": "k1",
+        "HOMIE_ENGINE_PRICE_IN": "1",
+        "HOMIE_ENGINE_PRICE_OUT": "2",
+    }
+    from_env = load_settings(env, engine_kinds=kinds)
+    assert from_env.engine.kind == "local"
+    assert from_env.engine.setting("HOMIE_LOCAL_KEY") == "k1"
+    assert not hasattr(from_env.engine, "project")
+
+    cfg = tmp_path / "homie.toml"
+    cfg.write_text(
+        'engine = "local"\n'
+        'engine_model = "local-7b"\n'
+        'local_key = "k2"\n'
+        "engine_price_in = 1\n"
+        "engine_price_out = 2\n",
+        encoding="utf-8",
+    )
+    from_file = load_settings(
+        {
+            "HOMIE_CONFIG_FILE": str(cfg),
+            "HOMIE_DATA_DIR": str(tmp_path / "file-data"),
+            "HOMIE_MASTER_KEY": master_key,
+        },
+        engine_kinds=kinds,
+    )
+    assert from_file.engine.kind == "local"
+    assert from_file.engine.setting("HOMIE_LOCAL_KEY") == "k2"
+    assert not hasattr(from_file.engine, "project")
