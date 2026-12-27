@@ -1,0 +1,4 @@
+build/
+build.new/
+build.kept/
+check/node_modules

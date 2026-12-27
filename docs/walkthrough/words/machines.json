@@ -1,0 +1,1960 @@
+{
+ "about": "The machines and departments of the walkthrough. Written by hand. A place in the code is found by the words in \"find\".",
+ "departments": [
+  {
+   "id": "household",
+   "name": "Homes and patches",
+   "icon": "home",
+   "job": "The patches, the phone and the hardware. They listen and show, and never decide.",
+   "folders": [
+    "patch",
+    "app",
+    "hardware"
+   ]
+  },
+  {
+   "id": "front",
+   "name": "Front door",
+   "icon": "key",
+   "job": "Takes connections, checks the key and the form of every message.",
+   "folders": [
+    "harness/front_door",
+    "contracts",
+    "harness/adapters/web"
+   ]
+  },
+  {
+   "id": "understanding",
+   "name": "Understanding",
+   "icon": "scan",
+   "job": "Works out what the words mean.",
+   "folders": [
+    "harness/planner"
+   ]
+  },
+  {
+   "id": "library",
+   "name": "Skill library",
+   "icon": "shelf",
+   "job": "Keeps the skills of every home, sealed.",
+   "folders": [
+    "harness/registry",
+    "items"
+   ]
+  },
+  {
+   "id": "permissions",
+   "name": "Permissions",
+   "icon": "stamp",
+   "job": "Says yes, no or ask first. Nobody goes round it.",
+   "folders": [
+    "harness/gate"
+   ]
+  },
+  {
+   "id": "administration",
+   "name": "Control room",
+   "icon": "control",
+   "job": "Starts homie, and hands the work from machine to machine.",
+   "folders": [
+    "harness/app",
+    "harness/clock"
+   ]
+  },
+  {
+   "id": "operations",
+   "name": "Operations",
+   "icon": "arm",
+   "job": "Does what was approved, once, and keeps longer jobs going.",
+   "folders": [
+    "harness/runner"
+   ]
+  },
+  {
+   "id": "records",
+   "name": "Records",
+   "icon": "vault",
+   "job": "Keeps every home's things in a locked file of its own.",
+   "folders": [
+    "harness/records",
+    "harness/ports",
+    "harness/adapters/sqlcipher"
+   ]
+  },
+  {
+   "id": "outside",
+   "name": "Outside connections",
+   "icon": "plug",
+   "job": "Speaks to the AI model and to outside tool servers.",
+   "folders": [
+    "harness/ports",
+    "harness/adapters/adk",
+    "harness/adapters/mcp_client"
+   ]
+  },
+  {
+   "id": "announcements",
+   "name": "Delivery",
+   "icon": "fit",
+   "job": "Fits every answer to the patch that will give it.",
+   "folders": [
+    "harness/delivery"
+   ]
+  },
+  {
+   "id": "inspectors",
+   "name": "Inspection",
+   "icon": "code",
+   "job": "Checks every change to homie's code before it goes in.",
+   "folders": [
+    "tools"
+   ]
+  },
+  {
+   "id": "papers",
+   "name": "Papers",
+   "icon": "file",
+   "job": "Specs, decisions and licences. They belong to no department.",
+   "folders": [
+    "docs",
+    "specs"
+   ]
+  }
+ ],
+ "machines": [
+  {
+   "id": "receptionist",
+   "name": "Connection",
+   "icon": "link",
+   "kind": "port",
+   "dept": "front",
+   "cls": "http_server.py",
+   "planned": false,
+   "job": "Takes every connection and message from the network, and sends every answer back.",
+   "state": "None of its own. Each open connection lives in a running function and ends with it.",
+   "decides": [
+    "whether a message can be read at all",
+    "which web status a refusal gets"
+   ],
+   "asks": [
+    [
+     "doorkeeper",
+     "whether the key is known, through the line control"
+    ],
+    [
+     "checker",
+     "whether the message has the right shape"
+    ],
+    [
+     "dispatcher",
+     "for the one answer"
+    ]
+   ],
+   "depends": [
+    [
+     "The line control",
+     "Nothing starts: the web part is made by it."
+    ],
+    [
+     "The store, through others",
+     "Pairing answers 503. A message gets “Message could not be understood.”, though the message was fine."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "A message may be 16,384 bytes long.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/web/http_server.py",
+     "find": "MAX_PAYLOAD_BYTES = 16384"
+    }
+   ],
+   "errors": [
+    [
+     "HttpAuthError",
+     "raised by the line control's callbacks; the connection turns it into 401, 429 or 503, or closes the socket"
+    ],
+    [
+     "a message that can't be read",
+     "caught here: the patch gets “Message could not be understood.”"
+    ]
+   ],
+   "gaps": [
+    "no-tls",
+    "disk-full-words"
+   ],
+   "inside": [
+    "m:harness/adapters/web/http_server.py"
+   ],
+   "classes": [],
+   "files": [
+    "harness/adapters/web/http_server.py"
+   ]
+  },
+  {
+   "id": "dispatcher",
+   "name": "Line control",
+   "icon": "control",
+   "kind": "station",
+   "dept": "administration",
+   "cls": "HomieRuntime",
+   "planned": false,
+   "job": "Knows everybody and does nothing alone: hands each request from one person to the next, in a fixed order, and makes sure that exactly one answer comes out.",
+   "state": "How many requests are under way, and whether homie is stopping. Both are gone after a restart, and that's fine.",
+   "decides": [
+    "the order in which people are called",
+    "that every request gets exactly one answer"
+   ],
+   "asks": [
+    [
+     "doorkeeper",
+     "who is calling"
+    ],
+    [
+     "interpreter",
+     "what the words mean"
+    ],
+    [
+     "officer",
+     "whether it's allowed"
+    ],
+    [
+     "operator",
+     "to do it"
+    ],
+    [
+     "desk",
+     "when the job is longer"
+    ],
+    [
+     "wordsmith",
+     "for the sentence"
+    ],
+    [
+     "announcer",
+     "to fit it to the patch"
+    ]
+   ],
+   "depends": [
+    [
+     "Everybody",
+     "If one of them breaks, the patch hears “I couldn't do that.”"
+    ],
+    [
+     "The settings",
+     "A wrong setting stops the start, and its name is printed."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "It hands out at most 20 pairing codes in one start.",
+     "kind": "fixed in the code",
+     "file": "harness/app/runtime.py",
+     "find": "MAX_CODES = 20"
+    },
+    {
+     "says": "It takes at most 2 seconds to prove the main key.",
+     "kind": "fixed in the code",
+     "file": "harness/app/runtime.py",
+     "find": "KEY_CHECK_S = 2.0"
+    }
+   ],
+   "errors": [
+    [
+     "HandlerCrashError",
+     "wraps whatever breaks on the way; caught here, and the patch hears “I couldn't do that.”"
+    ],
+    [
+     "ConfigError",
+     "stops the start; the owner reads it on the command line"
+    ]
+   ],
+   "gaps": [
+    "phrase-ask",
+    "bad-pattern",
+    "refused-as-failed"
+   ],
+   "inside": [
+    "c:harness/app/runtime.py#HomieRuntime",
+    "m:harness/app/runtime.py",
+    "m:harness/app/wiring.py",
+    "m:harness/ports/clock.py",
+    "m:harness/adapters/clock/system_clock.py",
+    "m:harness/app/__main__.py"
+   ],
+   "classes": [
+    "HomieRuntime"
+   ],
+   "files": [
+    "harness/app/runtime.py"
+   ]
+  },
+  {
+   "id": "doorkeeper",
+   "name": "Key check",
+   "icon": "key",
+   "kind": "station",
+   "dept": "front",
+   "cls": "FrontDoor",
+   "planned": false,
+   "job": "Knows who is calling from the key alone, and gives new patches a key in exchange for a one-time code.",
+   "state": "Codes not yet used, and failed tries for each address: in memory, gone after a restart. Keys, as digests, and patches: in the store, they stay.",
+   "decides": [
+    "who is calling",
+    "whether a pairing code is good",
+    "when an address has to wait"
+   ],
+   "asks": [
+    [
+     "keeper",
+     "for the list of keys and the patch's card"
+    ]
+   ],
+   "depends": [
+    [
+     "The records",
+     "If the store can't be read, nobody gets in: 503."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "A pairing code lives 300 seconds.",
+     "kind": "fixed in the code",
+     "file": "harness/front_door/door.py",
+     "find": "code_ttl_s: float = 300.0"
+    },
+    {
+     "says": "Three wrong tries, then a wait.",
+     "kind": "fixed in the code",
+     "file": "harness/front_door/door.py",
+     "find": "max_failures: int = 3"
+    },
+    {
+     "says": "The wait is 60 seconds.",
+     "kind": "fixed in the code",
+     "file": "harness/front_door/door.py",
+     "find": "lockout_s: float = 60.0"
+    },
+    {
+     "says": "It keeps count for at most 1,024 addresses.",
+     "kind": "fixed in the code",
+     "file": "harness/front_door/door.py",
+     "find": "max_tracked_sources: int = 1024"
+    }
+   ],
+   "errors": [
+    [
+     "UnauthorizedError",
+     "a wrong key or code; the line control makes it 401"
+    ],
+    [
+     "RateLimitedError",
+     "three wrong tries; becomes 429 for a minute"
+    ],
+    [
+     "FrontDoorUnavailableError",
+     "the store can't be read; becomes 503"
+    ]
+   ],
+   "gaps": [
+    "members",
+    "code-restart",
+    "same-name",
+    "remove-command"
+   ],
+   "inside": [
+    "c:harness/front_door/door.py#FrontDoor",
+    "m:harness/front_door/door.py"
+   ],
+   "classes": [
+    "FrontDoor"
+   ],
+   "files": [
+    "harness/front_door/door.py"
+   ]
+  },
+  {
+   "id": "checker",
+   "name": "Format check",
+   "icon": "gauge",
+   "kind": "station",
+   "dept": "front",
+   "cls": "Request, Hello, Pair, Approval, Item, Answer",
+   "planned": false,
+   "job": "Holds the gauges. Text goes in, and only a message whose every field fits its rule comes out as an object.",
+   "state": "None. The rules are fixed in the code, made from the schema files.",
+   "decides": [
+    "whether a field fits its rule"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "The schema files",
+     "The Python types are made from them. A check refuses the change if the two differ."
+    ],
+    [
+     "pydantic",
+     "The library that does the measuring."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "A sentence may have 500 letters.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.request.1.schema.json",
+     "find": "\"maxLength\": 500"
+    },
+    {
+     "says": "A spoken answer may have 300 letters.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.answer.1.schema.json",
+     "find": "\"maxLength\": 300"
+    },
+    {
+     "says": "A list in an answer may have 100 lines.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.answer.1.schema.json",
+     "find": "\"maxItems\": 100"
+    },
+    {
+     "says": "A patch may name 16 parts.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.hello.1.schema.json",
+     "find": "\"maxItems\": 16"
+    }
+   ],
+   "errors": [
+    [
+     "ValidationError",
+     "from the pydantic library; the connection answers that the message couldn't be understood"
+    ]
+   ],
+   "gaps": [
+    "extra-fields"
+   ],
+   "inside": [
+    "m:contracts/generated/homie_request_1.py",
+    "m:contracts/generated/homie_hello_1.py",
+    "m:contracts/generated/homie_pair_1.py",
+    "m:contracts/generated/homie_approval_1.py",
+    "m:contracts/generated/homie_item_1.py",
+    "m:contracts/generated/homie_answer_1.py"
+   ],
+   "classes": [
+    "Request",
+    "Hello",
+    "Pair",
+    "Approval",
+    "Item",
+    "Answer"
+   ],
+   "files": [
+    "contracts/generated/homie_request_1.py",
+    "contracts/generated/homie_hello_1.py",
+    "contracts/generated/homie_pair_1.py",
+    "contracts/generated/homie_approval_1.py",
+    "contracts/generated/homie_item_1.py",
+    "contracts/generated/homie_answer_1.py"
+   ]
+  },
+  {
+   "id": "interpreter",
+   "name": "Phrase match",
+   "icon": "scan",
+   "kind": "station",
+   "dept": "understanding",
+   "cls": "Planner",
+   "planned": false,
+   "job": "Finds which skill and ability a sentence means, by trying the phrases of the skills that are on.",
+   "state": "None. Two equal sentences in the same home always give the same plan.",
+   "decides": [
+    "which phrase fits",
+    "that two equal matches need a question"
+   ],
+   "asks": [
+    [
+     "librarian",
+     "which skills suit this patch now"
+    ]
+   ],
+   "depends": [
+    [
+     "The skill shelf",
+     "No skills on, no phrases: “I can't do that yet.”"
+    ],
+    [
+     "Sound patterns",
+     "One broken pattern in one skill stops every request of the home."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "A phrase pattern may have 200 letters.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.item.1.schema.json",
+     "find": "\"maxLength\": 200"
+    },
+    {
+     "says": "A skill's ability may have 64 phrases.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.item.1.schema.json",
+     "find": "\"maxItems\": 64"
+    }
+   ],
+   "errors": [
+    [
+     "PatternError",
+     "a skill's broken phrase; not caught here, so the whole request fails"
+    ]
+   ],
+   "gaps": [
+    "bad-pattern",
+    "talk-memory"
+   ],
+   "inside": [
+    "c:harness/planner/planner.py#Planner",
+    "m:harness/planner/planner.py"
+   ],
+   "classes": [
+    "Planner"
+   ],
+   "files": [
+    "harness/planner/planner.py"
+   ]
+  },
+  {
+   "id": "librarian",
+   "name": "Skill shelf",
+   "icon": "shelf",
+   "kind": "station",
+   "dept": "library",
+   "cls": "Registry",
+   "planned": false,
+   "job": "Keeps each home's skills: which are installed, which are on, whether any was changed, and which suit a patch.",
+   "state": "Nothing in memory; every question reads the store. Items, switches and digests stay after a restart.",
+   "decides": [
+    "whether a skill is unchanged",
+    "whether a skill suits a patch's parts"
+   ],
+   "asks": [
+    [
+     "keeper",
+     "for the shelf of this home"
+    ]
+   ],
+   "depends": [
+    [
+     "The records",
+     "No store, no skills: every request fails."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "It tries 20 times when others change the shelf at the same moment.",
+     "kind": "fixed in the code",
+     "file": "harness/registry/registry.py",
+     "find": "_TRIES = 20"
+    },
+    {
+     "says": "A skill may have 32 abilities.",
+     "kind": "a limit of the contract",
+     "file": "contracts/schemas/homie.item.1.schema.json",
+     "find": "\"maxItems\": 32"
+    }
+   ],
+   "errors": [
+    [
+     "RegistryBusyError",
+     "other changes kept getting in first, twenty times; the command fails and nothing changed"
+    ]
+   ],
+   "gaps": [
+    "bad-pattern",
+    "home-wide-skills"
+   ],
+   "inside": [
+    "c:harness/registry/registry.py#Registry",
+    "m:harness/registry/registry.py",
+    "i:homie.lists",
+    "i:demo.shop",
+    "m:items/skills/lists/loader.py"
+   ],
+   "classes": [
+    "Registry"
+   ],
+   "files": [
+    "harness/registry/registry.py"
+   ]
+  },
+  {
+   "id": "officer",
+   "name": "Permission gate",
+   "icon": "stamp",
+   "kind": "station",
+   "dept": "permissions",
+   "cls": "Gate",
+   "planned": false,
+   "job": "The only one who may say yes, no or ask. Decides, and never acts.",
+   "state": "Approvals handed out and not yet used: in memory. After a restart the job line asks for a new one, from the saved answer.",
+   "decides": [
+    "yes, no or ask, alone"
+   ],
+   "asks": [
+    [
+     "librarian",
+     "whether the skill is on and unchanged"
+    ]
+   ],
+   "depends": [
+    [
+     "The skill shelf",
+     "Without a proof that the skill is on, it's a no."
+    ],
+    [
+     "The list of reviewed tools",
+     "A tool that isn't on it gets a no: unclassified_tool."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "Four kinds of action exist, and no more.",
+     "kind": "fixed in the code",
+     "file": "harness/gate/gate.py",
+     "find": "SAFE_ACTIONS = frozenset"
+    },
+    {
+     "says": "An approval covers one exact action, once.",
+     "kind": "fixed in the code",
+     "file": "harness/gate/gate.py",
+     "find": "class ApprovalGrant"
+    },
+    {
+     "says": "Ids are 64 digits of SHA-256 over skill, ability and value.",
+     "kind": "fixed in the code",
+     "file": "harness/gate/gate.py",
+     "find": "def compute_payload_digest"
+    }
+   ],
+   "errors": [
+    [
+     "none of its own",
+     "a doubt becomes a no or an ask, with the reason written on the slip"
+    ]
+   ],
+   "gaps": [
+    "pay-rule",
+    "grants",
+    "phrase-ask",
+    "tool-review"
+   ],
+   "inside": [
+    "c:harness/gate/gate.py#Gate",
+    "m:harness/gate/gate.py"
+   ],
+   "classes": [
+    "Gate"
+   ],
+   "files": [
+    "harness/gate/gate.py"
+   ]
+  },
+  {
+   "id": "operator",
+   "name": "Runner",
+   "icon": "arm",
+   "kind": "station",
+   "dept": "operations",
+   "cls": "Runner",
+   "planned": false,
+   "job": "Does one approved thing, once, after checking the slip again itself.",
+   "state": "Slips already used: in memory. A slip is only good for five seconds, so none outlives a restart.",
+   "decides": [
+    "whether the slip still fits what is about to happen"
+   ],
+   "asks": [
+    [
+     "officer",
+     "for a slip, first"
+    ],
+    [
+     "librarian",
+     "whether the skill is still the same"
+    ],
+    [
+     "keeper",
+     "to change a list"
+    ],
+    [
+     "envoy",
+     "to call a tool"
+    ]
+   ],
+   "depends": [
+    [
+     "A fresh slip",
+     "Without one it refuses: invalid_decision."
+    ],
+    [
+     "The tool connector",
+     "No tool servers in the settings: the step fails."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "A slip is good for 5 seconds.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/runner.py",
+     "find": "max_decision_age_s: float = 5.0"
+    },
+    {
+     "says": "An outside tool gets 10 seconds.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/runner.py",
+     "find": "TOOL_DEADLINE_S = 10.0"
+    }
+   ],
+   "errors": [
+    [
+     "PortTimeoutError",
+     "caught here: the result is uncertain, and it's never done again by itself"
+    ],
+    [
+     "PortError",
+     "caught here: the result is failed"
+    ]
+   ],
+   "gaps": [
+    "one-argument"
+   ],
+   "inside": [
+    "c:harness/runner/runner.py#Runner",
+    "m:harness/runner/runner.py"
+   ],
+   "classes": [
+    "Runner"
+   ],
+   "files": [
+    "harness/runner/runner.py"
+   ]
+  },
+  {
+   "id": "undoclerk",
+   "name": "Undo note",
+   "icon": "note",
+   "kind": "station",
+   "dept": "administration",
+   "cls": "UndoNotes",
+   "planned": false,
+   "job": "Writes down, before anything changes, what “undo” would have to take back at this patch.",
+   "state": "Nothing in memory. The notes are in the store and stay.",
+   "decides": [
+    "which change “undo” means"
+   ],
+   "asks": [
+    [
+     "keeper",
+     "to keep the notes"
+    ]
+   ],
+   "depends": [
+    [
+     "The records",
+     "No note, no change: homie won't change what it can't take back."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "It keeps the last 20 notes for each patch and skill.",
+     "kind": "fixed in the code",
+     "file": "harness/app/undo_notes.py",
+     "find": "NOTES_MAX = 20"
+    }
+   ],
+   "errors": [
+    [
+     "PortError",
+     "passed on; the line control then changes nothing at all"
+    ]
+   ],
+   "gaps": [],
+   "inside": [
+    "c:harness/app/undo_notes.py#UndoNotes",
+    "m:harness/app/undo_notes.py"
+   ],
+   "classes": [
+    "UndoNotes"
+   ],
+   "files": [
+    "harness/app/undo_notes.py"
+   ]
+  },
+  {
+   "id": "keeper",
+   "name": "Records",
+   "icon": "envelope",
+   "kind": "station",
+   "dept": "records",
+   "cls": "RecordsService",
+   "planned": false,
+   "job": "The only one who talks to the vault. Every read and write names one home.",
+   "state": "None. Everything is in the vault.",
+   "decides": [
+    "that a read or write names exactly one home",
+    "that an old change can't be undone any more"
+   ],
+   "asks": [
+    [
+     "vault",
+     "for the file of this one home"
+    ]
+   ],
+   "depends": [
+    [
+     "The store",
+     "Full or broken storage: nothing changes, and the patch hears that it didn't work."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "Undo works for 600 seconds.",
+     "kind": "fixed in the code",
+     "file": "harness/records/service.py",
+     "find": "600"
+    }
+   ],
+   "errors": [
+    [
+     "HomeErasedError",
+     "the home was erased; passed on"
+    ],
+    [
+     "PortError",
+     "passed on to whoever asked"
+    ]
+   ],
+   "gaps": [
+    "backup"
+   ],
+   "inside": [
+    "c:harness/records/service.py#RecordsService",
+    "m:harness/records/service.py"
+   ],
+   "classes": [
+    "RecordsService"
+   ],
+   "files": [
+    "harness/records/service.py"
+   ]
+  },
+  {
+   "id": "vault",
+   "name": "Store",
+   "icon": "vault",
+   "kind": "storage",
+   "dept": "records",
+   "cls": "SqlCipherStore, FakeStore",
+   "planned": false,
+   "job": "Keeps each home in an encrypted file of its own. In the recordings homie's practice store stands in.",
+   "state": "The real one: one encrypted file for each home, they stay. The practice one: memory only.",
+   "decides": [
+    "whether the main key opens the data"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "The main key",
+     "A wrong one: homie refuses to start, and touches nothing."
+    ],
+    [
+     "The disk",
+     "A full one: storage full, nothing is changed."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "A main key needs at least 16 characters.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/sqlcipher/files.py",
+     "find": "MIN_MASTER_KEY_LEN = 16"
+    },
+    {
+     "says": "The layout of a home's file is number 3.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/sqlcipher/schema.py",
+     "find": "SCHEMA_VERSION = 3"
+    }
+   ],
+   "errors": [
+    [
+     "StorageFullError",
+     "the disk is full; nothing is changed"
+    ],
+    [
+     "StorageCorruptError",
+     "a wrong key or a damaged file; the start is refused"
+    ],
+    [
+     "PortTimeoutError",
+     "the file is busy"
+    ]
+   ],
+   "gaps": [
+    "backup",
+    "key-change"
+   ],
+   "inside": [
+    "c:harness/ports/storage.py#StorePort",
+    "c:harness/adapters/sqlcipher/store.py#SqlCipherStore",
+    "c:harness/ports/storage.py#FakeStore",
+    "m:harness/adapters/sqlcipher/files.py",
+    "m:harness/adapters/sqlcipher/rows.py",
+    "m:harness/adapters/sqlcipher/schema.py",
+    "m:harness/ports/storage_types.py",
+    "m:harness/ports/errors.py"
+   ],
+   "classes": [
+    "SqlCipherStore",
+    "FakeStore"
+   ],
+   "files": [
+    "harness/ports/storage.py",
+    "harness/adapters/sqlcipher/store.py"
+   ]
+  },
+  {
+   "id": "wordsmith",
+   "name": "Reply writer",
+   "icon": "pen",
+   "kind": "station",
+   "dept": "administration",
+   "cls": "answers.py",
+   "planned": false,
+   "job": "Picks the sentence that goes with what happened. No AI writes it.",
+   "state": "None.",
+   "decides": [
+    "which sentence fits the result"
+   ],
+   "asks": [
+    [
+     "announcer",
+     "to fit a refusal to the patch"
+    ]
+   ],
+   "depends": [
+    [
+     "The skill's own sentences",
+     "Missing ones come out empty."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "At most 300 letters are spoken.",
+     "kind": "a limit of the contract",
+     "file": "harness/app/answers.py",
+     "find": "SPOKEN_MAX = 300"
+    },
+    {
+     "says": "At most 2,000 letters are shown.",
+     "kind": "a limit of the contract",
+     "file": "harness/app/answers.py",
+     "find": "SHOWN_MAX = 2000"
+    },
+    {
+     "says": "A list reads out 3 names, then a count.",
+     "kind": "fixed in the code",
+     "file": "harness/app/list_reply.py",
+     "find": "SPOKEN_NAMED = 3"
+    }
+   ],
+   "errors": [
+    [
+     "none of its own",
+     ""
+    ]
+   ],
+   "gaps": [
+    "soft-failure",
+    "refused-as-failed"
+   ],
+   "inside": [
+    "m:harness/app/answers.py",
+    "m:harness/app/fixed_replies.py",
+    "m:harness/app/list_reply.py"
+   ],
+   "classes": [],
+   "files": [
+    "harness/app/answers.py"
+   ]
+  },
+  {
+   "id": "announcer",
+   "name": "Fit to the patch",
+   "icon": "fit",
+   "kind": "station",
+   "dept": "announcements",
+   "cls": "delivery.py",
+   "planned": false,
+   "job": "Cuts an answer to fit the patch: what is spoken, what is shown, which light.",
+   "state": "None.",
+   "decides": [
+    "what is spoken, shown or lit"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "The patch's own list of parts",
+     "A wrong list means an answer that nobody hears."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "More than 3 lines go to the screen, if there is one.",
+     "kind": "fixed in the code",
+     "file": "harness/delivery/delivery.py",
+     "find": "LONG_LIST_LIMIT = 3"
+    },
+    {
+     "says": "At most 300 letters are spoken.",
+     "kind": "a limit of the contract",
+     "file": "harness/delivery/delivery.py",
+     "find": "SPOKEN_MAX = 300"
+    }
+   ],
+   "errors": [
+    [
+     "none of its own",
+     ""
+    ]
+   ],
+   "gaps": [
+    "push-to-patch",
+    "drawn-text",
+    "private-answers"
+   ],
+   "inside": [
+    "m:harness/delivery/delivery.py",
+    "m:harness/ports/patch_link.py"
+   ],
+   "classes": [],
+   "files": [
+    "harness/delivery/delivery.py"
+   ]
+  },
+  {
+   "id": "desk",
+   "name": "Held answers",
+   "icon": "message",
+   "kind": "station",
+   "dept": "administration",
+   "cls": "Desk",
+   "planned": false,
+   "job": "Passes requests, questions and answers between a caller and the saved jobs, and holds an answer until its patch comes back.",
+   "state": "Up to five answers for each patch: in memory, gone after a restart.",
+   "decides": [
+    "whose turn it is to see a question: approving phones only"
+   ],
+   "asks": [
+    [
+     "cases",
+     "to start, continue or undo a job"
+    ],
+    [
+     "wordsmith",
+     "for the words"
+    ]
+   ],
+   "depends": [
+    [
+     "The job line",
+     "Without the engine it has an empty one, and says that it can't."
+    ],
+    [
+     "The patch coming back",
+     "Until it says hello again, the answer waits here."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "It holds the latest 5 answers for each patch.",
+     "kind": "fixed in the code",
+     "file": "harness/app/desk.py",
+     "find": "MAX_HELD = 5"
+    }
+   ],
+   "errors": [
+    [
+     "EngineError",
+     "from the empty engine when it's off; the job line ends the job as failed"
+    ]
+   ],
+   "gaps": [
+    "held-lost",
+    "push-to-patch",
+    "members"
+   ],
+   "inside": [
+    "c:harness/app/desk.py#Desk",
+    "m:harness/app/desk.py"
+   ],
+   "classes": [
+    "Desk"
+   ],
+   "files": [
+    "harness/app/desk.py"
+   ]
+  },
+  {
+   "id": "cases",
+   "name": "Job line",
+   "icon": "gear",
+   "kind": "station",
+   "dept": "operations",
+   "cls": "Jobs",
+   "planned": false,
+   "job": "Runs a job that takes several steps: lets the AI engine choose, has every step checked, saves where it stands, and waits for people.",
+   "state": "Locks, and which jobs are being worked on: in memory. The jobs themselves are saved at every step and stay.",
+   "decides": [
+    "when a job is finished, waiting or over its limits",
+    "that an uncertain step is never repeated"
+   ],
+   "asks": [
+    [
+     "accountant",
+     "whether there is money left"
+    ],
+    [
+     "thinker",
+     "what to do next"
+    ],
+    [
+     "officer",
+     "whether each step is allowed"
+    ],
+    [
+     "operator",
+     "to do each step"
+    ],
+    [
+     "doorkeeper",
+     "whether the patch is still paired"
+    ]
+   ],
+   "depends": [
+    [
+     "The AI engine",
+     "It breaks: “I couldn't work that out.” The cost still counts."
+    ],
+    [
+     "An approving phone",
+     "Without one, a question waits an hour and turns into a no."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "Six rounds of thinking in one go.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/job_types.py",
+     "find": "max_rounds: int = 6"
+    },
+    {
+     "says": "30 seconds for one go.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/job_types.py",
+     "find": "burst_deadline_s: float = 30.0"
+    },
+    {
+     "says": "A question waits 3,600 seconds, then it's a no.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/job_types.py",
+     "find": "approval_ttl_s: float = 3600.0"
+    },
+    {
+     "says": "A value may have 1,500 letters.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/jobs.py",
+     "find": "MAX_VALUE = 1500"
+    },
+    {
+     "says": "It keeps 1,000 letters of a step's result.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/jobs.py",
+     "find": "MAX_DETAIL = 1000"
+    }
+   ],
+   "errors": [
+    [
+     "PortError",
+     "from the AI engine: the job ends as failed, and its cost still counts"
+    ]
+   ],
+   "gaps": [
+    "talk-memory",
+    "soft-failure",
+    "claim",
+    "yes-per-call"
+   ],
+   "inside": [
+    "c:harness/runner/jobs.py#Jobs",
+    "m:harness/runner/jobs.py",
+    "m:harness/runner/job_record.py",
+    "m:harness/runner/job_asking.py",
+    "m:harness/runner/job_undo.py",
+    "m:harness/runner/job_types.py"
+   ],
+   "classes": [
+    "Jobs"
+   ],
+   "files": [
+    "harness/runner/jobs.py"
+   ]
+  },
+  {
+   "id": "accountant",
+   "name": "Cost meter",
+   "icon": "money",
+   "kind": "station",
+   "dept": "operations",
+   "cls": "Budget",
+   "planned": false,
+   "job": "Takes a share of the day's money before the AI engine starts, and gives back what wasn't used.",
+   "state": "A lock in memory. What was spent is in the store and stays.",
+   "decides": [
+    "whether there is money and time left"
+   ],
+   "asks": [
+    [
+     "keeper",
+     "what was spent today, through the job store"
+    ]
+   ],
+   "depends": [
+    [
+     "Prices in the settings",
+     "Without prices the engine doesn't start, because no limit could work."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "10 for one job.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/job_types.py",
+     "find": "job_cost: float = 10.0"
+    },
+    {
+     "says": "50 for a day.",
+     "kind": "a setting",
+     "file": "harness/runner/job_types.py",
+     "find": "day_cost: float = 50.0"
+    },
+    {
+     "says": "1,000 in all.",
+     "kind": "a setting",
+     "file": "harness/runner/job_types.py",
+     "find": "total_cost: float = 1000.0"
+    },
+    {
+     "says": "900 seconds of thinking a day.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/job_types.py",
+     "find": "day_seconds: float = 900.0"
+    }
+   ],
+   "errors": [
+    [
+     "none of its own",
+     "at a limit it answers with nothing, and the job ends"
+    ]
+   ],
+   "gaps": [
+    "money-page"
+   ],
+   "inside": [
+    "c:harness/runner/job_budget.py#Budget",
+    "m:harness/runner/job_budget.py"
+   ],
+   "classes": [
+    "Budget"
+   ],
+   "files": [
+    "harness/runner/job_budget.py"
+   ]
+  },
+  {
+   "id": "thinker",
+   "name": "AI engine",
+   "icon": "engine",
+   "kind": "port",
+   "dept": "outside",
+   "cls": "AdkEngine, FakeEngine",
+   "planned": false,
+   "job": "The AI model's place. Reads the sentence and the abilities on offer, and picks what to do next. Can only ask, never act.",
+   "state": "Nothing between two turns at work. The practice one plays a written script.",
+   "decides": [
+    "which ability to ask for next, and the words at the end"
+   ],
+   "asks": [
+    [
+     "cases",
+     "for every single step"
+    ]
+   ],
+   "depends": [
+    [
+     "An online model and the owner's sign-in",
+     "Off by default. Only a trial home may use one."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "It may ask only for what is on offer.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/jobs.py",
+     "find": "\"not available\""
+    },
+    {
+     "says": "Six rounds, then it's stopped.",
+     "kind": "fixed in the code",
+     "file": "harness/runner/job_types.py",
+     "find": "max_rounds: int = 6"
+    },
+    {
+     "says": "It must stop before the money for a turn runs out.",
+     "kind": "fixed in the code",
+     "file": "harness/ports/engine.py",
+     "find": "def output_room"
+    }
+   ],
+   "errors": [
+    [
+     "EngineError",
+     "the model can't be used"
+    ],
+    [
+     "PortTimeoutError",
+     "it took too long"
+    ]
+   ],
+   "gaps": [
+    "engine-homes",
+    "talk-memory"
+   ],
+   "inside": [
+    "c:harness/ports/engine.py#EnginePort",
+    "c:harness/adapters/adk/engine.py#AdkEngine",
+    "c:harness/ports/engine.py#FakeEngine",
+    "m:harness/ports/engine.py",
+    "m:harness/adapters/adk/engine.py",
+    "m:harness/adapters/engine_metadata.py"
+   ],
+   "classes": [
+    "AdkEngine",
+    "FakeEngine"
+   ],
+   "files": [
+    "harness/ports/engine.py",
+    "harness/adapters/adk/engine.py"
+   ]
+  },
+  {
+   "id": "envoy",
+   "name": "Tool connector",
+   "icon": "plug",
+   "kind": "port",
+   "dept": "outside",
+   "cls": "McpTools, FakeTools",
+   "planned": false,
+   "job": "Carries one approved call to an outside tool server, and brings back its words as text that nobody has to obey.",
+   "state": "The list of servers, from the settings. Read again at each start.",
+   "decides": [
+    "whether a failure means “nothing was sent” or “not known”"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "The server's address in the settings",
+     "Not there: the step fails, and nothing was sent."
+    ],
+    [
+     "The outside service",
+     "Silent after ten seconds: homie says that it isn't sure, and never tries again by itself."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "Exactly one argument, called value.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/mcp_client/client.py",
+     "find": "{\"value\": value}"
+    },
+    {
+     "says": "A reply is cut at 4,000 characters.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/mcp_client/client.py",
+     "find": "MAX_REPLY = 4000"
+    },
+    {
+     "says": "It reads 5 pages of a server's tool list.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/mcp_client/client.py",
+     "find": "MAX_PAGES = 5"
+    },
+    {
+     "says": "Only text replies.",
+     "kind": "fixed in the code",
+     "file": "harness/adapters/mcp_client/client.py",
+     "find": "block.type == \"text\""
+    }
+   ],
+   "errors": [
+    [
+     "ToolError",
+     "nothing was sent; the result is failed"
+    ],
+    [
+     "PortTimeoutError",
+     "sent, and no clear answer; the result is uncertain"
+    ]
+   ],
+   "gaps": [
+    "one-argument",
+    "tool-login",
+    "tool-discovery",
+    "reply-cut",
+    "soft-failure",
+    "clear-no"
+   ],
+   "inside": [
+    "c:harness/ports/tools.py#ToolPort",
+    "c:harness/adapters/mcp_client/client.py#McpTools",
+    "c:harness/ports/tools.py#FakeTools",
+    "m:harness/ports/tools.py",
+    "m:harness/adapters/mcp_client/client.py"
+   ],
+   "classes": [
+    "McpTools",
+    "FakeTools"
+   ],
+   "files": [
+    "harness/adapters/mcp_client/client.py",
+    "harness/ports/tools.py"
+   ]
+  },
+  {
+   "id": "installer",
+   "name": "Setup bench",
+   "icon": "file",
+   "kind": "station",
+   "dept": "administration",
+   "cls": "owner.py, settings.py, keys.py",
+   "planned": false,
+   "job": "Works for the owner at the command line: makes the main key, checks every setting, installs skills and switches them on.",
+   "state": "Nothing in memory. The key is in a file, skills and switches are in the store.",
+   "decides": [
+    "whether the settings make sense"
+   ],
+   "asks": [
+    [
+     "librarian",
+     "to put a skill on the shelf, and to switch it on"
+    ],
+    [
+     "doorkeeper",
+     "for pairing codes"
+    ]
+   ],
+   "depends": [
+    [
+     "The owner at the command line",
+     "There's no page for any of this yet."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "The key file needs 32 characters or more, ten of them different.",
+     "kind": "fixed in the code",
+     "file": "harness/app/keys.py",
+     "find": "MIN_FILE_KEY_LEN = 32"
+    },
+    {
+     "says": "Nobody else on the computer may read the key file.",
+     "kind": "fixed in the code",
+     "file": "harness/app/keys.py",
+     "find": "0o077"
+    },
+    {
+     "says": "The port is between 1 and 65535.",
+     "kind": "fixed in the code",
+     "file": "harness/app/settings.py",
+     "find": "MAX_PORT = 65535"
+    }
+   ],
+   "errors": [
+    [
+     "ConfigError",
+     "stops the start and names the setting that is wrong"
+    ]
+   ],
+   "gaps": [
+    "remove-command",
+    "tool-review",
+    "setup-page"
+   ],
+   "inside": [
+    "m:harness/app/owner.py",
+    "m:harness/app/settings.py",
+    "m:harness/app/keys.py",
+    "m:harness/app/engine_settings.py"
+   ],
+   "classes": [],
+   "files": [
+    "harness/app/owner.py",
+    "harness/app/settings.py",
+    "harness/app/engine_settings.py",
+    "harness/app/keys.py",
+    "harness/app/wiring.py"
+   ]
+  },
+  {
+   "id": "inspector",
+   "name": "Check rig",
+   "icon": "code",
+   "kind": "station",
+   "dept": "inspectors",
+   "cls": "tools/checks",
+   "planned": false,
+   "job": "Checks every change to homie's code before it goes in. Never takes part in a request.",
+   "state": "None. It reads the files as they are.",
+   "decides": [
+    "whether a change to the code may go in, as far as rules can tell"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "The GitHub workflow",
+     "Without it the same command runs on a laptop."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "Every line and branch of the server has to be run by a test.",
+     "kind": "fixed in the code",
+     "file": "CONSTITUTION.md",
+     "find": "every line and branch"
+    }
+   ],
+   "errors": [
+    [
+     "a failed check",
+     "the change can't go in; the message says what's wrong, which rule it breaks and how to fix it"
+    ]
+   ],
+   "gaps": [
+    "auto-review",
+    "old-papers"
+   ],
+   "inside": [
+    "f:tools/checks"
+   ],
+   "classes": [],
+   "files": [
+    "tools/checks/__main__.py",
+    "tools/checks/boundaries.py",
+    "tools/checks/documents.py",
+    "tools/checks/formats.py",
+    "tools/checks/mutants.py",
+    "tools/checks/planned.py"
+   ]
+  },
+  {
+   "id": "listener",
+   "name": "Speech to text",
+   "icon": "wave",
+   "kind": "plan",
+   "dept": "understanding",
+   "cls": "speech port",
+   "planned": true,
+   "job": "Turns the sound from a patch into words, and an answer into a voice.",
+   "state": "Nothing, says the plan. Sound isn't kept.",
+   "decides": [
+    "nothing: it only turns one form into the other"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "The speech test",
+     "homie's plan wants it first, with real people in real rooms."
+    ]
+   ],
+   "limits": [],
+   "errors": [],
+   "gaps": [],
+   "inside": [
+    "f:tests/speech",
+    "p:harness/ports/SPEC.md"
+   ],
+   "classes": [],
+   "files": [],
+   "never": [
+    "Decide what the words mean"
+   ],
+   "can": [
+    "Turn sound into words",
+    "Turn an answer into a voice"
+   ]
+  },
+  {
+   "id": "shell",
+   "name": "Patch program",
+   "icon": "chip",
+   "kind": "plan",
+   "dept": "household",
+   "cls": "patch/shell",
+   "planned": true,
+   "job": "Runs on the device: records only while the button is held, sends, speaks and lights up.",
+   "state": "Its own key, so that it stays paired.",
+   "decides": [
+    "nothing"
+   ],
+   "asks": [
+    [
+     "receptionist",
+     "to take the words"
+    ]
+   ],
+   "depends": [
+    [
+     "The connection",
+     "Without it the patch says so, and drops the words."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "It records only while the button is held.",
+     "kind": "a rule, PAT-2",
+     "file": "patch/SPEC.md",
+     "find": "PAT-2"
+    }
+   ],
+   "errors": [],
+   "gaps": [],
+   "inside": [
+    "f:patch/shell",
+    "f:patch/link",
+    "f:patch/parts",
+    "f:patch/boards",
+    "f:patch/setup"
+   ],
+   "classes": [],
+   "files": [],
+   "never": [
+    "Decide anything",
+    "Keep what was said"
+   ],
+   "can": [
+    "Listen while the button is held",
+    "Speak, show and light up",
+    "Test its own parts"
+   ]
+  },
+  {
+   "id": "timekeeper",
+   "name": "Clock",
+   "icon": "clock",
+   "kind": "plan",
+   "dept": "administration",
+   "cls": "harness/clock",
+   "planned": true,
+   "job": "Wakes homie when a time has come, and once for each time.",
+   "state": "Every timer, in the store, so that it survives a restart.",
+   "decides": [
+    "when a time has come"
+   ],
+   "asks": [
+    [
+     "keeper",
+     "to save timers"
+    ]
+   ],
+   "depends": [
+    [
+     "Speaking first to a patch",
+     "Not built either."
+    ]
+   ],
+   "limits": [],
+   "errors": [],
+   "gaps": [],
+   "inside": [
+    "f:harness/clock"
+   ],
+   "classes": [],
+   "files": [],
+   "never": [
+    "Wait in memory only"
+   ],
+   "can": [
+    "Ring once at the right time",
+    "Mention a missed reminder, marked late"
+   ]
+  },
+  {
+   "id": "admin",
+   "name": "Member records",
+   "icon": "person",
+   "kind": "plan",
+   "dept": "household",
+   "cls": "member record",
+   "planned": true,
+   "job": "Says who belongs to the home, whose patch is whose, and who may give a lasting yes.",
+   "state": "Members and lasting permissions, in the store.",
+   "decides": [
+    "who belongs to the home",
+    "who may answer at a shared patch",
+    "how long a yes lasts"
+   ],
+   "asks": [],
+   "depends": [
+    [
+     "A phone page",
+     "Not built."
+    ]
+   ],
+   "limits": [],
+   "errors": [],
+   "gaps": [],
+   "inside": [
+    "p:specs/006-permissions-and-phone-page/spec.md"
+   ],
+   "classes": [],
+   "files": [],
+   "never": [
+    "Give a yes for another person's private things"
+   ],
+   "can": [
+    "Mark a patch as shared or as one person's",
+    "Give a lasting yes for the home, and stop it"
+   ]
+  },
+  {
+   "id": "memory",
+   "name": "Memory",
+   "icon": "database",
+   "kind": "plan",
+   "dept": "understanding",
+   "cls": "recent talk, homie.fact/1",
+   "planned": true,
+   "job": "Remembers for ten minutes what was just said at a patch, and lasting facts after a yes.",
+   "state": "Ten-minute talk in memory; facts in the store.",
+   "decides": [
+    "nothing: a person says yes before a fact is kept"
+   ],
+   "asks": [
+    [
+     "keeper",
+     "to save facts"
+    ]
+   ],
+   "depends": [
+    [
+     "Members and lasting permissions",
+     "Not built."
+    ]
+   ],
+   "limits": [
+    {
+     "says": "Ten minutes of recent talk for each patch, unless set otherwise.",
+     "kind": "planned, spec 008",
+     "file": "specs/008-memory/spec.md",
+     "find": "10 minutes"
+    },
+    {
+     "says": "At most 200 facts for a home, 200 letters each.",
+     "kind": "planned, spec 008",
+     "file": "specs/008-memory/spec.md",
+     "find": "200 facts"
+    }
+   ],
+   "errors": [],
+   "gaps": [],
+   "inside": [
+    "p:specs/008-memory/spec.md"
+   ],
+   "classes": [],
+   "files": [],
+   "never": [
+    "Let one person's facts reach a shared patch",
+    "Give remembered words to an online model without a permission"
+   ],
+   "can": [
+    "Remember what was just said at a patch",
+    "Suggest a lasting fact, and keep it after a yes"
+   ]
+  }
+ ],
+ "files": {
+  "harness/runner/job_asking.py": "cases",
+  "harness/runner/job_record.py": "cases",
+  "harness/runner/job_types.py": "cases",
+  "harness/runner/job_undo.py": "cases",
+  "harness/app/fixed_replies.py": "wordsmith",
+  "harness/app/list_reply.py": "wordsmith",
+  "harness/app/wiring.py": "installer",
+  "harness/planner/planner.py": "interpreter",
+  "harness/gate/gate.py": "officer",
+  "harness/runner/runner.py": "operator",
+  "harness/app/runtime.py": "dispatcher",
+  "harness/app/desk.py": "desk",
+  "harness/runner/jobs.py": "cases",
+  "harness/records/service.py": "keeper",
+  "harness/ports/storage.py": "vault",
+  "harness/ports/engine.py": "thinker",
+  "harness/ports/tools.py": "envoy",
+  "harness/front_door/door.py": "doorkeeper",
+  "harness/registry/registry.py": "librarian",
+  "harness/app/undo_notes.py": "undoclerk",
+  "harness/delivery/delivery.py": "announcer"
+ },
+ "connections": [
+  {
+   "from": "receptionist",
+   "to": "checker",
+   "fn": "Request.model_validate",
+   "at": "contracts/generated/homie_request_1.py",
+   "find": "Request.model_validate",
+   "seen": "read in the code: the recorder doesn't watch the contracts folder",
+   "file": "harness/adapters/web/http_server.py",
+   "gives": [
+    "Request",
+    "ValidationError"
+   ]
+  },
+  {
+   "from": "receptionist",
+   "to": "checker",
+   "fn": "Hello.model_validate",
+   "at": "contracts/generated/homie_hello_1.py",
+   "find": "Hello.model_validate",
+   "seen": "read in the code: the recorder doesn't watch the contracts folder",
+   "file": "harness/adapters/web/http_server.py",
+   "gives": [
+    "Hello",
+    "ValidationError"
+   ]
+  },
+  {
+   "from": "receptionist",
+   "to": "checker",
+   "fn": "Approval.model_validate",
+   "at": "contracts/generated/homie_approval_1.py",
+   "find": "Approval.model_validate",
+   "seen": "read in the code: the recorder doesn't watch the contracts folder",
+   "file": "harness/adapters/web/http_server.py",
+   "gives": [
+    "Approval",
+    "ValidationError"
+   ]
+  },
+  {
+   "from": "receptionist",
+   "to": "checker",
+   "fn": "Pair.model_validate",
+   "at": "contracts/generated/homie_pair_1.py",
+   "find": "Pair.model_validate",
+   "seen": "read in the code: the recorder doesn't watch the contracts folder",
+   "file": "harness/adapters/web/http_server.py",
+   "gives": [
+    "Pair",
+    "ValidationError"
+   ]
+  },
+  {
+   "from": "keeper",
+   "to": "vault",
+   "fn": "StorePort.get_kv",
+   "at": "harness/ports/storage.py",
+   "file": "harness/records/service.py",
+   "find": "._store.get_kv(",
+   "seen": "read in the code",
+   "gives": []
+  },
+  {
+   "from": "keeper",
+   "to": "vault",
+   "fn": "StorePort.put_kv",
+   "at": "harness/ports/storage.py",
+   "file": "harness/records/service.py",
+   "find": "._store.put_kv(",
+   "seen": "read in the code",
+   "gives": []
+  },
+  {
+   "from": "keeper",
+   "to": "vault",
+   "fn": "StorePort.delete_kv",
+   "at": "harness/ports/storage.py",
+   "file": "harness/records/service.py",
+   "find": "._store.delete_kv(",
+   "seen": "read in the code",
+   "gives": []
+  },
+  {
+   "from": "installer",
+   "to": "librarian",
+   "fn": "Registry.install",
+   "at": "harness/registry/registry.py",
+   "file": "harness/app/owner.py",
+   "find": "registry.install(",
+   "seen": "read in the code: it happens at the command line or at the start, outside a request",
+   "gives": []
+  },
+  {
+   "from": "installer",
+   "to": "librarian",
+   "fn": "Registry.switch_on",
+   "at": "harness/registry/registry.py",
+   "file": "harness/app/owner.py",
+   "find": "registry.switch_on(",
+   "seen": "read in the code: it happens at the command line or at the start, outside a request",
+   "gives": []
+  },
+  {
+   "from": "installer",
+   "to": "doorkeeper",
+   "fn": "FrontDoor.issue_code",
+   "at": "harness/front_door/door.py",
+   "file": "harness/app/runtime.py",
+   "find": "runtime.front_door.issue_code(",
+   "seen": "read in the code: it happens at the command line or at the start, outside a request",
+   "gives": []
+  },
+  {
+   "from": "dispatcher",
+   "to": "vault",
+   "fn": "SqlCipherStore.check_key",
+   "at": "harness/adapters/sqlcipher/store.py",
+   "file": "harness/app/runtime.py",
+   "find": "self._store.check_key(",
+   "seen": "read in the code: it happens at the command line or at the start, outside a request",
+   "gives": []
+  },
+  {
+   "from": "dispatcher",
+   "to": "keeper",
+   "fn": "RecordsService.put_kv",
+   "at": "harness/records/service.py",
+   "file": "harness/app/runtime.py",
+   "find": "self.records.put_kv(",
+   "seen": "read in the code: it happens at the command line or at the start, outside a request",
+   "gives": []
+  },
+  {
+   "from": "installer",
+   "to": "envoy",
+   "fn": "McpTools.__init__",
+   "at": "harness/adapters/mcp_client/client.py",
+   "file": "harness/app/wiring.py",
+   "find": "McpTools(",
+   "seen": "read in the code: it happens at the command line or at the start, outside a request",
+   "gives": []
+  }
+ ]
+}

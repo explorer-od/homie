@@ -1,0 +1,31 @@
+// Loads the page's data once each, when first needed.
+const cache = new Map();
+const base = new URL("../data/", import.meta.url);
+
+export function load(name) {
+  if (!cache.has(name)) {
+    const file = `${name}.json`;
+    const got = fetch(new URL(file, base)).then((answer) => {
+      if (!answer.ok) throw new Error(`${file} answered ${answer.status}`);
+      return answer.json();
+    });
+    got.catch(() => cache.delete(name));
+    cache.set(name, got);
+  }
+  return cache.get(name);
+}
+
+// The commit this page was built from.
+export const ABOUT = await load("about");
+export const REPO = "https://github.com/explorer-od/homie";
+
+export function github(file, from, to) {
+  const lines = from ? `#L${from}${to && to !== from ? `-L${to}` : ""}` : "";
+  return `${REPO}/blob/${ABOUT.commit}/${file}${lines}`;
+}
+
+// The text of any file of homie. Tests are only fetched when one is asked for.
+export async function source(file) {
+  const text = (await load("sources"))[file];
+  return text ?? (/test/.test(file) ? (await load("tests"))[file] : undefined);
+}

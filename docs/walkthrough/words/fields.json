@@ -1,0 +1,245 @@
+{
+ "about": "Who writes and who reads each field of a message.",
+ "fields": {
+  "homie.pair.1": {
+   "format": [
+    "patch",
+    "web server"
+   ],
+   "code": [
+    "owner's start command, then the patch",
+    "front door, once"
+   ],
+   "label": [
+    "patch",
+    "front door saves it; nothing reads it again except to name the caller"
+   ],
+   "parts": [
+    "patch",
+    "front door saves them; replaced by each hello"
+   ]
+  },
+  "homie.hello.1": {
+   "format": [
+    "patch",
+    "web server, to tell messages apart"
+   ],
+   "working_parts": [
+    "patch",
+    "front door saves them; registry, gate and delivery use them"
+   ],
+   "language": [
+    "patch",
+    "nothing yet: each request carries its own language"
+   ]
+  },
+  "homie.request.1": {
+   "format": [
+    "patch",
+    "web server"
+   ],
+   "request_id": [
+    "patch",
+    "runner, which makes the receipt from home + patch + this; copied into the answer"
+   ],
+   "text": [
+    "patch",
+    "planner, or the engine if no phrase fits"
+   ],
+   "held": [
+    "patch",
+    "only checked: a request without it is unreadable"
+   ],
+   "language": [
+    "patch",
+    "planner, delivery and every set of Homie's own words"
+   ]
+  },
+  "homie.answer.1": {
+   "format": [
+    "server",
+    "patch"
+   ],
+   "request_id": [
+    "copied from the request",
+    "patch, to match a late answer"
+   ],
+   "status": [
+    "answers.py, or the planner's result",
+    "patch, and delivery to choose the signal"
+   ],
+   "spoken": [
+    "the item's reply or Homie's words; emptied by delivery without a speaker",
+    "patch speaker"
+   ],
+   "shown": [
+    "same words; emptied by delivery without a screen",
+    "patch screen"
+   ],
+   "lines": [
+    "runner's list, or what a job did",
+    "patch screen, or read aloud in short form"
+   ],
+   "signal": [
+    "delivery, from the status",
+    "patch light or buzzer"
+   ],
+   "receipt_id": [
+    "runner",
+    "patch may keep it; undo doesn't need it"
+   ],
+   "language": [
+    "copied from the request",
+    "delivery"
+   ],
+   "waiting": [
+    "answers.py while a yes is awaited",
+    "patch: its real answer comes later"
+   ]
+  },
+  "homie.approval.1": {
+   "format": [
+    "jobs",
+    "phone and web server"
+   ],
+   "approval_id": [
+    "jobs, random",
+    "phone sends it back; jobs find the job"
+   ],
+   "job_id": [
+    "jobs",
+    "phone"
+   ],
+   "title": [
+    "job_asking, never the model",
+    "phone"
+   ],
+   "receiver": [
+    "the item's ability",
+    "phone, and the gate checks it"
+   ],
+   "details": [
+    "the exact value the engine chose",
+    "phone"
+   ],
+   "undoable": [
+    "job_asking: true only for Homie's own lists",
+    "phone"
+   ],
+   "expires_at": [
+    "jobs: one hour from asking",
+    "phone; the saved job decides, not this field"
+   ],
+   "decision": [
+    "pending from Homie; yes or no from the phone",
+    "desk"
+   ]
+  },
+  "homie.item.1": {
+   "format": [
+    "item author",
+    "loader"
+   ],
+   "id": [
+    "item author",
+    "registry key, planner result, gate"
+   ],
+   "kind": [
+    "item author",
+    "registry: mcp means ask each time"
+   ],
+   "version": [
+    "item author",
+    "nothing reads it; the digest covers it"
+   ],
+   "title": [
+    "item author",
+    "phone, in the question's title"
+   ],
+   "needs_parts": [
+    "item author",
+    "registry and gate"
+   ],
+   "collections": [
+    "item author",
+    "runner: an ability may touch only these"
+   ],
+   "abilities": [
+    "item author",
+    "everything"
+   ],
+   "abilities[].id": [
+    "item author",
+    "planner, gate, engine"
+   ],
+   "abilities[].action": [
+    "item author",
+    "gate and runner"
+   ],
+   "abilities[].collection": [
+    "item author",
+    "runner and records"
+   ],
+   "abilities[].dedupe": [
+    "item author",
+    "store: skip what is already there"
+   ],
+   "abilities[].phrases": [
+    "item author",
+    "planner"
+   ],
+   "abilities[].description": [
+    "item author",
+    "the engine"
+   ],
+   "abilities[].connection": [
+    "item author",
+    "gate and the tool port"
+   ],
+   "abilities[].tool": [
+    "item author",
+    "gate and the tool port"
+   ],
+   "abilities[].about": [
+    "item author",
+    "gate: person means private"
+   ],
+   "abilities[].effect": [
+    "item author",
+    "gate"
+   ],
+   "abilities[].leaves": [
+    "item author",
+    "gate: yes means ask"
+   ],
+   "abilities[].receiver": [
+    "item author",
+    "gate and phone"
+   ],
+   "abilities[].undo": [
+    "item author",
+    "gate and phone"
+   ],
+   "abilities[].phrases[].language": [
+    "item author",
+    "planner, closest tag wins"
+   ],
+   "abilities[].phrases[].pattern": [
+    "item author",
+    "planner"
+   ],
+   "abilities[].phrases[].reply_done": [
+    "item author",
+    "answers.py"
+   ],
+   "abilities[].phrases[].reply_exists": [
+    "item author",
+    "answers.py"
+   ],
+   "abilities[].phrases[].reply_failed": [
+    "item author",
+    "answers.py"
+   ]
+  }
+ }
+}

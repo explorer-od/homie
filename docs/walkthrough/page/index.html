@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inside homie</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="css/page.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>Inside homie</h1>
+        <nav id="crumbs" aria-label="Where you are"></nav>
+        <div id="tools">
+          <button id="t-tree" aria-expanded="false" aria-controls="tree">Tree</button><button id="t-find">Search</button
+          ><button id="t-about">About</button>
+        </div>
+      </header>
+      <aside id="tree" aria-label="All of homie, as a tree" hidden></aside>
+      <main id="stage">
+        <canvas id="view" aria-hidden="true"></canvas>
+        <svg id="wires" aria-hidden="true"></svg>
+        <div id="spots"></div>
+        <div id="lead">
+          <p id="who"></p>
+          <h2 id="say" tabindex="-1" aria-live="polite"></h2>
+          <p id="more"></p>
+        </div>
+        <div id="acts"></div>
+        <div id="card" hidden></div>
+        <div id="tray" hidden></div>
+        <p id="hint" hidden></p>
+        <div id="cover" role="status"><p id="loading">homie is being put together.</p></div>
+      </main>
+      <aside id="sheet" aria-label="Details" hidden></aside>
+      <footer>
+        <div id="layers" role="group" aria-label="Layer">
+          <button data-layer="real">Real life</button><button data-layer="touch">Touchpoints</button
+          ><button data-layer="inside">Inside</button>
+        </div>
+        <div id="drive">
+          <button id="back">Back</button
+          ><input id="track" type="range" min="0" max="10" value="0" aria-label="Moment" /><button
+            id="play"
+            aria-pressed="false"
+          >
+            Play</button
+          ><button id="next" class="main">Next</button>
+        </div>
+      </footer>
+    </div>
+    <div id="find" role="dialog" aria-label="Search" aria-modal="true" hidden></div>
+    <div id="about" role="dialog" aria-label="About" aria-modal="true" hidden></div>
+    <script type="module" src="js/atlas/page.js"></script>
+  </body>
+</html>

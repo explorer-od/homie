@@ -1,0 +1,8 @@
+{
+  "name": "homie-walkthrough-check",
+  "private": true,
+  "type": "module",
+  "description": "Presses everything in the built page, without a browser",
+  "scripts": { "check": "node cover.mjs" },
+  "dependencies": { "jsdom": "31.3.0" }
+}
