@@ -176,6 +176,23 @@ def test_con2_an_approval_has_a_format_of_its_own() -> None:
     assert len(list((EXAMPLES / "homie.approval.1").glob("invalid-*.json"))) >= MIN_INVALID
 
 
+def test_con1_approval_duration_and_claim_are_optional_with_safe_defaults() -> None:
+    sample = (EXAMPLES / "homie.approval.1" / "valid-pending.json").read_text()
+    approval = Approval.model_validate_json(sample).model_dump()
+    assert approval.get("offers") == ["once"]
+    assert approval.get("lasts") == "once"
+    assert approval.get("until") == 0
+    assert approval.get("claim") is False
+
+
+def test_con2_a_grant_has_a_format_of_its_own() -> None:
+    schema_path = SCHEMAS / "homie.grant.1.schema.json"
+    assert schema_path.is_file()
+    assert len(list((EXAMPLES / "homie.grant.1").glob("invalid-*.json"))) >= MIN_INVALID
+    props = json.loads(schema_path.read_text())["properties"]
+    assert {"item_digest", "target_digest", "stopped", "ends_at"} <= set(props)
+
+
 def test_con2_the_examples_follow_one_another_pair_hello_request_answer() -> None:
     """The basic examples form one exchange: the answer answers the example request."""
 
