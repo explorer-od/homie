@@ -140,15 +140,20 @@ def test_run2_restart_between_reserve_and_job_save() -> None:
 
 
 class _ContendedSettleStore(FakeStore):
-    """Fails the first settle CAS once so add_spent exercises its retry loop."""
+    """Fails the first CAS once per key so reserve_total and add_spent exercise retries."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.clash_once = True
+        self.clashed: set[str] = set()
 
     def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
-        if request.namespace == "job_spent" and request.expected is not None and self.clash_once:
-            self.clash_once = False
+        tag = f"{home_id}:{request.key}:{request.expected is None}"
+        if (
+            request.namespace == "job_spent"
+            and tag not in self.clashed
+            and (request.key == "total" or request.expected is not None)
+        ):
+            self.clashed.add(tag)
             return False
         return super().put_kv_if(home_id, request, deadline_s=deadline_s)
 
