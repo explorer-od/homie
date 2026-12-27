@@ -71,11 +71,12 @@ def test_run1_a_later_change_takes_over_what_undo_means() -> None:
 
 def test_run2_the_total_cost_limit_holds_across_days_and_homes() -> None:
     config = replace(
-        JobConfig(), total_cost=1.0, price_in_per_million=1_000_000, price_out_per_million=1
+        JobConfig(), total_cost=2.0, price_in_per_million=1_000_000, price_out_per_million=1
     )
     engine = PricedEngine()
     world = World(config, engine=engine)
     engine.script = ["one", "two"]
     assert world.ask("r1").status == "finished"
+    assert not world.saved().reserve_total(1.0, 2.0)
     world.clock.advance(DAY)
     assert world.ask("r2", "home-b").status == "limit"
