@@ -191,11 +191,7 @@ def test_run2_settle_retries_on_concurrent_day_spend_update() -> None:
     engine = FakeEngine()
     engine.turn_tokens = (0, 1)
     engine.script = ["done"]
-<<<<<<< HEAD
     config = JobConfig(job_cost=2, day_cost=5, total_cost=5, price_out_per_million=DEAR)
-=======
-    config = JobConfig(job_cost=2, day_cost=5, price_out_per_million=1_000_000)
->>>>>>> 005/T12-review-record-v2
     world = World(config=config, engine=engine, store=store)
 
     assert world.ask("req-settle").status == "finished"
