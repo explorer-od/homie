@@ -1,9 +1,17 @@
+# History can hold anything, so it never enters an image. The checks read it from a read-only mount.
 .git
 .venv
-__pycache__
-*.pyc
+**/__pycache__
+**/*.pyc
+**/.coverage*
+**/.pytest_cache
+**/.ruff_cache
 mutants
-tests
-tools
-docs
-specs
+
+# Secrets belong in ~/.homie. If one strays in here, it still never reaches an image.
+**/.env
+**/.env.*
+**/master_key*
+**/*.pem
+**/*.key
+**/.homie
