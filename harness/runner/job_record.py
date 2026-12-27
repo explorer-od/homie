@@ -135,8 +135,32 @@ class JobStore:
         cost, seconds = json.loads(raw)
         return float(cost), float(seconds)
 
+    def reserve_day(
+        self,
+        home_id: str,
+        day: int,
+        share: tuple[float, float],
+        limits: tuple[float, float],
+    ) -> bool:
+        """Atomically reserve day budget via CAS, returning False on conflict or exhaustion."""
+        cost, seconds = share
+        day_cost, day_seconds = limits
+        raw = self._records.get_kv(home_id, SPENT, str(day))
+        old_cost, old_seconds = (
+            (0.0, 0.0) if raw is None else tuple(float(v) for v in json.loads(raw))
+        )
+        if old_cost + cost > day_cost or old_seconds + seconds > day_seconds:
+            return False
+        updated = json.dumps([old_cost + cost, old_seconds + seconds])
+        return self._records.put_kv_if(home_id, SPENT, str(day), raw, updated)
+
     def add_spent(self, home_id: str, day: int, cost: float, seconds: float) -> None:
-        """Add to what this home used on one day."""
-        old_cost, old_seconds = self.spent(home_id, day)
-        total = json.dumps([old_cost + cost, old_seconds + seconds])
-        self._records.put_kv(home_id, SPENT, str(day), total)
+        """Atomically add to what this home used on one day."""
+        while True:
+            raw = self._records.get_kv(home_id, SPENT, str(day))
+            old_cost, old_seconds = (
+                (0.0, 0.0) if raw is None else tuple(float(v) for v in json.loads(raw))
+            )
+            total = json.dumps([old_cost + cost, old_seconds + seconds])
+            if self._records.put_kv_if(home_id, SPENT, str(day), raw, total):
+                return
