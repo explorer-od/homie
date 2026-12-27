@@ -16,7 +16,7 @@ import hmac
 import os
 import uuid
 from collections.abc import Generator, Iterable
-from contextlib import contextmanager, suppress
+from contextlib import closing, contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -36,6 +36,7 @@ from harness.adapters.sqlcipher.files import (
     map_db_error,
     write_mark,
 )
+from harness.adapters.sqlcipher.opening import make_ready, open_with_or_without_room
 from harness.adapters.sqlcipher.rows import (
     event_rows,
     insert_event,
@@ -129,19 +130,23 @@ class SqlCipherStore:
     ) -> Generator[sqlcipher3.Connection]:
         """A keyed WAL connection that may create the file, or opens it rw or ro by mode."""
         check_deadline(deadline_s)
-        try:
+
+        def opened(locking: str) -> sqlcipher3.Connection:
             if not mode:
                 conn = sqlcipher3.connect(str(path), timeout=deadline_s)
             else:
                 target = f"{path.resolve().as_uri()}?mode={mode}"
                 conn = sqlcipher3.connect(target, timeout=deadline_s, uri=True)
             try:
-                conn.isolation_level = None
-                conn.execute(f"PRAGMA key = \"x'{key_hex}'\"")
-                conn.execute("PRAGMA journal_mode = WAL")
-                yield conn
-            finally:
+                make_ready(conn, key_hex, locking)
+            except BaseException:
                 conn.close()
+                raise
+            return conn
+
+        try:
+            with closing(open_with_or_without_room(opened, deadline_s)) as conn:
+                yield conn
         except sqlcipher3.DatabaseError as exc:
             raise map_db_error(exc) from None
 
