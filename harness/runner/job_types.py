@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate
@@ -10,10 +9,13 @@ from harness.ports.clock import ClockPort
 from harness.ports.engine import EnginePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
-from harness.runner.job_record import Job, Step
+from harness.runner.job_record import Ended, Job, Step
 from harness.runner.runner import Runner
 
-Ended = Literal["finished", "waiting", "limit", "failed", "busy"]
+
+def always(_home_id: str, _patch_id: str) -> bool:
+    """A job's patch, when nobody keeps a list of patches."""
+    return True
 
 
 def quiet(_line: str) -> None:
@@ -31,6 +33,7 @@ class JobParts:
     engine: EnginePort
     clock: ClockPort
     log: Callable[[str], None] = quiet
+    patch_present: Callable[[str, str], bool] = always
 
 
 @dataclass(frozen=True)
