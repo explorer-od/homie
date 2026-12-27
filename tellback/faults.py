@@ -27,6 +27,9 @@ type Work = tuple[str, Data, list[str], dict[str, str]]
 """A file, a place in it, the tests that were there, and what a setting becomes instead."""
 
 
+SPOT = ("lineno", "col_offset", "end_lineno", "end_col_offset")
+
+
 class Break(ast.NodeTransformer):
     """Changes one place in a file, and says in words what it did."""
 
@@ -35,8 +38,8 @@ class Break(ast.NodeTransformer):
 
     def visit(self, node: ast.AST) -> ast.AST | None:
         """Change the node at the place, and leave every other one as it is."""
-        kind, line, column = self.place["at"]
-        here = (getattr(node, "lineno", 0), getattr(node, "col_offset", -1)) == (line, column)
+        kind, *spot = self.place["at"]
+        here = [getattr(node, x, None) for x in SPOT] == spot
         does = getattr(self, kind) if here and not self.did else None
         return (does(node) if does else None) or self.generic_visit(node)
 

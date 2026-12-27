@@ -6,6 +6,7 @@ This file reads Python. Another language needs one like it: given a file, it tel
 import ast
 import re
 from collections.abc import Iterator
+from typing import Any
 
 from tellback.data import Data
 from tellback.sentences import holds
@@ -51,6 +52,11 @@ def settings(tree: ast.AST) -> Iterator[tuple[str, object]]:
                 yield f"_{word}", value.value
 
 
+def spot(kind: str, node: Place) -> tuple[Any, ...]:
+    """Where something is, from its first letter to its last: several can begin at the same one."""
+    return kind, node.lineno, node.col_offset, node.end_lineno, node.end_col_offset
+
+
 class Places(ast.NodeVisitor):
     """The places in one file."""
 
@@ -69,7 +75,7 @@ class Places(ast.NodeVisitor):
     def add(self, kind: str, node: Place, asks: list[str], first: int, says: str) -> None:
         """Keep one place. ``first`` is the line that a test must run to have been there."""
         if asks and self.path:
-            key = (kind, node.lineno, node.col_offset)
+            key = spot(kind, node)
             used = {n: self.known[n] for n in sorted(names(node)) if n in self.known}
             new: Data = {"kind": kind, "fn": ".".join(self.path), "line": node.lineno, "at": key,
                    "end": node.end_lineno, "first": first, "says": says, "asks": [],
@@ -193,6 +199,6 @@ def passed(tree: ast.AST, fn: str, error: str, asks: dict[str, Data]) -> Data | 
     if at is None or not about:
         return None
     return {
-        "kind": "passed", "fn": fn, "line": at.lineno, "at": ("passed", at.lineno, at.col_offset),
+        "kind": "passed", "fn": fn, "line": at.lineno, "at": spot("passed", at),
         "end": at.end_lineno, "first": at.body[0].lineno, "set": {}, "asks": about,
         "says": f"hands {error} on to whoever asked"}  # fmt: skip
