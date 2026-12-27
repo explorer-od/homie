@@ -3,6 +3,7 @@
 import hashlib
 import json
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -10,16 +11,8 @@ from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.registry.registry import Registry
 
 Verdict = Literal["yes", "no", "ask"]
+ToolEffect = Literal["looks", "changes", "forbidden"]
 SAFE_ACTIONS = frozenset({"collection.add", "collection.list", "collection.undo", "tool.call"})
-FORBIDDEN_TOOL_DOMAINS = frozenset({"equipment", "gas", "locks", "money"})
-
-
-def _is_forbidden_tool(ability: ItemAbilitiesItem) -> bool:
-    """Refuse tool.call abilities whose tool name targets a forbidden domain (GATE-1)."""
-    if ability.action != "tool.call" or not ability.tool:
-        return False
-    tokens = ability.tool.lower().replace("-", ".").replace("_", ".").replace("/", ".").split(".")
-    return any(token in FORBIDDEN_TOOL_DOMAINS for token in tokens)
 
 
 def compute_payload_digest(
@@ -111,9 +104,15 @@ class _Approval:
 class Gate:
     """Deterministic permission gate."""
 
-    def __init__(self, registry: Registry) -> None:
+    def __init__(
+        self,
+        registry: Registry,
+        *,
+        reviewed_tools: Mapping[tuple[str, str], ToolEffect] | None = None,
+    ) -> None:
         self._registry = registry
         self._approvals: dict[str, _Approval] = {}
+        self._reviewed_tools: dict[tuple[str, str], ToolEffect] = dict(reviewed_tools or {})
 
     def issue_approval(self, grant: ApprovalGrant) -> str:
         """Record a single-use approval for exactly this grant and return its id.
@@ -160,6 +159,16 @@ class Gate:
         approval.used = True
         return True
 
+    def _classify_tool(self, ability: ItemAbilitiesItem) -> tuple[ToolEffect | None, str]:
+        if ability.action != "tool.call":
+            return None, ""
+        classified = self._reviewed_tools.get((ability.connection, ability.tool))
+        if classified is None:
+            return None, "unclassified_tool"
+        if classified == "forbidden":
+            return classified, "forbidden_action"
+        return classified, ""
+
     def _evaluate(self, request: GateRequest, item: Item | None) -> tuple[Verdict, str]:
         verdict: Verdict = "yes"
         reason = "allowed"
@@ -169,9 +178,12 @@ class Gate:
             return "no", "not_allowed"
         ability = next((a for a in item.abilities if a.id == request.ability_id), None)
         if ability is None:
-            verdict, reason = "no", "unknown_ability"
-        elif ability.action not in SAFE_ACTIONS or _is_forbidden_tool(ability):
+            return "no", "unknown_ability"
+        classified, blocked = self._classify_tool(ability)
+        if ability.action not in SAFE_ACTIONS:
             verdict, reason = "no", "forbidden_action"
+        elif blocked:
+            verdict, reason = "no", blocked
         elif not set(item.needs_parts).issubset(set(request.patch_parts)):
             verdict, reason = "no", "missing_parts"
         elif request.private and (
@@ -181,17 +193,16 @@ class Gate:
             else ability.action == "collection.list"
         ):
             verdict, reason = "no", "private_to_phone"
-        elif (
-            request.after_outside_text
-            or _sends_or_unknown(ability)
-            or self._registry.requires_ask(request.home_id, request.item_id)
-            or (
-                ability.action == "tool.call"
-                and ability.effect == "changes"
-                and not request.homie_can_undo
+        else:
+            is_change = classified == "changes" or ability.effect == "changes"
+            needs_yes = (
+                request.after_outside_text
+                or _sends_or_unknown(ability)
+                or self._registry.requires_ask(request.home_id, request.item_id)
+                or (ability.action == "tool.call" and is_change and not request.homie_can_undo)
             )
-        ) and not self._consume_approval(request, item_digest(item)):
-            verdict, reason = "ask", "needs_approval"
+            if needs_yes and not self._consume_approval(request, item_digest(item)):
+                verdict, reason = "ask", "needs_approval"
         return verdict, reason
 
     def decide(self, request: GateRequest) -> GateDecision:
