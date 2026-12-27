@@ -26,7 +26,7 @@ def test_playing_tests_leaves_everything_around_it_as_it_was(play: Play) -> None
     def mine(*_: object) -> None:
         """Watch, as a debugger does."""
 
-    was = sys.gettrace()
+    was, others = sys.gettrace(), threading.gettrace()
     threading.settrace(mine)
     before = around()
     for program in (record, reach):
@@ -34,7 +34,7 @@ def test_playing_tests_leaves_everything_around_it_as_it_was(play: Play) -> None
         after = around()
         sys.settrace(was)
         assert after == before
-    threading.settrace(None)
+    threading.settrace(others)
 
 
 GIVEN = {"cups": 2, "sugar": True}
