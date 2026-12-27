@@ -5,16 +5,15 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from harness.adapters.adk.engine import AdkEngine
+from harness.adapters.engine_metadata import ADAPTER_ENGINE_KINDS, REVIEWED_ENDPOINT_TOOLS
 from harness.adapters.mcp_client.client import McpTools
 from harness.app.engine_settings import EngineSettings
 from harness.gate.gate import ToolEffect
 from harness.ports.engine import EnginePort
 from harness.ports.tools import ToolPort
 
-DEFAULT_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType(
-    {("shop", "price"): "looks"}
-)
-ENGINE_KINDS: Mapping[str, tuple[str, ...]] = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
+EMPTY_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType({})
+ENGINE_KINDS: Mapping[str, tuple[str, ...]] = ADAPTER_ENGINE_KINDS
 
 
 @dataclass(frozen=True)
@@ -23,13 +22,29 @@ class EngineLinks:
 
     engine: EnginePort | None = None
     tools: ToolPort | None = None
-    reviewed_tools: Mapping[tuple[str, str], ToolEffect] = DEFAULT_REVIEWED_TOOLS
+    reviewed_tools: Mapping[tuple[str, str], ToolEffect] = EMPTY_REVIEWED_TOOLS
 
 
-def build_links(settings: EngineSettings) -> EngineLinks:
-    """Build the adapters the settings ask for."""
+def build_links(
+    settings: EngineSettings,
+    *,
+    endpoint_policies: Mapping[tuple[str, str], ToolEffect] | None = None,
+) -> EngineLinks:
+    """Build the adapters the settings ask for, binding trust to reviewed endpoint digests."""
     servers = dict(settings.servers)
-    engine = None
-    if settings.kind == "adk":
-        engine = AdkEngine.google(settings.model, settings.setting("HOMIE_GOOGLE_PROJECT"))
-    return EngineLinks(engine, McpTools(servers) if servers else None)
+    engine = (
+        AdkEngine.google(settings.model, settings.setting("HOMIE_GOOGLE_PROJECT"))
+        if settings.kind == "adk"
+        else None
+    )
+    if not servers:
+        return EngineLinks(engine=engine)
+    policies = REVIEWED_ENDPOINT_TOOLS if endpoint_policies is None else endpoint_policies
+    tools = McpTools(servers)
+    reviewed: dict[tuple[str, str], ToolEffect] = {}
+    for conn in servers:
+        digest = tools.target_digest(conn, deadline_s=1.0)
+        for (policy_digest, tool_name), effect in policies.items():
+            if policy_digest == digest:
+                reviewed[(conn, tool_name)] = effect
+    return EngineLinks(engine=engine, tools=tools, reviewed_tools=MappingProxyType(reviewed))
