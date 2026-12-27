@@ -1,0 +1,61 @@
+# What Homie's parts are for, in the order a request meets them. Each part belongs to one area.
+
+[access]
+name = "Access"
+means = "Lets in only messages with a known key and the right form."
+folders = ["harness/front_door", "harness/adapters/web", "contracts"]
+
+[understanding]
+name = "Understanding"
+means = "Finds out what a sentence asks for."
+folders = ["harness/planner"]
+
+[skills]
+name = "Skills"
+means = "Keeps the skills that each home has switched on."
+folders = ["harness/registry", "items"]
+
+[permissions]
+name = "Permissions"
+means = "Decides what may happen."
+folders = ["harness/gate"]
+
+[coordination]
+name = "Coordination"
+means = "Starts Homie and passes each request along, in the right order."
+folders = ["harness", "harness/app", "harness/clock", "harness/adapters/clock"]
+
+[execution]
+name = "Doing"
+means = "Does what was allowed, once."
+folders = ["harness/runner"]
+
+[storage]
+name = "Storage"
+means = "Keeps each home's data apart, in an encrypted file of its own."
+folders = ["harness/records", "harness/ports", "harness/adapters/sqlcipher"]
+
+[outside]
+name = "Outside services"
+means = "Connects Homie to an AI model and to tools on other computers."
+folders = ["harness/adapters", "harness/adapters/adk", "harness/adapters/mcp_client"]
+
+[delivery]
+name = "Answering"
+means = "Fits each answer to what the patch can do."
+folders = ["harness/delivery"]
+
+[devices]
+name = "Devices"
+means = "What people hold, press and look at. They listen and show, and decide nothing."
+folders = ["patch", "app", "hardware"]
+
+[checks]
+name = "Checks"
+means = "Test every change to Homie's code."
+folders = ["tools", "tests", ".github", "tellback"]
+
+[documents]
+name = "Documents"
+means = "Specs, decisions and licences."
+folders = ["docs", "specs", "."]

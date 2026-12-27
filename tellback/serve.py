@@ -1,0 +1,141 @@
+"""Shows the live page to this computer and to no other, and plays tests when it asks."""
+
+import http.server
+import json
+import queue
+import threading
+import time
+from pathlib import Path
+
+from tellback.live import Live
+from tellback.page import page
+
+ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
+
+
+class Server(http.server.ThreadingHTTPServer):
+    """One live page, for one checkout."""
+
+    daemon_threads = True
+
+    def __init__(self, root: Path, port: int, name: str) -> None:
+        super().__init__((ADDRESS, port), Handler)
+        self.listening: set[queue.Queue] = set()
+        self.live = Live(root, self.tell, name=name)
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def tell(self, kind: str, news: dict) -> None:
+        """Send news to every page that is open."""
+        for one in list(self.listening):
+            one.put((kind, news))
+
+    def watch(self) -> None:
+        """Look for changed files, again and again."""
+        while True:
+            time.sleep(EVERY)
+            if self.live.playing.locked():
+                continue
+            if (says := self.live.again()) is not None:
+                self.tell("story", self.live.news())
+                self.tell("done", {"says": says})
+
+    def play(self, tests: list[str]) -> None:
+        """Play tests because the page asked, and send what came out."""
+        self.live.allowed = True
+        says = self.live.play(tests)
+        self.tell("story", self.live.news())
+        self.tell("done", {"says": says})
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    """Answers one request from a browser."""
+
+    server: Server
+
+    def here(self) -> bool:
+        """Only under this computer's own name, so that no other site can reach it."""
+        return self.headers.get("Host", "") in {
+            f"{name}:{self.server.server_port}" for name in (ADDRESS, "localhost")
+        }
+
+    def do_GET(self) -> None:
+        """The page, or the line on which its news arrives."""
+        if not self.here():
+            self.answer(403, "Only this computer can open this page.")
+        elif self.path == "/":
+            self.answer(
+                200,
+                page(self.server.live.root, {**self.server.live.news(), "live": True})[0],
+                "text/html",
+            )
+        elif self.path == "/events":
+            self.stream()
+        else:
+            self.answer(404, "There is nothing under this name.")
+
+    def do_POST(self) -> None:
+        """Play tests. The page can only name tests that are labelled; it never sends a command."""
+        origin, size = self.headers.get("Origin", ""), self.headers.get("Content-Length", "0")
+        if (
+            not self.here()
+            or origin != f"http://{self.headers['Host']}"
+            or self.headers.get("X-Tellback") != "1"
+        ):
+            return self.answer(403, "Only the page on this computer can ask for this.")
+        if self.path != "/run" or not size.isdecimal() or int(size) > LONGEST:
+            return self.answer(404, "There is nothing to run under this name.")
+        try:
+            asked = json.loads(self.rfile.read(int(size)))
+            wanted = {str(asked.get("test", "")).split("[")[0], str(asked.get("scenario", ""))} - {
+                ""
+            }
+        except (ValueError, AttributeError):
+            return self.answer(400, "This is not a request that the page would send.")
+        live = self.server.live
+        tests = [t for t in live.known() if wanted & {t, t.split("::")[0]}]
+        if not tests:
+            return self.answer(404, "This project has no labelled test with this name.")
+        if live.playing.locked():
+            return self.answer(409, "Another run is still going on.")
+        threading.Thread(target=self.server.play, args=(tests,), daemon=True).start()
+        return self.answer(202, "It runs.")
+
+    def stream(self) -> None:
+        """Keep one line open, and write each piece of news to it."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        mine: queue.Queue = queue.Queue()
+        self.server.listening.add(mine)
+        try:
+            while True:
+                try:
+                    kind, news = mine.get(timeout=15)
+                    self.wfile.write(
+                        f"event: {kind}\ndata: {json.dumps(news, ensure_ascii=False)}\n\n".encode()
+                    )
+                except queue.Empty:
+                    self.wfile.write(b": still here\n\n")
+                self.wfile.flush()
+        except OSError:
+            self.server.listening.discard(mine)
+
+    def answer(self, code: int, text: str, kind: str = "text/plain") -> None:
+        """Send one whole answer. The page may load nothing from anywhere else."""
+        body = text.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+            "connect-src 'self'; frame-ancestors 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        """Say nothing for each request."""

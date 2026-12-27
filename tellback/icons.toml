@@ -1,0 +1,17 @@
+# The drawings that every project gets: lines on a sheet of 24 by 24, more than one with | between them.
+# Add your own, or change these, in .tellback/icons.toml.
+part = "M5 5h14v14H5z"
+person = "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z|M5 20c.6-4 3.400-6 7-6s6.400 2 7 6"
+map = "M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z|M9 4v14|M15 6v14"
+works = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M8 12.500l2.700 2.700L16 9.500"
+refused = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M8 12h8"
+breaks = "M12 4l9 16H3z|M12 10v4.500|M12 17.200v.1"
+again = "M19 12a7 7 0 1 1-2.200-5.100|M19.500 4v4h-4"
+play = "M8 5.500l10 6.500-10 6.500z"
+pause = "M9 6v12|M15 6v12"
+next = "M9 5.500l7 6.500-7 6.500"
+back = "M15 5.500L8 12l7 6.500"
+close = "M6 6l12 12|M18 6L6 18"
+past = "M6 12.500l4 4L18.500 8"
+turn = "M5 5v5a4 4 0 0 0 4 4h10|M15 10l4 4-4 4"
+ask = "M4 12h12|M12 8l4 4-4 4|M20 5v14"

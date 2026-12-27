@@ -1,0 +1,5 @@
+# How to play the tests of each language. The program writes what happens as lines; tellback/record.py says which.
+# {tests} becomes the tests to play. "python" is the Python that runs Tellback.
+[python]
+files = [".py"]
+record = "python -m tellback.record . {tests}"

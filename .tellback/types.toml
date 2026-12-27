@@ -1,0 +1,55 @@
+# Which calls change something for good, and what each kind of scenario must show in its recorded run.
+
+[saves]
+means = "Something is kept for later."
+file = "harness/ports/storage.py"
+names = ["append_entry", "edit_entry", "undo_request", "put_kv", "put_kv_if", "delete_kv", "log_event", "erase_home"]
+
+[sends]
+means = "Something leaves the home."
+file = "harness/ports/tools.py"
+names = ["call"]
+
+[kinds.works]
+means = "It goes the way it should."
+status = ["done"]
+
+[kinds.refused]
+means = "Homie says no, on purpose."
+status = ["refused", "unsupported", "ask"]
+error = true
+
+[kinds.breaks]
+means = "Something fails on the way."
+caught = true
+
+[kinds.again]
+means = "The same thing arrives a second time."
+status = ["done"]
+
+# How to say a value in one line, by the name of its type, or what goes into a function, by the function's name.
+# The names in braces are fields, found anywhere inside.
+[says]
+Request = "“{text}”"
+VerifiedCaller = "the {label} patch"
+PlanOutcome = "{kind} {ability_id} {value}"
+GateRequest = "may {ability_id} run?"
+GateDecision = "{verdict}, {reason}"
+RunInput = "{value}"
+RunResult = "{status}, {reason}"
+AppendRequest = "{value} on {collection}"
+WriteOutcome = "entry {entry_id}"
+StoredEntry = "{value}"
+Item = "the skill {title}"
+Answer = "“{spoken}”"
+DeliveryResult = "“{spoken}”"
+verify = "key {token}"
+_dispatch_text = "“{text}”"
+note = "the receipt of this change"
+put_kv = "a note: {namespace}"
+add = "{value} on {collection}"
+
+# Things that a test puts in the place of something real. The page says so wherever one answers.
+[stand_ins]
+starts = "Fake"
+means = "A stand-in from the test. The real part has tests of its own."
