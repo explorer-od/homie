@@ -9,9 +9,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tellback.live import Live
+from tellback.pack import pack
 from tellback.page import page
 
 ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
+LONGEST_SAID = 200
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -37,14 +39,14 @@ class Server(http.server.ThreadingHTTPServer):
             if self.live.playing.locked():
                 continue
             if (says := self.live.again()) is not None:
-                self.tell("story", self.live.news())
+                self.tell("story", pack(self.live.news()))
                 self.tell("done", {"says": says})
 
     def do(self, work: Callable[[], str]) -> None:
         """Run something because the page asked, and send what came out."""
         self.live.allowed = True
         says = work()
-        self.tell("story", self.live.news())
+        self.tell("story", pack(self.live.news()))
         self.tell("done", {"says": says})
 
 
@@ -104,6 +106,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:
             return lambda: live.break_all([part])
+        if "say" in asked:
+            said, test = str(asked["say"]).strip(), str(asked.get("test", ""))
+            fits = said.isprintable() and 0 < len(said) <= LONGEST_SAID
+            typed = fits and test in live.known() and live.story.typed(test)
+            return (lambda: live.play([test], said)) if typed else None
         names = {str(asked.get("test", "")).split("[")[0], str(asked.get("scenario", ""))} - {""}
         tests = [t for t in live.known() if names & {t, t.split("::")[0]}]
         return (lambda: live.play(tests)) if tests else None

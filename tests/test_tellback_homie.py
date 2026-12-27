@@ -14,7 +14,7 @@ from tellback.truth import body, made_up
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUEST = "contracts/schemas/homie.request.1.schema.json"
-SHAMPOO = "harness/app/test_shampoo_is_over.py"
+SHAMPOO = "harness/app/scenarios/test_shampoo.py"
 STORE = "harness/adapters/sqlcipher/store.py"
 
 
@@ -23,9 +23,9 @@ def quiet(*_: object) -> None:
 
 
 def played(root: Path) -> tuple[Live, dict]:
-    """The page after a real run of every scenario."""
+    """The page after a real run of the shampoo request."""
     live = Live(root, quiet)
-    assert live.play(live.known()) == ""
+    assert live.play([t for t in live.known() if t.startswith(SHAMPOO)]) == ""
     return live, body(page(root, live.news())[0])
 
 

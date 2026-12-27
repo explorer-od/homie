@@ -1,5 +1,6 @@
 """Puts everything that happened in order, and finds what the program's own log leaves out."""
 
+import re
 from collections.abc import Callable
 
 from tellback.data import SHORT, leaves
@@ -7,12 +8,19 @@ from tellback.parts import Parts
 from tellback.values import Words
 
 
+def is_words(value: object) -> bool:
+    """Whether a value is something that a person said. A number or a code isn't."""
+    text = str(value)
+    coded = " " not in text and re.search(r"\d", text)
+    return len(text) >= SHORT and not coded and bool(re.search(r"[^\W\d]", text))
+
+
 class Logs:
     """The log of a run: what the program wrote, and what Tellback saw."""
 
-    def __init__(self, parts: Parts, words: Words, call: Callable[[dict], dict]) -> None:
+    def __init__(self, parts: Parts, words: Words, says: Callable[[str, str], str]) -> None:
         self.parts, self.types, self.stations = parts, parts.types, parts.stations
-        self.words, self.call = words, call
+        self.words, self.says = words, says
         self.warnings: list[str] = []
 
     def lines(self, calls: list[dict], steps: list[dict]) -> list[dict]:
@@ -28,10 +36,13 @@ class Logs:
                 "station": self.parts.station(c["file"]),
                 "stand_in": self.words.stand_in(c["fn"]),
             }
-            told = self.call(c)
             kind = "step" if at in entries and line["step"] else "call"
-            result = told["returned"] or ("" if told.get("gave") is None else "a value")
-            what = told["says"] or name.strip("_").replace("_", " ")
+            if "raised" in c:
+                result = c["raised"]["says"]
+            else:
+                empty = "" if c.get("result") is None else "a value"
+                result = self.words.short(c.get("result")) or empty
+            what = self.says(c["file"], c["fn"]) or name.strip("_").replace("_", " ")
             out.append({**line, "kind": kind, "what": what, "result": result, "bad": "raised" in c})
             if c["file"] in own.get("files", []) and name in own.get("names", []):
                 out.append({**line, "kind": "own", "what": self.words.said(own["says"], c["args"])})
@@ -65,7 +76,7 @@ class Logs:
             str(v)
             for x in steps
             for n, v in leaves(x["got"])
-            if n in rules.get("private", []) and len(str(v)) >= SHORT
+            if n in rules.get("private", []) and is_words(v)
         }
         for x in lines:
             if any(word in x["what"] for word in private):

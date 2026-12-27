@@ -1,6 +1,6 @@
 """Turns recorded calls into visits, one for each part they went to, and visits into steps."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from tellback.parts import Parts
 
@@ -64,22 +64,27 @@ class Way:
             else:
                 yield visit
 
-    def request(self, roots: list[dict]) -> dict:
-        """The call of the test that goes through most of the project: the request itself."""
-        return max(roots, key=lambda r: len({v["station"] for v in self.all(r)}))
+    def requests(self, roots: list[dict], holds: Callable[[object], bool]) -> list[dict]:
+        """The calls of the test that bring a message in. Without one: what goes through most."""
+        came = [r for r in roots
+                if any(holds(c["args"]) for v in self.all(r) for c in v["calls"])]  # fmt: skip
+        return came or [max(roots, key=lambda r: len({v["station"] for v in self.all(r)}))]
 
-    def steps(self, roots: list[dict]) -> list[dict]:
+    def steps(self, roots: list[dict], requests: list[dict]) -> list[dict]:
         """The visits that are steps: what is asked by the part that asks most others."""
-        whole = list(enumerate(self.all(self.request(roots))))
-        # Where two ask equally many, it is the inner one: the outer one only let the request in.
-        keeper = max(whole, key=lambda v: (len({x["station"] for x in v[1]["inside"]}), v[0]))[1]
-        above, at = set(), keeper
-        while at:
-            above.add(id(at))
-            at = at["by"]
+        above, keepers = set(), []
+        for request in requests:
+            whole = list(enumerate(self.all(request)))
+            # Where two ask equally many, it is the inner one: the outer one only let it in.
+            most = max(whole, key=lambda v: (len({x["station"] for x in v[1]["inside"]}), v[0]))
+            keepers.append(at := most[1])
+            while at:
+                above.add(id(at))
+                at = at["by"]
+        keeper = keepers[-1]
         out: list[dict] = []
 
-        def walk(visit: dict, depth: int, by: dict | None = None) -> None:
+        def walk(visit: dict, depth: int, root: int, by: dict | None = None) -> None:
             main = id(visit) in above
             step = {
                 "visit": visit,
@@ -87,27 +92,27 @@ class Way:
                 "asked": [],
                 "helpers": [],
                 "main": main,
-                "keeper": visit is keeper,
+                "keeper": any(visit is k for k in keepers),
                 "depth": depth,
+                "root": root,
             }
             out.append(step)
             for inner in self.through(visit["inside"], keeper):
                 if self.small(inner):
                     step["helpers"].append(inner)
                 elif main or self.matters(inner):
-                    walk(inner, 0 if main else depth + 1, visit)
+                    walk(inner, 0 if main else depth + 1, root, visit)
                 else:
                     step["asked"].append(inner)
 
-        for root in roots:
+        for number, root in enumerate(roots):
             only = (
                 len(root["inside"]) == 1
                 and len({n for c in root["calls"] for n in c["ran"]}) <= SMALL
                 and not self.keeps(root)
             )
-            walk(
-                root["inside"][0] if only else root, 0
-            )  # a part that only hands the question on is no step
+            # A part that only hands the question on is no step.
+            walk(root["inside"][0] if only else root, 0, number)
         return out
 
     def all(self, visit: dict) -> Iterator[dict]:

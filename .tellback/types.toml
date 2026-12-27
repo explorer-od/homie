@@ -28,18 +28,29 @@ status = ["done"]
 
 [kinds.refused]
 means = "Homie says no, on purpose."
-needed = true
+
 status = ["refused", "unsupported", "ask"]
 error = true
 
+[kinds.denied]
+means = "Homie doesn't do it, and calls that a failure."
+icon = "refused"
+status = ["failed"]
+
 [kinds.breaks]
 means = "Something fails on the way."
-needed = true
+
 caught = true
 
 [kinds.again]
 means = "The same thing arrives a second time."
-status = ["done"]
+status = ["done", "failed"]
+
+# The page asks for words, and gives them to the test as TELLBACK_SAY. Any answer is a right one.
+[kinds.typed]
+means = "Your own words."
+icon = "person"
+typed = true
 
 # What an answer claims about what is kept, by its status. "value" is the name of what was to be kept.
 # Tellback compares that with what the test finds there afterwards.

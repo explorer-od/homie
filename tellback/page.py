@@ -7,6 +7,7 @@ from html import escape
 from pathlib import Path
 
 from tellback.look import css, look
+from tellback.pack import pack
 
 HERE = Path(__file__).parent
 
@@ -23,7 +24,9 @@ def icons(root: Path) -> dict[str, str]:
 def page(root: Path, told: dict) -> tuple[str, list[str]]:
     """The finished page, and what is wrong with the project's own look."""
     whole, bad = look(root / ".tellback/look.toml")
-    data = json.dumps({**told, "icons": icons(root)}, ensure_ascii=False).replace("<", "\\u003c")
+    small = pack({**told, "icons": icons(root)})
+    data = json.dumps(small, ensure_ascii=False, separators=(",", ":"))
+    data = data.replace("<", "\\u003c")
     text = (HERE / "page.html").read_text(encoding="utf-8").replace("/*LOOK*/", css(whole))
     text = text.replace("/*HEALTH*/", (HERE / "health.js").read_text(encoding="utf-8"))
     text = re.sub(

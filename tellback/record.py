@@ -64,6 +64,7 @@ class Recorder:
         self.asks: dict[str, dict[int, list[tuple[str, object]]]] = {}
         self.secrets: set[str] = set()
         self.used: set[str] = set()
+        self.out = sys.stdout
         self.clear()
 
     def clear(self) -> None:
@@ -294,8 +295,8 @@ class Recorder:
         """Begin to watch, right before the test itself starts."""
         self.clear()
         send({"started": item.nodeid})
-        write = sys.stdout.write
-        sys.stdout.write = lambda text: (self.logged(text), write(text))[1]
+        self.out, write = sys.stdout, sys.stdout.write
+        self.out.write = lambda text: (self.logged(text), write(text))[1]
         self.on = True
         threading.settrace_all_threads(self.called)
         sys.settrace(self.called)
@@ -310,6 +311,7 @@ class Recorder:
         sys.settrace(None)
         threading.settrace_all_threads(None)
         self.on = False
+        vars(self.out).pop("write", None)
         if report.when == "call" or report.outcome != "passed":
             said = [x for x in report.longreprtext.splitlines() if x.startswith("E  ")]
             why = self.text(said[0].removeprefix("E").strip()) if said else ""

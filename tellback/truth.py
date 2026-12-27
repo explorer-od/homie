@@ -9,6 +9,8 @@ import json
 import re
 from collections.abc import Iterator
 
+from tellback.pack import unpack
+
 CUT = "…"
 DATA = re.compile(r'<script type="application/json" id="data">(.*?)</script>', re.DOTALL)
 OWN = {"yes", "no", "nothing", "", "Nothing was sent in this run"}
@@ -69,7 +71,7 @@ class Seen:
 def body(text: str) -> dict:
     """What a finished page holds."""
     found = DATA.search(text)
-    return json.loads(found[1]) if found else {}
+    return dict(unpack(json.loads(found[1]))) if found else {}
 
 
 def shown(route: dict) -> Iterator[tuple[str, object, bool]]:

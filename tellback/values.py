@@ -6,7 +6,7 @@ import re
 from tellback.data import held, leaves
 
 LINE, CARD = 60, 3
-LABEL = re.compile(r"^(Scenario|Title|Who|Where|Wish|Starts|Kind|Ends): *(.+)$", re.MULTILINE)
+LABEL = re.compile(r"^(Scenario|Order|Title|Who|Where|Wish|Starts|Kind|Ends): *(.+)$", re.MULTILINE)
 
 
 def first(text: str | None) -> str:

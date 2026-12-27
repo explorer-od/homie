@@ -132,15 +132,15 @@ class Live:
 
     # ---- playing tests
 
-    def play(self, tests: list[str]) -> str:
+    def play(self, tests: list[str], said: str = "") -> str:
         """Play tests with the project's own command. It says what went wrong, if anything."""
         if not tests:
             return NONE
         with self.playing:
             self.at, self.fresh, self.stamps = version(self.root), {}, self.look()
-            for file in dict.fromkeys(t.split("::")[0] for t in tests):
-                mine = [t for t in tests if t.split("::")[0] == file]
-                if wrong := self.run(self.command("record", mine), len(tests)):
+            for end in dict.fromkeys(self.end(t) for t in tests):
+                mine = [t for t in tests if self.end(t) == end]
+                if wrong := self.run(self.command("record", mine), len(tests), said):
                     return wrong
             missing = set(tests) - {t.split("[")[0] for t in self.fresh}
             if missing:
@@ -167,10 +167,15 @@ class Live:
 
     def command(self, does: str, tests: list[str]) -> list[str]:
         """The command that the project wrote down. Nothing from the page is ever part of it."""
-        language = self.languages()[Path(tests[0].split("::")[0]).suffix or ".py"]
+        language = self.languages()[self.end(tests[0])]
         words = shlex.split(language[does])
         words[0] = sys.executable if words[0] == "python" else words[0]
         return [x for word in words for x in (tests if word == "{tests}" else [word])]
+
+    @staticmethod
+    def end(test: str) -> str:
+        """The ending of a test's file, which tells its language."""
+        return Path(test.split("::", maxsplit=1)[0]).suffix or ".py"
 
     def languages(self) -> dict[str, dict]:
         """What the project wrote down for each kind of file."""
@@ -200,15 +205,16 @@ class Live:
                                      lambda says: self.tell("run", {"says": says}))  # fmt: skip
         return ""
 
-    def run(self, command: list[str], many: int) -> str:
+    def run(self, command: list[str], many: int, said: str = "") -> str:
         """Start one command and follow what it writes. It says what went wrong, if anything."""
-        said: list[str] = []
+        wrote: list[str] = []
         begun, done, title = time.time(), 0, ""
         started = subprocess.Popen(  # noqa: S603
             command,
             cwd=self.root,
             env={
                 **os.environ,
+                "TELLBACK_SAY": said,
                 "PYTHONPATH": os.pathsep.join(filter(None, [HOME, os.getenv("PYTHONPATH")])),
             },
             stdout=subprocess.PIPE,
@@ -220,7 +226,7 @@ class Live:
         clock.start()
         for line in started.stdout or ():
             if not line.startswith(MARK):
-                said.append(line)
+                wrote.append(line)
                 continue
             news = json.loads(line.removeprefix(MARK))
             if "reached" in news:
@@ -247,14 +253,14 @@ class Live:
         code = started.wait()
         if done and code in (0, 1):  # 1: a test failed, and that is a result too
             return ""
-        missing = next((x for x in said if "ModuleNotFoundError" in x), "").lstrip("E ").strip()
+        missing = next((x for x in wrote if "ModuleNotFoundError" in x), "").lstrip("E ").strip()
         if missing:
             return f"{missing}. Start Tellback the way the project runs its tests: {USUAL}"
         why = (
             "it took too long"
             if time.time() - begun >= LONGEST_RUN
             else (
-                next((x for x in reversed(said) if x.strip()), "") or f"it ended with {code}"
+                next((x for x in reversed(wrote) if x.strip()), "") or f"it ended with {code}"
             ).strip()
         )
         return f"The tests could not be played: {why}"
