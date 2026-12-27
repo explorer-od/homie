@@ -37,7 +37,7 @@ SECRET = re.compile(
 """How the names of values end that nobody may see. Only their first letters are ever kept."""
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
 DEEPEST, LONGEST, BIG = 5, 600, 400
-MASK, SHORT = "[hidden]", 4  # a value this short is a number or a word, not a key
+MASK, SHORT = "[redacted]", 4  # a value this short is a number or a word, not a key
 MARK = "::tellback:: "
 OWN = f"{Path(__file__).resolve().parent}/"
 BEAT = 0.05

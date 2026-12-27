@@ -3,7 +3,7 @@
 const SOURCES = { you: ["person", "From the request"], rule: ["person", "From a rule"], code: ["code", "From the code"], assumed: ["assumed", "Assumed: check it"], "": ["assumed", "No source"] };
 const sourced = (x) => el(`span.src.${SOURCES[x.source][0] === "assumed" ? "guess" : SOURCES[x.source][0]}`, { title: x.from || SOURCES[x.source][1] }, x.source === "you" ? "asked for" : x.source === "rule" ? `rule ${x.from}` : x.source === "code" ? "from the code" : x.source === "assumed" ? "assumed" : "no source");
 /** The tests that a line names, with how each of them ended just now. */
-const plain = (says) => says.replaceAll("`", "");
+const bare = (says) => says.replaceAll("`", "");
 const proofs = (x) => x.tests.map((t) => { const how = D.review.results[t]; return el(`span.small.${how === "passed" ? "good" : "bad"}`, { style: "margin-right:10px" }, icon(how === "passed" ? "past" : "close"), ` ${t.split("::")[1].replace(/^test_([a-z]+\d+_)?/, "").replaceAll("_", " ")}: ${how || "not run"}`); });
 const assumedFirst = (rows) => [...rows].sort((a, b) => (b.source === "assumed" || !b.source) - (a.source === "assumed" || !a.source));
 
@@ -19,8 +19,8 @@ const walk = (w, says = D.review.name ? "Walk through it as it is today" : "Walk
 function sixFields(c) {
   const rows = Object.entries(c.fields).filter(([name]) => name !== "Examples");
   return [el("h2.sect", {}, "What was asked, and how it was understood"), el("div.card.room", {}, el("p.big", {}, `“${c.request}”`),
-    c.examples.length ? [el("h3", {}, "Examples"), el("table", {}, heads("", "Given", "When", "Then", "Shown by"), c.examples.map((x) => el("tr", {}, el("td", {}, icon(x.kind)), el("td", {}, x.given), el("td", {}, x.when), el("td", {}, plain(x.then), " ", sourced(x)), el("td", {}, proofs(x)))))] : "",
-    rows.map(([name, lines]) => [el("h3", {}, name), assumedFirst(lines).map((x) => el("p", {}, plain(x.says), " ", sourced(x), " ", proofs(x)))]))];
+    c.examples.length ? [el("h3", {}, "Examples"), el("table", {}, heads("", "Given", "When", "Then", "Shown by"), c.examples.map((x) => el("tr", {}, el("td", {}, icon(x.kind)), el("td", {}, x.given), el("td", {}, x.when), el("td", {}, bare(x.then), " ", sourced(x)), el("td", {}, proofs(x)))))] : "",
+    rows.map(([name, lines]) => [el("h3", {}, name), assumedFirst(lines).map((x) => el("p", {}, bare(x.says), " ", sourced(x), " ", proofs(x)))]))];
 }
 function reviewPage() {
   const v = D.review, c = v.change, other = v.ways.filter((w) => w.other), shaky = v.ways.filter((w) => w.varies), same = v.ways.filter((w) => !w.other && !w.varies), all = v.files.reduce((n, f) => n + f.more + f.less, 0);
