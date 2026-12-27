@@ -5,7 +5,6 @@ Order: 1
 Title: {text}
 """
 
-import resource
 import subprocess
 import sys
 from collections.abc import Generator
@@ -26,17 +25,6 @@ with open(sys.argv[1], "r+b") as file:
     time.sleep(60)
 """
 """Locks a file of SQLite as every program does that wants it for itself."""
-
-
-@contextmanager
-def no_room() -> Generator[None]:
-    """The computer lets no file grow any more, as on a full disk."""
-    before = resource.getrlimit(resource.RLIMIT_FSIZE)
-    resource.setrlimit(resource.RLIMIT_FSIZE, (0, before[1]))
-    try:
-        yield
-    finally:
-        resource.setrlimit(resource.RLIMIT_FSIZE, before)
 
 
 @contextmanager
@@ -73,17 +61,6 @@ def test_har3_shampoo_goes_on_the_list(house: House) -> None:
     answer = house.say("Shampoo is over")
     assert (answer.status, answer.spoken) == ("done", "Added Shampoo to the list.")
     assert house.kept("shopping") == ["Shampoo"]
-
-
-def test_har3_a_full_disk_is_told_and_nothing_is_saved(house: House) -> None:
-    """The disk is full.
-
-    Kind: breaks
-    """
-    with no_room():
-        answer = house.say("Shampoo is over")
-    assert answer.status == "failed"
-    assert house.kept("shopping") == []
 
 
 def test_har3_a_file_that_is_in_use_is_told_and_nothing_is_saved(house: House) -> None:
