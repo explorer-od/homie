@@ -36,6 +36,19 @@ class PastStep:
 
 
 @dataclass(frozen=True)
+class Allowance:
+    """What one burst may still spend, so an engine can stop before going over (RUN-2)."""
+
+    cost: float
+    price_in_per_million: float
+    price_out_per_million: float
+
+    def output_room(self, used_in: int, used_out: int, next_in: int) -> int | None:
+        """Output tokens the next turn may use; None when output is free, 0 when it must not run."""
+        raise NotImplementedError("not implemented")
+
+
+@dataclass(frozen=True)
 class Goal:
     """Everything the engine is given for one burst."""
 
@@ -43,6 +56,7 @@ class Goal:
     language: str
     offers: tuple[Offer, ...]
     past: tuple[PastStep, ...] = ()
+    allowance: Allowance | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +98,8 @@ class FakeEngine:
         self.script: list[list[tuple[str, str]] | str] = []
         self.goals: list[Goal] = []
         self.fail: PortError | None = None
+        # Input and output tokens each played turn uses.
+        self.turn_tokens: tuple[int, int] = (0, 0)
 
     def burst(
         self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
