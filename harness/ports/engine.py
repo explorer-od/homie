@@ -1,7 +1,7 @@
 """Engine port and scripted fake (PRT-1, PRT-2): chooses abilities until a job is finished."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
 from harness.ports.errors import EngineError, PortError, PortTimeoutError
@@ -36,6 +36,34 @@ class PastStep:
 
 
 @dataclass(frozen=True)
+class Allowance:
+    """What one burst may still spend, so an engine can stop before going over (RUN-2)."""
+
+    cost: float
+    price_in_per_million: float
+    price_out_per_million: float
+
+    def output_room(self, used_in: int, used_out: int, next_in: int) -> int | None:
+        """Output tokens the next turn may use; None when output is free, 0 when it must not run."""
+        left = self.cost * 1_000_000 - (used_in + next_in) * self.price_in_per_million
+        left -= used_out * self.price_out_per_million
+        if left < 0:
+            return 0
+        if not self.price_out_per_million:
+            return None
+        return int(left // self.price_out_per_million)
+
+
+def _fits(allowance: Allowance | None, rounds: int, in_tokens: int, out_tokens: int) -> bool:
+    if allowance is None:
+        return True
+    needed = (rounds + 1) * (
+        in_tokens * allowance.price_in_per_million + out_tokens * allowance.price_out_per_million
+    )
+    return needed <= allowance.cost * 1_000_000
+
+
+@dataclass(frozen=True)
 class Goal:
     """Everything the engine is given for one burst."""
 
@@ -43,6 +71,7 @@ class Goal:
     language: str
     offers: tuple[Offer, ...]
     past: tuple[PastStep, ...] = ()
+    allowance: Allowance | None = None
 
 
 @dataclass(frozen=True)
@@ -54,6 +83,7 @@ class BurstResult:
     rounds: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    usage_unknown: bool = False
 
 
 Perform = Callable[[str, str], Outcome]
@@ -84,6 +114,8 @@ class FakeEngine:
         self.script: list[list[tuple[str, str]] | str] = []
         self.goals: list[Goal] = []
         self.fail: PortError | None = None
+        # Input and output tokens each played turn uses.
+        self.turn_tokens: tuple[int, int] = (0, 0)
 
     def burst(
         self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
@@ -94,9 +126,19 @@ class FakeEngine:
         if self.fail is not None:
             raise self.fail
         self.goals.append(goal)
+        result = self._play(goal.allowance, perform, max_rounds)
+        in_tokens, out_tokens = self.turn_tokens
+        return replace(
+            result,
+            input_tokens=result.rounds * in_tokens,
+            output_tokens=result.rounds * out_tokens,
+        )
+
+    def _play(self, allowance: Allowance | None, perform: Perform, max_rounds: int) -> BurstResult:
         rounds = 0
+        in_tokens, out_tokens = self.turn_tokens
         while self.script:
-            if rounds == max_rounds:
+            if rounds == max_rounds or not _fits(allowance, rounds, in_tokens, out_tokens):
                 return BurstResult("limit", rounds=rounds)
             turn = self.script.pop(0)
             rounds += 1
