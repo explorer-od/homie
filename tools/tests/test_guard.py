@@ -136,3 +136,98 @@ def test_tol1_the_checked_out_branch_wins_over_the_runner(
 
     git(tmp_path, "checkout", "-q", "--detach")
     assert "009/T01-none: no spec" in scope(tmp_path, rev)
+
+
+ADK = '"google-adk==1.0", "google-genai==1.0"'
+ADK_ONLY = '"google-adk==1.0"'
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from google.adk.agents import LlmAgent",
+        "import google.adk",
+        "from google.genai import types",
+        "from google import genai",
+    ],
+)
+def test_tol1_a_declared_package_may_be_imported_by_its_own_name(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, ADK, {"gate/a.py": f"{line}\n"})
+
+    assert security(tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from google.cloud import storage",
+        "from google import auth",
+        "import google",
+        "import google.adkother",
+    ],
+)
+def test_tol1_the_shared_google_name_does_not_let_other_packages_in(
+    tmp_path: Path, line: str
+) -> None:
+    clean(tmp_path, ADK, {"gate/a.py": f"{line}\n"})
+
+    assert "imports google, which is not a declared package" in security(tmp_path)
+
+
+def test_tol1_google_adk_must_still_be_declared(tmp_path: Path) -> None:
+    clean(tmp_path, "", {"gate/a.py": "from google.adk import agents\n"})
+
+    assert "imports google, which is not a declared package" in security(tmp_path)
+
+
+@pytest.mark.parametrize("line", ["from google.genai import types", "from google import genai"])
+def test_tol1_google_genai_needs_its_own_declared_package(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, ADK_ONLY, {"gate/a.py": f"{line}\n"})
+
+    assert "imports google, which is not a declared package" in security(tmp_path)
+
+
+def test_tol1_folders_without_python_do_not_hide_an_undeclared_import(tmp_path: Path) -> None:
+    files = {"check": "#!/bin/sh\n", "specs/readme.md": "x\n", "gate/a.py": "import check, specs\n"}
+    clean(tmp_path, "", files)
+
+    found = security(tmp_path)
+
+    assert "imports check," in found
+    assert "imports specs," in found
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "import importlib\nimportlib.import_module('requests')",
+        "from importlib import import_module\nimport_module('requests.auth')",
+        "__import__('requests')",
+    ],
+)
+def test_tol1_an_import_by_name_is_checked_too(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, "", {"gate/a.py": f"{line}\n"})
+
+    assert "imports requests, which is not a declared package" in security(tmp_path)
+
+
+def test_tol1_a_package_is_matched_whatever_its_letter_case(tmp_path: Path) -> None:
+    clean(tmp_path, '"Deprecated==1.0"', {"gate/a.py": "import Deprecated\n"})
+
+    assert security(tmp_path) == ""
+
+
+def test_tol1_one_undeclared_name_is_reported_once_for_a_file(tmp_path: Path) -> None:
+    code = "from google.cloud import storage\nfrom google.auth import default\n"
+    clean(tmp_path, "", {"gate/a.py": code})
+
+    assert security(tmp_path).count("imports google,") == 1
+
+
+@pytest.mark.parametrize(
+    "line", ["__import__(name)", "__import__()", "importlib.import_module('.near', __name__)"]
+)
+def test_tol1_a_name_that_is_not_written_out_is_left_alone(tmp_path: Path, line: str) -> None:
+    clean(tmp_path, "", {"gate/a.py": f"{line}\n"})
+
+    assert security(tmp_path) == ""

@@ -7,7 +7,7 @@ Knows which home and which phone or patch is asking, from its key.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Built (patch pairing, key verification, revocation, per-source rate limits; family invites in a later slice) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** pair, sign_in, invite, remove, receive
+- **What others see:** issue_code, pair, verify, update_parts, remove, erase_home
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
@@ -46,6 +46,11 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | The key store can’t be read | Refuse everyone and say the harness needs attention |
+| Saving a new patch fails half way | Undo what was saved, keep the code usable and say the harness needs attention |
+| A source is slowed down | Refuse its pairing codes too, even the right one, with the same slowed answer |
+| Many patches send one code at once | The code is taken before anything is saved, so only one pairs |
+| A code is used at the very moment it runs out, or later | Refuse it, as a code that has run out; another home’s codes are unaffected |
+| A home is erased | Erase it through the front door, which first removes its lines from the shared key list. A key of an erased home gets the same answer as an unknown key |
 
 ## Testing
 
