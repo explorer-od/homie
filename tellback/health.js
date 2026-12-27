@@ -17,6 +17,18 @@ const colour = (h) => (h.attention.length ? "bad" : h.proven === h.of ? "good" :
 const count = (h) => `${h.proven} of ${h.of} proven`;
 const goHealth = (part) => (stop(), $("aside")?.remove(), go({ view: part ? "part" : "health", part: part || "" }));
 
+/** The whole project in a few lines: what is proven, what is open and what isn't built. */
+function stands() {
+  const all = D.scenarios.flatMap((s) => s.routes), good = all.filter((r) => !r.old && r.result === "passed" && !r.differs), unbuilt = Object.entries(D.stations).filter(([id, x]) => x.job && !x.built && !Object.keys(D.stations).some((y) => y.startsWith(`${id}/`))).map(([, x]) => x);
+  const parts = Object.entries(H()?.parts || {}).filter(([id]) => !/\.\w+$/.test(id)).map(([, h]) => h), sum = (f) => parts.reduce((n, h) => n + f(h), 0), of = (s) => sum((h) => h.asks.filter((a) => a.state === s).length);
+  const row = (kind, sign, says, open) => el("div.card", { style: "display:flex;gap:10px;align-items:baseline;padding:10px 16px;margin:0 0 6px" }, el(`span.${kind}`, {}, icon(sign)), el("span", { style: "flex:1" }, says), open || "");
+  return [el("h2.sect", {}, "Where it stands"),
+    row("good", "works", `${good.length} of ${all.length} routes work, and what is said is what is really there`),
+    good.length < all.length ? row("bad", "breaks", `${all.length - good.length} ${all.length - good.length > 1 ? "routes don't" : "route doesn't"}: see above`) : "",
+    parts.length && measured() ? [row("good", "past", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
+      row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${x[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
+    unbuilt.length ? row("soft", "open", `Not built yet: ${unbuilt.map((x) => x.name).join(", ")}`) : ""];
+}
 /** When and with what this was measured, and what it can't tell. */
 function basis() {
   const m = H().measured, places = Object.values(Object.assign({}, ...Object.values(H().parts).map((p) => p.places))), tried = places.filter((p) => p.fault?.did), missed = tried.filter((p) => !p.fault.by); const waits = places.filter((p) => p.tests.length && !p.fault).length;

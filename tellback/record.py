@@ -36,7 +36,8 @@ SECRET = re.compile(
 )
 """How the names of values end that nobody may see. Only their first letters are ever kept."""
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
-DEEPEST, LONGEST, BIG, SHOWN = 5, 600, 400, 4
+DEEPEST, LONGEST, BIG = 5, 600, 400
+MASK, SHORT = "[hidden]", 4  # a value this short is a number or a word, not a key
 MARK = "::tellback:: "
 OWN = f"{Path(__file__).resolve().parent}/"
 BEAT = 0.05
@@ -78,10 +79,10 @@ class Recorder:
     # ---- values as plain data
 
     def text(self, value: str) -> str:
-        """A text, cut short, with every known secret in it cut to four letters."""
+        """A text, cut short, with nothing left of any known secret in it."""
         for secret in sorted(self.secrets, key=len, reverse=True):
             if secret in value:
-                value = value.replace(secret, secret[:SHOWN] + "…")
+                value = value.replace(secret, MASK)
         return value if len(value) <= LONGEST else value[:LONGEST] + "…"
 
     def hidden(self, value: object) -> object:
@@ -94,7 +95,7 @@ class Recorder:
 
     def learn(self, value: str, name: str, depth: int) -> None:
         """Remember what must not be shown, by the name it has here or inside a message."""
-        if SECRET.search(re.sub("[^a-z0-9]", "", name.casefold())) and len(value) > SHOWN:
+        if SECRET.search(re.sub("[^a-z0-9]", "", name.casefold())) and len(value) > SHORT:
             self.secrets |= {value, value.rsplit(maxsplit=1)[-1]}
         if value[:1] in "{[" and depth < DEEPEST:
             with contextlib.suppress(ValueError):

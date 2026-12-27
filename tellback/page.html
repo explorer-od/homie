@@ -53,6 +53,7 @@ main { padding: 22px 28px 60px; min-width: 0; max-width: 1320px }
 .map .box.idle { opacity: .5 }
 .map .box.been rect { stroke: var(--main) } .map .box.now rect { stroke: var(--main); stroke-width: 2.4; fill: var(--main-wash) }
 .say { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 18px; margin: 18px 0 } .say label { font-weight: 600 } .say input { flex: 1 1 260px; font: inherit; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--box); color: var(--ink) } .say p { flex-basis: 100% }
+.two { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 8px } .two > div { flex: 1 1 260px; border-top: 3px solid var(--line); padding-top: 8px } .two > div:last-child { border-color: var(--main) } .two .off { border-color: var(--bad) !important } .room > h3:not(:first-child) { margin-top: 14px } .src.guess { background: var(--warn-wash); color: var(--warn); border-color: transparent }
 .map .box.asked rect { stroke: var(--main); stroke-dasharray: 4 3 } .map .box.asked { opacity: 1 }
 .map .box.broke rect { stroke: var(--bad); stroke-width: 2.4; fill: var(--bad-wash) }
 .map .box.planned rect { stroke-dasharray: 5 4 }
@@ -176,21 +177,21 @@ const cut = (text, most) => (text.length > most ? text.slice(0, most - 1) + "…
 
 // ---- where you are: scenario, route, step. It is all in the address, so a link brings you back to it.
 
-const at = { view: "home", scenario: 0, route: 0, step: 0, tab: "change", view2: "step", value: 0, kinds: { log: true, own: true, step: true, call: false }, part: "" };
+const at = { view: "start", scenario: 0, route: 0, step: 0, tab: "change", view2: "step", value: 0, kinds: { log: true, own: true, step: true, call: false }, part: "" };
 const scenario = () => D.scenarios[at.scenario], route = () => scenario()?.routes[at.route];
 const last = () => route().steps.length + 1;
 function read() {
-  const [, page, where] = location.hash.match(/^#(health|part)=?(.*)$/) || [];
-  if (page) return Object.assign(at, { view: page, part: decodeURIComponent(where) });
+  const [, page, where] = location.hash.match(/^#(health|part|map|change)=?(.*)$/) || [];
+  if (page) return Object.assign(at, { view: { map: "home", change: "review" }[page] || page, part: decodeURIComponent(where) });
   const [, id, r, s] = location.hash.match(/^#([\w-]+)-(\d+)-(\d+)$/) || [];
   const found = D.scenarios.findIndex((x) => x.id === id);
-  if (found < 0) return Object.assign(at, { view: "home" });
+  if (found < 0) return Object.assign(at, { view: D.review && !D.review.name ? "review" : "home" });
   at.view = "play"; at.scenario = found;
   at.route = Math.min(+r - 1, Math.max(0, scenario().routes.length - 1));
   at.step = route() ? Math.min(+s, last()) : 0;
 }
 function write() {
-  const hash = at.view === "home" ? "#" : at.view === "health" ? "#health" : at.view === "part" ? `#part=${at.part}` : `#${scenario().id}-${at.route + 1}-${at.step}`;
+  const hash = at.view === "home" ? "#map" : at.view === "review" ? "#change" : at.view === "health" ? "#health" : at.view === "part" ? `#part=${at.part}` : `#${scenario().id}-${at.route + 1}-${at.step}`;
   try { if (location.hash !== hash) history.replaceState(null, "", hash); } catch { /* a page shown inside another page may not change its address */ }
 }
 function go(change, move) {
@@ -217,11 +218,12 @@ function header() {
 function side() {
   const open = at.part && D.stations[at.part]?.area;
   fill($("nav"), 
+    D.review ? el("button", { class: at.view === "review" ? "on" : "", on: () => (stop(), go({ view: "review" })) }, icon("differs"), D.review.name || "This change") : "",
     el("button", { class: at.view === "home" ? "on" : "", on: () => (stop(), go({ view: "home" })) }, icon("map"), "The whole map"),
     el("button", { class: at.view === "health" ? "on" : "", on: () => goHealth() }, icon("works"), "Health of the parts"),
     el("h2", {}, "Requests"), D.scenarios.map((s, i) => [el("button", { class: at.view === "play" && at.scenario === i ? "open" : "", on: () => (stop(), go({ view: "play", scenario: i, route: 0, step: 0 })) }, s.routes.length ? mark(worst(s)) : icon("play"), el("b", {}, cap(s.title))), at.view === "play" && at.scenario === i ? s.routes.map((r, j) => sameAs(s, r) < j ? "" : el("button", { class: at.view === "play" && at.scenario === i && scenario().routes[at.route]?.title === r.title ? "on sub" : "sub", on: () => (stop(), go({ view: "play", scenario: i, route: j, step: 0 })) },
       mark(r), r.title)) : "",
-      s.waiting ? el("button", { on: () => go({ view: "play", scenario: i, route: 0, step: 0 }) }, icon("play"), `${s.waiting} tests, not run yet`) : ""]),
+      s.waiting ? el("button", { on: () => go({ view: "play", scenario: i, route: 0, step: 0 }) }, icon("play"), `${s.waiting} not run yet`) : ""]),
     el("h2", {}, "Parts"),
     Object.entries(D.areas).map(([id, a]) => {
       const parts = Object.values(D.stations).filter((x) => x.area === id && x.job);
@@ -262,7 +264,7 @@ function typing() {
 // ---- the whole map
 
 function home() {
-  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), first(), el("div.head", {}, el("div", {}, el("h1", {}, D.says), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas, held up by ${D.tests} tests.`))),
+  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), first(), stands(), el("div.head", { style: "margin-top:26px" }, el("div", {}, el("h1", {}, D.says), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas, held up by ${D.tests} tests.`))),
     typing(), el("h2.sect", {}, "Follow one request"),
     el("div.grid", {}, D.scenarios.map((s, i) => el("div.card", {}, el("h3", {}, icon("person"), cap(s.title)), el("p", {}, `${cap(s.who)} wants to ${s.wish}.`),
       s.routes.length ? [el("button.main", { style: "margin:4px 12px 8px 0", on: () => { go({ view: "play", scenario: i, route: 0, step: 0 }); play(); } }, "Play it"), s.routes.map((r, j) => (j && sameAs(s, r) === j ? el("button.part", { on: () => go({ view: "play", scenario: i, route: j, step: 0 }) }, r.title) : ""))] : el("button.more", { on: () => go({ view: "play", scenario: i, step: 0 }) }, "Run its tests and watch")))),
@@ -678,6 +680,7 @@ function part(id) {
     p.wrong.length ? [el("h3", {}, "When things go wrong"), FOLD.wrong(null, p)] : "", p.files.length ? [el("h3", {}, "Files"), el("p.soft.small", {}, p.files.join(", "))] : "");
 }
 /*HEALTH*/
+/*REVIEW*/
 // ---- everything on the page
 
 /** What was real in this run, and the same way in another setting. */
@@ -691,7 +694,7 @@ const sources = (r) => el("p.soft.small", { style: "margin-top:14px" }, `Nothing
 function show() {
   side();
   if (at.view === "home") return fill($("main"), home());
-  if (at.view !== "play") return fill($("main"), at.view === "health" ? healthPage() : partPage());
+  if (at.view !== "play") return fill($("main"), at.view === "review" ? reviewPage() : at.view === "health" ? healthPage() : partPage());
   const s = scenario(), r = route();
   if (!r) return fill($("main"), el("div.head", {}, el("div", {}, el("h1", {}, cap(s.title)), el("p", {}, `${cap(s.who)} wants to ${s.wish}.`))), el("div.card.step", {}, el("p.big", {}, "Nothing has run yet"), el("p", {}, `This scenario has ${s.waiting} tests. Press Run it to play them with the code in this folder, and watch what happens.`), el("p.soft.small", { style: "margin-top:8px" }, "They run on this computer, with this folder's code. After that, they run again by themselves when the code changes, until you change branch.")));
   if (!r.steps.length) return fill($("main"), el("div.head", {}, el("h1", {}, r.title)), el("div.card.room", {}, r.old ? [el("p.big", {}, "This ran with older code"), el("p", {}, `The test ${r.result} ${r.when}, at commit ${r.commit}. Something that it used has changed since, so what it showed may not be true any more.`)] : [el("p.big.bad", {}, `The test ${r.result} before it began`), el("p", {}, r.why)], D.live ? el("button.main", { style: "margin-top:12px", disabled: !!busy, on: () => ask({ scenario: s.file }) }, "Run it now") : ""));

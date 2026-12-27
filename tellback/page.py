@@ -28,7 +28,9 @@ def page(root: Path, told: dict) -> tuple[str, list[str]]:
     data = json.dumps(small, ensure_ascii=False, separators=(",", ":"))
     data = data.replace("<", "\\u003c")
     text = (HERE / "page.html").read_text(encoding="utf-8").replace("/*LOOK*/", css(whole))
-    text = text.replace("/*HEALTH*/", (HERE / "health.js").read_text(encoding="utf-8"))
+    for name in ("health", "review"):
+        own = (HERE / f"{name}.js").read_text(encoding="utf-8")
+        text = text.replace(f"/*{name.upper()}*/", own)
     text = re.sub(
         r"<title>.*?</title>", lambda _: f"<title>{escape(told['name'])}, told back</title>", text
     )

@@ -60,13 +60,13 @@ def test_the_recorder_follows_tasks_and_keeps_no_secret(tmp_path: Path) -> None:
         ("price", 1, 2),
         ("price", 2, 2),
     ]
-    assert calls[3]["args"] == {"name": "tea", "token": "a-lo…"}
+    assert calls[3]["args"] == {"name": "tea", "token": "[hidden]"}
     assert runs["test_elsewhere"]["calls"][0]["gaps"]
     reached = runs_of("reach", tmp_path, "test_waiting.py")["test_elsewhere"]
     assert reached["elsewhere"] == {"other.py": [1, 1]}  # seen in the program that it started
 
 
-def test_a_secret_inside_a_message_is_cut_everywhere(tmp_path: Path) -> None:
+def test_a_secret_inside_a_message_is_hidden_everywhere(tmp_path: Path) -> None:
     recorder = Recorder(tmp_path)
     kept = recorder.plain(
         {

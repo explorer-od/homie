@@ -59,6 +59,7 @@ made_by = ["append_entry", "edit_entry"]
 value = "value"
 changed = ["done"]
 unchanged = ["failed", "refused", "unsupported"]
+unsure = "not sure|पक्का नहीं|नक्की नाही"
 
 # What a change really did, by a field in the answer of the function that made it.
 [effects.append_entry]
@@ -102,6 +103,11 @@ means = "The request goes over a real connection, and is kept in a real encrypte
 name = "Pretend disk"
 means = "The disk is a stand-in from the test, so this run doesn't prove that anything is kept."
 stand_in = true
+
+# Where a change says what was asked and what it does, in six fields. "base" is what it is compared with.
+[changes]
+files = "specs/*/changes/*.md"
+base = "origin/main"
 
 # The names of the layers on the map, from the one who asks to the thing that they use.
 [stage]

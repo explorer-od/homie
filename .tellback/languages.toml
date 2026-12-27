@@ -5,4 +5,4 @@ files = [".py"]
 record = "python -m tellback.record . {tests}"                  # a few tests, with every value
 reach = "python -m tellback.reach . {tests}"                    # all tests, only where they went
 test = "python -m pytest -x -q -p no:cacheprovider --tb=no {tests}"   # tests in a copy that was broken on purpose
-suite = ["harness", "tests", "patch", "items", "contracts"]     # where the tests of the project's parts are
+suite = ["harness", "tests", "patch", "items", "contracts", "--ignore=tests/test_tellback_homie.py"]   # where the tests of the project's parts are

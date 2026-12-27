@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from tellback.faults import Faults
 from tellback.health import Health
 from tellback.measure import Measure
 from tellback.reader import FUNCTIONS, git, names
@@ -204,6 +205,26 @@ class Live:
             self.measure.break_parts(self.root, health, parts, lambda t: self.command("test", t),
                                      lambda says: self.tell("run", {"says": says}))  # fmt: skip
         return ""
+
+    def reach(self, tests: list[str]) -> list[dict]:
+        """Where these tests go. Nothing of it is kept."""
+        kept, self.measure = self.measure, Measure(self.kept.with_suffix(".once"), self.print_of)
+        with self.playing:
+            self.measure.begin(version(self.root))
+            self.run(self.command("reach", tests), len(tests))
+            runs, self.measure = self.measure.all["runs"], kept
+        return runs
+
+    def probe(self, places: list[dict]) -> None:
+        """Break each of these places in a copy, and note for it which test noticed."""
+        work = [p for p in places if p["tests"]]
+        faults = Faults(self.root, self.story.reader.files, lambda t: self.command("test", t))
+        try:
+            jobs = [(p["file"], p, p["tests"], Health(self.story.parts).instead) for p in work]
+            for number, found in faults.all(jobs):
+                work[number]["fault"] = found
+        finally:
+            faults.close()
 
     def run(self, command: list[str], many: int, said: str = "") -> str:
         """Start one command and follow what it writes. It says what went wrong, if anything."""

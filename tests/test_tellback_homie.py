@@ -9,7 +9,7 @@ import pytest
 from tellback.live import Live
 from tellback.page import page
 from tellback.reader import git
-from tellback.record import SHOWN
+from tellback.record import MASK
 from tellback.truth import body, made_up
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,7 +90,7 @@ def test_no_key_of_the_test_home_is_on_the_page(shown: tuple[Live, dict]) -> Non
         if x["got"].get("token")
     ]
     assert keys
-    assert all(len(key.removesuffix("…")) == SHOWN for key in keys)
+    assert set(keys) == {MASK}
 
 
 def test_the_page_opens_on_what_homie_says_wrongly(shown: tuple[Live, dict]) -> None:

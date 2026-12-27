@@ -30,6 +30,9 @@ class Claims:
         if not looks or value is None:
             return ""
         value, status = str(value), find(answer, "status")
+        doubt = self.claims.get("unsure", "$.")
+        if any(re.search(doubt, str(v)) for _, v in leaves(answer)):
+            return ""  # it doesn't claim anything
         there = any(str(v) == value for x in looks for _, v in leaves(x.get("gave")))
         removes = self.types.get("saves", {}).get("removes", [])
         gone = made[-1]["fn"].split(".")[-1] in removes
