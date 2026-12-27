@@ -366,8 +366,9 @@ class Lines(logging.Handler):
         self.recorder.logged(f"{record.levelname} {record.getMessage()}")
 
 
-if __name__ == "__main__":
-    root = Path(sys.argv[1]).resolve()
+def main(words: list[str]) -> int:
+    """Play these tests of a project, and send what happens."""
+    root = Path(words[0]).resolve()
     sys.path.insert(0, str(root))
     recorder = Recorder(root)
     logging.getLogger().addHandler(Lines(recorder))
@@ -384,6 +385,10 @@ if __name__ == "__main__":
         "-o",
         "verbosity_assertions=2",
     ]
-    code = pytest.main([*own, *sys.argv[2:]], plugins=[recorder])
+    code = pytest.main([*own, *words[1:]], plugins=[recorder])
     shutil.rmtree(sys.pycache_prefix, ignore_errors=True)
-    sys.exit(int(code))
+    return int(code)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

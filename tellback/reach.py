@@ -99,10 +99,15 @@ class Reach:
         }
 
 
-if __name__ == "__main__":
-    root = Path(sys.argv[1]).resolve()
+def main(words: list[str]) -> int:
+    """Run these tests of a project, and send which lines they ran."""
+    root = Path(words[0]).resolve()
     sys.path.insert(0, str(root))
     reach = Reach(root)
-    code = pytest.main(["-q", "-p", "no:cacheprovider", *sys.argv[2:]], plugins=[reach])
+    code = pytest.main(["-q", "-p", "no:cacheprovider", *words[1:]], plugins=[reach])
     shutil.rmtree(reach.folder, ignore_errors=True)
-    sys.exit(int(code))
+    return int(code)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
