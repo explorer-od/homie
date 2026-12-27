@@ -13,6 +13,7 @@ from harness.ports.tools import ToolPort
 DEFAULT_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType(
     {("shop", "price"): "looks"}
 )
+ENGINE_KINDS: Mapping[str, tuple[str, ...]] = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
 
 
 @dataclass(frozen=True)

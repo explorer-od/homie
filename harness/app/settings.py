@@ -9,8 +9,7 @@ from typing import Literal, cast
 
 from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
-
-ENGINE_KINDS: Mapping[str, tuple[str, ...]] = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
+from harness.app.wiring import ENGINE_KINDS
 
 KNOWN_KEYS = (
     frozenset(
