@@ -158,7 +158,7 @@ class Runner:
         )
         return RunResult(status="done", reason="called", lines=(reply,))
 
-    def _refusal(
+    def _checked(
         self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
     ) -> ItemAbilitiesItem | str:
         """Return the ability to run, or why the run is refused.
