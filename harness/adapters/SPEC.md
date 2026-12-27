@@ -7,7 +7,7 @@ The real things behind the plugs, such as SQLite, a speech service or an MCP con
 | Level | **Standard** |
 | Proof needed | 100% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (SQLCipher store; web server; ADK engine: the session is held in memory for one burst, the libraries are kept from logging, and only Homie performs a call; MCP tool connection: a tool takes one text argument, `value`, and replies with text; any failure after the request left is reported as not known, never as not done; at most five pages of a server's tool list are read; a cut reply says so; the libraries that would log addresses or words are silenced) |
+| State | Built (SQLCipher store; log file: one a day, written by a thread of its own, 14 days kept; web server; ADK engine: the session is held in memory for one burst, the libraries are kept from logging, and only Homie performs a call; MCP tool connection: a tool takes one text argument, `value`, and replies with text; any failure after the request left is reported as not known, never as not done; at most five pages of a server's tool list are read; a cut reply says so; the libraries that would log addresses or words are silenced) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -43,12 +43,17 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | If | Then |
 |---|---|
 | The service changes its replies | Fail with a clear error. Never guess the shape |
+| The disk is so full that a home's file can't be opened the usual way | Open it for one connection at a time, which needs no room. Reading works, also what a power failure left beside the file, and a save fails as "full" |
 | A stored file was written by an earlier version | Upgrade it in place before serving it. A layout the adapter does not know is refused with a named error when it is opened |
+| A log line can't be written | Write it to the server's own output, and say in the next line of the file how many are missing |
+| The disk is so slow that the log's queue is full | The caller goes on. The newest lines that found no room go to the server's own output once the disk moves again, and every one is counted |
 | A start must prove the main key before it writes | Open the named homes' files read-only, as immutable, so that no file is made or changed whatever the key; a file that does not open is a named error |
 
 ## Testing
 
 Recorded replies in normal checks. The real service only in the nightly run.
+
+An adapter that prints, or keeps a log of its own, fails `harness/adapters/test_log_complete.py`. It names a failure by raising it, and the log of requests tells it.
 
 ## Changing this file
 
