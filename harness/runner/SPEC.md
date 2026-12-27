@@ -20,6 +20,8 @@ The rules of [harness](../SPEC.md) apply here too.
 - A finished job keeps receipts and outcomes, not the words said
 - Limits on rounds, and on cost and engine time for each job and each home's day (RUN-2)
 
+A resent request reports how it ended. A burst's share is saved on the job too. A change is noted before it runs, so "undo" finds one cut off by a crash. Outside changes always wait for a yes.
+
 ## Saved jobs
 
 - A change sent before a restart is marked uncertain before anything else is asked or sent.
