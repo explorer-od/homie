@@ -103,7 +103,7 @@ Start with the [shared vocabulary](VOCABULARY.md) and [repository map](../SPEC.m
 
 **Request** · “Have the shopping skill send directly to the group whenever shampoo runs out.”
 
-**Response** · “The skill cannot hold provider credentials or send directly. The [item contract](../items/SPEC.md) and [GATE-4](../harness/gate/SPEC.md) require a mediated action with one approval for the exact message and receiver. I recommend saving the item locally and showing a draft. Should the draft go to the requester’s phone for approval, or should the list stay local?”
+**Response** · “The skill cannot hold provider credentials or send directly. The [item contract](../items/SPEC.md) and [GATE-4](../harness/gate/SPEC.md) require a mediated action that a person's yes covers, for that message and receiver. I recommend saving the item locally and showing a draft. Should the draft go to the requester’s phone for approval, or should the list stay local?”
 
 The agent can continue independent list tests. It must leave the send blocked until the intended behavior is clear and authorized. Follow the [challenge procedure](../AGENTS.md) when decisions, instructions or terminology disagree.
 
