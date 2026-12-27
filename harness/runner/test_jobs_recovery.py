@@ -203,6 +203,7 @@ def test_run2_a_job_at_its_own_limit_gets_no_more_bursts() -> None:
     assert done is not None
     assert done.status == "limit"
     assert len(engine.goals) == 1
+    assert engine.goals[0].allowance is not None
 
 
 def test_run1_an_answer_to_something_no_longer_waiting_is_ignored() -> None:
