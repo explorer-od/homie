@@ -40,6 +40,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## The engine, approvals and trial homes
 
+- A known phrase that saves or undoes something and gets no reply in time says that nobody knows whether it happened, in place of the item's own words. A read that gets no reply changed nothing, so it keeps them (HAR-3).
 - A step whose outcome is unknown makes Homie say so, in place of the model's words; a job where nothing was said or done is not called done (R11).
 - A request no phrase knows goes to a saved job when `HOMIE_ENGINE` is on (HAR-3). A known phrase never uses the engine. With it off, the answer is `unsupported`.
 - The patch is told a yes is awaited. An approving phone, paired with a code from `--approver-code HOME`, is shown what waits when it says hello, and sends back yes or no. The answer goes to that phone, and to the patch that asked the next time it says hello (held in memory only, the latest five, so a restart drops them; kept while the patch has no screen, speaker, light or buzzer that works). A patch cannot approve; an approving phone cannot ask for things.

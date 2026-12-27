@@ -177,6 +177,12 @@ def job_answer(outcome: JobOutcome, request_id: str) -> Answer:
     )
 
 
+def unsure_answer(request: Request) -> Answer:
+    """A change whose reply never came may have been made: say that nobody knows."""
+    text = _words("uncertain", request.language)
+    return plain(request.request_id, request.language, "failed", text)
+
+
 def undo_answer(request: Request, kept: list[str]) -> Answer:
     """Say what was taken back, and name what could not be."""
     key = "kept" if kept else "undone"
