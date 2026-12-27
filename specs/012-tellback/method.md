@@ -5,7 +5,7 @@ Python is the first in-repo implementation; parts marked "not tried" are only wr
 
 ## The loop
 1. **Say.** A person writes one plain message.
-2. **Fill.** AI generates 100% of the six fields from the message, the code, and the rules (and uses that same record to generate the PR description, replacing duplicate boilerplate). It asks only for what none of these answers.
+2. **Fill.** Either a person or AI can fill in the six fields from the message, the code, and the rules — having AI draft them (and optionally generate the PR description from that same record to avoid duplicate boilerplate) is optional, but reduces onboarding struggle. AI asks only for what none of these answers.
 3. **Build.** Tests first, then code. Nothing is committed while a field is empty.
 4. **Verify (Tellback + Automated Independent Reviewer).** Tellback generates the `tellback/1` map, ingests SARIF static/security findings (`ruff`, `pyright`, `bandit`, `semgrep`), emits change-triggered adversarial checklists, runs Layer 2 runtime/DB/contract checks (including cross-process trace stitching and black-box port diffs) and Layer 3 targeted mutations + property invariants, and opens the review page. An automated independent reviewer (different model for Critical folders) audits semantic alignment of `you:`/`Proof` claims and runs the adversarial break-attempts.
 5. **Validate & Keep.** The person validates `assumed` items, inline `you:` quotes, red/yellow flags, and reviewer findings in plain words. Feedback updates the six fields first, then code and tests. After merge, lasting rules promote to the folder's `SPEC.md` and the six fields stay archived as a record.

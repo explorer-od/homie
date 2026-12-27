@@ -66,8 +66,8 @@ Tellback is one product split into three explicit layers that all write to the s
   and persisted state diffs before/after.
 - **R15** Bootstrapping a repo without Tellback metadata works via zero-config inference plus an optional LLM bootstrap skill
   whose proposed `.tellback/` files or reorganizations are immediately validated and shown on the deterministic Tellback page
-  for human sign-off. For everyday PRs, humans share plain messages, LLMs generate the 6-field change record (which also
-  generates the PR description as a single source of truth), and humans validate the result.
+  for human sign-off. For everyday PRs, humans may optionally just share plain messages and let AI draft the 6-field change
+  record (and generate the PR description from it to reduce onboarding struggle), while the human validates the result.
 
 ## Known Weaknesses & Guidelines
 Tellback cannot prove semantic alignment between a quote and a claim, nor can it invent adversarial edge cases that no test

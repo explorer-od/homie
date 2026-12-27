@@ -13,7 +13,7 @@ meets the exit bar in [spec.md](spec.md) and needs 10,000-file scale.
 | Pull request | What you get | Folders | Needs |
 |---|---|---|---|
 | **T00** Temp Constitution Rule 15 exception | Single-file PR adding the bounded 90-day / 10-PR incubation exception for `tellback/` | `CONSTITUTION.md` | Spec approved |
-| **T01** Method, manifesto & skills | AI generates six fields + PR body from plain human messages, inline `you:` quotes, known-weakness guidelines, and LLM bootstrap skill (deterministically verified by Tellback) | `.claude` `AGENTS.md` `docs` | T00 |
+| **T01** Method, manifesto & skills | Optional AI drafting of six fields + PR body from plain human messages (to reduce onboarding struggle), inline `you:` quotes, known-weakness guidelines, and LLM bootstrap skill (deterministically verified by Tellback) | `.claude` `AGENTS.md` `docs` | T00 |
 | **T02** Fixture cases & `tellback/1` schema | Small example projects + planted faults + `tellback/1` JSON schema | `tellback` | T01 |
 | **T03** Layer 1: `tellback map`, `check` & SARIF (Python) | Static map (`<1s` on Homie), zero-config inference, doc/spec drift, six-field & inline-quote checks, SARIF ingestion, change-triggered adversarial checklists, `.tellback/` config, safe Critical-folder folding | `tellback` `.tellback` | T02 |
 | **T04** Layer 2: Spec-mapped runtime & cross-process evidence | Log-level boundary trace adapter + `traceparent`/`X-Homie-Trace` cross-process stitching + black-box port/DB state diffs + transformation/contract checks (zero core comment edits, zero `if dev:` flags) | `tellback` | T03 |
