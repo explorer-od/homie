@@ -38,7 +38,7 @@ SAID = {
 
 
 @pytest.mark.parametrize("code", SAID)
-def test_wlk14_a_statement_is_told_in_words(code: str):
+def test_wlk9_a_statement_is_told_in_words(code: str):
     source = f"while True:\n    {code}" if code == "continue" else code
     node = ast.parse(source).body[0]
     assert told(node.body[0] if code == "continue" else node) == SAID[code]
@@ -55,20 +55,20 @@ def test_wlk14_a_statement_is_told_in_words(code: str):
         "return " + " and ".join(f"left{n}.right.wrong == {n}" for n in range(30)),
     ],
 )
-def test_wlk14_odd_code_is_never_shown_as_code(code: str):
+def test_wlk9_odd_code_is_never_shown_as_code(code: str):
     said = told(ast.parse(code).body[0])
     assert said.endswith(".")
     assert len(said) <= 160
     assert not set("{}[]()=_*") & set(said)
 
 
-def test_wlk14_a_part_that_does_nothing_for_the_reader_is_left_out():
+def test_wlk9_a_part_that_does_nothing_for_the_reader_is_left_out():
     body = ast.parse("def f(a):\n    del a\n    b = 1\n    return b").body[0].body
     blocks = Function({}).body(body)
     assert [block["s"] for block in blocks] == ["Works out b: 1.", "Returns b."]
 
 
-def test_wlk14_every_function_has_a_sentence_and_the_written_one_wins():
+def test_wlk9_every_function_has_a_sentence_and_the_written_one_wins():
     parts = {
         "d:a.py#f": {"kind": "function", "says": "From its docstring."},
         "d:a.py#g": {"kind": "function"},

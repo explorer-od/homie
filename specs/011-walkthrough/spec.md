@@ -44,6 +44,13 @@ Risk is Critical only because the folder map in `tools/` gets one new entry. No 
 - **R13** Generate a coverage summary from the evidence for the displayed checkout. Show verified, failed, stale,
   untested and planned counts with links to the affected claims. Show run time, revision and local changes.
   A saved page must identify the snapshot it describes. Reopening a prior build after a change must flag stale evidence.
+- **R14** Everything in the page must carry one name and one number, the same in every view. A name is Homie's own term
+  with a short plain meaning.
+- **R15** Each step and each inner part must say in plain sentences what it does. Each step must also say why it exists
+  and what comes next.
+- **R16** The page must always show where the reader is and at which step. Going up, sideways, back and on must take one
+  press. A guided way must lead one request through all layers.
+- **R17** The walkthrough must stay small enough to maintain: no unused or repeated code, and a check that finds it.
 
 ## Acceptance tests for continuous verification
 
@@ -58,11 +65,9 @@ Risk is Critical only because the folder map in `tools/` gets one new entry. No 
 
 ## Verification scope
 
-The requirements above are targets. The [validation guide](../../docs/walkthrough/README.md#keep-it-true) distinguishes
-recorded outcomes, scripted jobs and illustrations. For R2, the build checks structural references and the separate
-Node sweep checks reachable controls. For R4, source anchors detect missing text in gap records. Other prose and
-the meaning of a surviving reference still need human review. For R3 and R7, room animations and proposed cart
-approval illustrate a design. Only the simulated price lookup is exercised against the shop.
+The [validation guide](../../docs/walkthrough/README.md#keep-it-true) says how each kind of claim is proved, and what no
+test here can prove. A claim that nothing proves is shown as unproved, or removed. Room animations and the proposed cart
+approval illustrate a design. Only the price lookup is exercised, against a pretend shop.
 
 ## Examples
 
@@ -75,9 +80,10 @@ approval illustrate a design. Only the simulated price lookup is exercised again
 | A wrong key must be refused, and is | The check runs | That run passes |
 
 ## Not included
-The page is not part of the server, the container image or `./check`. A change to Homie never waits for it: the build
-lists what is out of date, and somebody repairs it later. It is not a design document. Its check doesn't replace
-`./check`, and it proves nothing about the encrypted database, the web server or a real device. No firmware is in the repo, so the steps inside a patch are sketches, marked so.
+The page is not part of the server or its container image. The tests behind its claims run with `./check`, so a change
+to Homie that makes a claim untrue fails there. It is not a design document, and it proves nothing about real speech, a
+real device, a real AI model or a real shop. No firmware is in the repo, so the steps inside a patch are sketches,
+marked so.
 
 ## Privacy and safety
 Invented homes and people only. The page is shown to this computer only, and asks no other server for anything.

@@ -7,7 +7,7 @@ An interactive 3D walkthrough of Homie, built from the code of the repo it sits 
 | Level | **Documents** |
 | Proof needed | Structure, links and agreement with the code |
 | Who approves a change | Another agent |
-| State | Draft spec. Previewed locally in Chrome |
+| State | Built from a draft spec |
 
 ## Owns
 
@@ -18,9 +18,9 @@ An interactive 3D walkthrough of Homie, built from the code of the repo it sits 
 
 ## Must never
 
-- Be used by Homie, its image or `./check`
+- Be used by Homie or its server image
 - Hold a real home's data, or a key beyond its first four letters
-- Show something as built that is only designed
+- Show something as built that is only designed, or as proved when no test for this checkout proves it
 
 ## Boundaries
 
@@ -41,13 +41,14 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | WLK-5 | Only the approved file of the outside library is used. | Offer a file with one byte changed |
 | WLK-6 | The check of a checkout calls a run passed only if it does what is expected, names the first difference, and shows a known fault as a known fault. | Change an answer, a step and what is stored |
 | WLK-7 | Only the page on this computer can ask the walkthrough to run something. | Ask with another site's name |
-| WLK-8 | Each behaviour claim has a stable ID, source location and executable test with an independently specified expected outcome. Include claims in captions, diagrams, detail sheets and known gaps. | Change the implementation and regenerate the recording. The independent assertion must fail. |
-| WLK-9 | Every implemented scenario has an end-to-end test through its public entry point in local Docker. Check replies, durable state and relevant forbidden effects. Cover applicable refusal, failure, concurrency, retry and restart paths. | Return success while dropping the write or sending the answer to another patch. |
-| WLK-10 | Each result identifies the exact source, tests, configuration and walkthrough content used, including dirty files. Only a passing run for matching inputs verifies a claim. | Edit a tracked file without changing HEAD or the number of changed files. |
-| WLK-11 | Every PR must refresh affected evidence and run the verification check before merge. Missing, stale, failed or skipped evidence for a present-tense behaviour blocks verification. | Delete a test while retaining its name in the claim record. |
-| WLK-12 | Label planned steps, illustrations and stand-ins at the point of use. Verify claims of current limitations with a reproducer. Link design intent to its spec and define an acceptance case. | Mix a simulated price lookup with an imagined cart change and check each step's label. |
-| WLK-13 | Everything in the page has one name and one number, both from `words/names.json`. | Use a name that is gone, or one number twice |
-| WLK-14 | Every inner part of a function is told in a plain sentence, never as a bare line of code. | Statements of every kind, and odd ones |
+| WLK-8 | Everything in the page has one name and one number, both from `words/names.json`. | Use a name that is gone, or one number twice |
+| WLK-9 | Every inner part of a function is told in a plain sentence, never as a bare line of code. | Statements of every kind, and odd ones |
+| WLK-10 | Each behaviour claim has a stable ID, source location and executable test with an independently specified expected outcome. Include claims in captions, diagrams, detail sheets and known gaps. | Change the implementation and regenerate the recording. The independent assertion must fail. |
+| WLK-11 | Every implemented scenario has an end-to-end test through its public entry point in local Docker. Check replies, durable state and relevant forbidden effects. Cover applicable refusal, failure, concurrency, retry and restart paths. | Return success while dropping the write or sending the answer to another patch. |
+| WLK-12 | Each result identifies the exact source, tests, configuration and walkthrough content used, including dirty files. Only a passing run for matching inputs verifies a claim. | Edit a tracked file without changing HEAD or the number of changed files. |
+| WLK-13 | Every PR must refresh affected evidence and run the verification check before merge. Missing, stale, failed or skipped evidence for a present-tense behaviour blocks verification. | Delete a test while retaining its name in the claim record. |
+| WLK-14 | Label planned steps, illustrations and stand-ins at the point of use. Verify claims of current limitations with a reproducer. Link design intent to its spec and define an acceptance case. | Mix a simulated price lookup with an imagined cart change and check each step's label. |
+| WLK-15 | Every file, style and exported name of the page is used, and no file of code grows past 500 lines. | Add an export that nothing imports |
 
 ## When things go wrong
 
@@ -58,8 +59,10 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## Testing
 
-Unit tests use a small invented repo. The separate `check/docker` verifies the checkout and replays the recorded cases.
-The Node check follows links in a simulated browser without rendering pixels. See [README](README.md) for limits.
+The tests in `tests/` run with `./check`. Those of the build use a small invented repo. Those of the scenes and routes use
+Homie's own code through its public entry points, and take what they expect from the specs. `check/docker` runs them in
+Docker and keeps the results for the page. The Node check follows every link in a simulated browser, without pixels.
+See [README](README.md) for what none of this can show.
 
 ## Changing this file
 
