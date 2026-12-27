@@ -4,14 +4,13 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import cast
 
 from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
-from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem, ItemAbilitiesItemPhrasesItem
+from contracts.generated.homie_item_1 import ItemAbilitiesItem, ItemAbilitiesItemPhrasesItem
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
@@ -25,8 +24,10 @@ from harness.adapters.web.http_server import (
     build_web_app,
 )
 from harness.app.fixed_replies import TOO_LONG, UNDONE, fixed_reply
+from harness.app.keys import ConfigError
 from harness.app.list_reply import LINE_MAX, SPOKEN_MAX, fit_list
-from harness.app.settings import ConfigError, Settings, load_settings
+from harness.app.owner import owner_change, set_up, switch_on
+from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
@@ -58,6 +59,7 @@ UNPROVED_KEY = (
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
+MAX_CODES = 20
 
 
 def _reply_text(
@@ -334,61 +336,38 @@ class HomieRuntime:
         return build_web_app(callbacks)
 
 
-def _read_item(parser: argparse.ArgumentParser, raw_path: str) -> Item:
-    """Read and check an item file, refusing it by name without echoing its contents."""
-    try:
-        text = Path(raw_path).read_text(encoding="utf-8")
-    except OSError:
-        parser.error(f"--install: cannot read {raw_path}")
-    try:
-        return Item.model_validate(json.loads(text))
-    except ValueError:
-        parser.error(f"--install: not a homie.item/1 item: {raw_path}")
-
-
-def _owner_change(
-    parser: argparse.ArgumentParser, args: argparse.Namespace, runtime: HomieRuntime
-) -> None:
-    """Install an item switched off (REG-1) and/or switch one on, for one home."""
-    if args.issue_codes:
-        parser.error("--install or --switch-on runs on its own; start the server separately")
-    home_id = str(args.home).strip() or runtime.settings.bootstrap_home
-    if not home_id:
-        parser.error("--home is needed for --install and --switch-on (or HOMIE_BOOTSTRAP_HOME)")
-    if args.install:
-        item = _read_item(parser, args.install)
-        runtime.registry.install(home_id, item)
-        sys.stdout.write(f"INSTALLED home={home_id} item={item.id} state=off\n")
-    if args.switch_on:
-        if not runtime.registry.switch_on(home_id, args.switch_on):
-            parser.error(f"--switch-on: no item {args.switch_on} is installed in home {home_id}")
-        sys.stdout.write(f"SWITCHED_ON home={home_id} item={args.switch_on}\n")
-    sys.stdout.flush()
-
-
 def run_cli(
     argv: Sequence[str],
     env: Mapping[str, str],
     *,
     serve: ServeFn | None = None,
 ) -> None:
-    """Start the Homie server issuing pairing codes, or make one owner change and exit."""
+    """Start the server issuing pairing codes, or make one owner change and exit."""
     parser = argparse.ArgumentParser(prog="homie")
+    parser.add_argument("--setup", action="store_true", help="make the main key file, then stop")
     parser.add_argument("--issue-code", dest="issue_codes", action="append", default=[])
+    parser.add_argument("--codes", type=int, default=1, help="how many codes for each home named")
     parser.add_argument("--home", default="")
     parser.add_argument("--install", default="", metavar="ITEM_JSON")
     parser.add_argument("--switch-on", dest="switch_on", default="", metavar="ITEM_ID")
     args = parser.parse_args(list(argv))
+    if args.setup:
+        set_up(env)
+        return
+    if not 1 <= args.codes <= MAX_CODES:
+        raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
     named = tuple(filter(None, (*homes, str(args.home or "").strip())))
     runtime = HomieRuntime(settings, homes=named)
     runtime.check_master_key()
     if args.install or args.switch_on:
-        _owner_change(parser, args, runtime)
+        owner_change(parser, args, runtime.registry, settings.bootstrap_home)
         return
     for home_id in filter(None, homes):
-        code = runtime.front_door.issue_code(home_id)
-        sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
+        switch_on(runtime.registry, home_id, settings.switch_on)
+        for _ in range(args.codes):
+            code = runtime.front_door.issue_code(home_id)
+            sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
     sys.stdout.flush()
     (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)
