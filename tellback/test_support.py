@@ -94,6 +94,10 @@ def test_two():
 }
 
 
+type Play = Callable[..., list[Data]]
+"""Runs a program that plays tests, right here, and gives every line that it sends."""
+
+
 def quiet(*_: object) -> None:
     """Hear nothing."""
 
