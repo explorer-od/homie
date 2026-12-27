@@ -37,15 +37,22 @@ def _say_facts(item: Item) -> None:
 
 
 def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
-    """Install and switch on for this home what the owner's settings name (REG-1)."""
+    """Apply startup item settings without silently enabling changed or disabled items (REG-1)."""
     for path in paths:
         try:
             item = Item.model_validate(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
-        registry.install(home_id, item)
-        _say_facts(item)
-        registry.switch_on(home_id, item.id)
+        previous = registry.digest(home_id, item.id)
+        was_enabled = registry.is_enabled(home_id, item.id)
+        current = registry.install(home_id, item)
+        if not previous:
+            _say_facts(item)
+            registry.switch_on(home_id, item.id)
+        elif previous == current and was_enabled:
+            registry.switch_on(home_id, item.id)
+        else:
+            _say_facts(item)
 
 
 def _read_item(parser: argparse.ArgumentParser, raw_path: str) -> Item:

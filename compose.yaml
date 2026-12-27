@@ -124,9 +124,9 @@ services:
       HOMIE_ENGINE: adk
       HOMIE_ENGINE_MODEL: "${TRIAL_MODEL:-gemini-3.8-flash}"
       HOMIE_GOOGLE_PROJECT: "${TRIAL_PROJECT:-}"
-      # Rupees for a million tokens, set high on purpose: the limit must stop early, not late.
-      HOMIE_ENGINE_PRICE_IN: "150"
-      HOMIE_ENGINE_PRICE_OUT: "750"
+      # Rupees for a million tokens, set high on purpose: the estimate must stop early, not late.
+      HOMIE_ENGINE_PRICE_IN: "${TRIAL_PRICE_IN:-150}"
+      HOMIE_ENGINE_PRICE_OUT: "${TRIAL_PRICE_OUT:-750}"
       HOMIE_ENGINE_DAY_COST: "200"
       HOMIE_ENGINE_TOTAL_COST: "1000"
       HOMIE_MCP_SERVERS: shop=http://shop:8000/mcp

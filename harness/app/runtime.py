@@ -155,12 +155,12 @@ class HomieRuntime:
         """What an approving phone is asked."""
         return self.desk.waiting(caller)
 
-    def held_answers(self, caller: VerifiedCaller) -> list[Answer]:
+    def held_answers(self, caller: VerifiedCaller, *, consume: bool = True) -> list[Answer]:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
         if not set(caller.parts) & OUTPUT_PARTS:
-            return []  # keep them until the patch can show or say something
+            return []
         target = DeliveryTarget(working_parts=caller.parts)
-        return [deliver(answer, target).patch_answer for answer in self.desk.held(caller)]
+        return [deliver(a, target).patch_answer for a in self.desk.held(caller, consume=consume)]
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
@@ -327,30 +327,26 @@ class HomieRuntime:
         except FrontDoorError as exc:
             raise _translate_auth_error(exc) from None
 
-    def _request_cb(self, caller: object, req: Request) -> Answer:
-        return self.handle_request(cast("VerifiedCaller", caller), req)
-
-    def _approval_cb(self, caller: object, approval: Approval) -> Answer:
-        return self.handle_approval(cast("VerifiedCaller", caller), approval)
-
     def _waiting_cb(self, caller: object) -> list[Answer | Approval]:
         known = cast("VerifiedCaller", caller)
-        return [*self.held_answers(known), *self.waiting_approvals(known)]
+        return [*self.held_answers(known, consume=False), *self.waiting_approvals(known)]
 
     def web_app(self) -> web.Application:
         """Build the web application that serves pairing, health and the patch socket."""
         if self._engine_on and not self.is_trial():
             raise ConfigError("an online HOMIE_ENGINE serves only a trial home")
-        callbacks = WebCallbacks(
-            pair=self._pair_cb,
-            verify=self._verify_cb,
-            on_hello=self._hello_cb,
-            on_request=self._request_cb,
-            on_stop=self.stop,
-            on_approval=self._approval_cb,
-            waiting=self._waiting_cb,
+        return build_web_app(
+            WebCallbacks(
+                pair=self._pair_cb,
+                verify=self._verify_cb,
+                on_hello=self._hello_cb,
+                on_request=lambda c, r: self.handle_request(cast("VerifiedCaller", c), r),
+                on_stop=self.stop,
+                on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
+                waiting=self._waiting_cb,
+                on_sent=lambda c, a: self.desk.ack_held(cast("VerifiedCaller", c), a.request_id),
+            )
         )
-        return build_web_app(callbacks)
 
 
 def run_cli(

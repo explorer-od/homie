@@ -337,28 +337,32 @@ def test_gate6_decision_names_the_item_version_it_reviewed() -> None:
 SAFE_FACTS = {"about": "home", "effect": "looks", "leaves": "no", "undo": "unstated"}
 
 
-def _tool_verdict(facts: dict[str, str], *, action: str = "tool.call") -> str:
+def _tool_verdict(
+    facts: dict[str, str], *, action: str = "tool.call", homie_can_undo: bool | None = None
+) -> str:
     registry, gate = _setup()
     ability = ItemAbilitiesItem.model_validate({"id": "demo.shop.find", "action": action, **facts})
     item = _item("demo.shop").model_copy(update={"abilities": [ability]})
     registry.install("home-alpha", item)
     registry.switch_on("home-alpha", item.id)
-    request = GateRequest(
-        "home-alpha",
-        ("mic",),
-        item.id,
-        ability.id,
-        "d1",
-        100.0,
-        private=False,
-        after_outside_text=False,
+    base = ("home-alpha", ("mic",), item.id, ability.id, "d1", 100.0)
+    request = (
+        GateRequest(*base, private=False, after_outside_text=False)
+        if homie_can_undo is None
+        else GateRequest(
+            *base, private=False, after_outside_text=False, homie_can_undo=homie_can_undo
+        )
     )
     return gate.decide(request).verdict
 
 
 def test_gate2_a_tool_that_stays_home_and_changes_nothing_runs_when_asked_for() -> None:
     assert _tool_verdict(SAFE_FACTS) == "yes"
-    assert _tool_verdict(SAFE_FACTS | {"effect": "changes", "undo": "yes"}) == "yes"
+    assert _tool_verdict(SAFE_FACTS | {"effect": "changes", "undo": "yes"}) == "ask"
+    assert (
+        _tool_verdict(SAFE_FACTS | {"effect": "changes", "undo": "yes"}, homie_can_undo=True)
+        == "yes"
+    )
 
 
 def test_gate2_anything_leaving_the_home_or_unstated_asks_first() -> None:

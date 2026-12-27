@@ -109,7 +109,7 @@ with product code.
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** ADP-1 (best effort: it is an instruction to the model)
-- **Folder:** harness/adapters
+- **Folder:** items/skills, harness/app, harness/adapters
 
 ## T13 · A burst cannot go over the job's or the day's limit
 - **State:** review

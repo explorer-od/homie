@@ -54,6 +54,15 @@ class Allowance:
         return int(left // self.price_out_per_million)
 
 
+def _fits(allowance: Allowance | None, rounds: int, in_tokens: int, out_tokens: int) -> bool:
+    if allowance is None:
+        return True
+    needed = (rounds + 1) * (
+        in_tokens * allowance.price_in_per_million + out_tokens * allowance.price_out_per_million
+    )
+    return needed <= allowance.cost * 1_000_000
+
+
 @dataclass(frozen=True)
 class Goal:
     """Everything the engine is given for one burst."""
@@ -74,6 +83,7 @@ class BurstResult:
     rounds: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    usage_unknown: bool = False
 
 
 Perform = Callable[[str, str], Outcome]
@@ -129,10 +139,7 @@ class FakeEngine:
         rounds = 0
         in_tokens, out_tokens = self.turn_tokens
         while self.script:
-            if rounds == max_rounds or (
-                allowance is not None
-                and allowance.output_room(rounds * in_tokens, rounds * out_tokens, in_tokens) == 0
-            ):
+            if rounds == max_rounds or not _fits(allowance, rounds, in_tokens, out_tokens):
                 return BurstResult("limit", rounds=rounds)
             turn = self.script.pop(0)
             rounds += 1
