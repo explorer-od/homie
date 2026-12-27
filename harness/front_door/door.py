@@ -5,12 +5,13 @@ import hmac
 import json
 import secrets
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import NoReturn
 
 from contracts.generated.homie_pair_1 import Pair
+from harness.front_door.owners import Ownership
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
 from harness.records.service import RecordsService
@@ -41,6 +42,8 @@ class VerifiedCaller:
     label: str
     parts: tuple[str, ...]
     approver: bool = False
+    role: str = "patch"
+    person: str = ""
 
 
 @dataclass(frozen=True)
@@ -99,7 +102,7 @@ class FrontDoor:
         """Name every source that currently has failed attempts on record."""
         return tuple(self._failures)
 
-    def issue_code(self, home_id: str, *, approver: bool = False) -> str:
+    def issue_code(self, home_id: str, *, approver: bool = False, member: str = "") -> str:
         """Hand out a fresh pairing code for the home that expires after the code lifetime."""
         now = self._clock.now(deadline_s=1.0)
         code = f"PAIR-{secrets.token_hex(4).upper()}"
@@ -254,6 +257,20 @@ class FrontDoor:
     def has(self, home_id: str, patch_id: str) -> bool:
         """Whether that patch is still paired with the home."""
         return self._records.get_kv(home_id, PATCHES, patch_id) is not None
+
+    def people(self, home_id: str) -> tuple[str, ...]:
+        """Everybody who has a phone in the home."""
+        raise NotImplementedError("not implemented")
+
+    def ownership(self, home_id: str, patch_id: str) -> Ownership:
+        """Whose a patch is."""
+        raise NotImplementedError("not implemented")
+
+    def set_ownership(
+        self, home_id: str, patch_id: str, people: Sequence[str], *, personal: bool
+    ) -> None:
+        """Give a patch to one person, or let named people share it."""
+        raise NotImplementedError("not implemented")
 
     def erase_home(self, home_id: str) -> None:
         """Forget every key of the home, then erase the home's records (REC-4)."""
