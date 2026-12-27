@@ -16,6 +16,7 @@ from docs.walkthrough.make.libraries import libraries
 from docs.walkthrough.make.links import broken
 from docs.walkthrough.make.machines import Machines
 from docs.walkthrough.make.repo import HERE, Repo, save, words
+from docs.walkthrough.make.written import explained
 
 ROOT = HERE.parents[1]
 OUT, KEPT = HERE / "build", HERE / "build.kept"
@@ -60,6 +61,8 @@ def page_data(repo: Repo, seen: dict[str, object], out: Path) -> list[str]:
     atlas = Atlas(repo, missing["gaps"], formats)
     parts = atlas.make()
     blocks = flow(repo, parts)
+    gone = explained(parts, blocks["flow"], words("functions")["functions"])
+    repo.stale += [f"words/functions.json tells about {name}, which is gone" for name in gone]
     machines = Machines(repo, parts, [*seen["runs"], *seen["routes"]])
     plant = machines.make()
     flows = Flows(machines, seen["runs"], seen["routes"])
@@ -70,6 +73,9 @@ def page_data(repo: Repo, seen: dict[str, object], out: Path) -> list[str]:
         "atlas": parts,
         "flow": blocks,
         "plant": plant,
+        "names": words("names"),
+        "steps": words("steps"),
+        "wires": words("wires")["wires"],
         "gaps": missing,
         "contracts": formats,
         "flows": ways,

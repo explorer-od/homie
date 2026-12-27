@@ -5,6 +5,7 @@ import collections
 import re
 
 from docs.walkthrough.make.repo import Repo
+from docs.walkthrough.make.sentences import told
 
 LOCK = re.compile(r"lock|transaction|guard|semaphore|mutex", re.IGNORECASE)
 TIME = re.compile(
@@ -12,7 +13,7 @@ TIME = re.compile(
 )
 WAITS = re.compile(r"wait_for|\.sleep\(|\.wait\(|settimeout|timeout\(")
 KEEPS = re.compile(r"self\.\w+(\.\w+)?\.(append|pop|clear|add|update|remove|discard|setdefault)\(")
-SILENT = (ast.Pass, ast.Global, ast.Nonlocal, ast.Import, ast.ImportFrom, ast.Assert)
+SILENT = (ast.Pass, ast.Global, ast.Nonlocal, ast.Import, ast.ImportFrom, ast.Assert, ast.Delete)
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 type Block = dict[str, object]
@@ -24,7 +25,7 @@ def short(text: str, length: int = 150) -> str:
 
 
 class Function:
-    """Turns the body of one function into blocks: switches, loops, locks, safety nets and plain steps."""
+    """Turns the body of one function into blocks: conditions, loops, locks, error handling and plain steps."""
 
     def __init__(self, part: dict) -> None:
         """Remember which part each line calls."""
@@ -43,7 +44,8 @@ class Function:
     @staticmethod
     def _block(kind: str, node: ast.AST, text: str, **more: object) -> Block:
         kept = {name: value for name, value in more.items() if value}
-        return {"k": kind, "t": short(text), "l": [node.lineno, node.end_lineno], **kept}
+        lines = [node.lineno, node.end_lineno]
+        return {"k": kind, "t": short(text), "s": told(node), "l": lines, **kept}
 
     def _one(self, node: ast.stmt) -> list[Block]:
         if isinstance(node, SILENT):
@@ -110,7 +112,7 @@ class Function:
 
     def _step(self, node: ast.stmt) -> Block:
         text, targets = ast.unparse(node), []
-        if isinstance(node, ast.Assign | ast.Delete):
+        if isinstance(node, ast.Assign):
             targets = node.targets
         elif isinstance(node, ast.AugAssign | ast.AnnAssign):
             targets = [node.target]

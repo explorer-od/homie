@@ -1,0 +1,43 @@
+{
+ "about": "Why each step exists, and what would go wrong without it. Written by hand. The keys are the steps of a request, the stops of the AI job loop and the steps inside a patch.",
+ "request": {
+  "say": {"why": "homie listens only while you hold a patch. So you decide when it hears you, and from which room.", "without": "A patch would have to listen all the time to know when you mean it."},
+  "receive": {"why": "Messages come over the home's network. The web server is the only place where they enter.", "without": "Each part of homie would have to read network messages itself, and each could get it wrong."},
+  "door": {"why": "The key shows which home and which patch the message comes from. The message itself can't claim it.", "without": "Any device on the network could speak for any patch, in any home."},
+  "check": {"why": "Later machines can rely on every field being there and having the right form.", "without": "A broken message would fail somewhere deep inside, with an error that is hard to explain."},
+  "dispatch": {"why": "One machine keeps the order: understand, allow, do, answer. It also catches errors, so that an answer always comes.", "without": "An error on the way could leave the patch waiting for ever."},
+  "shelf": {"why": "A home chooses its own skills, and a patch can only use skills it has the parts for.", "without": "homie would try skills that are switched off, changed or useless on this patch."},
+  "words": {"why": "A known phrase is found by comparing text. That is fast, always gives the same result and costs nothing.", "without": "Every sentence would have to go to an AI model, even “Shampoo is over”."},
+  "gate": {"why": "Understanding a sentence doesn't mean that it is allowed. One place decides, with the same rules for everything.", "without": "Each skill would decide for itself what it may do."},
+  "note": {"why": "homie saves first how to take the change back. Only then does it change anything.", "without": "After a crash in between, “undo” wouldn't know what to take back."},
+  "do": {"why": "Some time may pass between the decision and the action. The runner checks that the decision is still good and fits this action.", "without": "An old or borrowed decision could be used for something else."},
+  "record": {"why": "Every read and write names one home here, and every change gets a line in the log.", "without": "A mistake in one place could mix up the data of two homes."},
+  "store": {"why": "The entry has to outlast a restart, and no one with a copy of the disk should be able to read it.", "without": "The list would be gone after a power cut."},
+  "sentence": {"why": "The skill brings its own sentences for success and failure. So the answer matches what really happened.", "without": "You would get a status code, or a sentence that an AI made up."},
+  "fit": {"why": "Patches differ. One speaks, one shows, one has only a light.", "without": "The bathroom would get text that it can't show, and you would hear nothing."},
+  "send": {"why": "The answer goes back on the connection it came from. So only the patch that asked gets it.", "without": "Another room could get your answer, or no one would."},
+  "catch": {"why": "Every request gets an answer, also when there is nothing to do.", "without": "The patch would wait until it gives up."}
+ },
+ "job": {
+  "planner": {"why": "A sentence that fits no phrase may still be a sensible request. It becomes a job that an AI model works on.", "without": "homie would only understand the phrases written in its skills."},
+  "budget": {"why": "An AI model costs money for each word. The most it may cost is set aside before it starts.", "without": "A job that goes wrong could spend without limit, and a crash could hide the cost."},
+  "registry": {"why": "The model may use only what this home has switched on and this patch can do.", "without": "The model could ask for abilities the home never installed."},
+  "engine": {"why": "The model chooses the next step from what it has seen so far. It returns only a name and a value.", "without": "homie would need a fixed plan for every possible sentence."},
+  "jobs": {"why": "The model's wish is only text. The job service checks that it names something on offer, and that it isn't a repeat.", "without": "A made-up ability or a repeated order would go further."},
+  "gate": {"why": "The gate decides each single step, exactly as it does for a known phrase.", "without": "An AI model could do things that a person may not even ask for."},
+  "runner": {"why": "The same machine does the work, whether a phrase or a model asked for it.", "without": "There would be two ways to change the list, with two sets of mistakes."},
+  "phone": {"why": "Some steps need a person: something leaves the home, or can't be taken back.", "without": "homie would either send things without asking, or never be able to do them."},
+  "settle": {"why": "The real cost is known only at the end. The rest of the money goes back to the day's limit.", "without": "The day's limit would be used up long before the money is spent."},
+  "answers": {"why": "The model's own words are used only when all went well. Otherwise homie uses its own sentence.", "without": "The model could say “done” when a step failed."}
+ },
+ "patch": {
+  "press": {"why": "Holding the button is the sign that you mean homie.", "without": "The microphone would have to stay on."},
+  "record": {"why": "Sound is taken in only while the button is held, and kept in memory only.", "without": "Talk in the room could be recorded by accident."},
+  "pack": {"why": "homie needs the words, the language and a number that belongs to this message.", "without": "homie couldn't tell a repeated message from a new one."},
+  "send": {"why": "The message goes to homie's computer in the same home, with the patch's own key.", "without": "homie couldn't know which patch is asking."},
+  "wait": {"why": "You see at once that something is happening.", "without": "You would press again, and ask twice."},
+  "receive": {"why": "The answer says what to speak, what to show and which light to use.", "without": "The patch would have to decide that itself."},
+  "show": {"why": "You learn whether it worked, in the way this patch can tell you.", "without": "You would have to go and look at the list."},
+  "forget": {"why": "Nothing that was said stays on the device.", "without": "Someone who takes the patch could find out what was said."}
+ }
+}

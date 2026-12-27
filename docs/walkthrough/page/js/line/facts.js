@@ -23,14 +23,14 @@ export const ROUTES = [
     at: "door",
     name: "The key is wrong",
     verdict: "ok",
-    why: "Nobody without a key gets in, and the answer gives nothing away.",
+    why: "No request is accepted without a known key. The answer gives no reason away.",
   },
   {
     id: "removed",
     at: "door",
     name: "The patch was removed",
     verdict: "ok",
-    why: "A removed patch gets exactly the same answer as a stranger.",
+    why: "A removed patch gets the same answer as an unknown key.",
   },
   {
     id: "slowed",
@@ -66,14 +66,14 @@ export const ROUTES = [
     at: "shelf",
     name: "The skill is switched off",
     verdict: "ok",
-    why: "What's off isn't offered to anybody.",
+    why: "A skill that is off is never offered.",
   },
   {
     id: "skill-changed",
     at: "shelf",
-    name: "Somebody changed the skill",
+    name: "The skill's file was changed",
     verdict: "ok",
-    why: "The seal is worked out again at every use. One other letter, and the skill is out.",
+    why: "The registry computes the file's digest again at each use. One changed letter switches the skill off.",
   },
   {
     id: "no-mic",
@@ -83,7 +83,7 @@ export const ROUTES = [
     gap: "part-unnamed",
     why: "Right to leave the skill out. But you only hear “I can't do that yet”, not that the microphone is broken.",
   },
-  { id: "unknown", at: "words", name: "Nobody knows the sentence", verdict: "ok", why: "It doesn't guess." },
+  { id: "unknown", at: "words", name: "No phrase fits the sentence", verdict: "ok", why: "It doesn't guess." },
   {
     id: "two-match",
     at: "words",
@@ -105,15 +105,15 @@ export const ROUTES = [
     name: "A broken phrase",
     verdict: "bad",
     gap: "bad-pattern",
-    why: "One broken skill stops every sentence in this home. Nobody is told which skill it is, and nothing is logged.",
+    why: "One broken skill stops every sentence in this home. The answer doesn't say which skill it is, and nothing is logged.",
   },
   {
     id: "needs-yes",
     at: "gate",
-    name: "It needs somebody's yes",
+    name: "It needs a person's yes",
     verdict: "bad",
     gap: "phrase-ask",
-    why: "The permission gate wants to ask, but for a known phrase nobody carries the question to a phone. It ends as a failure.",
+    why: "The gate wants to ask, but for a known phrase the question never reaches a phone. It ends as a failure.",
   },
   {
     id: "private",
@@ -140,18 +140,18 @@ export const ROUTES = [
   {
     id: "old-decision",
     at: "do",
-    name: "The yes is too old",
+    name: "The decision is too old",
     verdict: "part",
     gap: "refused-as-failed",
-    why: "Nothing is done with an old yes. But you hear “I couldn't save that”, as if something had broken.",
+    why: "Nothing is done with an old decision. But you hear “I couldn't save that”, as if something had broken.",
   },
   {
     id: "used-decision",
     at: "do",
-    name: "The yes was used before",
+    name: "The decision was used before",
     verdict: "part",
     gap: "refused-as-failed",
-    why: "One yes, one deed. But the reason is lost on the way to you.",
+    why: "A decision counts once. But the reason is lost on the way to you.",
   },
   {
     id: "skill-swapped",
@@ -234,7 +234,7 @@ export const FACTS = {
       ],
       [
         "Another word is heard",
-        "Nobody",
+        "Nothing in homie",
         "a wrong entry",
         "the wrong word",
         "the wrong word, said back to you",
@@ -255,32 +255,32 @@ export const FACTS = {
     errors: [
       [
         "The key is missing",
-        "The key check",
+        "The front door",
         "“unauthorized”, 401",
         "an empty key",
-        "nothing: the line isn't opened",
+        "nothing: the connection isn't opened",
         "ok",
         "wrong-key",
       ],
-      ["The message is over 16 KB", "The web server", "the line is closed", "nothing", "nothing", "ok"],
+      ["The message is over 16 KB", "The web server", "the connection is closed", "nothing", "nothing", "ok"],
     ],
-    tries: once("None of its own: it waits for the next message", "The line stays open for the next message."),
+    tries: once("None of its own: it waits for the next message", "The connection stays open for the next message."),
     log: silent("Who calls, from where, and with which key."),
   },
   door: {
     errors: [
       [
         "No such key",
-        "The key check",
+        "The front door",
         "UnauthorizedError, then 401",
         "“unauthorized”",
-        "nothing: the line isn't opened",
+        "nothing: the connection isn't opened",
         "ok",
         "wrong-key",
       ],
       [
         "The patch was removed",
-        "The key check",
+        "The front door",
         "UnauthorizedError, then 401",
         "the same “unauthorized”",
         "nothing",
@@ -289,7 +289,7 @@ export const FACTS = {
       ],
       [
         "Three wrong keys from one place",
-        "The key check",
+        "The front door",
         "RateLimitedError, then 429",
         "“rate_limited”",
         "nothing for 60 seconds",
@@ -298,7 +298,7 @@ export const FACTS = {
       ],
       [
         "The list can't be read",
-        "The key check",
+        "The front door",
         "FrontDoorUnavailableError, then 503",
         "“unavailable”",
         "nothing",
@@ -311,13 +311,13 @@ export const FACTS = {
       "It gives up, and the caller gets 503. The 60 second wait after three wrong keys slows the caller down. It isn't a second try by homie.",
       { gap: "door-no-retry" },
     ),
-    log: silent("Even three wrong keys in a row leave no line, so nobody can see that somebody is guessing."),
+    log: silent("Even three wrong keys in a row leave no line, so guessing keys goes unseen."),
   },
   check: {
     errors: [
       [
         "It isn't JSON, or a part is missing",
-        "The connection",
+        "The web server",
         "one fixed answer, status failed",
         "nothing: it goes no further",
         "an error light, no words",
@@ -326,21 +326,24 @@ export const FACTS = {
       ],
       [
         "It says more than the contract allows",
-        "The connection",
+        "The web server",
         "the same fixed answer",
         "nothing",
         "an error light",
         "ok",
       ],
     ],
-    tries: once("None: it takes a few millionths of a second", "The patch may send a better message on the same line."),
+    tries: once(
+      "None: it takes a few millionths of a second",
+      "The patch may send a better message on the same connection.",
+    ),
     log: silent("Which message was broken, and in what way."),
   },
   dispatch: {
     errors: [
       [
         "homie is shutting down",
-        "The line control",
+        "The runtime",
         "an answer, status failed",
         "nothing",
         "“Server is stopping.”",
@@ -348,8 +351,8 @@ export const FACTS = {
         "stopping",
       ],
       [
-        "Anybody after this breaks",
-        "The line control",
+        "A later machine breaks",
+        "The runtime",
         "HandlerCrashError, then one fixed sentence",
         "an answer, status failed",
         "“I couldn't do that.”",
@@ -371,7 +374,7 @@ export const FACTS = {
     errors: [
       [
         "The skill is off",
-        "The skill shelf",
+        "The registry",
         "the skill isn't on the list",
         "a shorter list",
         "“I can't do that yet.”",
@@ -379,8 +382,8 @@ export const FACTS = {
         "skill-off",
       ],
       [
-        "The seal is broken",
-        "The skill shelf",
+        "The file was changed",
+        "The registry",
         "the skill counts as off",
         "a shorter list",
         "“I can't do that yet.”",
@@ -389,7 +392,7 @@ export const FACTS = {
       ],
       [
         "The patch lacks a part",
-        "The skill shelf",
+        "The registry",
         "the skill isn't on the list",
         "a shorter list",
         "“I can't do that yet.”",
@@ -397,8 +400,8 @@ export const FACTS = {
         "no-mic",
       ],
       [
-        "Two people change the shelf at once",
-        "The skill shelf",
+        "Two changes to the skills at the same time",
+        "The registry",
         "tries again, then RegistryBusyError",
         "the owner sees the error",
         "nothing: it's not part of a request",
@@ -406,7 +409,7 @@ export const FACTS = {
       ],
     ],
     tries: {
-      times: "Reading: once. Changing the shelf: up to 20 times",
+      times: "Reading: once. Changing the registry: up to 20 times",
       wait: "None between the 20 tries",
       limit: "2 seconds for each look into the file",
       after: "After the 20th: RegistryBusyError, “nothing changed”.",
@@ -417,7 +420,7 @@ export const FACTS = {
     errors: [
       [
         "No phrase fits",
-        "The phrase match",
+        "The planner",
         "“unsupported”",
         "a sentence instead of a plan",
         "“I can't do that yet.”",
@@ -426,7 +429,7 @@ export const FACTS = {
       ],
       [
         "Two skills fit",
-        "The phrase match",
+        "The planner",
         "“ask”",
         "a question instead of a plan",
         "“Which one did you mean?”",
@@ -435,7 +438,7 @@ export const FACTS = {
       ],
       [
         "It's a question",
-        "The phrase match",
+        "The planner",
         "“ask”",
         "a question instead of a plan",
         "“Do you want me to do that? …”",
@@ -444,7 +447,7 @@ export const FACTS = {
       ],
       [
         "The name is too long",
-        "The reply writer",
+        "The answer builder",
         "an answer, status failed",
         "an answer instead of a plan",
         "“That is too long to save.”",
@@ -453,7 +456,7 @@ export const FACTS = {
       ],
       [
         "A phrase is broken",
-        "The line control",
+        "The runtime",
         "HandlerCrashError",
         "an error",
         "“I couldn't do that.”",
@@ -489,7 +492,7 @@ export const FACTS = {
       ],
       [
         "A fact is missing",
-        "The permission gate",
+        "The gate",
         "no: missing fact",
         "a decision that isn't a yes",
         "the skill's sentence for a failure",
@@ -497,17 +500,14 @@ export const FACTS = {
       ],
       [
         "The skill changes while it decides",
-        "The permission gate",
+        "The gate",
         "no: changed item",
         "a decision that isn't a yes",
         "the skill's sentence for a failure",
         "ok",
       ],
     ],
-    tries: once(
-      "None of its own",
-      "A no is final for this request. Say it again and the permission gate decides afresh.",
-    ),
+    tries: once("None of its own", "A no is final for this request. Say it again and the gate decides afresh."),
     log: silent(
       "Its verdict and the reason. For requests to the AI model it does write a line: job, ability, verdict, reason. For known phrases it doesn't.",
       "Nothing is written for a known phrase.",
@@ -517,7 +517,7 @@ export const FACTS = {
     errors: [
       [
         "The disk is full",
-        "The line control",
+        "The runtime",
         "failed: execution error",
         "nothing to do: the runner isn't asked",
         "“I couldn't save that.”",
@@ -526,7 +526,7 @@ export const FACTS = {
       ],
       [
         "The same message again",
-        "The undo note",
+        "The undo notes",
         "no new note",
         "the yes, without a new note",
         "“Shampoo is already on the list.”",
@@ -584,7 +584,7 @@ export const FACTS = {
   },
   record: {
     errors: [
-      ["The home was erased", "The records station", "StorageError", "a failure", "“I couldn't save that.”", "ok"],
+      ["The home was erased", "The records service", "StorageError", "a failure", "“I couldn't save that.”", "ok"],
     ],
     tries: once("Gives the store 2 seconds", "The error goes back to the runner."),
     log: { audit: true, none: "", left: "Your words. The line says that something was added, never what." },
@@ -641,7 +641,7 @@ export const FACTS = {
       times: "homie: once",
       wait: "While the file is busy, SQLite itself looks again, a little later each time",
       limit: "2 seconds in all",
-      after: "“Storage busy”. Nothing is saved, and nobody tries again later.",
+      after: "“Storage busy”. Nothing is saved, and homie doesn't try again later.",
     },
     log: { audit: true, none: "", left: "Your words, and errors: a full disk or a busy file leaves no line." },
   },
@@ -649,7 +649,7 @@ export const FACTS = {
     errors: [
       [
         "The step was refused",
-        "The reply writer",
+        "The answer builder",
         "status failed",
         "an answer",
         "the same sentence as for a fault",
@@ -657,8 +657,8 @@ export const FACTS = {
         "old-decision",
       ],
       [
-        "Nobody knows whether it happened",
-        "The reply writer",
+        "It isn't known whether it happened",
+        "The answer builder",
         "status failed",
         "an answer",
         "“I couldn't save that.”",
@@ -671,17 +671,17 @@ export const FACTS = {
   },
   fit: {
     errors: [
-      ["No screen", "The fitter", "the text is left out", "a shorter answer", "the spoken words", "ok"],
+      ["No screen", "Delivery", "the text is left out", "a shorter answer", "the spoken words", "ok"],
       [
         "No speaker and no screen",
-        "The fitter",
+        "Delivery",
         "words are left out",
         "only a light",
         "nothing. You see a light",
         "ok",
         "only-light",
       ],
-      ["No speaker, screen or light", "Nobody", "an empty answer", "nothing in it", "nothing at all", "part"],
+      ["No speaker, screen or light", "Nothing in homie", "an empty answer", "nothing in it", "nothing at all", "part"],
     ],
     tries: once("None", "It works with the parts that the patch named last."),
     log: silent("What was left out."),
@@ -689,8 +689,8 @@ export const FACTS = {
   send: {
     errors: [
       [
-        "The line is cut",
-        "Nobody",
+        "The connection is cut",
+        "Nothing in homie",
         "the answer is gone",
         "nothing",
         "nothing, until the patch asks again",

@@ -181,7 +181,7 @@ WAYS = [
         "The skill is switched off",
         lambda h: h.rt.registry.switch_off(HOME, "homie.lists"),
     ),
-    Way("skill-changed", "Somebody changed the skill", _tamper),
+    Way("skill-changed", "The skill's file was changed", _tamper),
     Way(
         "no-mic",
         "The skill needs a part that's broken",
@@ -193,7 +193,9 @@ WAYS = [
         lambda h: h.add_skill(skill("made.broken", "A broken one", "add (?P<entry>.+")),
     ),
     # the words
-    Way("unknown", "Nobody knows this sentence", work=lambda h: say(h, "The shampoo smells nice")),
+    Way(
+        "unknown", "No phrase fits this sentence", work=lambda h: say(h, "The shampoo smells nice")
+    ),
     Way(
         "two-match",
         "Two skills know it",
@@ -204,7 +206,7 @@ WAYS = [
     # permission
     Way(
         "needs-yes",
-        "It needs somebody's yes",
+        "It needs a person's yes",
         instead_of_lists(skill("made.outside", "Another list", OVER, kind="mcp")),
     ),
     Way(
@@ -271,18 +273,18 @@ def _timed(way: Way) -> dict[str, float]:
         way.prepare(house)
         rt, took, inner = house.rt, {}, []
         clocked = [
-            (rt.front_door, "verify", "doorkeeper"),
-            (rt.registry, "offered_on", "librarian"),
-            (rt.planner, "plan", "interpreter"),
-            (rt.gate, "decide", "officer"),
-            (rt.undo_notes, "note", "undoclerk"),
-            (rt.runner, "run", "operator"),
-            (rt.records, "add", "keeper"),
-            (house.store, "append_entry", "vault"),
-            (wire, "_dispatch_text", "checker"),
-            (runtime, "phrase_answer", "wordsmith"),
-            (runtime, "deliver", "announcer"),
-            (rt, "_run_pipeline", "dispatcher"),
+            (rt.front_door, "verify", "door"),
+            (rt.registry, "offered_on", "registry"),
+            (rt.planner, "plan", "planner"),
+            (rt.gate, "decide", "gate"),
+            (rt.undo_notes, "note", "undo"),
+            (rt.runner, "run", "runner"),
+            (rt.records, "add", "records"),
+            (house.store, "append_entry", "store"),
+            (wire, "_dispatch_text", "contracts"),
+            (runtime, "phrase_answer", "answers"),
+            (runtime, "deliver", "delivery"),
+            (rt, "_run_pipeline", "runtime"),
         ]
         real = [(owner, name, getattr(owner, name)) for owner, name, _ in clocked]
         for owner, name, machine in clocked:

@@ -1,5 +1,5 @@
 // A route: the list of steps from the first word to what you hear, for the good way and for each way it can go wrong.
-import { steps, NAME, PARTS, ORDER } from "./steps.js";
+import { steps, PARTS, ORDER } from "./steps.js";
 import { ROUTES, route } from "./facts.js";
 const card = (what, rows, full) => ({ what, rows, full, mark: 0 });
 export function build(id, runs) {
@@ -46,7 +46,7 @@ export function build(id, runs) {
           ["Turns the sound into words", null],
           ["Gets the right word", false],
         ],
-        op: { k: "turn", a: "sound", tool: "speech to text", b: "Sham pool is over", bad: true },
+        op: { k: "turn", a: "sound", tool: "speech port", b: "Sham pool is over", bad: true },
         gives: card(
           "a wrong message",
           [
@@ -72,7 +72,7 @@ export function build(id, runs) {
       {
         ...S,
         ok: false,
-        title: "The connection sends the answer, and the line is cut.",
+        title: "The web server sends the answer, and the connection breaks.",
         did: [
           ["Sends it to the patch that asked", false],
           ["Keeps it to send again", false],
@@ -142,7 +142,7 @@ export const ending = (R) => {
               : sent.shown
                 ? `Nothing. The patch may show: “${sent.shown}”`
                 : "Nothing. You see a light."
-            : "Nothing. The line isn't opened.",
+            : "Nothing. The connection isn't opened.",
     rows,
     list: R.run
       ? R.run.changes.some((c) => c.where === "entries" && c.what === "added") ||
@@ -154,4 +154,4 @@ export const ending = (R) => {
     undo: (R.run?.changes ?? []).some((c) => c.where === "settings" && c.key?.startsWith("undo")),
   };
 };
-export { NAME, PARTS, ORDER, ROUTES, route };
+export { PARTS, ORDER, ROUTES, route };

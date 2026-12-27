@@ -1,5 +1,5 @@
 // Everything that can be opened, as one map: the parts read from homie's code, and the machines, departments, touchpoints, scenarios, wires and steps drawn on top of them.
-import { load } from "../data.js";
+import { load, NAMES, TRAVELS } from "../data.js";
 import { SCENARIOS, STATE } from "../plant/scenarios.js";
 import { POINTS, FLOW } from "../plant/touchpoints.js";
 import { PARTNAME } from "../plant/device.js";
@@ -14,20 +14,20 @@ export const W = {
   ready: false,
 };
 export const STEP_OF = {
-  receptionist: ["receive", "send"],
-  doorkeeper: ["door"],
-  checker: ["check"],
-  dispatcher: ["dispatch", "catch"],
-  librarian: ["shelf"],
-  interpreter: ["words"],
-  officer: ["gate"],
-  undoclerk: ["note"],
-  operator: ["do"],
-  keeper: ["record"],
-  vault: ["store"],
-  wordsmith: ["sentence"],
-  announcer: ["fit"],
-  shell: ["say"],
+  web: ["receive", "send"],
+  door: ["door"],
+  contracts: ["check"],
+  runtime: ["dispatch", "catch"],
+  registry: ["shelf"],
+  planner: ["words"],
+  gate: ["gate"],
+  undo: ["note"],
+  runner: ["do"],
+  records: ["record"],
+  store: ["store"],
+  answers: ["sentence"],
+  delivery: ["fit"],
+  patch: ["say"],
 };
 export const MACHINE_OF = Object.fromEntries(Object.entries(STEP_OF).flatMap(([m, s]) => s.map((x) => [x, m])));
 export const KINDS = {
@@ -53,13 +53,13 @@ export const KINDS = {
   gap: ["question", "Gap"],
   touch: ["link", "Touchpoint"],
   part: ["chip", "Part of a patch"],
-  firmware: ["chip", "Step of the patch's program"],
+  firmware: ["chip", "Step inside the patch"],
   scenario: ["home", "Scenario"],
   wire: ["link", "Connection"],
   packet: ["envelope", "What travels"],
   block: ["gear", "Inner part"],
   state: ["database", "Kept state"],
-  flow: ["send", "A way through the plant"],
+  flow: ["send", "Route"],
   loop: ["wait", "Loop"],
   port: ["socket", "Port"],
   person: ["person", "Somebody at home"],
@@ -67,20 +67,20 @@ export const KINDS = {
 const N = W.N,
   put = (id, kind, name, parent, o = {}) => (N[id] = { id, kind, name, parent, inside: [], ...o });
 export const BLOCK = {
-  if: ["control", "A switch"],
-  loop: ["wait", "A loop"],
-  lock: ["vault", "A lock"],
-  clock: ["clock", "A time limit"],
-  try: ["question", "A safety net"],
+  if: ["control", "Condition"],
+  loop: ["wait", "Loop"],
+  lock: ["vault", "Lock"],
+  clock: ["clock", "Time limit"],
+  try: ["question", "Error handling"],
   with: ["pack", "While this is open"],
-  return: ["send", "Hands back"],
-  raise: ["trash", "Stops with an error"],
-  call: ["arm", "Asks another part"],
-  state: ["database", "Keeps something"],
-  set: ["note", "Works something out"],
-  next: ["link", "Goes round again"],
-  def: ["code", "A small function of its own"],
-  catch: ["question", "If it breaks"],
+  return: ["send", "Returns"],
+  raise: ["trash", "Error"],
+  call: ["arm", "Call"],
+  state: ["database", "Saves a value"],
+  set: ["note", "Works out a value"],
+  next: ["link", "Next round"],
+  def: ["code", "Inner function"],
+  catch: ["question", "If it fails"],
   else: ["control", "Otherwise"],
   end: ["trash", "Always at the end"],
 };
@@ -114,17 +114,24 @@ export async function world() {
     icon: "home",
   });
   put("L:touch", "layer", "Touchpoints", "root", {
-    says: "Every way in and out of homie: four patches, a phone, the computer, the web door and tool servers.",
+    says: "Every way in and out of homie: four patches, a phone, the computer, the web server and tool servers.",
     icon: "link",
   });
   put("L:inside", "layer", "Inside", "root", {
-    says: "The plant that does the work, down to the lines of code.",
+    says: "The machines that do the work, down to the lines of code.",
     icon: "gear",
   });
   for (const d of plant.depts)
-    put(`D:${d.id}`, "dept", d.name, "root", { icon: d.icon, says: d.job, dept: d.id, folders: d.folders });
+    put(`D:${d.id}`, "dept", d.name, "root", {
+      means: d.means,
+      icon: d.icon,
+      says: d.job,
+      dept: d.id,
+      folders: d.folders,
+    });
   for (const m of plant.machines) {
     put(`x:${m.id}`, "machine", m.name, `D:${m.dept}`, {
+      means: m.means,
       icon: m.icon,
       color: m.kind === "plan" ? "station" : m.kind,
       says: m.job,
@@ -138,7 +145,7 @@ export async function world() {
   }
   for (const n of Object.values(a))
     if (n.kind === "folder" && (!N[n.parent] || N[n.parent].dept !== n.dept || n.parent === "root")) {
-      const D = N[`D:${n.dept ?? "papers"}`];
+      const D = N[`D:${n.dept ?? "documents"}`];
       if (D && D.id !== n.id) {
         n.up = D.id;
         D.inside.push(n.id);
@@ -154,16 +161,7 @@ export async function world() {
   N["L:inside"].inside = [...flows.map((f) => `y:${f.id}`), "l:job", ...plant.depts.map((d) => `D:${d.id}`)];
   put("l:job", "loop", "The AI job loop", "L:inside", {
     says: "Pick one action, ask the gate, do it, read the result, and round again. Six rounds at most.",
-    inside: [
-      "x:interpreter",
-      "x:cases",
-      "x:accountant",
-      "x:librarian",
-      "x:thinker",
-      "x:officer",
-      "x:operator",
-      "x:desk",
-    ],
+    inside: ["x:planner", "x:jobs", "x:budget", "x:registry", "x:engine", "x:gate", "x:runner", "x:desk"],
     code: "d:harness/runner/jobs.py#Jobs._work",
   });
   for (const [id, p] of Object.entries(POINTS)) {
@@ -173,7 +171,7 @@ export async function world() {
       color: p.kind,
       icon: id === "web" ? "link" : id === "computer" ? "computer" : id,
       state: p.state,
-      dept: { phone: "household", computer: "administration", web: "front", tools: "outside" }[id] ?? "household",
+      dept: { phone: "devices", computer: "coordination", web: "access", tools: "outside" }[id] ?? "devices",
     });
     N["L:touch"].inside.push(`T:${id}`);
     for (const q of p.open ? ["talk", "chip", ...p.parts] : []) {
@@ -182,7 +180,7 @@ export async function world() {
         part: q,
         state: "planned",
         says: PARTSAYS[q],
-        dept: "household",
+        dept: "devices",
       });
       N[`T:${id}`].inside.push(`h:${id}.${q}`);
     }
@@ -194,7 +192,7 @@ export async function world() {
           f,
           at: id,
           state: "planned",
-          dept: "household",
+          dept: "devices",
         });
         N[`T:${id}`].inside.push(`w:${id}.${f.id}`);
       }
@@ -202,9 +200,9 @@ export async function world() {
       N[`T:${id}`].inside.push(
         ...{
           phone: ["f:app", "k:homie.approval/1"],
-          computer: ["x:installer", "x:dispatcher", "f:harness/app"],
-          web: ["x:receptionist", "f:harness/adapters/web"],
-          tools: ["x:envoy", "i:demo.shop", "f:harness/adapters/mcp_client"],
+          computer: ["x:setup", "x:runtime", "f:harness/app"],
+          web: ["x:web", "f:harness/adapters/web"],
+          tools: ["x:mcp", "i:demo.shop", "f:harness/adapters/mcp_client"],
         }[id].filter((x) => N[x]),
       );
   }
@@ -227,11 +225,10 @@ export async function world() {
         if (!w.calls.length) w.calls.push({ from: a, to: b, fn, node, n: 0 });
       }
   for (const [id, w] of Object.entries(W.wires))
-    put(id, "wire", `${N[`x:${w.from}`].name} to ${low(N[`x:${w.to}`].name)}`, `x:${w.from}`, {
-      says: `${w.calls.length} method${w.calls.length > 1 ? "s" : ""}: ${w.calls
-        .slice(0, 3)
-        .map((c) => c.fn.split(".").pop())
-        .join(", ")}${w.calls.length > 3 ? " and more" : ""}.`,
+    put(id, "wire", `${N[`x:${w.from}`].name} to ${theirs(w.to)}`, `x:${w.from}`, {
+      says: `${cap(the(w.from))} gives ${TRAVELS[id.slice(2)]?.gives ?? "a call"}, and gets back ${TRAVELS[id.slice(2)]?.gets ?? "its result"}.`,
+      gives: TRAVELS[id.slice(2)]?.gives,
+      gets: TRAVELS[id.slice(2)]?.gets,
       w,
       dept: N[`x:${w.from}`].dept,
     });
@@ -259,6 +256,7 @@ export async function world() {
         });
         (N[id].keeps ??= []).push(k);
       }
+  number(plant.numbers);
   W.byName = new Map();
   for (const n of Object.values(N))
     for (const k of [n.name, n.owner && `${n.owner}.${n.name}`])
@@ -266,6 +264,35 @@ export async function world() {
   W.ready = true;
   return W;
 }
+// One number for everything, and never two: 3.2.4 for machines and their parts, T1 for touchpoints, S1 for scenarios,
+// G1 for gaps. The numbers of the parts come from the build.
+function number(given) {
+  for (const [id, no] of Object.entries(given)) if (N[id]) N[id].no = no;
+  Object.keys(POINTS).forEach((id, i) => {
+    const T = N[`T:${id}`];
+    T.no = `T${i + 1}`;
+    T.inside.filter((x) => x.startsWith("h:")).forEach((x, k) => (N[x].no = `${T.no}.${k + 1}`));
+  });
+  SCENARIOS.forEach((s, i) => (N[`S:${s.id}`].no = `S${i + 1}`));
+  W.gaps.gaps.forEach((g, i) => (N[`g:${g.id}`].no = `G${i + 1}`));
+  W.flows.forEach((f, i) => (N[`y:${f.id}`].no = `R${i + 1}`));
+  for (const [id, w] of Object.entries(W.wires)) N[id].no = `${N[`x:${w.from}`].no} → ${N[`x:${w.to}`].no}`;
+}
+// An inner part of a function counts on from the function's own number.
+export function noOf(id) {
+  const n = get(id);
+  if (!n) return "";
+  if (n.kind === "block" && n.no === undefined) {
+    const up1 = noOf(n.parent),
+      k = insideOf(n.parent).indexOf(id);
+    n.no = up1 && k >= 0 ? `${up1}.${k + 1}` : "";
+  }
+  return n.no ?? "";
+}
+const THE = Object.fromEntries(NAMES.machines.map((m) => [m.id, m.the])),
+  theirs = (id) => THE[id].replace(/^the /, "");
+// A machine inside a sentence: "the registry".
+export const the = (id) => THE[id.replace(/^x:/, "")] ?? low(get(id)?.name);
 const PARTSAYS = {
   talk: "Homie listens only while this is held.",
   chip: "The small computer in every patch. It runs the patch's program.",
@@ -360,36 +387,18 @@ export const blockOf = (id) => {
   }
   return b;
 };
-export const plain = (b) => {
-  const go = (b.go ?? []).map((x) => N[x]).filter(Boolean),
-    t = b.t,
-    main = go[0];
-  if (b.k === "if") return main ? `${main.name.replace(/^_/, "").replaceAll("_", " ")}?` : `${pretty(t)}?`;
-  if (b.k === "loop") return t === "again and again" ? "Again and again" : cap(pretty(t));
-  if (b.k === "lock") return "Waits for its turn";
-  if (b.k === "clock") return `Time limit`;
-  if (b.k === "return") return `Hands back ${main ? words(main.name) : pretty(t)}`;
-  if (b.k === "raise") return main ? words(main.name) : pretty(t);
-  if (b.k === "next") return cap(t);
-  if (b.k === "try") return "Tries it";
-  if (b.k === "def") return words(t);
-  if (["with", "else", "end"].includes(b.k)) return b.group ? t : `Opens ${pretty(t)}`;
-  if (b.k === "catch") return `If: ${words(t)}`;
-  if (main) return `${main.kind === "class" ? "Makes " : ""}${words(main.name)}`;
-  return pretty(b.name ? b.name : t);
+// An inner part is named by what it does. A branch is named by when it runs.
+const GROUP = {
+  Yes: "Runs if the condition holds.",
+  No: "Runs if the condition doesn't hold.",
+  Otherwise: "Runs if none of the others fits.",
+  "Always at the end": "Runs in any case, also after an error.",
 };
-const words = (s) =>
-    s
-      .replace(/^_+/, "")
-      .replaceAll("_", " ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2"),
-  pretty = (t) => {
-    t = t
-      .replace(/self\._?/g, "")
-      .replaceAll("_", " ")
-      .replace(/\s+/g, " ");
-    return t.length > 44 ? `${t.slice(0, 42)}…` : t;
-  };
+export const plain = (b) => {
+  if (b.k === "catch") return `If this fails with ${b.t}`;
+  if (b.group || !b.s) return b.t;
+  return b.s.replace(/\.$/, "");
+};
 function blockNode(id, b) {
   if (N[id]) return N[id];
   const fn = fnOf(id),
@@ -408,7 +417,7 @@ function blockNode(id, b) {
     b,
     fn,
     icon: BLOCK[b.k]?.[0],
-    says: BLOCK[b.k]?.[1],
+    says: b.s ?? GROUP[b.t] ?? (b.k === "catch" ? `Runs if this error appears: ${b.t}.` : BLOCK[b.k]?.[1]),
     dept: F.dept,
     spec: F.spec,
   });
@@ -432,8 +441,8 @@ export function up(id) {
   if (!n || id === "root") return null;
   if (n.up) return n.up;
   if (n.kind === "module" && W.plant.own[n.file]) return `x:${W.plant.own[n.file]}`;
-  if (n.kind === "module" && /harness\/(ports\/storage|adapters\/sqlcipher\/store)\.py$/.test(n.file)) return "x:vault";
-  if (n.parent === "root" && !["L:", "D:"].includes(id.slice(0, 2)) && id !== "gaps") return "D:papers";
+  if (n.kind === "module" && /harness\/(ports\/storage|adapters\/sqlcipher\/store)\.py$/.test(n.file)) return "x:store";
+  if (n.parent === "root" && !["L:", "D:"].includes(id.slice(0, 2)) && id !== "gaps") return "D:documents";
   return n.parent;
 }
 export function path(id) {
@@ -508,12 +517,17 @@ const RANK = [
 ];
 export function find(q, max = 40) {
   q = q.trim().toLowerCase();
+  const byNo = Object.values(N).filter((n) => n.no && n.no.toLowerCase() === q),
+    under = /\d$/.test(q)
+      ? Object.values(N).filter((n) => n.no?.toLowerCase().startsWith(`${q}.`) && n.kind !== "block")
+      : [];
+  if (byNo.length) return [...new Set([...byNo, ...under])].slice(0, max).map((n) => n.id);
   if (q.length < 2) return [];
   const out = [];
   for (const n of Object.values(N)) {
     if (n.kind === "block") continue;
     const names =
-        `${n.name} ${n.cls ?? ""} ${n.raw ?? ""} ${n.owner ? `${n.owner}.${n.name}` : ""} ${n.kind === "paper" || n.kind === "module" || n.kind === "folder" ? (n.file ?? n.path ?? "") : ""}`.toLowerCase(),
+        `${n.name} ${n.means ?? ""} ${n.cls ?? ""} ${n.raw ?? ""} ${n.owner ? `${n.owner}.${n.name}` : ""} ${n.kind === "paper" || n.kind === "module" || n.kind === "folder" ? (n.file ?? n.path ?? "") : ""}`.toLowerCase(),
       at = names.indexOf(q),
       said =
         at < 0 && q.length > 3

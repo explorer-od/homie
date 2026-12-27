@@ -4,30 +4,30 @@ import { group, mesh, box, rod } from "./shapes.js";
 import { sign, M, tint, belt } from "./machines.js";
 import { TOP } from "./paper.js";
 const R = 3.3,
-  A = { thinker: -Math.PI / 2, cases: 0, officer: Math.PI / 2, operator: Math.PI }; // where each stands on the ring
+  A = { engine: -Math.PI / 2, jobs: 0, gate: Math.PI / 2, runner: Math.PI }; // where each stands on the ring
 export const RING = {
-  interpreter: [-14.0, 0],
-  accountant: [-10.4, 0],
-  librarian: [-6.9, 0],
-  thinker: [0, -R],
-  cases: [R, 0],
-  officer: [0, R],
-  operator: [-R, 0],
+  planner: [-14.0, 0],
+  budget: [-10.4, 0],
+  registry: [-6.9, 0],
+  engine: [0, -R],
+  jobs: [R, 0],
+  gate: [0, R],
+  runner: [-R, 0],
   settle: [6.9, 0],
-  wordsmith: [10.4, 0],
+  answers: [10.4, 0],
   phone: [6.9, 3.4],
   gone: [6.9, 3.4],
 };
 const ICONS = {
-  interpreter: ["scan", "station"],
-  accountant: ["money", "station"],
-  librarian: ["shelf", "station"],
-  thinker: ["engine", "port"],
-  cases: ["gear", "station"],
-  officer: ["stamp", "station"],
-  operator: ["arm", "station"],
+  planner: ["scan", "station"],
+  budget: ["money", "station"],
+  registry: ["shelf", "station"],
+  engine: ["engine", "port"],
+  jobs: ["gear", "station"],
+  gate: ["stamp", "station"],
+  runner: ["arm", "station"],
   settle: ["money", "station"],
-  wordsmith: ["pen", "station"],
+  answers: ["pen", "station"],
   phone: ["phone", "people"],
 };
 const OUTER = 1.35;
@@ -96,7 +96,7 @@ export class Ring {
     this.hub = new T.Vector3(0, 0.4, 0);
   }
   pos(id) {
-    const [x, z] = RING[id === "gone" ? "settle" : id] ?? RING.cases;
+    const [x, z] = RING[id === "gone" ? "settle" : id] ?? RING.jobs;
     return new T.Vector3(x, TOP + 0.26, id === "phone" ? 3.0 : z);
   }
   spotOf(id) {

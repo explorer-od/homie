@@ -1,10 +1,10 @@
 // Everyday life with homie: each scenario happens somewhere in the house, and says honestly whether it works today.
-// state: works = homie's code does it today, with a stand-in patch; part = some of it; design = homie's papers plan it; open = no paper thinks of it.
+// state: works = homie's code does it today, with a stand-in patch; part = some of it; design = homie's documents plan it; open = no document plans it.
 export const STATE = {
   works: ["ok", "Works today"],
   part: ["part", "Partly"],
   design: ["plan", "Designed, not built"],
-  open: ["new", "Not thought of yet"],
+  open: ["new", "Not planned yet"],
 };
 const say = (who, at, says, answer, more = {}) => ({ who, at, says, answer, signal: "ok", from: 0, long: 6, ...more });
 // acts: who holds which patch, what they say, what comes back, and when it starts (seconds). plan: this part is only a plan.
@@ -36,7 +36,7 @@ export const SCENARIOS = [
       say("ravi", "kitchen", "Milk is over", "Added Milk to the list.", { screen: true }),
     ],
     tells: [
-      "Each patch has its own line and its own key, so the two never mix.",
+      "Each patch has its own connection and its own key, so the two never mix.",
       "Both things land on the one list of the home.",
       "Each answer goes back to the patch that asked.",
     ],
@@ -48,7 +48,7 @@ export const SCENARIOS = [
     pin: [-0.1, -3.4],
     title: "The same question at all four patches",
     state: "works",
-    line: "Everybody asks for the list. Each patch answers in its own way.",
+    line: "All four people ask for the list. Each patch answers in its own way.",
     acts: [
       say("asha", "bathroom", "show list", "Here is the list. Milk, Soap, Rice and 1 more."),
       say("ravi", "kitchen", "show list", "Shown on screen.", { screen: true, shown: "Milk, Soap, Rice, Salt" }),
@@ -124,9 +124,9 @@ export const SCENARIOS = [
     line: "A guest holds the kitchen patch and asks for something.",
     acts: [say("guest", "kitchen", "Milk is over", "Added Milk to the list.", { screen: true })],
     tells: [
-      "Today everybody who holds a patch can do what that patch can do. homie doesn't know who is speaking.",
+      "Today anyone who holds a patch can do what that patch can do. homie doesn't know who is speaking.",
       "By spec 006 the admin says who a shared patch belongs to, and who may say yes to what.",
-      "No paper has a rule for guests or children yet.",
+      "No document has a rule for guests or children yet.",
     ],
     gap: "patch-ownership",
   },
@@ -140,7 +140,7 @@ export const SCENARIOS = [
     acts: [say("ravi", "kitchen", "we're out of rice and dal", "Added rice and dal.", { screen: true, long: 7.5 })],
     tells: [
       "No phrase fits, so the sentence goes to the AI model. It asks homie to add rice, then dal.",
-      "Every step goes through the same permission gate and the same runner.",
+      "Every step goes through the same gate and the same runner.",
       "The AI model is off in a normal home today. And homie forgets the talk after each answer, so “add two of those” doesn't work.",
     ],
     gap: "engine-homes",
@@ -199,7 +199,7 @@ export const SCENARIOS = [
     ],
     tells: [
       "The code is good for five minutes and for one patch.",
-      "The patch gets a key that nobody else has. From now on this key is how homie knows it.",
+      "The patch gets a key of its own. From now on this key is how homie knows it.",
       "The patch side is only designed. Today a stand-in program does it.",
     ],
     gap: "patch-setup",
@@ -312,9 +312,9 @@ export const SCENARIOS = [
     line: "Asha asks in the bathroom and walks to the kitchen.",
     acts: [say("asha", "bathroom", "Shampoo is over", "Added Shampoo to the list.")],
     tells: [
-      "The answer is spoken in the bathroom, though nobody is there any more.",
-      "homie never chooses a patch. It has no way to know where somebody is.",
-      "I found no paper of homie's that plans this.",
+      "The answer is spoken in the bathroom, though Asha has left the room.",
+      "homie never chooses a patch. It has no way to know where a person is.",
+      "I found no document of homie's that plans this.",
     ],
     gap: "answer-elsewhere",
     walk: "kitchen",

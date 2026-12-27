@@ -66,6 +66,7 @@ const offered = {
   Path2D: class {},
   devicePixelRatio: 1,
   scrollTo: () => {},
+  innerWidth: 1280,
   self: globalThis,
   window: view,
   addEventListener: view.addEventListener.bind(view),

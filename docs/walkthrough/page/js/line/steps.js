@@ -1,4 +1,4 @@
-// One run, person by person: what each one got, did and passed on. The film, the plan and the tabs all read this list.
+// One run, machine by machine: what each one got, did and passed on. The pictures, the plan and the sheets all read this list.
 const cut = (s, n) => {
     s = String(s ?? "");
     return s.length > n ? `${s.slice(0, n - 1)}…` : s;
@@ -7,45 +7,11 @@ const cut = (s, n) => {
   and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a.at(-1)}` : (a[0] ?? "nothing"));
 const PART = { mic: "microphone", speaker: "speaker", light: "light", screen: "screen", button: "button" },
   HTTP = { 401: "unauthorized", 429: "rate_limited", 503: "unavailable" };
-export const NAME = {
-  you: "You",
-  patch: "The patch",
-  shell: "Patch",
-  receptionist: "Connection",
-  doorkeeper: "Key check",
-  checker: "Format check",
-  dispatcher: "Line control",
-  librarian: "Skill shelf",
-  interpreter: "Phrase match",
-  officer: "Permission gate",
-  undoclerk: "Undo note",
-  operator: "Runner",
-  keeper: "Records",
-  vault: "Store",
-  wordsmith: "Reply writer",
-  announcer: "Fit to the patch",
-};
-export const CLASS = {
-  shell: "patch/shell, planned",
-  receptionist: "http_server.py",
-  doorkeeper: "FrontDoor",
-  checker: "Request",
-  dispatcher: "HomieRuntime",
-  librarian: "Registry",
-  interpreter: "Planner",
-  officer: "Gate",
-  undoclerk: "UndoNotes",
-  operator: "Runner",
-  keeper: "RecordsService",
-  vault: "SqlCipherStore",
-  wordsmith: "answers.py",
-  announcer: "delivery.py",
-};
 export const PARTS = [
-  ["At the door", ["say", "receive", "door", "check"]],
-  ["Understanding it", ["dispatch", "shelf", "words"]],
-  ["Allowing it", ["gate"]],
-  ["Doing it", ["note", "do", "record", "store"]],
+  ["Coming in", ["say", "receive", "door", "check"]],
+  ["Understanding", ["dispatch", "shelf", "words"]],
+  ["Allowing", ["gate"]],
+  ["Doing", ["note", "do", "record", "store"]],
   ["Answering", ["sentence", "fit", "send"]],
 ];
 export const ORDER = PARTS.flatMap(([, ids]) => ids);
@@ -74,7 +40,7 @@ export function steps(run) {
     sent = run.result.sent?.at(-1),
     http = run.result.http,
     add = (s) => {
-      out.push({ ok: true, state: "built", ...s, cls: CLASS[s.who] });
+      out.push({ ok: true, state: "built", ...s });
       return s;
     },
     us = run.us ?? {},
@@ -112,9 +78,9 @@ export function steps(run) {
 
   add({
     id: "say",
-    who: "shell",
+    who: "patch",
     state: "planned",
-    title: "You hold the patch and say it.",
+    title: "You hold the patch and speak.",
     got: card(
       "your voice",
       [
@@ -128,7 +94,7 @@ export function steps(run) {
       ["The sound becomes words", null],
       ["The words go out with the patch's own key", null],
     ],
-    op: { k: "turn", a: "sound", tool: "speech to text", b: cut(words || "Shampoo is over", 18) },
+    op: { k: "turn", a: "sound", tool: "speech port", b: cut(words || "Shampoo is over", 18) },
     gives: card("a message", [["key", key || "9hT2…"], ...msg().slice(0, 2)], {
       authorization: `Bearer ${key}`,
       message: raw,
@@ -138,14 +104,14 @@ export function steps(run) {
   });
   add({
     id: "receive",
-    who: "receptionist",
-    title: "The connection opens the line and asks who is calling.",
+    who: "web",
+    title: "The web server takes the message and its key.",
     got: card("a message", [["key", key], ...msg().slice(0, 2)], { authorization: `Bearer ${key}`, message: raw }),
     did: [
       ["Takes the key off the message", true],
       ["Lets nothing in before the key is checked", true],
     ],
-    op: { k: "lift", a: `key ${key}`, b: "to the key check" },
+    op: { k: "lift", a: `key ${key}`, b: "to the front door" },
     gives: card(
       "the key",
       [
@@ -161,16 +127,16 @@ export function steps(run) {
       why = r?.type === "RateLimitedError" ? "429" : r?.type === "FrontDoorUnavailableError" ? "503" : "401";
     add({
       id: "door",
-      who: "doorkeeper",
-      us: us.doorkeeper,
+      who: "door",
+      us: us.door,
       ok: !r,
       title: !r
-        ? "The key check finds out which patch is calling."
+        ? "The front door finds out from the key which patch is calling."
         : why === "429"
-          ? "The key check makes this place wait."
+          ? "The front door makes this place wait."
           : why === "503"
-            ? "The key check can't look the key up."
-            : "The key check doesn't know this key.",
+            ? "The front door can't look the key up."
+            : "The front door doesn't know this key.",
       got: card(
         "the key",
         [
@@ -236,12 +202,12 @@ export function steps(run) {
     const bad = !one("HomieRuntime.handle_request");
     add({
       id: "check",
-      who: "checker",
-      us: us.checker,
+      who: "contracts",
+      us: us.contracts,
       ok: !bad,
       title: bad
-        ? "The format check can't accept this message."
-        : "The format check holds the message against its contract.",
+        ? "The web server can't accept this message."
+        : "The web server holds the message against its contract.",
       got: card("the text of the message", msg(), { raw: read.args.raw }),
       did: [
         ["It is readable JSON", true],
@@ -275,12 +241,12 @@ export function steps(run) {
     const stop = !plan;
     add({
       id: "dispatch",
-      who: "dispatcher",
-      us: us.dispatcher,
+      who: "runtime",
+      us: us.runtime,
       ok: !stop,
       title: stop
-        ? "The line control takes nothing new: homie is shutting down."
-        : "The line control hands it from machine to machine.",
+        ? "The runtime takes nothing new: homie is shutting down."
+        : "The runtime takes the request and passes it along.",
       got: card(
         "a request, and who sent it",
         [
@@ -334,23 +300,23 @@ export function steps(run) {
         way === "skill-off"
           ? "switched off"
           : way === "skill-changed"
-            ? "seal broken"
+            ? "file changed"
             : way === "no-mic"
               ? "needs a microphone"
               : "",
       has = who.parts.includes("mic");
     add({
       id: "shelf",
-      who: "librarian",
-      us: us.librarian,
+      who: "registry",
+      us: us.registry,
       ok: skills.length > 0,
       title: skills.length
-        ? "The skill shelf fetches the skills that work here."
+        ? "The registry lists the skills that work on this patch."
         : ({
-            "switched off": "The skill shelf has nothing that is switched on.",
-            "seal broken": "The skill shelf finds that somebody changed the skill.",
-            "needs a microphone": "The skill shelf has nothing that this patch can use.",
-          }[off] ?? "The skill shelf has nothing for this patch."),
+            "switched off": "The registry finds no skill that is switched on.",
+            "file changed": "The registry finds that the skill's file was changed.",
+            "needs a microphone": "The registry finds no skill that this patch can use.",
+          }[off] ?? "The registry finds no skill for this patch."),
       got: card(
         "a question",
         [
@@ -362,14 +328,14 @@ export function steps(run) {
       ),
       did: [
         ["Is the skill switched on?", way !== "skill-off"],
-        ["Is its seal unbroken?", way === "skill-off" ? null : way !== "skill-changed"],
+        ["Is its file unchanged?", way === "skill-off" ? null : way !== "skill-changed"],
         ["Does the patch have the parts it needs?", off && way !== "no-mic" ? null : has],
       ],
       op: {
         k: "ticks",
         items: [
           ["on", way !== "skill-off"],
-          ["seal", way === "skill-off" ? null : way !== "skill-changed"],
+          ["file", way === "skill-off" ? null : way !== "skill-changed"],
           ["microphone", off && way !== "no-mic" ? null : has],
         ],
       },
@@ -394,22 +360,22 @@ export function steps(run) {
       rest = words.slice(val.length);
     add({
       id: "words",
-      who: "interpreter",
-      us: us.interpreter,
+      who: "planner",
+      us: us.planner,
       ok: hit && !long,
       title: broke
-        ? "The phrase match stumbles over a broken phrase."
+        ? "The planner stops at a phrase that can't be read."
         : long
-          ? "The phrase match understands it, but the name is too long."
+          ? "The planner finds the phrase, but the name is too long."
           : hit
-            ? "The phrase match finds out what the words mean."
+            ? "The planner finds out what the words mean."
             : twin
-              ? "The phrase match finds two skills that fit."
+              ? "The planner finds two skills that fit."
               : q
-                ? "The phrase match hears a question, not an order."
+                ? "The planner finds a question, not an order."
                 : skills.length
-                  ? "The phrase match knows no phrase like this."
-                  : "The phrase match has no phrases to try.",
+                  ? "The planner knows no phrase like this."
+                  : "The planner has no phrases to try.",
       got: card(
         skills.length
           ? `the words, and ${skills.length} skill${skills.length > 1 ? "s" : ""}`
@@ -504,10 +470,10 @@ export function steps(run) {
     if (!hit)
       add({
         id: "catch",
-        who: "dispatcher",
+        who: "runtime",
         ok: !broke,
         extra: true,
-        title: broke ? "The line control catches the error." : "The line control has nothing to do, so it answers.",
+        title: broke ? "The runtime catches the error." : "No phrase fits, so the runtime answers straight away.",
         got: broke
           ? card(
               "an error",
@@ -564,17 +530,14 @@ export function steps(run) {
   if (gate) {
     const v = G.verdict,
       say = {
-        yes: "The permission gate stamps a yes that lasts a few seconds.",
-        ask: "The permission gate wants a person's yes first.",
-        no:
-          G.reason === "private"
-            ? "The permission gate says no: this is private."
-            : "The permission gate says no: this is never allowed.",
+        yes: "The gate allows it, for five seconds.",
+        ask: "The gate asks for a person's yes first.",
+        no: G.reason === "private" ? "The gate refuses: this is private." : "The gate refuses: this is never allowed.",
       }[v];
     add({
       id: "gate",
-      who: "officer",
-      us: us.officer,
+      who: "gate",
+      us: us.gate,
       ok: v === "yes",
       title: say,
       got: card("a plan", [["do", P.ability_id], ...(P.value ? [["with", P.value]] : [])], gate.args.request, 1),
@@ -583,7 +546,7 @@ export function steps(run) {
           ? [
               ["The skill is switched on", true],
               ["It may do this kind of thing", true],
-              ["Nothing leaves the home, and nobody else needs to agree", true],
+              ["Nothing leaves the home, so no one has to be asked", true],
             ]
           : v === "ask"
             ? [
@@ -593,7 +556,7 @@ export function steps(run) {
               ]
             : [
                 ["The skill is switched on", true],
-                ["Everybody may hear it", false],
+                ["It isn't private", false],
               ],
       op: {
         k: "stamp",
@@ -619,12 +582,12 @@ export function steps(run) {
     if (note)
       add({
         id: "note",
-        who: "undoclerk",
-        us: us.undoclerk,
+        who: "undo",
+        us: us.undo,
         ok: !full,
         title: full
-          ? "The undo note can't be written: the disk is full."
-          : "A note is written first, in case you say “undo”.",
+          ? "The undo notes can't be written: the disk is full."
+          : "The undo notes are written first, in case you say “undo”.",
         got: card(
           "what's about to happen",
           [
@@ -678,18 +641,18 @@ export function steps(run) {
     const Q = {
       invalid_decision:
         G.verdict !== "yes"
-          ? "The runner won't do it without a yes."
+          ? "The runner does nothing without a yes from the gate."
           : way === "old-decision"
-            ? "The runner refuses: the yes is too old."
-            : "The runner refuses: this yes was used before.",
-      changed_item: "The runner refuses: the skill is another one now.",
+            ? "The runner refuses: the decision is too old."
+            : "The runner refuses: this decision was used before.",
+      changed_item: "The runner refuses: the skill has changed since the decision.",
     }[R.reason];
     add({
       id: "do",
-      who: "operator",
-      us: us.operator,
+      who: "runner",
+      us: us.runner,
       ok: !bad,
-      title: bad ? Q : "The runner checks the yes again, uses it up and starts.",
+      title: bad ? Q : "The runner checks the decision again, then starts.",
       got: card("a go-ahead", rows, { decision: G, input: did.args.run_input ?? did.args }, 1),
       did: [
         ["Is it still the same skill?", R.reason !== "changed_item"],
@@ -749,9 +712,9 @@ export function steps(run) {
       gone = !r && !S.added && !S.entry_id;
     add({
       id: "record",
-      who: "keeper",
-      us: us.keeper,
-      title: "The records station adds the time and a line for the home's log.",
+      who: "records",
+      us: us.records,
+      title: "The records service adds the time and a line for the log.",
       got: card(
         "one thing to save",
         [
@@ -768,7 +731,7 @@ export function steps(run) {
       ],
       op: { k: "join", a: save.args.value, b: "+ time, + log line" },
       gives: card(
-        "a sealed envelope",
+        "an entry with its log line",
         [
           ["entry", save.args.value],
           ["log line", "collection.add"],
@@ -792,22 +755,22 @@ export function steps(run) {
         : unclear
           ? "The store saves it, and runs out of time to say so."
           : r
-            ? "The store can't get at the file: it's busy."
+            ? "The store can't open the file: it is busy."
             : seen
               ? fresh
-                ? "The store finds that it's on the list already."
+                ? "The store finds the entry on the list already."
                 : "The store has seen this very message before."
               : gone
-                ? "The store knows that this was undone."
+                ? "The store finds that this was undone."
                 : "The store writes it into the home's locked file.";
     add({
       id: "store",
-      who: "vault",
-      us: us.vault,
+      who: "store",
+      us: us.store,
       ok: !r,
       title: t,
       got: card(
-        "a sealed envelope",
+        "an entry with its log line",
         [
           ["entry", save.args.value],
           ["log line", "collection.add"],
@@ -897,11 +860,11 @@ export function steps(run) {
       );
     add({
       id: "record",
-      who: "keeper",
-      us: us.keeper,
+      who: "records",
+      us: us.records,
       title: listed
-        ? "The records station asks the store for the list."
-        : "The records station asks the store to take the entry back.",
+        ? "The records service asks the store for the list."
+        : "The records service asks the store to take the entry back.",
       got: ask,
       did: [
         ["This home still exists", true],
@@ -913,8 +876,8 @@ export function steps(run) {
     });
     add({
       id: "store",
-      who: "vault",
-      us: us.vault,
+      who: "store",
+      us: us.store,
       ok: !no,
       title: listed
         ? "The store reads the entries, in order."
@@ -959,13 +922,13 @@ export function steps(run) {
       res = phrase.args.result ?? R ?? {};
     add({
       id: "sentence",
-      who: "wordsmith",
-      us: us.wordsmith,
+      who: "answers",
+      us: us.answers,
       ok: way !== "store-unclear",
       title:
         A.status === "done"
-          ? "The reply writer picks the sentence that is true."
-          : "The reply writer picks the sentence for “it didn't work”.",
+          ? "The answer builder picks the sentence for success."
+          : "The answer builder picks the sentence for “it didn't work”.",
       got: card(
         "what happened",
         [
@@ -1013,12 +976,12 @@ export function steps(run) {
       ].filter(([, , had]) => had);
     add({
       id: "fit",
-      who: "announcer",
-      us: us.announcer,
+      who: "delivery",
+      us: us.delivery,
       title:
         b.spoken || b.shown
-          ? "The fitter keeps what this patch can do."
-          : "The fitter has only a light to answer with.",
+          ? "Delivery fits the answer to this patch."
+          : "Delivery leaves only a light, because this patch has nothing else.",
       got: card(
         "an answer",
         [
@@ -1073,18 +1036,18 @@ export function steps(run) {
       );
   add({
     id: "send",
-    who: "receptionist",
+    who: "web",
     ok: !turned,
-    title: turned ? "The connection turns the caller away." : "The connection sends it back down the same line.",
+    title: turned ? "The web server turns the caller away." : "The web server sends the answer back to the patch.",
     got: back,
     did: turned
       ? [
-          ["Doesn't open the line", true],
+          ["Doesn't open the connection", true],
           ["Sends one number and one word", true],
         ]
       : [
           ["Sends it to the patch that asked", true],
-          ["Tells the front desk that it has gone out", true],
+          ["Tells the desk that it has gone out", true],
         ],
     op: {
       k: "send",

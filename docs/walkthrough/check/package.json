@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "description": "Presses everything in the built page, without a browser",
-  "scripts": { "check": "node cover.mjs && node bench.mjs" },
+  "scripts": { "check": "node cover.mjs && node walk.mjs && node bench.mjs" },
   "dependencies": { "jsdom": "31.3.0" }
 }

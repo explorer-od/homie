@@ -47,7 +47,7 @@ export const SECTIONS = [
   "Errors",
   "Tries",
   "Log",
-  "Talks to",
+  "Connections",
   "Tests",
   "Gaps",
 ];
@@ -547,7 +547,7 @@ const MANY = {
     paper: "Files",
     part: "Parts of the patch",
     firmware: "What its program does",
-    flow: "Ways through the plant",
+    flow: "Routes",
     home: "homie",
     touch: "Touchpoints",
   },
@@ -716,14 +716,14 @@ const nodeAt = (file, line) =>
     .sort((a, b) => a.end - a.line - (b.end - b.line))[0]?.id;
 export const machinesOfScenario = (s) =>
   ["design", "open"].includes(s.state) && !["follow", "both"].includes(s.id)
-    ? ["shell"]
+    ? ["patch"]
     : s.id === "tools" || s.id === "steps"
-      ? ["shell", ...new Set(W.flows.find((f) => f.id === "yes").edges.flatMap((e) => [e[0], e[1]]))]
+      ? ["patch", ...new Set(W.flows.find((f) => f.id === "yes").edges.flatMap((e) => [e[0], e[1]]))]
       : s.id === "undo"
-        ? ["shell", ...new Set(W.flows.find((f) => f.id === "undo").edges.flatMap((e) => [e[0], e[1]]))]
+        ? ["patch", ...new Set(W.flows.find((f) => f.id === "undo").edges.flatMap((e) => [e[0], e[1]]))]
         : s.id === "pair"
-          ? ["shell", ...new Set(W.flows.find((f) => f.id === "grow").edges.flatMap((e) => [e[0], e[1]]))]
-          : ["shell", ...new Set(W.flows.find((f) => f.id === "request").edges.flatMap((e) => [e[0], e[1]]))];
+          ? ["patch", ...new Set(W.flows.find((f) => f.id === "grow").edges.flatMap((e) => [e[0], e[1]]))]
+          : ["patch", ...new Set(W.flows.find((f) => f.id === "request").edges.flatMap((e) => [e[0], e[1]]))];
 function passes(n, go) {
   const ds = [...new Set(machinesOfScenario(n.s).map((m) => get(`x:${m}`).dept))];
   return ds.flatMap((d, i) => [i ? " › " : "", go(`D:${d}`)]);
@@ -902,14 +902,14 @@ function contractOf(n, go, ctx) {
       (k) =>
         k.kind === "contract" &&
         {
-          receptionist: 1,
-          checker: 1,
-          announcer: /answer/.test(k.name),
-          wordsmith: /answer/.test(k.name),
+          web: 1,
+          contracts: 1,
+          delivery: /answer/.test(k.name),
+          answers: /answer/.test(k.name),
           desk: /approval|answer/.test(k.name),
-          librarian: /item/.test(k.name),
-          shell: 1,
-          installer: /item/.test(k.name),
+          registry: /item/.test(k.name),
+          patch: 1,
+          setup: /item/.test(k.name),
         }[n.m.id],
     );
     return {
@@ -1426,7 +1426,7 @@ function talks(n, go, ctx, add) {
     const out = E.filter(([, w]) => w.from === n.m.id),
       inn = E.filter(([, w]) => w.to === n.m.id);
     return add(
-      "Talks to",
+      "Connections",
       E.length,
       E.length
         ? () =>
@@ -1449,13 +1449,13 @@ function talks(n, go, ctx, add) {
       "None yet. It isn't built.",
     );
   }
-  if (n.kind === "scenario") return add("Talks to", null, () => p("It passes: ", ...passes(n, go)));
-  if (["loop", "flow"].includes(n.kind)) return add("Talks to", n.inside.length, () => list(go, n.inside));
+  if (n.kind === "scenario") return add("Connections", null, () => p("It passes: ", ...passes(n, go)));
+  if (["loop", "flow"].includes(n.kind)) return add("Connections", n.inside.length, () => list(go, n.inside));
   if (n.kind === "contract") {
     const c = get(n.cls),
       L = [...(c?.callers ?? []), ...(c?.usedby ?? [])];
     return add(
-      "Talks to",
+      "Connections",
       L.length,
       L.length ? () => h("div", h("h4", "Used by"), list(go, L)) : null,
       "Nothing found that uses it.",
@@ -1474,16 +1474,16 @@ function talks(n, go, ctx, add) {
     }[n.f.id]
       .map((x) => `h:${n.at}.${x}`)
       .filter((x) => get(x));
-    return add("Talks to", A.length, () =>
+    return add("Connections", A.length, () =>
       h(
         "div",
         list(go, A),
-        ["send", "receive"].includes(n.f.id) ? p("And with ", go("x:receptionist"), ", over the home's network.") : "",
+        ["send", "receive"].includes(n.f.id) ? p("And with ", go("x:web"), ", over the home's network.") : "",
       ),
     );
   }
   if (n.kind === "wire")
-    return add("Talks to", 2, () =>
+    return add("Connections", 2, () =>
       h("ul.plain", h("li", go(`x:${n.w.from}`), " asks"), h("li", go(`x:${n.w.to}`), " answers")),
     );
   if (n.kind === "dept") {
@@ -1491,7 +1491,7 @@ function talks(n, go, ctx, add) {
       ([, w]) => (get(`x:${w.from}`).dept === n.dept) !== (get(`x:${w.to}`).dept === n.dept),
     );
     return add(
-      "Talks to",
+      "Connections",
       E.length,
       E.length
         ? () =>
@@ -1500,7 +1500,7 @@ function talks(n, go, ctx, add) {
               E.map(([id]) => id),
             )
         : null,
-      "No machine of this department talks to another one yet.",
+      "No machine of this department is connected to another one yet.",
     );
   }
   const own = fnsIn(n.id),
@@ -1516,20 +1516,20 @@ function talks(n, go, ctx, add) {
     c = new Set([...out, ...inn, ...im, ...more]).size;
   if (n.kind === "touch") {
     const d = get(`D:${n.dept}`);
-    return add("Talks to", null, () =>
+    return add("Connections", null, () =>
       h(
         "ul.plain",
         h("li", go(d.id), " is its department"),
         h(
           "li",
-          go(n.id === "T:tools" ? "x:envoy" : n.id === "T:computer" ? "x:installer" : "x:receptionist"),
+          go(n.id === "T:tools" ? "x:mcp" : n.id === "T:computer" ? "x:setup" : "x:web"),
           " is where it meets homie",
         ),
       ),
     );
   }
   add(
-    "Talks to",
+    "Connections",
     c,
     c
       ? () =>
@@ -1541,7 +1541,7 @@ function talks(n, go, ctx, add) {
             im.length ? h("div", h("h4", "It brings in"), list(go, im)) : "",
           )
       : null,
-    { function: "Nobody inside homie calls it by name, and it calls nobody.", class: "Nothing found that names it." }[
+    { function: "No other part of homie calls it by name, and it calls none.", class: "Nothing found that names it." }[
       n.kind
     ] ?? "None.",
   );
@@ -1575,7 +1575,7 @@ const gapsOf = (n, ctx) => {
   if (one) ids.add(`g:${one}`);
   if (n.kind === "loop")
     for (const g of W.gaps.gaps)
-      if (g.machines?.some((q) => ["cases", "accountant", "thinker"].includes(q))) ids.add(`g:${g.id}`);
+      if (g.machines?.some((q) => ["jobs", "budget", "engine"].includes(q))) ids.add(`g:${g.id}`);
   if (n.kind === "home" || n.kind === "list") for (const g of W.gaps.gaps) ids.add(`g:${g.id}`);
   return [...ids].filter((g) => get(g));
 };

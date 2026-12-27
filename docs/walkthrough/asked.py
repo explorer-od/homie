@@ -15,16 +15,16 @@ MOST_SAID, LONGEST = 20, 1000
 HOMES = {
     "good": "Everything works",
     "skill-off": "The lists skill is switched off",
-    "skill-changed": "Somebody changed the lists skill",
+    "skill-changed": "The lists skill's file was changed",
     "two-match": "Two skills know the same sentence",
     "bad-pattern": "Another skill has a phrase that can't be read",
     "needs-yes": "The list belongs to an outside service",
-    "private": "The list is somebody's private one",
+    "private": "The list is one person's private list",
     "note-full": "The disk is full",
     "store-full": "The disk fills up while saving",
     "store-busy": "The store is busy while saving",
     "store-unclear": "The store saves, but doesn't answer",
-    "old-decision": "The permission is six seconds old",
+    "old-decision": "The gate's decision is six seconds old",
     "stopping": "homie is shutting down",
 }
 """What can be wrong in the home when the last sentence is said. The names are those of `record/routes.py`."""

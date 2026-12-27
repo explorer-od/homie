@@ -1,5 +1,6 @@
 """The machines and departments: hand-written sentences, joined with what the code and the recorded runs show."""
 
+from docs.walkthrough.make.names import joined, numbers
 from docs.walkthrough.make.repo import Repo, words
 
 LONGEST_LIST = 4
@@ -11,7 +12,9 @@ class Machines:
     def __init__(self, repo: Repo, parts: dict[str, dict], runs: list[dict]) -> None:
         """Take the map of the code and the recorded runs."""
         self.repo, self.parts, self.runs = repo, parts, runs
-        self.words = words("machines")
+        self.words, self.names = words("machines"), words("names")
+        for kind in ("departments", "machines"):
+            self.words[kind] = joined(self.names, self.words[kind], kind)
         self.owners: dict[str, str] = {}
         for machine in self.words["machines"]:
             for file in machine["files"]:
@@ -21,7 +24,7 @@ class Machines:
                     self.owners[file] = machine["id"]
 
     def make(self) -> dict[str, object]:
-        """Everything the plant shows."""
+        """Everything the picture of all machines shows."""
         machines = [self._machine(x) for x in self.words["machines"]]
         own: dict[str, str] = {}
         for machine in machines:
@@ -33,6 +36,7 @@ class Machines:
         return {
             "machines": machines,
             "depts": self.words["departments"],
+            "numbers": numbers(self.names, self.parts, own),
             "calls": calls,
             "own": own,
         }
@@ -63,8 +67,8 @@ class Machines:
             for number, call in enumerate(run["calls"]):
                 to = self.of(call)
                 caller = self._caller(run["calls"], call)
-                if caller is None and to == "dispatcher":
-                    caller = "receptionist"
+                if caller is None and to == "runtime":
+                    caller = "web"
                 if to is None or caller is None or to == caller:
                     continue
                 key = (caller, to, call["fn"])

@@ -1,0 +1,429 @@
+{
+ "about": "What a function does and why, in plain sentences. Written by hand for every function on the way of “Shampoo is over”, in the AI job loop and in an approval.",
+ "functions": {
+  "harness/app/runtime.py#HomieRuntime._verify_cb": {
+   "does": "Asks the front door who is calling. Turns a refusal into a web status.",
+   "why": "The web server should know nothing about keys."
+  },
+  "harness/front_door/door.py#FrontDoor.verify": {
+   "does": "Finds the patch that a key belongs to. Counts a wrong key against the address it came from.",
+   "why": "A guesser gets three tries, then has to wait."
+  },
+  "harness/front_door/door.py#FrontDoor._lookup": {
+   "does": "Looks up the digest of the key in the store. Reads the patch's name, home and parts.",
+   "why": "Only digests are stored, so a stolen list holds no usable key."
+  },
+  "harness/records/service.py#RecordsService.get_kv": {
+   "does": "Reads one saved setting of one home.",
+   "why": "Settings never mix between homes."
+  },
+  "harness/records/service.py#RecordsService.is_erased": {
+   "does": "Checks whether this home was erased.",
+   "why": "An erased home must stay gone, even if a key was left behind."
+  },
+  "harness/adapters/web/http_server.py#_dispatch_text": {
+   "does": "Takes one message, finds out what kind it is, and returns the replies.",
+   "why": "Requests, hellos and approvals share one connection."
+  },
+  "harness/adapters/web/http_server.py#_read_object": {
+   "does": "Reads the text as one JSON object. Refuses anything else.",
+   "why": "A broken message must not reach the rest of homie."
+  },
+  "harness/app/runtime.py#HomieRuntime.handle_request": {
+   "does": "Takes one request and always returns one answer.",
+   "why": "The patch must never wait without a reply."
+  },
+  "harness/app/runtime.py#HomieRuntime._answered": {
+   "does": "Counts the request as under way and runs it. Replaces any error with a fixed sentence.",
+   "why": "This is where the promise of exactly one answer is kept."
+  },
+  "harness/app/runtime.py#_run_handler": {
+   "does": "Runs the work. Any error becomes one known kind of error.",
+   "why": "The caller then has only one kind to handle."
+  },
+  "harness/app/runtime.py#HomieRuntime._run_pipeline": {
+   "does": "Runs the steps in order: plan, decide, do, answer.",
+   "why": "The order is fixed in one place, so no step can be left out."
+  },
+  "harness/planner/planner.py#Planner.plan": {
+   "does": "Finds the ability that the words mean, or says why there is none.",
+   "why": "A known phrase needs no AI model."
+  },
+  "harness/registry/registry.py#Registry.offered_on": {
+   "does": "Lists the skills that are on and whose parts this patch has.",
+   "why": "homie offers only what can work here."
+  },
+  "harness/planner/planner.py#_phrase_matches": {
+   "does": "Compares the sentence with the phrases, the closest language first.",
+   "why": "A Marathi sentence should not be matched by an English phrase."
+  },
+  "harness/app/answers.py#fits": {
+   "does": "Checks whether the name fits into one line of the list and into the spoken reply.",
+   "why": "A name that is too long would be cut later without warning."
+  },
+  "harness/gate/gate.py#compute_payload_digest": {
+   "does": "Makes one short code from the skill, the ability and the value.",
+   "why": "A decision for “Shampoo” can't be used for anything else."
+  },
+  "harness/gate/gate.py#Gate.decide": {
+   "does": "Answers allow, refuse or ask, and gives the reason. Uses a person's approval at most once.",
+   "why": "Every action has to pass through this one function."
+  },
+  "harness/registry/registry.py#Registry.find": {
+   "does": "Reads one installed skill. Switches it off if its file was changed.",
+   "why": "A changed skill must not run with an old permission."
+  },
+  "harness/gate/gate.py#item_digest": {
+   "does": "Makes a short code from the whole skill file.",
+   "why": "Any change to the file changes the code."
+  },
+  "harness/gate/gate.py#Gate._evaluate": {
+   "does": "Goes through the rules in order. The first rule that applies decides.",
+   "why": "This is the list of everything homie allows and refuses."
+  },
+  "harness/registry/registry.py#Registry.is_enabled": {
+   "does": "Checks that the skill is installed and switched on in this home.",
+   "why": "A new skill stays off until the owner switches it on."
+  },
+  "harness/gate/gate.py#Gate._classify_tool": {
+   "does": "Looks up how an outside tool was reviewed: only looks, changes something, or forbidden.",
+   "why": "A tool that no one reviewed is refused."
+  },
+  "harness/gate/gate.py#_sends_or_unknown": {
+   "does": "Checks whether the ability could send something out of the home.",
+   "why": "If it can, or if that isn't known, a person has to agree."
+  },
+  "harness/registry/registry.py#Registry.requires_ask": {
+   "does": "Checks whether this skill needs a yes each time.",
+   "why": "Outside services always do."
+  },
+  "harness/registry/registry.py#Registry.digest": {
+   "does": "Reads the code that the skill file had when it was installed.",
+   "why": "The gate compares it to notice a change."
+  },
+  "harness/gate/gate.py#Gate._decision": {
+   "does": "Writes the decision down with its reason, its time and a number.",
+   "why": "The runner checks all three."
+  },
+  "harness/app/runtime.py#HomieRuntime._run_noted": {
+   "does": "Saves how to undo the change first, then lets the runner act. Removes that note if nothing changed.",
+   "why": "“Undo” has to work even after a crash in between."
+  },
+  "harness/app/runtime.py#HomieRuntime._is_replay": {
+   "does": "Checks whether this very message was already carried out.",
+   "why": "A message sent twice must not count twice."
+  },
+  "harness/runner/runner.py#receipt_for": {
+   "does": "Makes the receipt number from the home, the patch and the message number.",
+   "why": "The same message always gets the same receipt, so a repeat is noticed."
+  },
+  "harness/records/service.py#RecordsService.read": {
+   "does": "Reads one list of one home, oldest entry first.",
+   "why": "The list is always in the same order."
+  },
+  "harness/app/undo_notes.py#UndoNotes.note": {
+   "does": "Puts this receipt on top of the undo notes. Leaves it out if it was undone before.",
+   "why": "“Undo” takes back the newest entry first."
+  },
+  "harness/records/service.py#RecordsService.put_kv": {
+   "does": "Saves one setting of one home.",
+   "why": "An erased home can't be written to again."
+  },
+  "harness/runner/runner.py#Runner.run": {
+   "does": "Carries out one ability, once. Refuses without a fresh decision that fits.",
+   "why": "This is the only place where something really happens."
+  },
+  "harness/runner/runner.py#Runner._checked": {
+   "does": "Reads the skill again and compares it with the decision.",
+   "why": "The skill may have changed since the gate looked."
+  },
+  "harness/runner/runner.py#Runner._valid_decision": {
+   "does": "Checks that the decision is a yes, is unused, fits this action, and is at most five seconds old.",
+   "why": "An old or borrowed decision must not work."
+  },
+  "harness/runner/runner.py#Runner._execute": {
+   "does": "Does the action: adds to a list, reads it, undoes, or calls a tool.",
+   "why": "There are only these four kinds of action."
+  },
+  "harness/records/service.py#RecordsService.add": {
+   "does": "Adds one entry together with its log line. Reports an entry that is already there.",
+   "why": "Entry and log line are saved together or not at all."
+  },
+  "harness/ports/storage.py#FakeStore.append_entry": {
+   "does": "Saves the entry and the log line in one go. This is homie's practice store.",
+   "why": "The real store does the same in an encrypted file."
+  },
+  "harness/app/desk.py#Desk.changed_without_a_job": {
+   "does": "Notes that a known phrase made the latest change.",
+   "why": "“Undo” then takes back that change, and not an older job."
+  },
+  "harness/runner/jobs.py#Jobs.forget_last": {
+   "does": "Forgets which job made the last change.",
+   "why": "“Undo” should not reach back past a newer change."
+  },
+  "harness/app/answers.py#phrase_answer": {
+   "does": "Builds the answer to a known phrase from the result.",
+   "why": "The words come from the skill, and match what happened."
+  },
+  "harness/app/answers.py#reply_text": {
+   "does": "Picks the skill's sentence for done, already there or failed.",
+   "why": "You should hear what really happened."
+  },
+  "harness/app/list_reply.py#fit_list": {
+   "does": "Turns a list into a short spoken sentence and lines for the screen.",
+   "why": "No one wants a long list read aloud."
+  },
+  "harness/delivery/delivery.py#deliver": {
+   "does": "Keeps only what this patch can speak, show or light up.",
+   "why": "A patch without a screen should not get text."
+  },
+  "harness/delivery/delivery.py#_signal_for": {
+   "does": "Picks the light: ok, question or error.",
+   "why": "A light works on every patch."
+  },
+  "harness/app/desk.py#Desk.ack_held": {
+   "does": "Removes a waiting answer once it was sent.",
+   "why": "You should not hear the same answer twice."
+  },
+  "harness/planner/planner.py#Planner._say": {
+   "does": "Picks one of homie's own fixed sentences in the right language.",
+   "why": "Even “I can't do that yet” should be in your language."
+  },
+  "harness/planner/planner.py#_reply": {
+   "does": "Looks for the sentence in this language, then in a close one, then in English.",
+   "why": "There is always a sentence to say."
+  },
+  "harness/app/desk.py#Desk.start": {
+   "does": "Passes a sentence that no phrase knows to the job service.",
+   "why": "Only these sentences may cost money."
+  },
+  "harness/runner/jobs.py#Jobs.start": {
+   "does": "Starts a job, or returns the one that this message already started.",
+   "why": "A message sent twice must not start two jobs."
+  },
+  "harness/runner/jobs.py#Jobs._start": {
+   "does": "Saves the new job before any work begins.",
+   "why": "After a restart homie knows what was asked."
+  },
+  "harness/runner/jobs.py#_digest": {
+   "does": "Makes a short code from the sentence.",
+   "why": "homie can recognise the same sentence later without keeping its words."
+  },
+  "harness/runner/jobs.py#Jobs._finish_burst": {
+   "does": "Runs the work. Marks the job as no longer running, whatever happens.",
+   "why": "An error must not leave the job locked."
+  },
+  "harness/runner/jobs.py#Jobs._work": {
+   "does": "Sets money aside, runs the engine, then saves how it ended.",
+   "why": "Every way out of the loop comes together here."
+  },
+  "harness/runner/job_budget.py#Budget.reserve": {
+   "does": "Sets aside the most this round may cost. Returns nothing if a limit is reached.",
+   "why": "Money is counted before it is spent."
+  },
+  "harness/runner/job_record.py#JobStore.reserve_day": {
+   "does": "Adds the amount to the day's total, if there is room.",
+   "why": "Two jobs at once can't both take the last of the money."
+  },
+  "harness/records/service.py#RecordsService.put_kv_if": {
+   "does": "Saves a value only if the old one is still what was expected.",
+   "why": "Two writers at once can't overwrite each other."
+  },
+  "harness/runner/job_record.py#JobStore.reserve_total": {
+   "does": "Adds the amount to the total for all homes, if there is room.",
+   "why": "The whole installation has a limit of its own."
+  },
+  "harness/runner/jobs.py#Jobs._burst": {
+   "does": "Gives the engine the sentence and the abilities, and runs up to six rounds.",
+   "why": "What the engine used is recorded, however it ends."
+  },
+  "harness/runner/job_types.py#choices": {
+   "does": "Lists the abilities the engine may ask for, without “undo”.",
+   "why": "The engine can only choose from this list."
+  },
+  "harness/ports/engine.py#FakeEngine.burst": {
+   "does": "Plays a written script in place of an AI model.",
+   "why": "The runs can be repeated, and no model is asked."
+  },
+  "harness/ports/engine.py#FakeEngine._play": {
+   "does": "Plays one turn of the script: an answer, or requests for abilities.",
+   "why": "It behaves as a model would."
+  },
+  "harness/runner/jobs.py#Jobs._perform": {
+   "does": "Checks one wish of the engine: is it on offer, is it new, is it short enough?",
+   "why": "The engine's text is a wish, not an order."
+  },
+  "harness/runner/jobs.py#Jobs._decide": {
+   "does": "Asks the gate. Then lets the runner act, saves a refusal, or asks a person.",
+   "why": "The three answers of the gate lead to three different ways."
+  },
+  "harness/runner/job_asking.py#gate_request": {
+   "does": "Puts together what the gate needs to know about this step.",
+   "why": "The gate decides only on facts, not on the engine's words."
+  },
+  "harness/runner/jobs.py#Jobs._record": {
+   "does": "Writes the result into the step. Remembers that outside text has been read.",
+   "why": "After outside text, every change needs a yes."
+  },
+  "harness/runner/job_asking.py#told": {
+   "does": "Puts the state of a step into words for the engine.",
+   "why": "The engine must know when something isn't certain."
+  },
+  "harness/runner/jobs.py#Jobs._spend": {
+   "does": "Works out what the round cost and writes it into the log.",
+   "why": "The owner can see what a job used."
+  },
+  "harness/runner/job_budget.py#Budget.settle": {
+   "does": "Replaces the amount set aside with the real cost.",
+   "why": "The rest is free again for other jobs."
+  },
+  "harness/runner/job_record.py#JobStore.add_spent": {
+   "does": "Adds the cost to the day and to the total.",
+   "why": "Both limits stay correct."
+  },
+  "harness/runner/job_record.py#JobStore.add_day_spent": {
+   "does": "Adds the cost to this home's day.",
+   "why": "Each home has its own day limit."
+  },
+  "harness/runner/jobs.py#Jobs._end": {
+   "does": "Closes the job and deletes the words that were said.",
+   "why": "homie keeps what happened, not what you said."
+  },
+  "harness/runner/jobs.py#Jobs._outcome": {
+   "does": "Puts together how the job stands, for the answer.",
+   "why": "The answer builder needs only this."
+  },
+  "harness/runner/jobs.py#Jobs._note_changes": {
+   "does": "Notes that this job made the last change at this patch.",
+   "why": "“Undo” can then take back the whole job."
+  },
+  "harness/app/answers.py#job_answer": {
+   "does": "Builds the answer to a job from the engine's words and what really happened.",
+   "why": "homie adds its own ticks, so a false “done” is visible."
+  },
+  "harness/app/answers.py#_status": {
+   "does": "Says done only if nothing failed and nothing is unclear.",
+   "why": "The light must not show success after a failure."
+  },
+  "harness/app/answers.py#plain": {
+   "does": "Makes an answer that is just one sentence.",
+   "why": "Many refusals need no more."
+  },
+  "harness/app/list_reply.py#shown_line": {
+   "does": "Cuts an entry that is too long for one line.",
+   "why": "Older entries may be longer than allowed today."
+  },
+  "harness/gate/gate.py#Gate._consume_approval": {
+   "does": "Checks a person's approval against this exact action, and uses it up.",
+   "why": "One yes is good for one action."
+  },
+  "harness/runner/jobs.py#Jobs._ask": {
+   "does": "Saves what the job waits for and stops the job.",
+   "why": "The job can wait an hour, and survives a restart."
+  },
+  "harness/runner/jobs.py#Jobs._target": {
+   "does": "Reads the address the tool call would go to, as a short code.",
+   "why": "If the address changes, the yes no longer counts."
+  },
+  "harness/runner/runner.py#Runner.target_digest": {
+   "does": "Returns a short code for the address of a tool server.",
+   "why": "The jobs can notice a changed address."
+  },
+  "harness/ports/tools.py#FakeTools.target_digest": {
+   "does": "Returns the code for the pretend server's address.",
+   "why": "The practice tools behave like the real ones."
+  },
+  "harness/runner/job_asking.py#waiting_for": {
+   "does": "Writes down exactly which ability with which value waits for a yes.",
+   "why": "The yes counts for this and nothing else."
+  },
+  "harness/runner/job_record.py#JobStore.ask": {
+   "does": "Saves which job a question belongs to.",
+   "why": "The answer from the phone finds its job again."
+  },
+  "harness/runner/job_record.py#JobStore.waiting_ids": {
+   "does": "Lists the questions that are still open in this home.",
+   "why": "The phone can show all of them."
+  },
+  "harness/app/runtime.py#HomieRuntime._hello_cb": {
+   "does": "Passes a patch's list of working parts to the front door.",
+   "why": "A broken screen changes what homie offers."
+  },
+  "harness/front_door/door.py#FrontDoor.update_parts": {
+   "does": "Saves which parts of the patch work now.",
+   "why": "Answers are fitted to these parts."
+  },
+  "harness/app/runtime.py#HomieRuntime._waiting_cb": {
+   "does": "Collects what waits for this patch or phone: answers and questions.",
+   "why": "They are sent as soon as it connects."
+  },
+  "harness/app/runtime.py#HomieRuntime.held_answers": {
+   "does": "Returns answers that were ready after the patch had gone.",
+   "why": "A slow answer isn't lost, unless homie restarts."
+  },
+  "harness/app/desk.py#Desk.held": {
+   "does": "Returns the waiting answers of one patch.",
+   "why": "Each patch gets only its own."
+  },
+  "harness/app/runtime.py#HomieRuntime.waiting_approvals": {
+   "does": "Returns the open questions for an approving phone.",
+   "why": "Only such a phone may see them."
+  },
+  "harness/app/desk.py#Desk.waiting": {
+   "does": "Returns the questions, or nothing if the caller is a patch.",
+   "why": "A patch in a room must not say yes."
+  },
+  "harness/runner/jobs.py#Jobs.pending": {
+   "does": "Builds the questions from the saved jobs.",
+   "why": "homie writes them, never the AI model."
+  },
+  "harness/runner/job_record.py#JobStore.job_of": {
+   "does": "Finds the job that a question belongs to.",
+   "why": "A question without a job is ignored."
+  },
+  "harness/runner/job_asking.py#approval_for": {
+   "does": "Builds the question for the phone: what leaves the home, and where it goes.",
+   "why": "You should see exactly what you agree to."
+  },
+  "harness/app/runtime.py#HomieRuntime.handle_approval": {
+   "does": "Takes the yes or no from the phone and always answers.",
+   "why": "The phone, too, must get a reply."
+  },
+  "harness/app/desk.py#Desk.decide": {
+   "does": "Accepts the answer only from an approving phone.",
+   "why": "The kitchen patch can't approve its own request."
+  },
+  "harness/runner/jobs.py#Jobs.answer": {
+   "does": "Uses the yes or no once, then goes on with the job.",
+   "why": "A second yes to the same question does nothing."
+  },
+  "harness/runner/job_record.py#JobStore.drop": {
+   "does": "Removes a question that was answered or has run out.",
+   "why": "It can't be answered again."
+  },
+  "harness/records/service.py#RecordsService.delete_kv": {
+   "does": "Deletes one setting of one home.",
+   "why": "It says whether there was anything to delete."
+  },
+  "harness/runner/jobs.py#Jobs._carry_out": {
+   "does": "Runs exactly what was shown. Refuses if time ran out, the skill changed or the patch is gone.",
+   "why": "Things may have changed while the question waited."
+  },
+  "harness/front_door/door.py#FrontDoor.has": {
+   "does": "Checks whether the patch still belongs to the home.",
+   "why": "A removed patch's job must not go on."
+  },
+  "harness/gate/gate.py#Gate.issue_approval": {
+   "does": "Turns a person's yes into an approval that works once.",
+   "why": "The gate then lets exactly this action pass."
+  },
+  "harness/runner/runner.py#Runner._call_tool": {
+   "does": "Calls the outside tool, with a time limit of ten seconds.",
+   "why": "A server that doesn't answer must not stop homie."
+  },
+  "harness/ports/tools.py#FakeTools.call": {
+   "does": "Returns the written reply for a pretend tool.",
+   "why": "No real shop is asked in the runs."
+  }
+ }
+}

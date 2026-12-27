@@ -28,8 +28,13 @@ import {
   nodeFor,
   cap,
   low,
+  the,
+  noOf,
   STATE,
 } from "./nodes.js";
+import { WHY, TRAVELS } from "../data.js";
+import { bar, number, named } from "./where.js";
+import { TOUR, seen, start, map } from "./guide.js";
 import { SCENARIOS, lasts } from "../plant/scenarios.js";
 import { POINTS, FLOW } from "../plant/touchpoints.js";
 import { build, ending, ROUTES, route } from "../line/route.js";
@@ -79,6 +84,7 @@ export const S = {
   near: null,
   secs: ["Overview"],
   play: false,
+  tour: null,
 };
 const A = { ready: false, u: 0, go: 1, from: 0, apart: 1, zoom: 0, close: 0, time: 0, hover: null };
 let st = null,
@@ -135,7 +141,7 @@ const looping = () => inside() && S.view === "loop",
   callList = () => (looping() ? jobCalls : R.run?.calls) ?? [];
 let jobCalls = null;
 const idOf = (c) => (c.node ??= nodeFor(c.at.split(":")[0], c.fn) ?? "none"),
-  fileOwner = (f) => W.plant.own[f] ?? (/storage|sqlcipher/.test(f) ? "vault" : null);
+  fileOwner = (f) => W.plant.own[f] ?? (/storage|sqlcipher/.test(f) ? "store" : null);
 function callsOf(id) {
   if (cache.has(id)) return cache.get(id);
   const n = get(id),
@@ -212,7 +218,7 @@ const ctx = {
     ),
   audit: () => ending(R).lines ?? [],
   logs: (id) =>
-    looping() && ["x:cases", "x:officer", "x:accountant"].includes(id)
+    looping() && ["x:jobs", "x:gate", "x:budget"].includes(id)
       ? J.log.map((x) => x.replace(/job=job-\w+/, "job=…"))
       : [],
   take: (id) => {
@@ -389,7 +395,7 @@ function spots() {
         id: "L:inside",
         pos: V3(HUB.x, 2.35, HUB.z),
         label: "homie's computer",
-        sub: "Press twice to go inside",
+        sub: "Go inside",
         name: !small || !!busy(sc),
         act: () => layer("inside"),
       },
@@ -411,7 +417,7 @@ function spots() {
     const D = V.device,
       on = node() && get(node());
     for (const k of D.list)
-      if (k !== "shell") {
+      if (k !== "patch") {
         const q = D.at[k].position;
         out.push({
           id: `h:${S.tp}.${k}`,
@@ -435,7 +441,7 @@ function spots() {
           id: `D:${q.id}`,
           pos: y.spot.get(`D:${q.id}`),
           label: q.name,
-          name: !small || (e && [get(`x:${e[0]}`)?.dept, get(`x:${e[1]}`)?.dept].includes(q.id)),
+          name: (!small && !S.who) || (e && [get(`x:${e[0]}`)?.dept, get(`x:${e[1]}`)?.dept].includes(q.id)),
           cls: "dept",
           tight: st.W < 1200,
         });
@@ -447,7 +453,7 @@ function spots() {
         id: `x:${m.id}`,
         pos: nd ? y.spot.get(`x:${m.id}`).clone().setY(1.95) : y.spot.get(`x:${m.id}`),
         label: m.name,
-        sub: nd ? (m.planned ? "Not built yet" : m.cls?.split(",")[0]) : "",
+        sub: nd ? (m.planned ? `${cap(m.means)}. Not built yet` : cap(m.means)) : "",
         name: !!nd || (!!hot && !S.who) || (S.who && linked().has(m.id)),
         now: hot && !nd,
         tight: st.W < 900,
@@ -468,7 +474,8 @@ function spots() {
           id: `x:${MACHINE_OF[id]}`,
           key: id,
           pos: V3(q.p.x, q.m.h + 0.95, q.p.z),
-          label: id === "say" ? "The patch" : id === "send" ? "Connection, again" : get(`x:${MACHINE_OF[id]}`).name,
+          label: id === "send" ? "Web server, again" : get(`x:${MACHINE_OF[id]}`).name,
+          sub: used.has(id) ? `Step ${R.steps.findIndex((x) => x.id === id) + 1}` : "Not on this route",
           name: me || (!small && [IDS[0], "store"].includes(id)),
           now: me,
           step: R.steps.findIndex((x) => x.id === id),
@@ -494,7 +501,7 @@ function spots() {
         w: 2.4,
         h: 2.0,
         big: true,
-        label: "Open this machine",
+        label: `Go inside ${the(`x:${MACHINE_OF[s.id]}`)}`,
         name: false,
       });
       if (!small && A.go >= 1)
@@ -528,14 +535,14 @@ function spots() {
     for (const id of Object.keys(RING)) {
       const q = g.spotOf(id);
       if (!q) continue;
-      const m = { settle: "accountant", phone: "desk" }[id] ?? id,
+      const m = { settle: "budget", phone: "desk" }[id] ?? id,
         me = (s.at === "gone" ? "settle" : s.at) === id;
       out.push({
         id: `x:${m}`,
         key: `r-${id}`,
         pos: q,
-        label: { settle: "Cost meter, again", phone: "Approving phone" }[id] ?? get(`x:${m}`).name,
-        name: me || (!small && ["thinker", "interpreter", "wordsmith"].includes(id)),
+        label: { settle: "Budget, again", phone: "Approving phone" }[id] ?? get(`x:${m}`).name,
+        name: me || (!small && ["engine", "planner", "answers"].includes(id)),
         now: me,
         at: id,
       });
@@ -551,8 +558,8 @@ function spots() {
       out.push({
         id: "y:request",
         pos: V3(6.6, 1.2, -7),
-        label: "Known phrases go straight on",
-        sub: "They never meet the AI",
+        label: "A known phrase skips this loop",
+        sub: "No AI model is asked",
         name: S.k === 0 || S.sel === "y:request",
       });
   }
@@ -563,8 +570,13 @@ function spots() {
       out.push({
         id,
         pos: D.spot.get(id) ?? V3(0, 0, 0),
-        label: n.name.length > 34 ? `${n.name.slice(0, 33)}…` : n.name,
-        sub: n.kind === "block" ? BLOCK[n.b.k][1] : n.kind === "function" ? (n.owner ?? "") : KINDS[n.kind][1],
+        label: cutTo(n.name, n.kind === "block" ? 54 : 34),
+        sub:
+          n.kind === "block"
+            ? BLOCK[n.b.k][1]
+            : ["function", "machine", "class"].includes(n.kind) && n.says
+              ? cutTo(n.says.split(/\. /)[0], 46)
+              : KINDS[n.kind][1],
         name: true,
         tight: true,
         below: true,
@@ -598,10 +610,39 @@ const active = (a) => S.t >= a.from && S.t <= a.from + a.long + 0.4,
   },
   flowNow = () => W.flows.find((f) => f.id === S.flow) ?? W.flows[1],
   now = () => (S.on.length && !nearDept() && !S.who ? flowNow().edges[S.e] : null);
+// A part shows its own number, a step of the route its place in the route.
+const numbered = (s) => (s.big || s.cls === "say" || s.cls === "answer" ? [] : [number(s.id)].filter(Boolean));
 const made = new Map();
 let spotList = [];
+// Names that would lie over each other move apart, up or down, by as little as it takes.
+function apart(list, taken = []) {
+  for (const one of list) {
+    const hits = (y) =>
+      taken.find((q) => one.x < q.x + q.w && q.x < one.x + one.w && y < q.y + q.h && q.y < y + one.h) ?? null;
+    let best = one.y;
+    if (hits(best)) {
+      const tries = taken
+        .filter((q) => one.x < q.x + q.w && q.x < one.x + one.w)
+        .flatMap((q) => [q.y + q.h + 3, q.y - one.h - 3])
+        .filter((y) => y > 2 && y + one.h < st.H - 2 && Math.abs(y - one.y) < 160 && !hits(y))
+        .sort((a, b) => Math.abs(a - one.y) - Math.abs(b - one.y));
+      best = tries[0] ?? best;
+    }
+    one.y = best;
+    taken.push(one);
+  }
+  return taken;
+}
+const over = (id) => {
+  const e = $(id);
+  return e.hidden || !e.offsetWidth
+    ? []
+    : [{ x: e.offsetLeft - 4, y: e.offsetTop, w: e.offsetWidth + 8, h: e.offsetHeight }];
+};
+let taken = [];
 function paintSpots() {
   const L = spots(),
+    flat = [],
     box = $("spots"),
     seen = new Set(),
     links = A.hover && drawn() === "plant" ? linked(A.hover) : S.who ? linked() : null;
@@ -645,12 +686,12 @@ function paintSpots() {
     if (sig !== e.sig) {
       e.sig = sig;
       e.el.className = `spot${s.name ? " name" : ""}${s.now ? " now" : ""}${s.cls ? ` ${s.cls}` : ""}${s.tight ? " tight" : ""}${fade || s.faded ? " fade" : ""}${sel ? " sel" : ""}${s.big ? " big" : ""}`;
-      e.tip.replaceChildren(s.label ?? "", s.sub ? h("small", s.sub) : "");
+      e.tip.replaceChildren(...numbered(s), s.label ?? "", s.sub ? h("small", s.sub) : "");
       const pin = s.pin
         ? h(`span.pin${s.dash ? ".part" : ""}`, { style: `--c:${s.c}` }, icon(s.pin, 18), s.mark ? h("i", s.mark) : "")
         : "";
       e.el.replaceChildren(pin, e.tip);
-      e.el.setAttribute("aria-label", `${s.label}${s.sub ? `. ${s.sub}` : ""}`);
+      e.el.setAttribute("aria-label", `${noOf(s.id)} ${s.label}${s.sub ? `. ${s.sub}` : ""}`.trim());
       if (s.big) {
         const k = st.H / (2 * Math.tan((17 * Math.PI) / 360) * st.cam.position.distanceTo(s.pos));
         e.el.style.width = `${Math.round(s.w * k)}px`;
@@ -663,11 +704,18 @@ function paintSpots() {
     const [w, hh] = e.size,
       X = s.big ? x - w / 2 : Math.max(4, Math.min(st.W - w - 4, x - w / 2)),
       Y = s.big || s.pin ? y - hh / 2 : s.below ? y + 2 : s.low ? y - hh / 2 : y - hh;
-    e.el.style.transform = `translate(${Math.round(X)}px, ${Math.round(Y)}px)`;
     e.el.hidden = !ok || y < -30 || y > st.H + 20;
     near.set(key, [x, y, X, Y, w, hh]);
     if (!near.has(s.id)) near.set(s.id, near.get(key));
+    if (!s.big && !e.el.hidden && (s.name || sel))
+      flat.push({ x: X, y: Y, w, h: hh, e: e.el, first: sel ? 0 : s.now ? 1 : s.cls === "dept" ? 3 : 2 });
+    else e.el.style.transform = `translate(${Math.round(X)}px, ${Math.round(Y)}px)`;
   }
+  taken = apart(
+    flat.sort((a, b) => a.first - b.first),
+    [...over("lead"), ...over("acts")],
+  );
+  for (const one of flat) one.e.style.transform = `translate(${Math.round(one.x)}px, ${Math.round(one.y)}px)`;
   for (const [k, e] of made)
     if (!seen.has(k)) {
       e.el.remove();
@@ -675,7 +723,7 @@ function paintSpots() {
     }
   wires();
 }
-// ---- who talks to whom
+// ---- which machine calls which
 const linked = (id = S.who) => {
   const m = id?.slice?.(2),
     out = new Set([m]);
@@ -685,6 +733,32 @@ const linked = (id = S.who) => {
       if (w.to === m) out.add(w.from);
     }
   return out;
+};
+// The heads of the arrows, for a used and an unused connection.
+const tips = () => {
+  const make = (name, more) => {
+      const e = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [k, v] of Object.entries(more)) e.setAttribute(k, v);
+      return e;
+    },
+    defs = make("defs", {});
+  for (const [name, color] of [
+    ["on", "#1f4fd8"],
+    ["off", "#8893a6"],
+  ]) {
+    const mark = make("marker", {
+      id: `tip-${name}`,
+      viewBox: "0 0 10 10",
+      refX: 9,
+      refY: 5,
+      markerWidth: 8,
+      markerHeight: 8,
+      orient: "auto",
+    });
+    mark.append(make("path", { d: "M0 0L10 5L0 10z", fill: color }));
+    defs.append(mark);
+  }
+  return defs;
 };
 let wireSig = "";
 function wires() {
@@ -699,7 +773,7 @@ function wires() {
   }
   const m = id.slice(2),
     E = Object.entries(W.wires).filter(([, w]) => w.from === m || w.to === m),
-    kids = [];
+    kids = [tips()];
   for (const [k, w] of E) {
     const a = near.get(`x:${w.from}`),
       b = near.get(`x:${w.to}`);
@@ -716,6 +790,7 @@ function wires() {
     e.setAttribute("fill", "none");
     e.setAttribute("stroke", used ? "#1f4fd8" : "#aab4c4");
     e.setAttribute("stroke-width", "2");
+    e.setAttribute("marker-end", `url(#tip-${used ? "on" : "off"})`);
     e.setAttribute("d", `M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}`);
     if (!used) e.setAttribute("class", "off");
     kids.push(e);
@@ -728,7 +803,12 @@ function wires() {
       c.setAttribute("cy", (1 - u) ** 2 * y1 + 2 * u * (1 - u) * my + u * u * y2);
       kids.push(c);
     }
-    w.mid = [0.25 * x1 + 0.5 * mx + 0.25 * x2, 0.25 * y1 + 0.5 * my + 0.25 * y2];
+    // What travels is written nearer to the other machine, where there is room.
+    const u = w.from === m ? 0.66 : 0.34;
+    w.mid = [
+      (1 - u) ** 2 * x1 + 2 * u * (1 - u) * mx + u * u * x2,
+      (1 - u) ** 2 * y1 + 2 * u * (1 - u) * my + u * u * y2,
+    ];
   }
   svg.replaceChildren(...kids);
   wireSig = id;
@@ -797,7 +877,10 @@ const keepPlace = () => {
 export function open(id) {
   const n = get(id);
   if (!n || node() === id) return;
+  leave();
   keepPlace();
+  const way = up(id) === node() || !node() ? "in" : "out";
+  ghost(way, near.get(S.selKey) ?? near.get(id));
   $("tray").hidden = true;
   closeAll();
   S.play = false;
@@ -848,6 +931,7 @@ export function back() {
     }
     return;
   }
+  ghost("out");
   if (useHistory && history.state) return history.back();
   restore(trail.pop());
 }
@@ -934,7 +1018,11 @@ export function parse(hash) {
 }
 
 // ---- going from layer to layer, at the same moment of the same request
+const DEPTH = { real: 0, touch: 1, inside: 2 };
 export function layer(to) {
+  leave();
+  if (to !== S.layer || node())
+    ghost(DEPTH[to] >= DEPTH[S.layer] && !node() ? "in" : "out", to === "inside" ? near.get("L:inside") : null);
   if (to === S.layer && !node()) {
     if (to === "inside" && S.view !== "plant") {
       S.view = "plant";
@@ -1076,6 +1164,7 @@ export function toLoop(k, quiet) {
   }
 }
 export function take(id) {
+  leave();
   const same = S.i;
   choose(id);
   const f = Math.max(0, R.fork);
@@ -1092,6 +1181,7 @@ export function take(id) {
 }
 const LEN = () => {
   const d = drawn();
+  if (S.tour !== null) return [TOUR.length, S.tour];
   if (d === "inner") return [stops().length, S.at];
   if (d === "real") return [100, Math.round((S.t / lasts(scene())) * 99)];
   if (d === "touch") return [TOUCH.length, TOUCH.indexOf(S.tp)];
@@ -1112,6 +1202,7 @@ export function go(k) {
     [n] = LEN();
   k = Math.max(0, Math.min(n - 1, k));
   hint(null);
+  if (S.tour !== null) return tourTo(k);
   if (d === "real") {
     S.t = (k / 99) * lasts(scene());
     S.sel = null;
@@ -1144,6 +1235,7 @@ export function go(k) {
 function next() {
   const d = drawn(),
     [n, k] = LEN();
+  if (S.tour !== null) return k < n - 1 ? go(k + 1) : tourOver();
   if (d === "real") {
     const s = scene(),
       T1 = lasts(s),
@@ -1173,6 +1265,7 @@ function next() {
 function prev() {
   const d = drawn(),
     [, k] = LEN();
+  if (S.tour !== null) return go(k - 1);
   if (d === "real") {
     S.t = Math.max(0, S.t - scene().acts[0].long * 0.22);
     S.play = false;
@@ -1184,8 +1277,8 @@ function prev() {
 function playing(on) {
   S.play = on;
   const [n, k] = LEN();
-  if (on && drawn() === "real" && S.t >= lasts(scene())) S.t = 0;
-  else if (on && k >= n - 1 && drawn() !== "real") (go(0), (S.play = true));
+  if (on && S.tour === null && drawn() === "real" && S.t >= lasts(scene())) S.t = 0;
+  else if (on && k >= n - 1 && (S.tour !== null || drawn() !== "real")) (go(0), (S.play = true));
   A.rest = 0;
   drive();
   wake();
@@ -1256,46 +1349,50 @@ function words() {
     more = "";
   if (S.who) {
     const m = get(S.who);
-    who = [chip(iconOf(m), kindOf(m), 28), m.name];
-    say = `Who talks to ${the(S.who)}?`;
-    more = "Solid lines were used by this request. Press a neighbour, or pick a connection.";
+    who = [chip(iconOf(m), kindOf(m), 28), number(S.who), m.name];
+    say = `What ${the(S.who)} is connected to`;
+    more =
+      "An arrow points to the machine that is asked. Blue ones were used by this request. Press one to see what travels.";
   } else if (d === "real") {
     const s = scene();
-    who = [tag(s.state)];
+    who = [number(`S:${s.id}`), tag(s.state)];
     say = s.title;
     more = s.line;
   } else if (d === "touch") {
     const q = POINTS[S.tp];
-    who = [tag(q.state)];
+    who = [number(`T:${S.tp}`), tag(q.state)];
     say = q.name;
     more = q.now;
   } else if (d === "device") {
     const f = FLOW.find((x) => x.id === S.fw) ?? FLOW[0];
-    who = [`${POINTS[S.tp].name}, step ${FLOW.indexOf(f) + 1} of ${FLOW.length}`, tag("plan")];
+    who = [h("b.step", `Step ${FLOW.indexOf(f) + 1} of ${FLOW.length}`), POINTS[S.tp].name, tag("plan")];
     say = f.title;
+    more = WHY.patch[f.id]?.why ?? "";
   } else if (d === "plant") {
     if (n?.kind === "dept") {
-      who = ["Department"];
+      who = [number(o), "Department"];
       say = n.name;
       more = n.says;
     } else if (S.on.length) {
       const f = flowNow(),
         e = f.edges[S.e];
-      who = [`${f.name}, ${S.e + 1} of ${f.edges.length}`];
+      who = [h("b.step", `Call ${S.e + 1} of ${f.edges.length}`), f.name];
       say =
         e[0] === e[1]
           ? `${cap(the(`x:${e[0]}`))} ${e[5]}.`
           : `${cap(the(`x:${e[0]}`))} ${f.id === "start" ? "starts" : "asks"} ${the(`x:${e[1]}`)}.`;
       more = S.e ? h("span", h("code", e[2]), " ", e[5] || get(e[3])?.says || "") : f.what;
     } else {
-      say = "homie's plant";
-      more = "Twelve areas, one for each department. Press one to see what it does.";
+      say = "All machines of homie";
+      more = "25 machines in 12 departments. Press one to see what it does.";
     }
   } else if (d === "line") {
     const s = R.steps[S.i];
     who = [
-      h("strong", s.id === "say" ? "The patch" : get(`x:${MACHINE_OF[s.id]}`).name),
-      h("span", deptOf(`x:${MACHINE_OF[s.id]}`)?.name ?? ""),
+      h("b.step", `Step ${S.i + 1} of ${R.steps.length}`),
+      number(`x:${MACHINE_OF[s.id]}`),
+      h("strong", get(`x:${MACHINE_OF[s.id]}`).name),
+      h("span", get(`x:${MACHINE_OF[s.id]}`).means ?? ""),
       s.state === "planned" ? tag("planned") : "",
       R.id !== "good" ? tag(R.verdict === "bad" ? "faulty" : R.verdict) : "",
     ];
@@ -1304,18 +1401,24 @@ function words() {
       R.id !== "good" && S.i === R.steps.length - 1
         ? `You hear: ${ending(R).hear} ${R.why ?? ""}`
         : R.id !== "good"
-          ? `The way “${R.name}”.`
+          ? `Route: ${R.name}. ${WHY.request[s.id]?.why ?? ""}`
           : S.i === R.steps.length - 1
             ? `You hear: ${ending(R).hear}`
-            : "";
+            : (WHY.request[s.id]?.why ?? "");
   } else if (d === "loop") {
     const s = JS[S.k];
-    who = [h("strong", get(`x:${s.machine}`).name), h("span", J.title)];
+    who = [
+      h("b.step", `Step ${S.k + 1} of ${JS.length}`),
+      number(`x:${s.machine}`),
+      h("strong", get(`x:${s.machine}`).name),
+      h("span", s.round ? `Round ${s.round}` : ""),
+    ];
     say = s.title;
-    more = s.note ?? "";
+    more = s.note || (WHY.job[s.at]?.why ?? "");
   } else {
     who = [
       chip(iconOf(n), kindOf(n), 28),
+      number(o),
       h("span", KINDS[n.kind][1]),
       h("span", deptOf(o)?.name && n.kind !== "dept" ? deptOf(o).name : ""),
     ];
@@ -1331,58 +1434,259 @@ function words() {
         ? h(
             "span",
             h("b", `${S.at + 1} of ${L.length}: `),
-            q.kind === "block"
-              ? `${BLOCK[q.b.k][1]}${c[0] || q.b.go?.length ? `: ${low(q.name)}` : ""}. `
-              : `${short(q)}. `,
+            q.kind === "block" ? `${q.says} ` : `${short(q)}. ${q.says ?? ""} `,
             c[0]
               ? h(
                   "span",
                   `Got ${args(c[0])}. Gave ${c[0].raised ? `an error, ${c[0].raised.type}` : brief(c[0].result)}.`,
                 )
-              : q.kind === "block"
-                ? h("code", cutTo(q.b.t, 90))
-                : "",
+              : "",
           )
         : (n.says ?? "");
+  }
+  if (S.tour !== null) {
+    who = [h("b.step", `Stop ${S.tour + 1} of ${TOUR.length}`)];
+    ({ say, more } = TOUR[S.tour]);
   }
   $("who").replaceChildren(...who.filter(Boolean));
   $("say").textContent = say;
   $("more").replaceChildren(more);
 }
-const plainFn = (s) => s.replace(/^_+/, "").replaceAll("_", " ");
+// The bar at the top: where this is, and which moment of what.
+const here = () =>
+  node() ??
+  S.who ??
+  (S.layer === "real"
+    ? `S:${S.sc}`
+    : S.layer === "touch"
+      ? S.fw
+        ? `w:${S.tp}.${S.fw}`
+        : `T:${S.tp}`
+      : S.view === "loop"
+        ? `x:${JS[S.k].machine}`
+        : S.view === "line"
+          ? `x:${MACHINE_OF[R.steps[S.i].id]}`
+          : "L:inside");
+const placeOf = (id) => {
+  const ids = path(id).slice(1);
+  return ids[0]?.startsWith("D:") ? ["L:inside", ...ids] : ids.length ? ids : ["L:inside"];
+};
+const said = () => R.run?.input?.says ?? "Shampoo is over";
+const moment = () => {
+  if (S.layer === "inside" && S.view === "line")
+    return {
+      what: `“${said()}”`,
+      step: `Step ${S.i + 1} of ${R.steps.length}`,
+      steps: R.steps.map((s, k) => ({
+        id: `x:${MACHINE_OF[s.id]}`,
+        label: [h("b.step", String(k + 1)), s.title],
+        on: k === S.i,
+        pick: () => (leave(), (S.open = []), sync({ fresh: true }), to(k)),
+      })),
+    };
+  if (S.layer === "inside" && S.view === "loop")
+    return {
+      what: J.title,
+      step: `Step ${S.k + 1} of ${JS.length}`,
+      steps: JS.map((s, k) => ({
+        id: `x:${s.machine}`,
+        label: [h("b.step", String(k + 1)), s.title],
+        on: k === S.k,
+        pick: () => (leave(), (S.open = []), sync({ fresh: true }), toLoop(k)),
+      })),
+    };
+  if (S.layer === "touch" && S.fw)
+    return {
+      what: POINTS[S.tp].name,
+      step: `Step ${
+        Math.max(
+          0,
+          FLOW.findIndex((f) => f.id === S.fw),
+        ) + 1
+      } of ${FLOW.length}`,
+      steps: FLOW.map((f, k) => ({
+        id: `w:${S.tp}.${f.id}`,
+        label: [h("b.step", String(k + 1)), f.title],
+        on: f.id === S.fw,
+        pick: () => (leave(), (S.open = []), sync({ fresh: true }), go(k)),
+      })),
+    };
+  return null;
+};
+let where = null;
 function crumbs() {
-  const o = node(),
-    here =
-      o ??
-      S.who ??
-      (S.layer === "real"
-        ? `S:${S.sc}`
-        : S.layer === "touch"
-          ? S.fw
-            ? `w:${S.tp}.${S.fw}`
-            : `T:${S.tp}`
-          : S.view === "loop"
-            ? `x:${JS[S.k].machine}`
-            : S.view === "line"
-              ? `x:${MACHINE_OF[R.steps[S.i].id]}`
-              : "L:inside"),
-    P = path(here),
-    box = $("crumbs");
-  box.replaceChildren(
-    ...P.flatMap((id, i) => {
-      const n = get(id),
-        t = id === "root" ? "homie" : cutTo(n.name, 34);
-      return [
-        i ? h("i", "›") : "",
-        i === P.length - 1
-          ? h("b", { "aria-current": "page" }, t)
-          : btn(t, () => (id === "root" ? open("root") : open(id))),
-      ];
-    }),
-  );
-  box.scrollLeft = 99999;
-  A.here = here;
+  const id = here();
+  where ??= bar($("crumbs"), $("menu"), { go: (x) => (x.startsWith("L:") ? layer(x.slice(2)) : open(x)) });
+  const ids = placeOf(id);
+  where.show(ids, moment());
+  A.here = id;
+  A.above = ids.at(-2) ?? null;
+  $("up").disabled = !A.above && !node();
+  $("up").title = A.above ? `To ${get(A.above).name}` : "";
+  known.add(id);
+  if (node() || S.sel || S.layer === "inside") known.add(machineOf(id));
+  known.add(`L:${S.layer}`);
   if (!$("tree").hidden) treeView();
+  if (!$("map").hidden) mapView();
+}
+// One level up: from a part to what it is in, from there to the department, the layer and the house.
+function upward() {
+  if (!A.above) return node() ? back() : layer("real");
+  if (A.above.startsWith("L:")) {
+    if (S.layer === "real" || S.layer === "touch") {
+      leave();
+      if (node() || S.fw) {
+        keepPlace();
+        ghost("out");
+        S.open = [];
+        S.fw = null;
+        S.sel = null;
+        return sync({ push: true, fresh: true });
+      }
+      return layer("real");
+    }
+    if (node() || S.view !== "plant" || S.who) {
+      leave();
+      keepPlace();
+      ghost("out");
+      Object.assign(S, { open: [], view: "plant", who: null, sel: null });
+      return sync({ push: true, fresh: true });
+    }
+    return layer("real");
+  }
+  open(A.above);
+}
+// Leaving a picture: a copy of it grows or shrinks away while the next one comes in, so that it reads as one move.
+function ghost(way, at) {
+  if (!A.ready || calm.matches || !$("view").animate) return;
+  try {
+    paint();
+    const was = $("view"),
+      copy = document.createElement("canvas");
+    copy.width = was.width;
+    copy.height = was.height;
+    copy.getContext("2d").drawImage(was, 0, 0);
+    copy.className = "ghost";
+    copy.setAttribute("aria-hidden", "true");
+    const middle = at ? `${at[0]}px ${at[1]}px` : "50% 50%",
+      inward = way === "in",
+      time = { duration: 480, easing: "cubic-bezier(.3,0,.2,1)" };
+    copy.style.transformOrigin = was.style.transformOrigin = middle;
+    was.after(copy);
+    copy
+      .animate([{ opacity: 1 }, { opacity: 0, transform: `scale(${inward ? 1.9 : 0.6})` }], time)
+      .finished.finally(() => copy.remove());
+    was.animate([{ transform: `scale(${inward ? 0.72 : 1.35})` }, { transform: "none" }], time);
+    $("spots").animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], time);
+  } catch {
+    // The next picture simply appears.
+  }
+}
+// ---- the guided way
+function tourTo(k) {
+  const at = TOUR[k].at,
+    was = drawn(),
+    deep = S.layer;
+  const same = was === (at.open ? "inner" : at.layer === "real" ? "real" : at.layer === "touch" ? "device" : at.view);
+  if (!same) ghost(at.layer !== deep ? (DEPTH[at.layer] > DEPTH[deep] ? "in" : "out") : at.open ? "in" : "out");
+  $("tray").hidden = true;
+  $("acts").hidden = false;
+  closeAll();
+  if (R.id !== "good" || S.run !== "good") choose("good");
+  Object.assign(S, {
+    tour: k,
+    layer: at.layer,
+    open: at.open ? [at.open] : [],
+    sel: null,
+    selKey: null,
+    who: null,
+    at: 0,
+    pg: 0,
+  });
+  S.secs = ["Overview"];
+  if (at.sc) Object.assign(S, { sc: at.sc, t: calm.matches ? at.t : Math.max(0, at.t - 0.5) });
+  if (at.tp) Object.assign(S, { tp: at.tp, fw: at.fw });
+  if (at.view) S.view = at.view;
+  if (at.flow) Object.assign(S, { flow: at.flow, on: [at.flow], e: 0 });
+  A.until = at.t ?? null;
+  if (at.step) {
+    const i = R.steps.findIndex((s) => s.id === at.step),
+      on = same && i > S.i && !calm.matches;
+    A.from = on ? S.i : i;
+    A.go = on ? 0 : 1;
+    S.i = i;
+    S.wideView = false;
+  }
+  A.u = calm.matches ? LENGTH : 0;
+  A.apart = at.open && !calm.matches ? 0 : 1;
+  A.tour = k;
+  sync({ fresh: true, push: k === 0 });
+}
+function tourOver() {
+  S.play = false;
+  leave();
+  A.tour = null;
+  startView(true);
+}
+const leave = () => {
+  if (S.tour === null) return;
+  S.tour = null;
+  S.play = false;
+  A.until = null;
+};
+const known = seen();
+function shows(id) {
+  $(id).hidden = false;
+  $("app").inert = true;
+  ($(id).querySelector("h2") ?? $(id).querySelector("input"))?.focus({ preventScroll: true });
+}
+function startView(over = false) {
+  S.play = false;
+  drive();
+  start(
+    $("start"),
+    {
+      close: closeAll,
+      follow: () => (closeAll(), keepPlace(), tourTo(0)),
+      explore: () => {
+        closeAll();
+        S.view = "plant";
+        if (S.layer === "inside" && !node()) sync({ push: true, fresh: true });
+        else {
+          layer("inside");
+          S.view = "plant";
+          sync({ fresh: true });
+        }
+      },
+      scenarios: {
+        pick: () => {
+          closeAll();
+          if (S.layer !== "real" || node()) layer("real");
+          tray("scenes");
+        },
+        routes: () => {
+          closeAll();
+          ctx.take("good");
+          tray("ways");
+        },
+      },
+      run: () => (closeAll(), $("t-bench").onclick()),
+    },
+    over,
+  );
+  shows("start");
+}
+function mapView() {
+  map($("map"), known, {
+    here: node() ?? (S.layer === "inside" ? machineOf(here()) : S.layer === "touch" ? `T:${S.tp}` : `S:${S.sc}`),
+    go: (id) => open(id),
+    close: () => mapShow(false),
+  });
+}
+function mapShow(on = $("map").hidden) {
+  $("map").hidden = !on;
+  $("t-map").setAttribute("aria-expanded", String(on));
+  if (on) mapView();
 }
 function acts() {
   const d = drawn(),
@@ -1390,29 +1694,33 @@ function acts() {
     G = [],
     add = (t, f, o = {}) => L.push(btn(t, f, o));
   if (S.who)
-    add("Close the connections", () => {
+    add("Hide the connections", () => {
       S.who = null;
       S.sel = null;
       back2();
     });
   else if (node()) {
-    add(trail.length ? "Back out" : "Close", back);
+    add(trail.length ? `Back to ${placeName(trail.at(-1))}` : "Close", back);
     if (shown.pages > 1 && d === "inner")
-      add(`More parts, page ${S.pg + 1} of ${shown.pages}`, () => {
+      add(`More parts (page ${S.pg + 1} of ${shown.pages})`, () => {
         S.pg = (S.pg + 1) % shown.pages;
         openInner(node());
         sync();
       });
-    if (get(node()).kind === "machine") add("Who talks to it?", () => neighbours(node()));
+    if (get(node()).kind === "machine") add("Show its connections", () => neighbours(node()));
+    if (codeKind(get(node()))) add("Show code", () => section("Code", true));
   } else if (d === "real") {
     add(`All ${SCENARIOS.length} scenarios`, () => tray("scenes"));
-  } else if (d === "touch") add("Open it", () => (POINTS[S.tp].open ? open(`T:${S.tp}`) : open(`T:${S.tp}`)));
+  } else if (d === "touch") add(`Go inside: ${POINTS[S.tp].name}`, () => open(`T:${S.tp}`));
   else if (d === "device") {
-    add("Out to all touchpoints", () => {
+    add("Back to all touchpoints", () => {
+      leave();
+      ghost("out");
       S.fw = null;
       sync({ fresh: true });
     });
-    add("The code for this step", () => {
+    add("Why this step?", () => tray("why"));
+    add("Show code", () => {
       open(`w:${S.tp}.${S.fw}`);
       section("Code", true);
     });
@@ -1422,6 +1730,8 @@ function acts() {
         btn(
           t,
           () => {
+            leave();
+            if (S.view !== v) ghost(v === "plant" ? "out" : "in");
             S.view = v;
             S.wideView = v === "line" ? !!S.wideView : S.wideView;
             S.sel = null;
@@ -1430,32 +1740,79 @@ function acts() {
           { "aria-pressed": String(S.view === v) },
         ),
       );
-    z("plant", "The plant");
-    z("line", "One request");
-    z("loop", "The AI loop");
-    if (d === "plant") add("How it all works", () => tray("flows"));
+    z("plant", "All machines");
+    z("line", "Follow a request");
+    z("loop", "AI job loop");
+    if (d === "plant") add("Show other routes", () => tray("flows"));
     if (d === "line") {
-      add(S.wideView ? "Go close" : "Whole line", () => {
+      add("Why this step?", () => tray("why"));
+      add(S.wideView ? "Show one machine" : "Show the whole route", () => {
         S.wideView = !S.wideView;
         S.sel = null;
         sync();
       });
       const n = routesAt(R.steps[S.i].id).length;
-      add(R.id !== "good" ? "Other ways" : n ? `What if? (${n})` : "What if?", () => tray("ways"));
-      add("Timeline", () => tray("time"));
+      add(n ? `Compare routes (${n} from here)` : "Compare routes", () => tray("ways"));
+      add("List every call", () => tray("time"));
     }
-    if (d === "loop") add("Other jobs", () => tray("jobs"));
+    if (d === "loop") {
+      add("Why this step?", () => tray("why"));
+      add("Pick another job", () => tray("jobs"));
+    }
   }
+  if (S.tour !== null) {
+    L.length = G.length = 0;
+    add("Leave the guided way", () => (leave(), sync()));
+    const m = machineOf(here());
+    if (m && !node()) add(`Go inside ${the(m)}`, () => open(m));
+    if (["line", "device"].includes(d)) add("Why this step?", () => tray("why"));
+  } else if (A.tour != null) add(`Back to the guided way, stop ${A.tour + 1}`, () => tourTo(A.tour));
   $("acts").replaceChildren(
     ...(G.length ? [h("div.group", { role: "group", "aria-label": "View" }, ...G)] : []),
     h("div.row", ...L),
   );
 }
-const the = (id) => {
-    const n = get(id).name;
-    return n === "Records" ? "records" : n === "Fit to the patch" ? "the fitter" : `the ${low(n)}`;
-  },
+const VIEWS = { plant: "all machines", line: "the request", loop: "the AI job loop" },
+  placeName = (s) =>
+    s.open?.length
+      ? cutTo(get(s.open.at(-1)).name, 28)
+      : s.layer === "real"
+        ? "the house"
+        : s.layer === "touch"
+          ? "the touchpoints"
+          : VIEWS[s.view],
+  codeKind = (n) => ["machine", "class", "function", "block", "module", "contract"].includes(n.kind),
   back2 = () => (trail.length ? back() : sync({ fresh: true }));
+// The name of the stop before or after this one, for the buttons.
+function nameAt(k) {
+  const [n] = LEN(),
+    d = drawn();
+  if (d === "real" && S.tour === null) {
+    const i = SCENARIOS.indexOf(scene());
+    if (k > LEN()[1] && S.t >= lasts(scene()) - 0.15) return SCENARIOS[(i + 1) % SCENARIOS.length].title;
+    return k > LEN()[1] ? "The next moment" : k >= 0 ? "The moment before" : "";
+  }
+  if (k < 0 || k >= n) return "";
+  if (S.tour !== null) {
+    const at = TOUR[k].at;
+    return at.open
+      ? "Inside the planner"
+      : at.step
+        ? get(`x:${MACHINE_OF[at.step]}`).name
+        : at.fw
+          ? cap(FLOW.find((f) => f.id === at.fw).title)
+          : at.view
+            ? "All machines"
+            : "The house";
+  }
+  if (d === "line") return get(`x:${MACHINE_OF[R.steps[k].id]}`).name;
+  if (d === "loop") return get(`x:${JS[k].machine}`).name;
+  if (d === "device") return FLOW[k].title;
+  if (d === "touch") return POINTS[TOUCH[k]].name;
+  if (d === "inner") return get(stops()[k])?.name ?? "";
+  const e = flowNow().edges[k];
+  return e && !nearDept() ? get(`x:${e[1]}`).name : "";
+}
 function drive() {
   const [n, k] = LEN(),
     one = n < 2;
@@ -1468,14 +1825,13 @@ function drive() {
   $("play").disabled = one;
   $("play").textContent = S.play ? "Pause" : "Play";
   $("play").setAttribute("aria-pressed", String(S.play));
-  $("next").textContent =
-    k >= n - 1 && !one
-      ? drawn() === "real"
-        ? "Next scenario"
-        : drawn() === "line" && R.id !== "good"
-          ? "All goes well"
-          : "Again"
-      : "Next";
+  const after = nameAt(k + 1),
+    before = nameAt(k - 1);
+  $("next").replaceChildren(
+    h("span", k >= n - 1 && !one && S.tour === null ? "Start again" : "Next"),
+    k >= n - 1 && S.tour !== null ? h("small", "Where to go from here") : after ? h("small", after) : "",
+  );
+  $("back").replaceChildren(h("span", "Back"), before ? h("small", before) : "");
   for (const b of $("layers").children) b.setAttribute("aria-pressed", String(b.dataset.layer === S.layer));
 }
 
@@ -1506,12 +1862,14 @@ function card() {
   }
   if (id.startsWith("q:")) return;
   const kids = [
-      h("h3", chip(iconOf(n), kindOf(n), 34), h("span", n.kind === "function" ? short(n) : n.name)),
+      h("h3", chip(iconOf(n), kindOf(n), 34), number(id), h("span", n.kind === "function" ? short(n) : n.name)),
       btn("✕", () => unselect(), { class: "close", "aria-label": "Close" }),
     ],
     row = h(
       "div.row",
-      btn(n.id === "L:inside" ? "Go inside" : "Open", () => open(id), { class: "main" }),
+      btn(["wire", "gap", "rule", "setting", "field"].includes(n.kind) ? "Show details" : "Go inside", () => open(id), {
+        class: "main",
+      }),
     );
   if (n.kind === "machine") {
     const s =
@@ -1520,8 +1878,11 @@ function card() {
         : drawn() === "plant" && S.on[0] && S.on[0] !== "request"
           ? null
           : stepAt(n.m.id);
-    kids.push(p(h("small", `${n.cls ? `${n.cls.split(",")[0]}, ` : ""}${deptOf(id).name}`)), s ? gdp(s) : p(n.says));
-    row.append(btn("Who talks to it?", () => neighbours(id)));
+    kids.push(
+      p(h("small", `${cap(n.means)}.${n.cls ? ` In the code: ${n.cls.split(",")[0]}.` : ""}`)),
+      s ? gdp(s) : p(n.says),
+    );
+    row.append(btn("Show its connections", () => neighbours(id)));
   } else if (n.kind === "scenario") kids.push(p(tag(n.state)), p(n.says), row.children.length ? "" : "");
   else if (n.kind === "wire") {
     const c = callsOf(id);
@@ -1532,6 +1893,7 @@ function card() {
           c.length ? `Used ${c.length} time${c.length > 1 ? "s" : ""} by this request` : "Not used by this request",
         ),
       ),
+      p(n.says),
       h(
         "ul.did",
         ...[...new Set([...c.map((x) => x.fn.split(".").pop()), ...n.w.calls.map((x) => x.fn.split(".").pop())])]
@@ -1548,7 +1910,7 @@ function card() {
     );
     const other = n.w.from === S.who?.slice(2) ? n.w.to : n.w.from;
     row.append(
-      btn(`Walk on to ${the(`x:${other}`)}`, () => {
+      btn(`Show ${the(`x:${other}`)} and its connections`, () => {
         S.who = `x:${other}`;
         S.sel = null;
         sync();
@@ -1561,7 +1923,8 @@ function card() {
         h("small", BLOCK[n.b.k][1]),
         ran(id) ? h("small", ". It ran in this request.") : h("small", ". It didn't run in this request."),
       ),
-      p(h("code", cutTo(n.b.t, 160))),
+      p(n.says),
+      h("details", h("summary", "Show code"), h("code", cutTo(n.b.t, 160))),
       c[0]
         ? h(
             "div.gdp",
@@ -1574,6 +1937,7 @@ function card() {
     const c = callsOf(id);
     kids.push(
       p(n.says ?? ""),
+      n.why ? p(h("small", n.why)) : "",
       c[0]
         ? h(
             "div.gdp",
@@ -1625,11 +1989,9 @@ function side(which) {
     h("details", h("summary", "The whole value"), h("pre", JSON.stringify(c.full, null, 1))),
     h(
       "div.row",
-      btn(
-        which === "got" ? "Turn to what it became" : "Turn to what it was",
-        () => side(which === "got" ? "gives" : "got"),
-        { class: "main" },
-      ),
+      btn(which === "got" ? "Show what it became" : "Show what it was", () => side(which === "got" ? "gives" : "got"), {
+        class: "main",
+      }),
       con ? btn("Its contract", () => open(`k:${con}`)) : "",
     ),
   );
@@ -1689,8 +2051,8 @@ function tray(kind) {
     ];
   if (kind === "flows")
     kids = [
-      ...top("How it all works"),
-      p(h("small", "Each is a way through the plant. Switch on more than one to lay them over each other.")),
+      ...top("Routes through homie"),
+      p(h("small", "Each route is one thing homie does. Switch on more than one to compare them.")),
       h(
         "ul.choose",
         ...W.flows.map((f) =>
@@ -1725,21 +2087,21 @@ function tray(kind) {
           { lead: h(`i.dot.${r.verdict}`), tag: h(`span.tag.${r.verdict}`, VERDICT[r.verdict]) },
         );
     kids = [
-      ...top("What if it goes another way?"),
+      ...top("Compare routes"),
       R.id !== "good"
         ? h(
             "ul.choose",
-            item("All goes well", null, () => {
+            item("All goes well", "The usual route", () => {
               shut();
               take("good");
             }),
           )
         : "",
-      here.length ? h("ul.choose", ...here.map(one)) : p("Nothing else can happen at this step."),
+      here.length ? h("ul.choose", ...here.map(one)) : p("No other route leaves from this step."),
       h(
         "details",
         { open: !here.length || null },
-        h("summary", `All ${ROUTES.length} ways`),
+        h("summary", `All ${ROUTES.length} routes`),
         h("ul.choose", ...ROUTES.filter((r) => !here.includes(r)).map(one)),
       ),
       R.id !== "good" ? compare() : "",
@@ -1747,7 +2109,7 @@ function tray(kind) {
   }
   if (kind === "jobs")
     kids = [
-      ...top("Other recorded jobs"),
+      ...top("Pick another job"),
       h(
         "ul.choose",
         ...W.loops.map((j) =>
@@ -1766,7 +2128,7 @@ function tray(kind) {
           ),
         ),
       ),
-      h("h4", "The four ways out of the loop"),
+      h("h4", "How the loop can end"),
       h(
         "ul.choose",
         ...EXITS.map(([a, b, r]) =>
@@ -1779,10 +2141,42 @@ function tray(kind) {
         ),
       ),
     ];
+  if (kind === "why") {
+    const d = drawn(),
+      [n, k] =
+        d === "line"
+          ? [R.steps.length, S.i]
+          : d === "loop"
+            ? [JS.length, S.k]
+            : [FLOW.length, FLOW.findIndex((f) => f.id === S.fw)],
+      of = (i) => (d === "line" ? R.steps[i] : d === "loop" ? JS[i] : FLOW[i]),
+      w = (d === "line" ? WHY.request : d === "loop" ? WHY.job : WHY.patch)[of(k)[d === "loop" ? "at" : "id"]],
+      after = k + 1 < n ? of(k + 1) : null;
+    kids = [
+      ...top(of(k).title),
+      h("h4", "Why this step exists"),
+      p(w?.why ?? "It ends the job and gives its result to the person."),
+      h("h4", "Without it"),
+      p(w?.without ?? "No one would learn how the job ended."),
+      h("h4", "What comes next"),
+      after ? p(`${after.title}${/[.?!]$/.test(after.title) ? "" : "."}`) : p("Nothing. This is the last step."),
+      after
+        ? btn(
+            `Go to step ${k + 2}`,
+            () => {
+              shut();
+              leave();
+              d === "line" ? to(k + 1) : d === "loop" ? toLoop(k + 1) : go(k + 1);
+            },
+            { class: "main" },
+          )
+        : "",
+    ];
+  }
   if (kind === "time") {
     el.classList.add("wide");
     kids = [
-      ...top("The life of this message, call by call"),
+      ...top("Every call between machines, in order"),
       p(h("small", "Each column is a machine, time runs down. Press a call to open it.")),
       timeline(),
     ];
@@ -1796,7 +2190,7 @@ const compare = () => {
   const G = build("good", runs);
   return h(
     "details",
-    h("summary", "Lay it over the good way"),
+    h("summary", "Side by side with the usual route"),
     h(
       "table",
       h("thead", h("tr", h("th", "All goes well"), h("th", R.name))),
@@ -1819,7 +2213,7 @@ function timeline() {
   const all = callList(),
     by = new Map(all.map((c) => [c.n, c])),
     E = all
-      .map((c) => [fileOwner(by.get(c.parent)?.at.split(":")[0]) ?? "receptionist", fileOwner(c.at.split(":")[0]), c])
+      .map((c) => [fileOwner(by.get(c.parent)?.at.split(":")[0]) ?? "web", fileOwner(c.at.split(":")[0]), c])
       .filter(([a, b]) => a && b && a !== b),
     cols = W.plant.machines.map((m) => m.id).filter((m) => E.some((e) => e[0] === m || e[1] === m));
   return h(
@@ -1883,7 +2277,11 @@ function sheetView(fresh) {
   const top = h(
     "div.top",
     chip(iconOf(n), kindOf(n), 40),
-    h("div", h("h2", { tabindex: "-1" }, n.kind === "function" ? short(n) : n.name), h("small", KINDS[n.kind][1])),
+    h(
+      "div",
+      h("h2", { tabindex: "-1" }, number(id), n.kind === "function" ? short(n) : n.name),
+      h("small", n.means ? `${KINDS[n.kind][1]}: ${n.means}` : KINDS[n.kind][1]),
+    ),
     btn(
       "Wider",
       (e) => {
@@ -1965,13 +2363,14 @@ function treeView() {
             "data-go": id,
             onclick: () => open(id),
           },
+          number(id),
           cutTo(n.name, 48),
           n.kind === "dept" && !on
             ? ""
             : n.kind === "dept"
               ? h("small", n.says)
-              : n.kind === "machine" && n.cls
-                ? h("small", n.cls.split(",")[0])
+              : n.kind === "machine" && n.means
+                ? h("small", n.means)
                 : "",
         ),
         kids.length && deep < 12 ? h("ul", ...kids.map((k) => row(k, deep + 1))) : "",
@@ -1982,22 +2381,24 @@ function treeView() {
   el.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" });
 }
 // ---- search and about
+const OVER = ["find", "about", "bench", "start"];
 function closeAll() {
-  $("find").hidden = $("about").hidden = $("bench").hidden = true;
+  for (const id of OVER) $(id).hidden = true;
+  where?.close();
   $("app").inert = false;
 }
 function finder() {
   const inp = h("input", {
       type: "search",
-      placeholder: "A machine, class, file, rule, setting or gap",
+      placeholder: "A name, a word or a number, like 3.2 or G12",
       "aria-label": "Search homie",
     }),
     out = h("div"),
     show = () => {
       const L = find(inp.value);
       out.replaceChildren(
-        inp.value.trim().length < 2
-          ? p(h("small", "Type two letters or more."))
+        inp.value.trim().length < 2 && !L.length
+          ? p(h("small", "Type two letters, or a number."))
           : L.length
             ? h(
                 "ul.choose",
@@ -2011,8 +2412,12 @@ function finder() {
                       chip(iconOf(n), kindOf(n), 30),
                       h(
                         "span",
+                        number(id),
                         n.kind === "function" ? short(n) : n.name,
-                        h("small", `${KINDS[n.kind][1]}${deptOf(id) ? `, ${deptOf(id).name}` : ""}`),
+                        h(
+                          "small",
+                          `${KINDS[n.kind][1]}${deptOf(id) ? ` in ${deptOf(id).name}` : ""}${n.means ? `: ${n.means}` : ""}`,
+                        ),
                       ),
                     ),
                   );
@@ -2028,7 +2433,7 @@ function finder() {
   $("app").inert = true;
   inp.focus();
 }
-function about() {
+function about(at) {
   $("about").replaceChildren(
     h(
       "div",
@@ -2043,7 +2448,7 @@ function about() {
       ),
       ABOUT.changed.length ? h("ul.plain", ...ABOUT.changed.map((file) => h("li", h("code", file)))) : "",
       p(
-        "The values come from runs of that code, made when the page was built. The names of the machines and departments are ours; the class stands beneath each.",
+        "The values come from runs of that code, made when the page was built. A machine is one class or file of homie, and has homie's own name for it. The departments are our way of grouping them.",
       ),
       h("h3", "What the colours mean"),
       h(
@@ -2067,16 +2472,20 @@ function about() {
           "Speech isn't built. In the runs the words were typed.",
         ].map((x) => h("li", x)),
       ),
-      h("h3", "Keys"),
+      h("h3", { id: "keys", tabindex: "-1" }, "Keys"),
       h(
         "dl.rows",
         ...[
           ["Left, right", "one step back or on"],
+          ["U", "one level up"],
+          ["W", "why this step exists"],
+          ["M", "the map of what you have seen"],
+          ["?", "this list"],
           ["Space", "play or pause"],
           ["Enter", "open what is selected"],
-          ["Esc", "one step out"],
+          ["Esc", "close, or go back to where you were"],
           ["/", "search"],
-          ["1, 2, 3", "the three layers"],
+          ["1, 2, 3", "real life, touchpoints, inside"],
         ].map(([a, b]) => h("div", h("dt", a), h("dd", b))),
       ),
       h("p.soft", "Drawn with three.js (MIT licence). Typefaces: Anek and Fira Code (SIL Open Font License)."),
@@ -2086,6 +2495,10 @@ function about() {
   $("app").inert = true;
   $("about").querySelector("h2").setAttribute("tabindex", "-1");
   $("about").querySelector("h2").focus();
+  if (at) {
+    $(at).scrollIntoView?.({ block: "start" });
+    $(at).focus();
+  }
 }
 function hint(t) {
   const el = $("hint");
@@ -2130,14 +2543,6 @@ export function sync({ push = false, fresh = false } = {}) {
   $("view").setAttribute("aria-label", $("say").textContent);
   wake();
 }
-const mostly = (id) => {
-  const by = {};
-  for (const c of callsOf(id)) {
-    const f = c.fn.split(".").pop();
-    by[f] = (by[f] ?? 0) + 1;
-  }
-  return Object.entries(by).sort((a, b) => b[1] - a[1])[0][0];
-};
 let wireEls = [];
 const wireBox = () => {
   for (const e of wireEls) e.remove();
@@ -2152,17 +2557,21 @@ function wireSpots() {
     .map(([id, w]) => {
       const c = callsOf(id).length,
         e = h(
-          "button.spot",
+          "button.spot.wire",
           {
             type: "button",
             "data-go": id,
-            "aria-label": get(id).name,
+            "aria-label": `${get(id).name}. ${get(id).says}`,
             onclick: () => (S.sel === id ? open(id) : ((S.sel = id), (S.selKey = null), sync())),
           },
           h(
             "span.tip",
-            c ? mostly(id) : w.calls[0].fn.split(".").pop(),
-            h("small", c ? `${c} call${c > 1 ? "s" : ""}` : "not used here"),
+            h("b.no", get(id).no),
+            cap(TRAVELS[id.slice(2)]?.gives ?? w.calls[0].fn.split(".").pop()),
+            h(
+              "small",
+              c ? `${c} call${c > 1 ? "s" : ""}, back comes ${TRAVELS[id.slice(2)]?.gets}` : "Not used by this request",
+            ),
           ),
         );
       e.w = w;
@@ -2171,7 +2580,7 @@ function wireSpots() {
       $("spots").append(e);
       return e;
     });
-  const top = [...wireEls].sort((a, b) => b.used - a.used).slice(0, 4);
+  const top = [...wireEls].sort((a, b) => b.used - a.used).slice(0, 9);
   for (const e of top) if (e.used) e.classList.add("name");
 }
 function paint() {
@@ -2222,14 +2631,17 @@ function paint() {
     });
   } else V.inner.frame(A.apart, t, { now: shown.items.indexOf(stops()[S.at]) });
   paintSpots();
-  for (const e of wireEls) {
+  for (const e of [...wireEls].sort((a, b) => b.used - a.used)) {
     const m = e.w.mid;
     if (!m) {
       e.hidden = true;
       continue;
     }
     e.hidden = false;
-    e.style.transform = `translate(${Math.round(m[0] - (e.offsetWidth || 44) / 2)}px, ${Math.round(m[1] - (e.offsetHeight || 44) / 2)}px)`;
+    const [w, hh] = [e.offsetWidth || 44, e.offsetHeight || 44],
+      one = { x: Math.max(4, Math.min(st.W - w - 4, m[0] - w / 2)), y: m[1] - hh / 2, w, h: hh };
+    apart([one], taken);
+    e.style.transform = `translate(${Math.round(one.x)}px, ${Math.round(one.y)}px)`;
   }
 }
 let awake = false,
@@ -2271,9 +2683,13 @@ function frame(n) {
     A.u += dt;
     more = true;
   }
+  if (S.tour !== null && d === "real" && S.t < A.until) {
+    S.t = Math.min(A.until, S.t + dt);
+    more = true;
+  }
   if (S.play) {
     more = true;
-    if (d === "real") {
+    if (d === "real" && S.tour === null) {
       S.t = Math.min(lasts(scene()), S.t + dt);
       drive2();
       if (S.t >= lasts(scene())) {
@@ -2283,17 +2699,19 @@ function frame(n) {
     } else {
       A.rest = (A.rest ?? 0) + dt;
       const wait =
-        d === "line"
-          ? LENGTH + 1.4
-          : d === "loop"
-            ? 4.2
-            : d === "device"
-              ? 4
-              : d === "plant"
-                ? 2.4
-                : d === "inner"
-                  ? 2.6
-                  : 3;
+        S.tour !== null
+          ? 7
+          : d === "line"
+            ? LENGTH + 1.4
+            : d === "loop"
+              ? 4.2
+              : d === "device"
+                ? 4
+                : d === "plant"
+                  ? 2.4
+                  : d === "inner"
+                    ? 2.6
+                    : 3;
       if (A.rest > wait && A.go >= 1) {
         const [N1, k] = LEN();
         A.rest = 0;
@@ -2341,7 +2759,10 @@ $("track").oninput = (e) => {
 };
 for (const b of $("layers").children) b.onclick = () => layer(b.dataset.layer);
 $("t-find").onclick = finder;
-$("t-about").onclick = about;
+$("t-about").onclick = () => about();
+$("t-start").onclick = () => startView();
+$("t-map").onclick = () => mapShow();
+$("up").onclick = upward;
 // ---- the homie in this folder, run from here
 const runner = bench($("bench"), {
   close: closeAll,
@@ -2364,7 +2785,7 @@ $("t-bench").onclick = () => {
   $("app").inert = true;
   runner("try");
 };
-$("t-from").onclick = about;
+$("t-from").onclick = () => about();
 $("t-from").textContent =
   `${ABOUT.branch} · ${ABOUT.commit.slice(0, 7)}${ABOUT.changed.length ? ` · ${ABOUT.changed.length} changed` : ""}`;
 $("t-tree").onclick = () => {
@@ -2378,16 +2799,17 @@ $("view").onclick = () => {
   if (S.sel) unselect();
   hint(null);
 };
-for (const id of ["find", "about", "bench"])
+for (const id of OVER)
   $(id).onclick = (e) => {
     if (e.target === $(id)) closeAll();
   };
 globalThis.addEventListener("keydown", (e) => {
   if (!A.ready || e.ctrlKey || e.metaKey || e.altKey) return;
   const inBox = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName ?? "") && e.target.id !== "track",
-    over = ["find", "about", "bench"].some((id) => !$(id).hidden);
+    over = OVER.some((id) => !$(id).hidden);
   if (e.key === "Escape") {
     if (over) return closeAll();
+    if (!$("menu").hidden) return where.close();
     if (!$("tray").hidden) {
       $("tray").hidden = true;
       $("acts").hidden = false;
@@ -2411,12 +2833,18 @@ globalThis.addEventListener("keydown", (e) => {
   } else if (e.key === "ArrowLeft" && e.target.id !== "track") {
     e.preventDefault();
     prev();
+  } else if (e.key === "?") about("keys");
+  else if (e.key === "u" || e.key === "U") upward();
+  else if (e.key === "m" || e.key === "M") mapShow();
+  else if (e.key === "w" || e.key === "W") {
+    if (["line", "loop", "device"].includes(drawn())) tray("why");
   } else if (e.key === " " && !onBtn) {
     e.preventDefault();
     playing(!S.play);
   } else if (e.key === "Enter" && !onBtn && S.sel && get(S.sel)) open(S.sel);
   else if ("123".includes(e.key) && e.key) layer(["real", "touch", "inside"][+e.key - 1]);
 });
+const steps1 = () => R.steps;
 export {
   A,
   press,
@@ -2426,6 +2854,12 @@ export {
   tray,
   finder,
   ctx,
+  TOUR,
+  tourTo,
+  noOf,
+  steps1 as steps,
+  upward,
+  startView,
   W,
   get,
   path,
@@ -2473,10 +2907,10 @@ export const ready = (async () => {
   A.zoom = S.wideView ? 1 : 0;
   fit(true);
   new ResizeObserver(() => fit()).observe($("stage"));
-  if (!hash && !calm.matches) S.play = true;
   sync({ fresh: true });
   $("cover").classList.add("gone");
-  hint("Press anything in the picture to see what it is. Press it again to go inside.");
+  if (!hash) startView();
+  else hint("Press anything in the picture to see what it is. Press it again to go inside.");
   load("jobs")
     .then((L) => {
       engineRuns = L;

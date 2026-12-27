@@ -10,13 +10,13 @@ from pathlib import PurePosixPath as P
 from docs.walkthrough.make.repo import Repo
 
 DEPARTMENTS = {
-    "household": ["patch", "app", "hardware"],
-    "front": ["harness/front_door", "contracts", "harness/adapters/web"],
+    "devices": ["patch", "app", "hardware"],
+    "access": ["harness/front_door", "contracts", "harness/adapters/web"],
     "understanding": ["harness/planner"],
-    "library": ["harness/registry", "items"],
+    "skills": ["harness/registry", "items"],
     "permissions": ["harness/gate"],
-    "operations": ["harness/runner"],
-    "records": [
+    "execution": ["harness/runner"],
+    "storage": [
         "harness/records",
         "harness/adapters/sqlcipher",
         "harness/ports/storage.py",
@@ -30,16 +30,16 @@ DEPARTMENTS = {
         "harness/ports/engine.py",
         "harness/ports/tools.py",
     ],
-    "announcements": ["harness/delivery", "harness/ports/patch_link.py"],
-    "administration": [
+    "delivery": ["harness/delivery", "harness/ports/patch_link.py"],
+    "coordination": [
         "harness/app",
         "harness/clock",
         "harness/adapters/clock",
         "harness/ports/clock.py",
         "harness",
     ],
-    "inspectors": ["tools", "tests", ".github"],
-    "papers": ["docs", "specs", ""],
+    "checks": ["tools", "tests", ".github"],
+    "documents": ["docs", "specs", ""],
 }
 LONGEST_PAPER, CUT_PAPER = 60_000, 4_000
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -49,7 +49,7 @@ type Part = dict[str, object]
 
 def department(path: str) -> str:
     """The department of a path: the one that names its longest beginning."""
-    best = ("papers", -1)
+    best = ("documents", -1)
     for name, folders in DEPARTMENTS.items():
         for folder in folders:
             fits = folder == "" or path == folder or path.startswith(folder + "/")

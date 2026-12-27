@@ -18,9 +18,9 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "interpreter",
-    "librarian",
-    "installer"
+    "planner",
+    "registry",
+    "setup"
    ],
    "at": [
     {
@@ -43,9 +43,9 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "officer",
-    "wordsmith",
-    "dispatcher"
+    "gate",
+    "answers",
+    "runtime"
    ],
    "at": [
     {
@@ -62,14 +62,14 @@
    "id": "phrase-ask",
    "name": "A known phrase can't ask for a yes",
    "state": "faulty",
-   "today": "When the permission gate says ask on a known phrase, no question goes to a phone. The request simply fails.",
+   "today": "When the gate says ask on a known phrase, no question goes to a phone. The request simply fails.",
    "hears": "“I couldn't do that.”",
    "needs": "Send that question to the phone, as the longer jobs do.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "officer",
-    "dispatcher"
+    "gate",
+    "runtime"
    ],
    "at": [
     {
@@ -92,8 +92,8 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "thinker",
-    "wordsmith"
+    "engine",
+    "answers"
    ],
    "at": [
     {
@@ -116,9 +116,9 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "envoy",
-    "cases",
-    "wordsmith"
+    "mcp",
+    "jobs",
+    "answers"
    ],
    "at": [
     {
@@ -141,8 +141,8 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "envoy",
-    "operator"
+    "mcp",
+    "runner"
    ],
    "at": [
     {
@@ -165,7 +165,7 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "receptionist"
+    "web"
    ],
    "at": [
     {
@@ -178,15 +178,15 @@
    "id": "silent-errors",
    "name": "Errors and refusals leave no trace",
    "state": "faulty",
-   "today": "When something breaks inside homie, the line control catches it, says one fixed sentence and throws the error away. A known phrase writes nothing to the developer log either, whether it works, is refused or fails. Nor do wrong keys. Only the home's own log gets a line, and only for a change.",
-   "hears": "“I couldn't do that.”, and nobody can find out why",
+   "today": "When something breaks inside homie, the runtime catches it, says one fixed sentence and throws the error away. A known phrase writes nothing to the developer log either, whether it works, is refused or fails. Nor do wrong keys. Only the home's own log gets a line, and only for a change.",
+   "hears": "“I couldn't do that.”, and no trace of the cause",
    "needs": "One line for each request, without anybody's words: which step, which result, which reason. And one for each error, with its kind and place.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "dispatcher",
-    "doorkeeper",
-    "officer"
+    "runtime",
+    "door",
+    "gate"
    ],
    "at": [
     {
@@ -209,8 +209,8 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "wordsmith",
-    "operator"
+    "answers",
+    "runner"
    ],
    "at": [
     {
@@ -223,14 +223,14 @@
    "id": "part-unnamed",
    "name": "It doesn't say which part is missing",
    "state": "partly",
-   "today": "If the microphone or the screen is broken, a skill that needs it is left out. The answer is the same as for a sentence that nobody knows.",
+   "today": "If the microphone or the screen is broken, a skill that needs it is left out. The answer is the same as for an unknown sentence.",
    "hears": "“I can't do that yet.”",
    "needs": "Say which part the skill needs, and that this patch doesn't have it.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "librarian",
-    "interpreter"
+    "registry",
+    "planner"
    ],
    "at": [
     {
@@ -249,7 +249,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "doorkeeper"
+    "door"
    ],
    "at": [
     {
@@ -260,16 +260,16 @@
   },
   {
    "id": "no-phone",
-   "name": "A question nobody can see",
+   "name": "A question that no phone shows",
    "state": "faulty",
-   "today": "If no approving phone is paired, a job still waits an hour for a yes. Nobody is told that nobody can answer.",
+   "today": "If no approving phone is paired, a job still waits an hour for a yes. The answer doesn't say that no phone can approve.",
    "hears": "“I need a yes”, and then nothing",
    "needs": "Say at once that no phone can approve, and how to pair one.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
     "desk",
-    "cases"
+    "jobs"
    ],
    "at": [
     {
@@ -288,7 +288,7 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "cases"
+    "jobs"
    ],
    "at": [
     {
@@ -326,7 +326,7 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "doorkeeper"
+    "door"
    ],
    "at": [
     {
@@ -345,8 +345,8 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "installer",
-    "doorkeeper"
+    "setup",
+    "door"
    ],
    "at": [
     {
@@ -360,12 +360,12 @@
    "name": "Two patches with one name",
    "state": "faulty",
    "today": "Two patches can both be called Kitchen. A question on the phone then doesn't tell which one asked.",
-   "hears": "Nothing: nobody notices",
+   "hears": "Nothing",
    "needs": "Refuse a name that's taken, or add a number.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "doorkeeper"
+    "door"
    ],
    "at": [
     {
@@ -378,14 +378,14 @@
    "id": "claims-parts",
    "name": "Homie believes what a patch says about itself",
    "state": "partly",
-   "today": "A patch names its own working parts. Nobody checks that they belong to that kind of device, so a wrong list means an answer nobody hears.",
+   "today": "A patch names its own working parts. homie doesn't check that they belong to that kind of device, so a wrong list can lead to an answer that isn't heard.",
    "hears": "Maybe nothing",
    "needs": "Part descriptions for each device, and a check against them.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "doorkeeper",
-    "shell"
+    "door",
+    "patch"
    ],
    "at": [
     {
@@ -402,13 +402,13 @@
    "id": "extra-fields",
    "name": "Unknown fields pass",
    "state": "partly",
-   "today": "A message may carry fields homie doesn't know. They get through the format check and are ignored.",
+   "today": "A message may carry fields homie doesn't know. They get through the message contracts and are ignored.",
    "hears": "Nothing",
    "needs": "Nothing, if that is meant for newer patches. It isn't written down as a choice anywhere we found.",
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "checker"
+    "contracts"
    ],
    "at": [
     {
@@ -427,7 +427,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "installer"
+    "setup"
    ],
    "at": [
     {
@@ -446,7 +446,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "dispatcher"
+    "runtime"
    ],
    "at": [
     {
@@ -469,8 +469,8 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "envoy",
-    "operator"
+    "mcp",
+    "runner"
    ],
    "at": [
     {
@@ -489,8 +489,8 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "envoy",
-    "librarian"
+    "mcp",
+    "registry"
    ],
    "at": [
     {
@@ -509,8 +509,8 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "envoy",
-    "installer"
+    "mcp",
+    "setup"
    ],
    "at": [
     {
@@ -533,8 +533,8 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "installer",
-    "envoy"
+    "setup",
+    "mcp"
    ],
    "at": [
     {
@@ -553,8 +553,8 @@
    "how": "seen in a run",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "officer",
-    "installer"
+    "gate",
+    "setup"
    ],
    "at": [
     {
@@ -573,7 +573,7 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "envoy"
+    "mcp"
    ],
    "at": [
     {
@@ -592,8 +592,8 @@
    "how": "seen in a run",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "cases",
-    "officer"
+    "jobs",
+    "gate"
    ],
    "at": [
     {
@@ -612,7 +612,7 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "officer"
+    "gate"
    ],
    "at": [
     {
@@ -635,8 +635,8 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "envoy",
-    "cases"
+    "mcp",
+    "jobs"
    ],
    "at": [
     {
@@ -655,7 +655,7 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "thinker"
+    "engine"
    ],
    "at": [
     {
@@ -672,14 +672,14 @@
    "id": "members",
    "name": "Homie doesn't know who is speaking",
    "state": "unbuilt",
-   "today": "It knows which patch a message came from, and nothing about the person. Nobody has a name or an account.",
+   "today": "It knows which patch a message came from, and nothing about the person. homie has no names and no accounts.",
    "hears": "Nothing",
    "needs": "Members, an admin, and a phone for each person.",
    "how": "stated in a document",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "admin",
-    "doorkeeper"
+    "members",
+    "door"
    ],
    "at": [
     {
@@ -694,12 +694,12 @@
    "state": "unbuilt",
    "today": "The answer always goes back to the patch that asked, and is fitted to that patch's own parts. If you walk to another room, it doesn't follow you, and homie never picks a patch that would suit the answer better.",
    "hears": "The answer, in the room you have left",
-   "needs": "A way to know where somebody is, and a rule for which patch may show what. No paper of homie's plans this yet.",
+   "needs": "A way to know where somebody is, and a rule for which patch may show what. No document of homie's plans this yet.",
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "announcer",
-    "dispatcher"
+    "delivery",
+    "runtime"
    ],
    "at": [
     {
@@ -718,8 +718,8 @@
    "how": "seen in a run",
    "spec": null,
    "machines": [
-    "dispatcher",
-    "receptionist"
+    "runtime",
+    "web"
    ],
    "at": [
     {
@@ -732,14 +732,14 @@
    "id": "patch-ownership",
    "name": "Every patch counts as shared",
    "state": "unbuilt",
-   "today": "Nothing tells the permission gate whose patch it is, so it treats all of them as shared and refuses private things there.",
+   "today": "Nothing tells the gate whose patch it is, so it treats all of them as shared and refuses private things there.",
    "hears": "“I couldn't do that.”",
    "needs": "The admin marks each patch as one person's or shared.",
    "how": "stated in a document",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "admin",
-    "officer"
+    "members",
+    "gate"
    ],
    "at": [
     {
@@ -758,8 +758,8 @@
    "how": "stated in a document",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "officer",
-    "admin"
+    "gate",
+    "members"
    ],
    "at": [
     {
@@ -782,8 +782,8 @@
    "how": "stated in a document",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "cases",
-    "admin"
+    "jobs",
+    "members"
    ],
    "at": [
     {
@@ -798,12 +798,12 @@
    "state": "partly",
    "today": "Announcing can already split an answer into a safe half and a private half. The server never tells it to.",
    "hears": "“I couldn't do that.”",
-   "needs": "Tell the fit to the patch whose patch it is, and send the private half to that person's phone.",
+   "needs": "Tell delivery whose patch it is, and send the private half to that person's phone.",
    "how": "seen in a run",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "announcer",
-    "dispatcher"
+    "delivery",
+    "runtime"
    ],
    "at": [
     {
@@ -827,7 +827,7 @@
    "spec": "specs/008-memory/spec.md",
    "machines": [
     "memory",
-    "thinker"
+    "engine"
    ],
    "at": [
     {
@@ -846,7 +846,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "wordsmith",
+    "answers",
     "memory"
    ],
    "at": [
@@ -885,8 +885,8 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "admin",
-    "doorkeeper"
+    "members",
+    "door"
    ],
    "at": [
     {
@@ -905,7 +905,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "librarian"
+    "registry"
    ],
    "at": [
     {
@@ -924,9 +924,9 @@
    "how": "read in the code",
    "spec": "specs/009-skills-and-tuning/spec.md",
    "machines": [
-    "installer",
-    "doorkeeper",
-    "librarian"
+    "setup",
+    "door",
+    "registry"
    ],
    "at": [
     {
@@ -949,7 +949,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "installer"
+    "setup"
    ],
    "at": [
     {
@@ -995,7 +995,7 @@
    "how": "stated in a document",
    "spec": "specs/006-permissions-and-phone-page/spec.md",
    "machines": [
-    "receptionist"
+    "web"
    ],
    "at": [
     {
@@ -1014,7 +1014,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "admin"
+    "members"
    ],
    "at": [
     {
@@ -1050,7 +1050,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "announcer"
+    "delivery"
    ],
    "at": [
     {
@@ -1063,13 +1063,13 @@
    "id": "money-page",
    "name": "Seeing cost and activity",
    "state": "partly",
-   "today": "Limits for each job, day and in total are kept, and homie stops at them. Nobody can look at them.",
+   "today": "Limits for each job, day and in total are kept, and homie stops at them. No page shows them.",
    "hears": "“I reached a limit. This is what I managed.”",
    "needs": "A page with each day's activity and cost, and a question to the admin at the limit.",
    "how": "stated in a document",
    "spec": "specs/007-money-and-activity/spec.md",
    "machines": [
-    "accountant"
+    "budget"
    ],
    "at": [
     {
@@ -1088,8 +1088,8 @@
    "how": "stated in a document",
    "spec": "specs/009-skills-and-tuning/spec.md",
    "machines": [
-    "librarian",
-    "installer"
+    "registry",
+    "setup"
    ],
    "at": [
     {
@@ -1108,8 +1108,8 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "keeper",
-    "vault"
+    "records",
+    "store"
    ],
    "at": [
     {
@@ -1128,8 +1128,8 @@
    "how": "stated in a document",
    "spec": "specs/004-local-run-and-secrets/spec.md",
    "machines": [
-    "vault",
-    "installer"
+    "store",
+    "setup"
    ],
    "at": [
     {
@@ -1148,7 +1148,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "vault"
+    "store"
    ],
    "at": [
     {
@@ -1184,7 +1184,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "receptionist"
+    "web"
    ],
    "at": [
     {
@@ -1207,7 +1207,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "shell"
+    "patch"
    ],
    "at": [
     {
@@ -1226,7 +1226,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "shell"
+    "patch"
    ],
    "at": [
     {
@@ -1245,7 +1245,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "shell"
+    "patch"
    ],
    "at": [
     {
@@ -1264,7 +1264,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "shell"
+    "patch"
    ],
    "at": [
     {
@@ -1283,7 +1283,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "shell"
+    "patch"
    ],
    "at": [
     {
@@ -1294,7 +1294,7 @@
   },
   {
    "id": "speech",
-   "name": "Speech to text, and a voice",
+   "name": "Speech, and a voice",
    "state": "unbuilt",
    "today": "Words arrive already as text.",
    "hears": "Nothing",
@@ -1302,7 +1302,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "listener"
+    "speech"
    ],
    "at": [
     {
@@ -1321,7 +1321,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "listener"
+    "speech"
    ],
    "at": [
     {
@@ -1340,7 +1340,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "announcer"
+    "delivery"
    ],
    "at": [
     {
@@ -1359,7 +1359,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "announcer",
+    "delivery",
     "desk"
    ],
    "at": [
@@ -1383,7 +1383,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "checker"
+    "contracts"
    ],
    "at": [
     {
@@ -1402,7 +1402,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "timekeeper"
+    "clock"
    ],
    "at": [
     {
@@ -1421,7 +1421,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "librarian"
+    "registry"
    ],
    "at": [
     {
@@ -1440,7 +1440,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "librarian"
+    "registry"
    ],
    "at": [
     {
@@ -1459,7 +1459,7 @@
    "how": "read in the code",
    "spec": null,
    "machines": [
-    "operator"
+    "runner"
    ],
    "at": [
     {
@@ -1482,7 +1482,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "librarian"
+    "registry"
    ],
    "at": [
     {
@@ -1505,7 +1505,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "inspector"
+    "checks"
    ],
    "at": [
     {
@@ -1524,7 +1524,7 @@
    "how": "stated in a document",
    "spec": null,
    "machines": [
-    "inspector"
+    "checks"
    ],
    "at": [
     {

@@ -1,4 +1,4 @@
-"""How the machines work together, from the recorded runs: the ways through the plant, and the job loop."""
+"""How the machines work together, from the recorded runs: the routes through homie, and the job loop."""
 
 from collections.abc import Callable
 
@@ -18,40 +18,40 @@ JOBS = (
 )
 START = [
     (
-        "installer",
-        "installer",
+        "setup",
+        "setup",
         "harness/app/settings.py#load_settings",
         "reads every setting, and stops homie if one is wrong",
     ),
     (
-        "dispatcher",
-        "vault",
+        "runtime",
+        "store",
         "harness/adapters/sqlcipher/store.py#SqlCipherStore",
         "opens the folder with one locked file for each home",
     ),
-    ("dispatcher", "keeper", "harness/records/service.py#RecordsService", "is put together"),
-    ("dispatcher", "doorkeeper", "harness/front_door/door.py#FrontDoor", "is put together"),
+    ("runtime", "records", "harness/records/service.py#RecordsService", "is put together"),
+    ("runtime", "door", "harness/front_door/door.py#FrontDoor", "is put together"),
     (
-        "dispatcher",
-        "dispatcher",
+        "runtime",
+        "runtime",
         "harness/app/runtime.py#HomieRuntime.check_master_key",
         "stops homie if the main key does not open the locked files",
     ),
-    ("dispatcher", "librarian", "harness/registry/registry.py#Registry", "is put together"),
-    ("dispatcher", "officer", "harness/gate/gate.py#Gate", "is put together"),
-    ("dispatcher", "interpreter", "harness/planner/planner.py#Planner", "is put together"),
-    ("dispatcher", "undoclerk", "harness/app/undo_notes.py#UndoNotes", "is put together"),
-    ("dispatcher", "operator", "harness/runner/runner.py#Runner", "is put together"),
+    ("runtime", "registry", "harness/registry/registry.py#Registry", "is put together"),
+    ("runtime", "gate", "harness/gate/gate.py#Gate", "is put together"),
+    ("runtime", "planner", "harness/planner/planner.py#Planner", "is put together"),
+    ("runtime", "undo", "harness/app/undo_notes.py#UndoNotes", "is put together"),
+    ("runtime", "runner", "harness/runner/runner.py#Runner", "is put together"),
     (
-        "dispatcher",
-        "cases",
+        "runtime",
+        "jobs",
         "harness/runner/jobs.py#Jobs",
         "gets every part that a job works through",
     ),
-    ("dispatcher", "desk", "harness/app/desk.py#Desk", "is put together"),
+    ("runtime", "desk", "harness/app/desk.py#Desk", "is put together"),
     (
-        "dispatcher",
-        "receptionist",
+        "runtime",
+        "web",
         "harness/app/runtime.py#HomieRuntime.web_app",
         "opens the web door, and from then on homie waits for messages",
     ),
@@ -64,7 +64,7 @@ WAYS = [
         "start",
         "Start-up",
         "homie reads its settings, opens the locked files, puts its machines together and opens the web door. After "
-        "that it only waits: nothing goes round while nobody speaks.",
+        "that it only waits: nothing runs while no one speaks.",
         (),
     ),
     (
@@ -76,7 +76,7 @@ WAYS = [
     (
         "job",
         "The AI job loop",
-        "A sentence no skill knows goes to the job line. The AI engine picks one action at a time, and each one passes "
+        "A sentence no skill knows goes to the job service. The engine picks one action at a time, and each one passes "
         "the gate.",
         ("engine-two",),
     ),
@@ -105,7 +105,7 @@ WAYS = [
         ("disk-full",),
     ),
 ]
-"""The ways through the plant, each with the recorded runs it is read from."""
+"""The routes through homie, each with the recorded runs it is read from."""
 
 
 def _under(calls: list[dict], top: dict, name: str) -> list[dict]:
@@ -128,7 +128,7 @@ def _first(calls: list[dict], fits: Callable[[str], bool]) -> dict | None:
 
 
 class Flows:
-    """Turns recorded runs into ways through the plant."""
+    """Turns recorded runs into routes through homie."""
 
     def __init__(self, machines: Machines, runs: list[dict], routes: list[dict]) -> None:
         """Keep the runs by name."""
@@ -151,7 +151,7 @@ class Flows:
             calls = self.runs[name]["calls"]
             for call in calls:
                 to, parent = self.machines.of(call), call["parent"]
-                caller = self.machines.of(calls[parent]) if parent is not None else "receptionist"
+                caller = self.machines.of(calls[parent]) if parent is not None else "web"
                 if to and caller and to != caller and (caller, to) not in seen:
                     seen.add((caller, to))
                     spoken = call["fn"].split(".")[-1].replace(">", "")
@@ -167,7 +167,7 @@ class Flows:
         return out
 
     def ways(self) -> list[dict]:
-        """The seven ways through the plant."""
+        """The seven routes through homie."""
         out = []
         for name, title, what, runs in WAYS:
             edges = self.edges(*runs) if runs else self._start()

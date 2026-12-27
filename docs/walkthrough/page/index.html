@@ -12,13 +12,17 @@
       <header>
         <h1>Inside homie</h1>
         <button id="t-from" aria-label="What this page is built from"></button>
-        <nav id="crumbs" aria-label="Where you are"></nav>
         <div id="tools">
-          <button id="t-bench">Run your homie</button
+          <button id="t-bench">Run your homie</button><button id="t-start">Start</button
+          ><button id="t-map" aria-expanded="false" aria-controls="map">Map</button
           ><button id="t-tree" aria-expanded="false" aria-controls="tree">Tree</button
           ><button id="t-find">Search</button><button id="t-about">About</button>
         </div>
       </header>
+      <div id="place">
+        <button id="up" aria-label="One level up">↑ Up</button>
+        <nav id="crumbs" aria-label="Where you are"></nav>
+      </div>
       <aside id="tree" aria-label="All of homie, as a tree" hidden></aside>
       <main id="stage">
         <canvas id="view" aria-hidden="true"></canvas>
@@ -32,6 +36,7 @@
         <div id="acts"></div>
         <div id="card" hidden></div>
         <div id="tray" hidden></div>
+        <div id="map" role="region" aria-label="What you have seen" hidden></div>
         <p id="hint" hidden></p>
         <div id="cover" role="status"><p id="loading">homie is being put together.</p></div>
       </main>
@@ -52,6 +57,8 @@
         </div>
       </footer>
     </div>
+    <div id="menu" hidden></div>
+    <div id="start" role="dialog" aria-label="Where to begin" aria-modal="true" hidden></div>
     <div id="find" role="dialog" aria-label="Search" aria-modal="true" hidden></div>
     <div id="bench" role="dialog" aria-label="Run the homie in this folder" aria-modal="true" hidden></div>
     <div id="about" role="dialog" aria-label="About" aria-modal="true" hidden></div>

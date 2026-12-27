@@ -1,11 +1,10 @@
 {
- "about": "The machines and departments of the walkthrough. Written by hand. A place in the code is found by the words in \"find\".",
+ "about": "What each department and machine does. Written by hand. Names and their order are in names.json. A place in the code is found by the words in \"find\".",
  "departments": [
   {
-   "id": "household",
-   "name": "Homes and patches",
+   "id": "devices",
    "icon": "home",
-   "job": "The patches, the phone and the hardware. They listen and show, and never decide.",
+   "job": "The patches, the phone and their hardware. They listen, speak and show. They decide nothing.",
    "folders": [
     "patch",
     "app",
@@ -13,10 +12,9 @@
    ]
   },
   {
-   "id": "front",
-   "name": "Front door",
+   "id": "access",
    "icon": "key",
-   "job": "Takes connections, checks the key and the form of every message.",
+   "job": "Takes connections. Checks the key and the form of every message.",
    "folders": [
     "harness/front_door",
     "contracts",
@@ -25,18 +23,16 @@
   },
   {
    "id": "understanding",
-   "name": "Understanding",
    "icon": "scan",
-   "job": "Works out what the words mean.",
+   "job": "Finds out what a sentence asks for.",
    "folders": [
     "harness/planner"
    ]
   },
   {
-   "id": "library",
-   "name": "Skill library",
+   "id": "skills",
    "icon": "shelf",
-   "job": "Keeps the skills of every home, sealed.",
+   "job": "Keeps the skills of every home, and notices any change to their files.",
    "folders": [
     "harness/registry",
     "items"
@@ -44,37 +40,33 @@
   },
   {
    "id": "permissions",
-   "name": "Permissions",
    "icon": "stamp",
-   "job": "Says yes, no or ask first. Nobody goes round it.",
+   "job": "Allows, refuses or asks a person. Every action has to pass here.",
    "folders": [
     "harness/gate"
    ]
   },
   {
-   "id": "administration",
-   "name": "Control room",
+   "id": "coordination",
    "icon": "control",
-   "job": "Starts homie, and hands the work from machine to machine.",
+   "job": "Starts homie, passes each request along, and builds the answer.",
    "folders": [
     "harness/app",
     "harness/clock"
    ]
   },
   {
-   "id": "operations",
-   "name": "Operations",
+   "id": "execution",
    "icon": "arm",
-   "job": "Does what was approved, once, and keeps longer jobs going.",
+   "job": "Does what was allowed, once. Runs longer jobs step by step.",
    "folders": [
     "harness/runner"
    ]
   },
   {
-   "id": "records",
-   "name": "Records",
+   "id": "storage",
    "icon": "vault",
-   "job": "Keeps every home's things in a locked file of its own.",
+   "job": "Keeps each home's data in an encrypted file of its own.",
    "folders": [
     "harness/records",
     "harness/ports",
@@ -83,9 +75,8 @@
   },
   {
    "id": "outside",
-   "name": "Outside connections",
    "icon": "plug",
-   "job": "Speaks to the AI model and to outside tool servers.",
+   "job": "Connects homie to the AI model and to outside tool servers.",
    "folders": [
     "harness/ports",
     "harness/adapters/adk",
@@ -93,28 +84,25 @@
    ]
   },
   {
-   "id": "announcements",
-   "name": "Delivery",
+   "id": "delivery",
    "icon": "fit",
-   "job": "Fits every answer to the patch that will give it.",
+   "job": "Fits every answer to the parts of the patch that gives it.",
    "folders": [
     "harness/delivery"
    ]
   },
   {
-   "id": "inspectors",
-   "name": "Inspection",
+   "id": "checks",
    "icon": "code",
-   "job": "Checks every change to homie's code before it goes in.",
+   "job": "Tests every change to homie's code before it is merged.",
    "folders": [
     "tools"
    ]
   },
   {
-   "id": "papers",
-   "name": "Papers",
+   "id": "documents",
    "icon": "file",
-   "job": "Specs, decisions and licences. They belong to no department.",
+   "job": "Specs, decisions and licences. They are not part of the running program.",
    "folders": [
     "docs",
     "specs"
@@ -123,14 +111,12 @@
  ],
  "machines": [
   {
-   "id": "receptionist",
-   "name": "Connection",
+   "id": "web",
    "icon": "link",
    "kind": "port",
-   "dept": "front",
    "cls": "http_server.py",
    "planned": false,
-   "job": "Takes every connection and message from the network, and sends every answer back.",
+   "job": "Takes every connection and message from the network. Sends every answer back on the same connection.",
    "state": "None of its own. Each open connection lives in a running function and ends with it.",
    "decides": [
     "whether a message can be read at all",
@@ -138,22 +124,22 @@
    ],
    "asks": [
     [
-     "doorkeeper",
-     "whether the key is known, through the line control"
+     "door",
+     "whether the key is known, through the runtime"
     ],
     [
-     "checker",
+     "contracts",
      "whether the message has the right shape"
     ],
     [
-     "dispatcher",
+     "runtime",
      "for the one answer"
     ]
    ],
    "depends": [
     [
-     "The line control",
-     "Nothing starts: the web part is made by it."
+     "The runtime",
+     "Nothing starts: the runtime starts the web server."
     ],
     [
      "The store, through others",
@@ -171,7 +157,7 @@
    "errors": [
     [
      "HttpAuthError",
-     "raised by the line control's callbacks; the connection turns it into 401, 429 or 503, or closes the socket"
+     "raised by the runtime's callbacks; the web server turns it into 401, 429 or 503, or closes the socket"
     ],
     [
      "a message that can't be read",
@@ -191,34 +177,32 @@
    ]
   },
   {
-   "id": "dispatcher",
-   "name": "Line control",
+   "id": "runtime",
    "icon": "control",
    "kind": "station",
-   "dept": "administration",
    "cls": "HomieRuntime",
    "planned": false,
-   "job": "Knows everybody and does nothing alone: hands each request from one person to the next, in a fixed order, and makes sure that exactly one answer comes out.",
+   "job": "Passes each request to the other machines in a fixed order. Makes sure that exactly one answer comes out.",
    "state": "How many requests are under way, and whether homie is stopping. Both are gone after a restart, and that's fine.",
    "decides": [
-    "the order in which people are called",
+    "in which order the machines are called",
     "that every request gets exactly one answer"
    ],
    "asks": [
     [
-     "doorkeeper",
+     "door",
      "who is calling"
     ],
     [
-     "interpreter",
+     "planner",
      "what the words mean"
     ],
     [
-     "officer",
+     "gate",
      "whether it's allowed"
     ],
     [
-     "operator",
+     "runner",
      "to do it"
     ],
     [
@@ -226,18 +210,18 @@
      "when the job is longer"
     ],
     [
-     "wordsmith",
+     "answers",
      "for the sentence"
     ],
     [
-     "announcer",
+     "delivery",
      "to fit it to the patch"
     ]
    ],
    "depends": [
     [
-     "Everybody",
-     "If one of them breaks, the patch hears “I couldn't do that.”"
+     "All of them",
+     "If one breaks, the patch hears “I couldn't do that.”"
     ],
     [
      "The settings",
@@ -289,14 +273,12 @@
    ]
   },
   {
-   "id": "doorkeeper",
-   "name": "Key check",
+   "id": "door",
    "icon": "key",
    "kind": "station",
-   "dept": "front",
    "cls": "FrontDoor",
    "planned": false,
-   "job": "Knows who is calling from the key alone, and gives new patches a key in exchange for a one-time code.",
+   "job": "Finds out from the key which patch is calling. Gives a new patch its own key in return for a one-time code.",
    "state": "Codes not yet used, and failed tries for each address: in memory, gone after a restart. Keys, as digests, and patches: in the store, they stay.",
    "decides": [
     "who is calling",
@@ -305,14 +287,14 @@
    ],
    "asks": [
     [
-     "keeper",
-     "for the list of keys and the patch's card"
+     "records",
+     "for the list of keys and the patch's entry"
     ]
    ],
    "depends": [
     [
      "The records",
-     "If the store can't be read, nobody gets in: 503."
+     "If the store can't be read, every connection is refused: 503."
     ]
    ],
    "limits": [
@@ -344,7 +326,7 @@
    "errors": [
     [
      "UnauthorizedError",
-     "a wrong key or code; the line control makes it 401"
+     "a wrong key or code; the runtime makes it 401"
     ],
     [
      "RateLimitedError",
@@ -373,14 +355,12 @@
    ]
   },
   {
-   "id": "checker",
-   "name": "Format check",
+   "id": "contracts",
    "icon": "gauge",
    "kind": "station",
-   "dept": "front",
    "cls": "Request, Hello, Pair, Approval, Item, Answer",
    "planned": false,
-   "job": "Holds the gauges. Text goes in, and only a message whose every field fits its rule comes out as an object.",
+   "job": "Check every field of a message against its rule. Only a message that fits becomes an object in the code.",
    "state": "None. The rules are fixed in the code, made from the schema files.",
    "decides": [
     "whether a field fits its rule"
@@ -393,7 +373,7 @@
     ],
     [
      "pydantic",
-     "The library that does the measuring."
+     "The library that checks the fields."
     ]
    ],
    "limits": [
@@ -425,7 +405,7 @@
    "errors": [
     [
      "ValidationError",
-     "from the pydantic library; the connection answers that the message couldn't be understood"
+     "from the pydantic library; the web server answers that the message couldn't be understood"
     ]
    ],
    "gaps": [
@@ -457,14 +437,12 @@
    ]
   },
   {
-   "id": "interpreter",
-   "name": "Phrase match",
+   "id": "planner",
    "icon": "scan",
    "kind": "station",
-   "dept": "understanding",
    "cls": "Planner",
    "planned": false,
-   "job": "Finds which skill and ability a sentence means, by trying the phrases of the skills that are on.",
+   "job": "Compares the words with the phrases of the skills that are on. Finds the skill and the ability they mean.",
    "state": "None. Two equal sentences in the same home always give the same plan.",
    "decides": [
     "which phrase fits",
@@ -472,13 +450,13 @@
    ],
    "asks": [
     [
-     "librarian",
+     "registry",
      "which skills suit this patch now"
     ]
    ],
    "depends": [
     [
-     "The skill shelf",
+     "The registry",
      "No skills on, no phrases: “I can't do that yet.”"
     ],
     [
@@ -522,14 +500,12 @@
    ]
   },
   {
-   "id": "librarian",
-   "name": "Skill shelf",
+   "id": "registry",
    "icon": "shelf",
    "kind": "station",
-   "dept": "library",
    "cls": "Registry",
    "planned": false,
-   "job": "Keeps each home's skills: which are installed, which are on, whether any was changed, and which suit a patch.",
+   "job": "Keeps the skills of each home. Knows which are installed, which are on, which were changed and which work on a patch.",
    "state": "Nothing in memory; every question reads the store. Items, switches and digests stay after a restart.",
    "decides": [
     "whether a skill is unchanged",
@@ -537,8 +513,8 @@
    ],
    "asks": [
     [
-     "keeper",
-     "for the shelf of this home"
+     "records",
+     "for the skills of this home"
     ]
    ],
    "depends": [
@@ -549,7 +525,7 @@
    ],
    "limits": [
     {
-     "says": "It tries 20 times when others change the shelf at the same moment.",
+     "says": "It tries 20 times when something else changes the skills at the same moment.",
      "kind": "fixed in the code",
      "file": "harness/registry/registry.py",
      "find": "_TRIES = 20"
@@ -586,32 +562,30 @@
    ]
   },
   {
-   "id": "officer",
-   "name": "Permission gate",
+   "id": "gate",
    "icon": "stamp",
    "kind": "station",
-   "dept": "permissions",
    "cls": "Gate",
    "planned": false,
-   "job": "The only one who may say yes, no or ask. Decides, and never acts.",
-   "state": "Approvals handed out and not yet used: in memory. After a restart the job line asks for a new one, from the saved answer.",
+   "job": "Decides each request: allow, refuse or ask a person. It never carries anything out.",
+   "state": "Approvals handed out and not yet used: in memory. After a restart the jobs get a new one from the saved answer.",
    "decides": [
-    "yes, no or ask, alone"
+    "allow, refuse or ask"
    ],
    "asks": [
     [
-     "librarian",
+     "registry",
      "whether the skill is on and unchanged"
     ]
    ],
    "depends": [
     [
-     "The skill shelf",
-     "Without a proof that the skill is on, it's a no."
+     "The registry",
+     "If the skill isn't shown to be on, the gate refuses."
     ],
     [
      "The list of reviewed tools",
-     "A tool that isn't on it gets a no: unclassified_tool."
+     "The gate refuses a tool that isn't on it: unclassified_tool."
     ]
    ],
    "limits": [
@@ -637,7 +611,7 @@
    "errors": [
     [
      "none of its own",
-     "a doubt becomes a no or an ask, with the reason written on the slip"
+     "in doubt it refuses or asks, and gives the reason"
     ]
    ],
    "gaps": [
@@ -658,49 +632,47 @@
    ]
   },
   {
-   "id": "operator",
-   "name": "Runner",
+   "id": "runner",
    "icon": "arm",
    "kind": "station",
-   "dept": "operations",
    "cls": "Runner",
    "planned": false,
-   "job": "Does one approved thing, once, after checking the slip again itself.",
-   "state": "Slips already used: in memory. A slip is only good for five seconds, so none outlives a restart.",
+   "job": "Does one allowed action, once. Before that it checks the gate's decision again.",
+   "state": "Decisions already used: in memory. A decision is good for only five seconds, so none outlasts a restart.",
    "decides": [
-    "whether the slip still fits what is about to happen"
+    "whether the decision still fits what is about to happen"
    ],
    "asks": [
     [
-     "officer",
-     "for a slip, first"
+     "gate",
+     "for a decision, first"
     ],
     [
-     "librarian",
+     "registry",
      "whether the skill is still the same"
     ],
     [
-     "keeper",
+     "records",
      "to change a list"
     ],
     [
-     "envoy",
+     "mcp",
      "to call a tool"
     ]
    ],
    "depends": [
     [
-     "A fresh slip",
+     "A fresh decision",
      "Without one it refuses: invalid_decision."
     ],
     [
-     "The tool connector",
+     "The MCP client",
      "No tool servers in the settings: the step fails."
     ]
    ],
    "limits": [
     {
-     "says": "A slip is good for 5 seconds.",
+     "says": "A decision is good for 5 seconds.",
      "kind": "fixed in the code",
      "file": "harness/runner/runner.py",
      "find": "max_decision_age_s: float = 5.0"
@@ -737,21 +709,19 @@
    ]
   },
   {
-   "id": "undoclerk",
-   "name": "Undo note",
+   "id": "undo",
    "icon": "note",
    "kind": "station",
-   "dept": "administration",
    "cls": "UndoNotes",
    "planned": false,
-   "job": "Writes down, before anything changes, what “undo” would have to take back at this patch.",
+   "job": "Save what “undo” would take back at this patch. They are written before anything changes.",
    "state": "Nothing in memory. The notes are in the store and stay.",
    "decides": [
     "which change “undo” means"
    ],
    "asks": [
     [
-     "keeper",
+     "records",
      "to keep the notes"
     ]
    ],
@@ -772,7 +742,7 @@
    "errors": [
     [
      "PortError",
-     "passed on; the line control then changes nothing at all"
+     "passed on; the runtime then changes nothing at all"
     ]
    ],
    "gaps": [],
@@ -788,22 +758,20 @@
    ]
   },
   {
-   "id": "keeper",
-   "name": "Records",
+   "id": "records",
    "icon": "envelope",
    "kind": "station",
-   "dept": "records",
    "cls": "RecordsService",
    "planned": false,
-   "job": "The only one who talks to the vault. Every read and write names one home.",
-   "state": "None. Everything is in the vault.",
+   "job": "The only way to the store. Every read and write names exactly one home.",
+   "state": "None. Everything is in the store.",
    "decides": [
     "that a read or write names exactly one home",
     "that an old change can't be undone any more"
    ],
    "asks": [
     [
-     "vault",
+     "store",
      "for the file of this one home"
     ]
    ],
@@ -828,7 +796,7 @@
     ],
     [
      "PortError",
-     "passed on to whoever asked"
+     "passed on to the caller"
     ]
    ],
    "gaps": [
@@ -846,15 +814,13 @@
    ]
   },
   {
-   "id": "vault",
-   "name": "Store",
+   "id": "store",
    "icon": "vault",
    "kind": "storage",
-   "dept": "records",
    "cls": "SqlCipherStore, FakeStore",
    "planned": false,
-   "job": "Keeps each home in an encrypted file of its own. In the recordings homie's practice store stands in.",
-   "state": "The real one: one encrypted file for each home, they stay. The practice one: memory only.",
+   "job": "Keeps each home in an encrypted file of its own. In the recorded runs homie's practice store stands in.",
+   "state": "The real store: one encrypted file for each home, they stay. The practice store: memory only.",
    "decides": [
     "whether the main key opens the data"
    ],
@@ -921,21 +887,19 @@
    ]
   },
   {
-   "id": "wordsmith",
-   "name": "Reply writer",
+   "id": "answers",
    "icon": "pen",
    "kind": "station",
-   "dept": "administration",
    "cls": "answers.py",
    "planned": false,
-   "job": "Picks the sentence that goes with what happened. No AI writes it.",
+   "job": "Picks the sentence that fits what happened. The sentences are written beforehand; no AI writes them.",
    "state": "None.",
    "decides": [
     "which sentence fits the result"
    ],
    "asks": [
     [
-     "announcer",
+     "delivery",
      "to fit a refusal to the patch"
     ]
    ],
@@ -986,14 +950,12 @@
    ]
   },
   {
-   "id": "announcer",
-   "name": "Fit to the patch",
+   "id": "delivery",
    "icon": "fit",
    "kind": "station",
-   "dept": "announcements",
    "cls": "delivery.py",
    "planned": false,
-   "job": "Cuts an answer to fit the patch: what is spoken, what is shown, which light.",
+   "job": "Fits an answer to the patch. Decides what is spoken, what is shown and which light comes on.",
    "state": "None.",
    "decides": [
     "what is spoken, shown or lit"
@@ -1002,7 +964,7 @@
    "depends": [
     [
      "The patch's own list of parts",
-     "A wrong list means an answer that nobody hears."
+     "A wrong list means an answer that can't be heard."
     ]
    ],
    "limits": [
@@ -1041,30 +1003,28 @@
   },
   {
    "id": "desk",
-   "name": "Held answers",
    "icon": "message",
    "kind": "station",
-   "dept": "administration",
    "cls": "Desk",
    "planned": false,
-   "job": "Passes requests, questions and answers between a caller and the saved jobs, and holds an answer until its patch comes back.",
+   "job": "Passes requests, questions and answers between a patch and its saved jobs. Holds an answer until its patch is back.",
    "state": "Up to five answers for each patch: in memory, gone after a restart.",
    "decides": [
-    "whose turn it is to see a question: approving phones only"
+    "who sees a question: approving phones only"
    ],
    "asks": [
     [
-     "cases",
+     "jobs",
      "to start, continue or undo a job"
     ],
     [
-     "wordsmith",
+     "answers",
      "for the words"
     ]
    ],
    "depends": [
     [
-     "The job line",
+     "The job service",
      "Without the engine it has an empty one, and says that it can't."
     ],
     [
@@ -1083,7 +1043,7 @@
    "errors": [
     [
      "EngineError",
-     "from the empty engine when it's off; the job line ends the job as failed"
+     "from the empty engine when it's off; the job service ends the job as failed"
     ]
    ],
    "gaps": [
@@ -1103,14 +1063,12 @@
    ]
   },
   {
-   "id": "cases",
-   "name": "Job line",
+   "id": "jobs",
    "icon": "gear",
    "kind": "station",
-   "dept": "operations",
    "cls": "Jobs",
    "planned": false,
-   "job": "Runs a job that takes several steps: lets the AI engine choose, has every step checked, saves where it stands, and waits for people.",
+   "job": "Run a request that takes several steps. The engine picks a step, the gate decides, the runner does it, and the job is saved.",
    "state": "Locks, and which jobs are being worked on: in memory. The jobs themselves are saved at every step and stay.",
    "decides": [
     "when a job is finished, waiting or over its limits",
@@ -1118,29 +1076,29 @@
    ],
    "asks": [
     [
-     "accountant",
+     "budget",
      "whether there is money left"
     ],
     [
-     "thinker",
+     "engine",
      "what to do next"
     ],
     [
-     "officer",
+     "gate",
      "whether each step is allowed"
     ],
     [
-     "operator",
+     "runner",
      "to do each step"
     ],
     [
-     "doorkeeper",
+     "door",
      "whether the patch is still paired"
     ]
    ],
    "depends": [
     [
-     "The AI engine",
+     "The engine",
      "It breaks: “I couldn't work that out.” The cost still counts."
     ],
     [
@@ -1183,7 +1141,7 @@
    "errors": [
     [
      "PortError",
-     "from the AI engine: the job ends as failed, and its cost still counts"
+     "from the engine: the job ends as failed, and its cost still counts"
     ]
    ],
    "gaps": [
@@ -1208,21 +1166,19 @@
    ]
   },
   {
-   "id": "accountant",
-   "name": "Cost meter",
+   "id": "budget",
    "icon": "money",
    "kind": "station",
-   "dept": "operations",
    "cls": "Budget",
    "planned": false,
-   "job": "Takes a share of the day's money before the AI engine starts, and gives back what wasn't used.",
+   "job": "Sets money aside before the engine starts. Gives back what wasn't used.",
    "state": "A lock in memory. What was spent is in the store and stays.",
    "decides": [
     "whether there is money and time left"
    ],
    "asks": [
     [
-     "keeper",
+     "records",
      "what was spent today, through the job store"
     ]
    ],
@@ -1279,28 +1235,26 @@
    ]
   },
   {
-   "id": "thinker",
-   "name": "AI engine",
+   "id": "engine",
    "icon": "engine",
    "kind": "port",
-   "dept": "outside",
    "cls": "AdkEngine, FakeEngine",
    "planned": false,
-   "job": "The AI model's place. Reads the sentence and the abilities on offer, and picks what to do next. Can only ask, never act.",
-   "state": "Nothing between two turns at work. The practice one plays a written script.",
+   "job": "Sends the sentence and the abilities on offer to the AI model. Returns what the model wants to do next. It can only ask, never act.",
+   "state": "Nothing between two turns at work. The practice store plays a written script.",
    "decides": [
     "which ability to ask for next, and the words at the end"
    ],
    "asks": [
     [
-     "cases",
+     "jobs",
      "for every single step"
     ]
    ],
    "depends": [
     [
      "An online model and the owner's sign-in",
-     "Off by default. Only a trial home may use one."
+     "Off by default. Only a trial home may use it."
     ]
    ],
    "limits": [
@@ -1355,14 +1309,12 @@
    ]
   },
   {
-   "id": "envoy",
-   "name": "Tool connector",
+   "id": "mcp",
    "icon": "plug",
    "kind": "port",
-   "dept": "outside",
    "cls": "McpTools, FakeTools",
    "planned": false,
-   "job": "Carries one approved call to an outside tool server, and brings back its words as text that nobody has to obey.",
+   "job": "Calls one allowed tool on an outside server. Returns its text, which homie never treats as an order.",
    "state": "The list of servers, from the settings. Read again at each start.",
    "decides": [
     "whether a failure means “nothing was sent” or “not known”"
@@ -1439,25 +1391,23 @@
    ]
   },
   {
-   "id": "installer",
-   "name": "Setup bench",
+   "id": "setup",
    "icon": "file",
    "kind": "station",
-   "dept": "administration",
    "cls": "owner.py, settings.py, keys.py",
    "planned": false,
-   "job": "Works for the owner at the command line: makes the main key, checks every setting, installs skills and switches them on.",
+   "job": "The owner's commands. They make the main key, check every setting, install skills and switch them on.",
    "state": "Nothing in memory. The key is in a file, skills and switches are in the store.",
    "decides": [
     "whether the settings make sense"
    ],
    "asks": [
     [
-     "librarian",
-     "to put a skill on the shelf, and to switch it on"
+     "registry",
+     "to install a skill, and to switch it on"
     ],
     [
-     "doorkeeper",
+     "door",
      "for pairing codes"
     ]
    ],
@@ -1475,7 +1425,7 @@
      "find": "MIN_FILE_KEY_LEN = 32"
     },
     {
-     "says": "Nobody else on the computer may read the key file.",
+     "says": "No other user of the computer may read the key file.",
      "kind": "fixed in the code",
      "file": "harness/app/keys.py",
      "find": "0o077"
@@ -1514,14 +1464,12 @@
    ]
   },
   {
-   "id": "inspector",
-   "name": "Check rig",
+   "id": "checks",
    "icon": "code",
    "kind": "station",
-   "dept": "inspectors",
    "cls": "tools/checks",
    "planned": false,
-   "job": "Checks every change to homie's code before it goes in. Never takes part in a request.",
+   "job": "Run on every change to homie's code. They take no part in a request.",
    "state": "None. It reads the files as they are.",
    "decides": [
     "whether a change to the code may go in, as far as rules can tell"
@@ -1565,11 +1513,9 @@
    ]
   },
   {
-   "id": "listener",
-   "name": "Speech to text",
+   "id": "speech",
    "icon": "wave",
    "kind": "plan",
-   "dept": "understanding",
    "cls": "speech port",
    "planned": true,
    "job": "Turns the sound from a patch into words, and an answer into a voice.",
@@ -1602,27 +1548,25 @@
    ]
   },
   {
-   "id": "shell",
-   "name": "Patch program",
+   "id": "patch",
    "icon": "chip",
    "kind": "plan",
-   "dept": "household",
    "cls": "patch/shell",
    "planned": true,
-   "job": "Runs on the device: records only while the button is held, sends, speaks and lights up.",
+   "job": "Runs on the device. Records only while the button is held, sends the words, and gives the answer.",
    "state": "Its own key, so that it stays paired.",
    "decides": [
     "nothing"
    ],
    "asks": [
     [
-     "receptionist",
+     "web",
      "to take the words"
     ]
    ],
    "depends": [
     [
-     "The connection",
+     "The web server",
      "Without it the patch says so, and drops the words."
     ]
    ],
@@ -1656,21 +1600,19 @@
    ]
   },
   {
-   "id": "timekeeper",
-   "name": "Clock",
+   "id": "clock",
    "icon": "clock",
    "kind": "plan",
-   "dept": "administration",
    "cls": "harness/clock",
    "planned": true,
-   "job": "Wakes homie when a time has come, and once for each time.",
+   "job": "Starts work at a set time, once for each time.",
    "state": "Every timer, in the store, so that it survives a restart.",
    "decides": [
     "when a time has come"
    ],
    "asks": [
     [
-     "keeper",
+     "records",
      "to save timers"
     ]
    ],
@@ -1697,14 +1639,12 @@
    ]
   },
   {
-   "id": "admin",
-   "name": "Member records",
+   "id": "members",
    "icon": "person",
    "kind": "plan",
-   "dept": "household",
    "cls": "member record",
    "planned": true,
-   "job": "Says who belongs to the home, whose patch is whose, and who may give a lasting yes.",
+   "job": "Lists who belongs to the home and whose patch is whose. Says who may give a lasting yes.",
    "state": "Members and lasting permissions, in the store.",
    "decides": [
     "who belongs to the home",
@@ -1736,20 +1676,18 @@
   },
   {
    "id": "memory",
-   "name": "Memory",
    "icon": "database",
    "kind": "plan",
-   "dept": "understanding",
    "cls": "recent talk, homie.fact/1",
    "planned": true,
-   "job": "Remembers for ten minutes what was just said at a patch, and lasting facts after a yes.",
+   "job": "Keeps what was just said at a patch for ten minutes. Keeps lasting facts after a yes.",
    "state": "Ten-minute talk in memory; facts in the store.",
    "decides": [
     "nothing: a person says yes before a fact is kept"
    ],
    "asks": [
     [
-     "keeper",
+     "records",
      "to save facts"
     ]
    ],
@@ -1791,32 +1729,32 @@
   }
  ],
  "files": {
-  "harness/runner/job_asking.py": "cases",
-  "harness/runner/job_record.py": "cases",
-  "harness/runner/job_types.py": "cases",
-  "harness/runner/job_undo.py": "cases",
-  "harness/app/fixed_replies.py": "wordsmith",
-  "harness/app/list_reply.py": "wordsmith",
-  "harness/app/wiring.py": "installer",
-  "harness/planner/planner.py": "interpreter",
-  "harness/gate/gate.py": "officer",
-  "harness/runner/runner.py": "operator",
-  "harness/app/runtime.py": "dispatcher",
+  "harness/runner/job_asking.py": "jobs",
+  "harness/runner/job_record.py": "jobs",
+  "harness/runner/job_types.py": "jobs",
+  "harness/runner/job_undo.py": "jobs",
+  "harness/app/fixed_replies.py": "answers",
+  "harness/app/list_reply.py": "answers",
+  "harness/app/wiring.py": "setup",
+  "harness/planner/planner.py": "planner",
+  "harness/gate/gate.py": "gate",
+  "harness/runner/runner.py": "runner",
+  "harness/app/runtime.py": "runtime",
   "harness/app/desk.py": "desk",
-  "harness/runner/jobs.py": "cases",
-  "harness/records/service.py": "keeper",
-  "harness/ports/storage.py": "vault",
-  "harness/ports/engine.py": "thinker",
-  "harness/ports/tools.py": "envoy",
-  "harness/front_door/door.py": "doorkeeper",
-  "harness/registry/registry.py": "librarian",
-  "harness/app/undo_notes.py": "undoclerk",
-  "harness/delivery/delivery.py": "announcer"
+  "harness/runner/jobs.py": "jobs",
+  "harness/records/service.py": "records",
+  "harness/ports/storage.py": "store",
+  "harness/ports/engine.py": "engine",
+  "harness/ports/tools.py": "mcp",
+  "harness/front_door/door.py": "door",
+  "harness/registry/registry.py": "registry",
+  "harness/app/undo_notes.py": "undo",
+  "harness/delivery/delivery.py": "delivery"
  },
  "connections": [
   {
-   "from": "receptionist",
-   "to": "checker",
+   "from": "web",
+   "to": "contracts",
    "fn": "Request.model_validate",
    "at": "contracts/generated/homie_request_1.py",
    "find": "Request.model_validate",
@@ -1828,8 +1766,8 @@
    ]
   },
   {
-   "from": "receptionist",
-   "to": "checker",
+   "from": "web",
+   "to": "contracts",
    "fn": "Hello.model_validate",
    "at": "contracts/generated/homie_hello_1.py",
    "find": "Hello.model_validate",
@@ -1841,8 +1779,8 @@
    ]
   },
   {
-   "from": "receptionist",
-   "to": "checker",
+   "from": "web",
+   "to": "contracts",
    "fn": "Approval.model_validate",
    "at": "contracts/generated/homie_approval_1.py",
    "find": "Approval.model_validate",
@@ -1854,8 +1792,8 @@
    ]
   },
   {
-   "from": "receptionist",
-   "to": "checker",
+   "from": "web",
+   "to": "contracts",
    "fn": "Pair.model_validate",
    "at": "contracts/generated/homie_pair_1.py",
    "find": "Pair.model_validate",
@@ -1867,8 +1805,8 @@
    ]
   },
   {
-   "from": "keeper",
-   "to": "vault",
+   "from": "records",
+   "to": "store",
    "fn": "StorePort.get_kv",
    "at": "harness/ports/storage.py",
    "file": "harness/records/service.py",
@@ -1877,8 +1815,8 @@
    "gives": []
   },
   {
-   "from": "keeper",
-   "to": "vault",
+   "from": "records",
+   "to": "store",
    "fn": "StorePort.put_kv",
    "at": "harness/ports/storage.py",
    "file": "harness/records/service.py",
@@ -1887,8 +1825,8 @@
    "gives": []
   },
   {
-   "from": "keeper",
-   "to": "vault",
+   "from": "records",
+   "to": "store",
    "fn": "StorePort.delete_kv",
    "at": "harness/ports/storage.py",
    "file": "harness/records/service.py",
@@ -1897,8 +1835,8 @@
    "gives": []
   },
   {
-   "from": "installer",
-   "to": "librarian",
+   "from": "setup",
+   "to": "registry",
    "fn": "Registry.install",
    "at": "harness/registry/registry.py",
    "file": "harness/app/owner.py",
@@ -1907,8 +1845,8 @@
    "gives": []
   },
   {
-   "from": "installer",
-   "to": "librarian",
+   "from": "setup",
+   "to": "registry",
    "fn": "Registry.switch_on",
    "at": "harness/registry/registry.py",
    "file": "harness/app/owner.py",
@@ -1917,8 +1855,8 @@
    "gives": []
   },
   {
-   "from": "installer",
-   "to": "doorkeeper",
+   "from": "setup",
+   "to": "door",
    "fn": "FrontDoor.issue_code",
    "at": "harness/front_door/door.py",
    "file": "harness/app/runtime.py",
@@ -1927,8 +1865,8 @@
    "gives": []
   },
   {
-   "from": "dispatcher",
-   "to": "vault",
+   "from": "runtime",
+   "to": "store",
    "fn": "SqlCipherStore.check_key",
    "at": "harness/adapters/sqlcipher/store.py",
    "file": "harness/app/runtime.py",
@@ -1937,8 +1875,8 @@
    "gives": []
   },
   {
-   "from": "dispatcher",
-   "to": "keeper",
+   "from": "runtime",
+   "to": "records",
    "fn": "RecordsService.put_kv",
    "at": "harness/records/service.py",
    "file": "harness/app/runtime.py",
@@ -1947,8 +1885,8 @@
    "gives": []
   },
   {
-   "from": "installer",
-   "to": "envoy",
+   "from": "setup",
+   "to": "mcp",
    "fn": "McpTools.__init__",
    "at": "harness/adapters/mcp_client/client.py",
    "file": "harness/app/wiring.py",

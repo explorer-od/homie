@@ -164,7 +164,7 @@ size_t mic_read(int16_t *out, size_t room) {
     "shell",
     "The words go into one message with a number of its own.",
     ["sound as numbers", [["from", "microphone"]]],
-    ["Gives the message a number", "Says that the control was held", "Turns sound into words: nobody does this yet"],
+    ["Gives the message a number", "Says that the control was held", "Turns sound into words: not built yet"],
     [
       "a message",
       [
@@ -259,7 +259,7 @@ esp_err_t link_send(const char *msg, size_t n) {
       wrong: [
         [
           "No answer comes",
-          "Nobody: no paper says how long to wait",
+          "Nothing: no document says how long to wait",
           "The same message could be sent again. homie would know it",
           "A light that thinks for ever",
         ],

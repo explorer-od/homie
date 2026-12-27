@@ -15,8 +15,10 @@ export function load(name) {
   return cache.get(name);
 }
 
-// The commit this page was built from.
+// What this page was built from.
 export const ABOUT = await load("about");
+// The names of all departments and machines, in the order that numbers them, why each step exists, and what travels.
+export const [NAMES, WHY, TRAVELS] = await Promise.all([load("names"), load("steps"), load("wires")]);
 export const REPO = "https://github.com/explorer-od/homie";
 
 export function github(file, from, to) {

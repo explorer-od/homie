@@ -67,151 +67,176 @@
    "id": "patch",
    "dept": "devices",
    "name": "Patch program",
-   "means": "records your voice only while you hold the patch"
+   "means": "records your voice only while you hold the patch",
+   "the": "the patch program"
   },
   {
    "id": "members",
    "dept": "devices",
    "name": "Members",
-   "means": "says who belongs to the home"
+   "means": "says who belongs to the home",
+   "the": "the member list"
   },
   {
    "id": "web",
    "dept": "access",
    "name": "Web server",
-   "means": "takes every message in and sends every answer out"
+   "means": "takes every message in and sends every answer out",
+   "the": "the web server"
   },
   {
    "id": "door",
    "dept": "access",
    "name": "Front door",
-   "means": "finds out from the key which patch is calling"
+   "means": "finds out from the key which patch is calling",
+   "the": "the front door"
   },
   {
    "id": "contracts",
    "dept": "access",
    "name": "Message contracts",
-   "means": "check that each field of a message fits its rule"
+   "means": "check each field of a message",
+   "the": "the message contracts"
   },
   {
    "id": "speech",
    "dept": "understanding",
    "name": "Speech port",
-   "means": "turns sound into words, and answers into sound"
+   "means": "turns sound into words, and answers into sound",
+   "the": "the speech port"
   },
   {
    "id": "planner",
    "dept": "understanding",
    "name": "Planner",
-   "means": "matches your words to a known phrase"
+   "means": "matches your words to a known phrase",
+   "the": "the planner"
   },
   {
    "id": "memory",
    "dept": "understanding",
    "name": "Memory",
-   "means": "keeps what was just said, and facts you agreed to"
+   "means": "keeps what was just said, and facts you agreed to",
+   "the": "the memory"
   },
   {
    "id": "registry",
    "dept": "skills",
    "name": "Registry",
-   "means": "the skills this home has switched on"
+   "means": "the skills this home has switched on",
+   "the": "the registry"
   },
   {
    "id": "gate",
    "dept": "permissions",
    "name": "Gate",
-   "means": "allows, refuses or asks"
+   "means": "allows, refuses or asks",
+   "the": "the gate"
   },
   {
    "id": "runtime",
    "dept": "coordination",
    "name": "Runtime",
-   "means": "passes the request along and makes sure of one answer"
+   "means": "passes the request along and makes sure of one answer",
+   "the": "the runtime"
   },
   {
    "id": "undo",
    "dept": "coordination",
    "name": "Undo notes",
-   "means": "keep what “undo” would take back"
+   "means": "keep what “undo” would take back",
+   "the": "the undo notes"
   },
   {
    "id": "answers",
    "dept": "coordination",
    "name": "Answer builder",
-   "means": "picks the sentence that fits the result"
+   "means": "picks the sentence that fits the result",
+   "the": "the answer builder"
   },
   {
    "id": "desk",
    "dept": "coordination",
    "name": "Desk",
-   "means": "holds an answer until its patch is back"
+   "means": "holds an answer until its patch is back",
+   "the": "the desk"
   },
   {
    "id": "setup",
    "dept": "coordination",
    "name": "Owner commands",
-   "means": "set homie up from the command line"
+   "means": "set homie up from the command line",
+   "the": "the owner commands"
   },
   {
    "id": "clock",
    "dept": "coordination",
    "name": "Clock",
-   "means": "starts work at a set time"
+   "means": "starts work at a set time",
+   "the": "the clock"
   },
   {
    "id": "runner",
    "dept": "execution",
    "name": "Runner",
-   "means": "does one allowed action, once"
+   "means": "does one allowed action, once",
+   "the": "the runner"
   },
   {
    "id": "jobs",
    "dept": "execution",
-   "name": "Jobs",
-   "means": "run requests that take several steps"
+   "name": "Job service",
+   "means": "runs requests that take several steps",
+   "the": "the job service"
   },
   {
    "id": "budget",
    "dept": "execution",
    "name": "Budget",
-   "means": "keeps the AI model within the day's limits"
+   "means": "keeps the AI model within the day's limits",
+   "the": "the budget"
   },
   {
    "id": "records",
    "dept": "storage",
-   "name": "Records",
-   "means": "the only way to the store, one home at a time"
+   "name": "Records service",
+   "means": "the only way to the store, one home at a time",
+   "the": "the records service"
   },
   {
    "id": "store",
    "dept": "storage",
    "name": "Store",
-   "means": "writes each home's own encrypted file"
+   "means": "writes each home's own encrypted file",
+   "the": "the store"
   },
   {
    "id": "engine",
    "dept": "outside",
    "name": "Engine",
-   "means": "asks the AI model what to do next"
+   "means": "asks the AI model what to do next",
+   "the": "the engine"
   },
   {
    "id": "mcp",
    "dept": "outside",
    "name": "MCP client",
-   "means": "calls outside tools and returns their text"
+   "means": "calls outside tools and returns their text",
+   "the": "the MCP client"
   },
   {
    "id": "delivery",
    "dept": "delivery",
    "name": "Delivery",
-   "means": "fits the answer to what the patch can do"
+   "means": "fits the answer to what the patch can do",
+   "the": "delivery"
   },
   {
    "id": "checks",
    "dept": "checks",
    "name": "Checks",
-   "means": "refuse a change that breaks a rule"
+   "means": "refuse a change that breaks a rule",
+   "the": "the checks"
   }
  ],
  "gone": [

@@ -10,7 +10,7 @@ const card = (what, rows, full) => ({
   },
   money = (n) => String(n);
 export const ENDS = {
-  finished: "The engine has said its last words",
+  finished: "The engine has said the answer",
   limit: "A limit was reached",
   waiting: "It waits for a person",
   failed: "The engine broke",
@@ -40,15 +40,15 @@ export function loopSteps(J) {
       code: "d:harness/runner/jobs.py#Jobs.answer",
     });
     add({
-      at: "operator",
-      machine: "operator",
+      at: "runner",
+      machine: "runner",
       ok: s.outcome.status === "done",
       title:
         s.outcome.status === "done"
           ? "The runner does exactly what was shown."
           : s.outcome.status === "uncertain"
             ? "The runner asks the tool, and no reply comes."
-            : "The runner isn't asked. The job line writes down the no.",
+            : "The runner isn't asked. The job service saves the no.",
       got: card("what was approved", [
         ["ability", s.ability_id],
         ["value", s.value],
@@ -65,9 +65,9 @@ export function loopSteps(J) {
     });
   } else
     add({
-      at: "interpreter",
-      machine: "interpreter",
-      title: "The phrase match knows no phrase for this. The switch sends it to the loop.",
+      at: "planner",
+      machine: "planner",
+      title: "The planner knows no phrase for this, so a job starts.",
       got: card("a request", [
         ["words", J.says],
         ["from", `the ${J.at} patch`],
@@ -77,19 +77,17 @@ export function loopSteps(J) {
         ["One of them fits", false],
       ],
       gives: card("a job", [
-        ["to", "the job line"],
+        ["to", "the job service"],
         ["words", J.says],
       ]),
-      note: "A known phrase, like “Shampoo is over”, takes the straight track behind the loop and never meets the AI.",
+      note: "A known phrase, like “Shampoo is over”, never enters this loop, and no AI model is asked.",
       code: "d:harness/app/runtime.py#HomieRuntime._run_pipeline",
     });
   add({
-    at: "accountant",
-    machine: "accountant",
+    at: "budget",
+    machine: "budget",
     ok: !J.stopped,
-    title: J.stopped
-      ? "The cost meter finds no money left."
-      : "The cost meter sets money and time aside before anything runs.",
+    title: J.stopped ? "The budget has no money left." : "The budget sets money and time aside before anything runs.",
     got: card("a job", [["job so far", "0 spent"]]),
     did: [
       ["The job, the day and the total have room", !J.stopped],
@@ -109,9 +107,9 @@ export function loopSteps(J) {
   });
   if (g)
     add({
-      at: "librarian",
-      machine: "librarian",
-      title: `The skill shelf lays out ${g.offers.length} tools that work here.`,
+      at: "registry",
+      machine: "registry",
+      title: `The registry offers ${g.offers.length} abilities that work here.`,
       got: card("a question", [["home and patch", J.at || "the same as before"]]),
       did: [
         ["Only skills that are switched on", true],
@@ -132,13 +130,13 @@ export function loopSteps(J) {
       more = (o) => ({ round: r, ...o });
     add(
       more({
-        at: "thinker",
-        machine: "thinker",
+        at: "engine",
+        machine: "engine",
         title: t.say
-          ? `Round ${r}: the AI engine has what it needs and answers in words.`
-          : `Round ${r}: the AI engine picks ${t.calls.length > 1 ? `${t.calls.length} actions` : "one action"}.`,
+          ? `Round ${r}: the engine has what it needs and answers.`
+          : `Round ${r}: the engine picks ${t.calls.length > 1 ? `${t.calls.length} actions` : "one action"}.`,
         got: card(
-          "all it knows",
+          "what it is given",
           [
             ["request", g.text],
             ["so far", last],
@@ -151,7 +149,7 @@ export function loopSteps(J) {
           ["Can only name a tool. It can't do anything itself", true],
         ],
         gives: t.say
-          ? card("its last words", [["says", t.say]])
+          ? card("the answer", [["says", t.say]])
           : card(
               t.calls.length > 1 ? "the names of tools" : "the name of a tool",
               t.calls.map((c) => [c.ability, c.value ? `“${c.value}”` : "nothing"]),
@@ -167,12 +165,12 @@ export function loopSteps(J) {
         name = `${c.ability}${c.value ? `, “${cut(c.value, 20)}”` : ""}`;
       add(
         more({
-          at: "cases",
-          machine: "cases",
+          at: "jobs",
+          machine: "jobs",
           ok: known,
           title: known
-            ? "The job line checks what the engine asked for."
-            : "The job line refuses: this tool was never offered.",
+            ? "The job service checks what the engine asked for."
+            : "The job service refuses: this tool was never offered.",
           got: card("the name of a tool", [
             ["asks for", c.ability],
             ["value", c.value || "nothing"],
@@ -195,19 +193,19 @@ export function loopSteps(J) {
       if (known && c.verdict) {
         add(
           more({
-            at: "officer",
-            machine: "officer",
+            at: "gate",
+            machine: "gate",
             ok: c.verdict === "yes",
             title: {
-              yes: "The permission gate says yes.",
-              ask: "The permission gate says: ask a person first.",
-              no: "The permission gate says no.",
+              yes: "The gate allows it.",
+              ask: "The gate asks for a person's yes first.",
+              no: "The gate refuses.",
             }[c.verdict],
             got: card("a request to the gate", [["may it", name]]),
             did: [
               ["The skill is on and unchanged", true],
               ["Homie allows this kind of action", c.verdict !== "no"],
-              ["Nobody needs to be asked", c.verdict === "yes"],
+              ["No one has to be asked", c.verdict === "yes"],
             ],
             gives: card("a decision", [
               ["verdict", c.verdict],
@@ -219,8 +217,8 @@ export function loopSteps(J) {
         if (c.verdict === "yes") {
           add(
             more({
-              at: "operator",
-              machine: "operator",
+              at: "runner",
+              machine: "runner",
               ok: c.status === "done",
               title:
                 {
@@ -256,13 +254,13 @@ export function loopSteps(J) {
     st = J.stopped ? "limit" : J.raised ? "failed" : (J.burst?.status ?? "finished");
   if (J.raised)
     add({
-      at: "thinker",
-      machine: "thinker",
+      at: "engine",
+      machine: "engine",
       round: 1,
       ok: false,
-      title: "The AI engine can't be reached.",
+      title: "The engine can't be reached.",
       got: card(
-        "all it knows",
+        "what it is given",
         [
           ["request", g.text],
           ["tools", g.offers.length],
@@ -308,13 +306,13 @@ export function loopSteps(J) {
   if (!J.stopped)
     add({
       at: "settle",
-      machine: "accountant",
+      machine: "budget",
       round: J.turns.length,
       ok: st !== "failed" && st !== "limit",
       title:
         st === "limit" && J.turns.length >= (J.max_rounds ?? 6)
           ? "Six rounds are over. The loop ends, finished or not."
-          : "The cost meter puts back what wasn't used.",
+          : "The budget gives back what wasn't used.",
       got: card(
         "how the loop ended",
         [
@@ -339,11 +337,11 @@ export function loopSteps(J) {
       code: "d:harness/runner/job_budget.py#Budget.settle",
     });
   add({
-    at: "wordsmith",
-    machine: "wordsmith",
+    at: "answers",
+    machine: "answers",
     round: J.turns.length,
     ok: J.sent?.signal !== "error",
-    title: "The reply writer makes the answer.",
+    title: "The answer builder makes the answer.",
     got: card("how the job stands", [
       ["status", st],
       ["things done", done],

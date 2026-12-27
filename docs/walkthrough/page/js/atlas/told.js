@@ -1,4 +1,4 @@
-// What tells a machine how to behave, word for word. Only the AI engine is told in words; everything else by code and data.
+// What tells a machine how to behave, word for word. Only the engine is told in words; everything else by code and data.
 import { h, p } from "../dom.js";
 import { W, get, machineOf, cap } from "./nodes.js";
 import { source } from "./nodes.js";
@@ -15,7 +15,7 @@ export function told(n, ctx, go) {
       build: () =>
         h(
           "div",
-          p("The AI engine is given this description:"),
+          p("The engine is given this description:"),
           h("blockquote", n.says),
           h("h4", "Phrases it knows by heart"),
           phrases([n]),
@@ -60,7 +60,7 @@ export function told(n, ctx, go) {
       build: null,
       why: n.kind === "dept" ? "Each machine in it has its own." : "None. Nothing tells it what to do.",
     };
-  if (!whole && !["thinker"].includes(id))
+  if (!whole && !["engine"].includes(id))
     return { count: null, build: () => p("Its machine is told what to do: ", go(m), ".") };
   const mods = [...new Set(n.inside.map((x) => get(x)?.file).filter((f) => f?.endsWith(".py")))],
     cons = mods
@@ -71,7 +71,7 @@ export function told(n, ctx, go) {
     extra = SPECIAL[id]?.(ctx, go),
     c = (extra ? 1 : 0) + cons.length + sets.length;
   const intro =
-    id === "thinker"
+    id === "engine"
       ? "This is the only machine in homie that is told what to do in words."
       : "No words tell this machine what to do. It follows its code, and these values.";
   return {
@@ -147,7 +147,7 @@ const limits = (go) => {
   );
 };
 const SPECIAL = {
-  thinker(ctx, go) {
+  engine(ctx, go) {
     const J = ctx.loop?.goal ? ctx.loop : W.loops[0],
       g = J.goal;
     return h(
@@ -193,14 +193,14 @@ const SPECIAL = {
       ),
     );
   },
-  interpreter: (ctx, go) =>
+  planner: (ctx, go) =>
     h(
       "div",
       h("h4", "The phrases it compares with"),
       phrases(Object.values(W.N).filter((x) => x.kind === "ability" && x.phrases?.length)),
       p("They stand in the skills' files, such as ", go("i:homie.lists"), "."),
     ),
-  officer: () =>
+  gate: () =>
     h(
       "div",
       h("h4", "Its rules, in the order it asks them"),
@@ -220,13 +220,13 @@ const SPECIAL = {
         ].map((x) => h("li", x)),
       ),
     ),
-  announcer: (ctx) =>
+  delivery: (ctx) =>
     h(
       "div",
       h("h4", "The parts of the patch that asks"),
       p(`${ctx.parts().join(", ")}. The answer is cut to fit them.`),
     ),
-  checker: (ctx, go) =>
+  contracts: (ctx, go) =>
     h(
       "div",
       h("h4", "The contracts it checks against"),
@@ -237,9 +237,9 @@ const SPECIAL = {
           .map((x) => h("li", go(x.id), ` ${x.says}`)),
       ),
     ),
-  cases: (ctx, go) => h("div", h("h4", "Its limits"), limits(go)),
-  accountant: (ctx, go) => h("div", h("h4", "Its limits"), limits(go)),
-  shell: (ctx, go) =>
+  jobs: (ctx, go) => h("div", h("h4", "Its limits"), limits(go)),
+  budget: (ctx, go) => h("div", h("h4", "Its limits"), limits(go)),
+  patch: (ctx, go) =>
     h(
       "div",
       p("By the plan, one small file for each kind of patch says which parts it has. There is no program yet."),

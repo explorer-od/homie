@@ -1,28 +1,17 @@
-// The whole plant from above: twelve areas, one for each department, with their machines on them, and the ways that work takes between them.
+// All machines from above: twelve areas, one for each department, with their machines on them, and the ways that work takes between them.
 import { T, clamp, ease, mix } from "./stage.js";
 import { group, mesh, box, rod } from "./shapes.js";
+import { NAMES } from "../data.js";
 import { sign, M, tint } from "./machines.js";
 const CW = 7.2,
   CH = 5.1; // one area
-export const YARD = {
-  household: [0, 0],
-  front: [1, 0],
-  understanding: [2, 0],
-  library: [3, 0],
-  announcements: [0, 1],
-  administration: [1, 1],
-  permissions: [2, 1],
-  operations: [3, 1],
-  papers: [0, 2],
-  inspectors: [1, 2],
-  records: [2, 2],
-  outside: [3, 2],
-};
+// Row by row, so that the numbers read like a page.
+export const YARD = Object.fromEntries(NAMES.departments.map((d, i) => [d.id, [i % 4, Math.floor(i / 4)]]));
 const at = (d) => {
   const [c, r] = YARD[d];
   return [(c - 1.5) * CW, (r - 1) * CH];
 };
-const EDGE = { household: 0x6a45d1, papers: 0x8a94a6, inspectors: 0x8a94a6, records: 0x7a5230, outside: 0xa92c83 };
+const EDGE = { devices: 0x6a45d1, documents: 0x8a94a6, checks: 0x8a94a6, storage: 0x7a5230, outside: 0xa92c83 };
 export class Yard {
   constructor(stage, plant) {
     this.stage = stage;
@@ -71,7 +60,7 @@ export class Yard {
       });
     });
     {
-      const [x, z] = at("papers");
+      const [x, z] = at("documents");
       for (let i = 0; i < 3; i++)
         for (let k = 0; k < 2 + i; k++)
           s.add(

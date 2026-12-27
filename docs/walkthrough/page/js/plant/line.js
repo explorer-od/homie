@@ -252,7 +252,7 @@ export class Line {
     }
     return this.marks.get(key);
   }
-  // One moment: at step i, t seconds into its work, having come from step `from` as far as `go`. zoom: 0 is one station, 1 the whole line.
+  // One moment: at step i, t seconds into its work, having come from step `from` as far as `go`. zoom: 0 is one station, 1 the whole route.
   frame(i, t, { from = i, go = 1, zoom = 0, done = false } = {}) {
     const st = this.steps[i],
       P = place(st.id),

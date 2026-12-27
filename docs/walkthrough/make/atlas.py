@@ -60,7 +60,7 @@ class Atlas(CodeMap):
                 says = re.sub(r"\s+", " ", found[2]).strip().replace("**", "")
                 where = "p:CONSTITUTION.md"
                 key, name = f"r:rule-{found[1]}", f"Rule {found[1]}"
-                self.add(key, "rule", name, where, says=says, file=where[2:], dept="papers")
+                self.add(key, "rule", name, where, says=says, file=where[2:], dept="documents")
         tests = [x for x in self.parts.values() if x["kind"] == "test"]
         for folder, path in self.specs.items():
             text = self.papers[path]
@@ -98,7 +98,7 @@ class Atlas(CodeMap):
                 schema=file,
                 type=made["type"],
                 cls=self.symbols.get((str(made["type"]), str(made["title"]))),
-                dept="front",
+                dept="access",
             )
             for field in made["fields"]:
                 self.add(
@@ -112,7 +112,7 @@ class Atlas(CodeMap):
                     required=field["required"],
                     limits=field["limits"],
                     by=[field["written_by"], field["read_by"]],
-                    dept="front",
+                    dept="access",
                 )
 
     def _skills(self) -> None:
@@ -125,7 +125,7 @@ class Atlas(CodeMap):
             key = f"i:{data['id']}"
             says = data.get("description") or f"{data['kind']}, version {data['version']}"
             end = text.count("\n") + 1
-            about: Part = {"file": path, "dept": "library"}
+            about: Part = {"file": path, "dept": "skills"}
             home = self.home_of(path)
             self.add(
                 key,
@@ -190,7 +190,7 @@ class Atlas(CodeMap):
                 end=line,
                 places=[[a, b] for a, b, _ in found[:12]],
                 readby=[readers[-1]["id"]] if readers else [],
-                dept="administration",
+                dept="coordination",
             )
 
     def _setting_words(self, name: str) -> str:
@@ -238,16 +238,16 @@ class Atlas(CodeMap):
                 file=SCHEMA,
                 line=text[: found.start()].count("\n") + 1,
                 end=text[: found.end()].count("\n") + 1,
-                dept="records",
+                dept="storage",
                 users=[key for key, source in users if use.search(source)],
             )
 
     def _gaps(self) -> None:
         says = "Everything that isn't built, is only partly built, or goes wrong today."
-        self.add("gaps", "list", "Gaps", "root", says=says, dept="papers")
+        self.add("gaps", "list", "Gaps", "root", says=says, dept="documents")
         for gap in self.gaps:
             key = f"g:{gap['id']}"
-            more = {"state": gap["state"], "dept": "papers"}
+            more = {"state": gap["state"], "dept": "documents"}
             part = self.add(key, "gap", str(gap["name"]), "gaps", says=gap["today"], **more)
             for where in gap["at"]:
                 if where.get("stale"):
