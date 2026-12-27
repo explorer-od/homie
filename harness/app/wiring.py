@@ -1,6 +1,5 @@
 """Connects the ports the engine works through to their real adapters."""
 
-import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -15,6 +14,7 @@ from harness.adapters.mcp_client.client import McpTools
 from harness.app.engine_settings import EngineSettings
 from harness.gate.gate import ToolEffect
 from harness.ports.engine import EnginePort
+from harness.ports.log import LogPort
 from harness.ports.tools import ToolPort
 
 EMPTY_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType({})
@@ -24,11 +24,12 @@ ENGINE_FACTORIES: Mapping[str, EngineFactory] = ADAPTER_ENGINE_FACTORIES
 
 @dataclass(frozen=True)
 class EngineLinks:
-    """The engine and the tool connections, when the server has them."""
+    """The engine, the tool connections and the log, when they aren't the usual ones."""
 
     engine: EnginePort | None = None
     tools: ToolPort | None = None
     reviewed_tools: Mapping[tuple[str, str], ToolEffect] = EMPTY_REVIEWED_TOOLS
+    log: LogPort | None = None
 
 
 def build_links(
@@ -53,9 +54,3 @@ def build_links(
             if policy_digest == digest:
                 reviewed[(conn, tool_name)] = effect
     return EngineLinks(engine=engine, tools=tools, reviewed_tools=MappingProxyType(reviewed))
-
-
-def log_line(line: str) -> None:
-    """The developer log: steps, decisions, sizes and costs, never words anyone said."""
-    sys.stdout.write(f"ENGINE {line}\n")
-    sys.stdout.flush()

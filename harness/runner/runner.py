@@ -48,6 +48,18 @@ class RunResult:
     added: bool = False
     receipt_id: str = ""
     lines: tuple[str, ...] = ()
+    # The port error behind a failed or uncertain run, by name only.
+    error: str = ""
+
+    @property
+    def saved(self) -> Literal["unknown", "yes", "no"]:
+        """Whether the run changed anything Homie keeps."""
+        done = "yes" if self.added or self.reason == "removed" else "no"
+        return done if self.status != "uncertain" else "unknown"
+
+    def repeats(self, own_receipt: str) -> bool:
+        """Whether the same request had already done this, so this time did nothing."""
+        return self.receipt_id == own_receipt and not self.added
 
 
 @dataclass(frozen=True)
@@ -205,7 +217,7 @@ class Runner:
         self._used_decisions.add(decision.decision_id)
         try:
             return self._execute(checked, run_input)
-        except PortTimeoutError:
-            return RunResult(status="uncertain", reason="timeout")
-        except PortError:
-            return RunResult(status="failed", reason="execution_error")
+        except PortTimeoutError as exc:
+            return RunResult(status="uncertain", reason="timeout", error=type(exc).__name__)
+        except PortError as exc:
+            return RunResult(status="failed", reason="execution_error", error=type(exc).__name__)
