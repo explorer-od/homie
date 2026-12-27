@@ -138,6 +138,29 @@ def test_tol1_the_checked_out_branch_wins_over_the_runner(
     assert "009/T01-none: no spec" in scope(tmp_path, rev)
 
 
+@pytest.mark.parametrize(
+    "path", [".env", "deploy/.env", "prod.env", "master_key", "ops/master_key", "server.key"]
+)
+def test_tol1_a_committed_secret_file_is_refused(tmp_path: Path, path: str) -> None:
+    clean(tmp_path, files={path: "anything\n"})
+
+    assert f"{path}: is a secret file" in security(tmp_path)
+
+
+@pytest.mark.parametrize("path", [".env.local", "deploy/.env.production"])
+def test_tol1_a_secret_file_for_one_setting_is_refused_too(tmp_path: Path, path: str) -> None:
+    clean(tmp_path, files={path: "anything\n"})
+
+    assert f"{path}: is a secret file" in security(tmp_path)
+
+
+@pytest.mark.parametrize("path", [".env.example", "docs/env.md", "gate/key.py"])
+def test_tol1_an_example_or_ordinary_file_is_not_a_secret_file(tmp_path: Path, path: str) -> None:
+    clean(tmp_path, files={path: "anything = 1\n"})
+
+    assert "secret file" not in security(tmp_path)
+
+
 ADK = '"google-adk==1.0", "google-genai==1.0"'
 ADK_ONLY = '"google-adk==1.0"'
 
