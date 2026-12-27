@@ -1,10 +1,12 @@
 """How well each part of a project is thought through, by its code, its document and its tests."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from tellback.data import Data
+from tellback.health import Health
 from tellback.live import Live
 from tellback.test_support import change, quiet
 
@@ -52,11 +54,17 @@ class FakeTill:
 
 def pay(till, coin):
     """Pay with one coin."""
-    return till.put(coin)
+    return till.put(coin=coin)
+
+
+def _count():
+    """Count what is there."""
+    return 0
 '''
 TESTS = '''
 import pytest
 
+from shop import count
 from till.coins import FakeTill, Till, pay
 
 
@@ -75,6 +83,11 @@ def test_pay(stub):
     assert pay(stub, 1) == 1
 
 
+def test_from_far():
+    """It comes through another part."""
+    assert count() == 0
+
+
 def test_named():
     """It never comes near the till."""
 
@@ -90,6 +103,9 @@ def till(shop: Path) -> Path:
     (shop / "till").mkdir()
     (shop / "till/SPEC.md").write_text(SPEC.lstrip(), "utf-8")
     (shop / "till/coins.py").write_text(TILL.lstrip(), "utf-8")
+    count = "\n\ndef count():\n    from till.coins import _count\n\n    return _count()\n"
+    with (shop / "shop.py").open("a", encoding="utf-8") as file:
+        file.write(count)
     (shop / "test_till.py").write_text(TESTS.lstrip(), "utf-8")
     change(shop / ".tellback/languages.toml", '"test_shop.py"]', '"test_shop.py", "test_till.py"]')
     (shop / ".tellback/levels.toml").write_text(
@@ -134,6 +150,7 @@ def test_each_test_says_how_close_it_comes_and_what_it_pretends(till: Path) -> N
     assert close == {
         "test_till1_no_coin": "asked",
         "test_pay": "asked",
+        "test_from_far": "ran",
         "test_till1_words": "named",
     }
     fakes = {t["id"].split("::")[1]: t["fakes"] for t in told["tests"]}
@@ -169,3 +186,21 @@ def test_an_area_can_be_left_out(till: Path) -> None:
     live = Live(till, quiet)
     live.measure_all()
     assert list(live.news()["health"]["parts"]) == ["."]
+
+
+def test_a_test_that_is_not_in_the_project_any_more_counts_for_nothing(till: Path) -> None:
+    live = Live(till, quiet)
+    live.measure_all()
+    kept = live.measure.all
+    gone = {**kept["runs"][0], "test": "test_shop.py::test_gone"}
+    told = Health(live.story.parts).tell({**kept, "runs": [*kept["runs"], gone]})
+    assert len(told["tests"]) == len(kept["runs"])
+
+
+def test_what_was_broken_is_kept_in_between(till: Path) -> None:
+    live = Live(till, quiet)
+    live.measure_all()
+    live.break_all([".", "till"])
+    kept = json.loads(live.measure.kept.read_text("utf-8"))["faults"]
+    assert len(kept) > 1
+    assert kept == json.loads(json.dumps(live.measure.all["faults"]))

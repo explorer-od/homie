@@ -1,5 +1,6 @@
 """What the page tells about a scenario, and what is wrong with a test or its labels."""
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,8 @@ from tellback import values
 from tellback.data import limit, wrong
 from tellback.live import Live
 from tellback.programs import git
+from tellback.proof import Proof
+from tellback.source import Source
 from tellback.test_support import change, played, quiet, routes
 from tellback.truth import made_up
 
@@ -46,7 +49,8 @@ def test_code_that_is_not_python_is_listed_as_code_that_no_scenario_reaches(shop
 def test_a_kind_that_a_scenario_needs_is_missed(shop: Path) -> None:
     refused = '[kinds.refused]\nstatus = ["refused"]\nmeans = "x"\nneeded = true\n[kinds.works]'
     change(shop / KINDS, "[kinds.works]", refused)
-    assert "test_shop.py: no test plays a “refused” of this scenario" in problems(shop)
+    change(shop / KINDS, 'status = ["done"]', 'needed = true\nstatus = ["done"]')
+    assert problems(shop) == ["test_shop.py: no test plays a “refused” of this scenario"]
 
 
 def test_a_label_that_is_no_kind_is_named(shop: Path) -> None:
@@ -206,3 +210,26 @@ def test_a_part_that_only_hands_the_question_on_is_no_step(shop: Path) -> None:
 )
 def test_what_a_format_allows_is_said_in_words(field: dict[str, object], says: str) -> None:
     assert limit(field) == says
+
+
+def test_a_comment_can_begin_the_file() -> None:
+    text = ["# The pot is small.", "if full:", "    pass"]
+    (check,) = ast.parse("\n".join(text)).body
+    assert isinstance(check, ast.If)
+    assert Source.comment(text, check) == "The pot is small."
+
+
+def test_a_class_of_tests_has_no_fixtures_of_its_own(shop: Path) -> None:
+    text = (shop / "test_shop.py").read_text("utf-8")
+    (shop / "test_shop.py").write_text(f"{text}\n\nclass TestTea:\n    pass\n", "utf-8")
+    story = Live(shop, quiet).story
+    assert Proof(story.reader, story.source).setup("test_shop.py::TestTea") == []
+
+
+def test_a_question_that_a_part_only_hands_to_itself_is_what_it_asked(shop: Path) -> None:
+    way = Live(shop, quiet).story.way
+    call = {"ran": [1], "fn": "serve", "file": "shop.py"}
+    asked = {"station": "till", "calls": [{**call, "ran": [1, 2, 3, 4, 5]}], "inside": []}
+    keeper = {"station": ".", "calls": [call], "inside": [asked]}
+    assert list(way.through([keeper], keeper)) == [asked]
+    assert list(way.through([asked], keeper)) == [asked]
