@@ -5,10 +5,14 @@ Python is the first in-repo implementation; parts marked "not tried" are only wr
 
 ## The loop
 1. **Say.** A person writes one plain message.
-2. **Fill.** AI fills in the six fields from the message, the code, and the rules. It asks only for what none of these answers.
+2. **Fill.** AI generates 100% of the six fields from the message, the code, and the rules (and uses that same record to generate the PR description, replacing duplicate boilerplate). It asks only for what none of these answers.
 3. **Build.** Tests first, then code. Nothing is committed while a field is empty.
-4. **Verify (Tellback + Automated Independent Reviewer).** Tellback generates the `tellback/1` map, runs Layer 2 runtime/DB/contract checks and Layer 3 targeted mutations on changed code, and opens the review page. An automated independent reviewer (different model for Critical folders) audits semantic alignment of `you:`/`Proof` claims and runs adversarial break-attempts (restarts, concurrency, malformed inputs, boundary values).
-5. **Look & Keep.** The person reviews the page + reviewer findings in plain words. Feedback updates the six fields first, then code and tests. After merge, lasting rules move to the folder's `SPEC.md` and the six fields stay as a record.
+4. **Verify (Tellback + Automated Independent Reviewer).** Tellback generates the `tellback/1` map, ingests SARIF static/security findings (`ruff`, `pyright`, `bandit`, `semgrep`), emits change-triggered adversarial checklists, runs Layer 2 runtime/DB/contract checks (including cross-process trace stitching and black-box port diffs) and Layer 3 targeted mutations + property invariants, and opens the review page. An automated independent reviewer (different model for Critical folders) audits semantic alignment of `you:`/`Proof` claims and runs the adversarial break-attempts.
+5. **Validate & Keep.** The person validates `assumed` items, inline `you:` quotes, red/yellow flags, and reviewer findings in plain words. Feedback updates the six fields first, then code and tests. After merge, lasting rules promote to the folder's `SPEC.md` and the six fields stay archived as a record.
+
+## Bootstrapping existing or messy repos
+- **Zero-config inference:** Even with no `SPEC.md` or `.tellback/`, L1 infers entry points, storage, network boundaries, and schemas (Pydantic/OpenAPI/JSON Schema) so a map works on day one.
+- **LLM-assisted bootstrap, deterministically verified:** An LLM bootstrap skill can propose starter `.tellback/` files, `SPEC.md` drafts, or folder reorganizations, while Tellback's deterministic `map` and `check` immediately validate those proposals and display them on the page so the human confirms whether the bootstrap matches reality.
 
 ## The three decoupled layers
 All three layers write into the single `tellback/1` JSON format:
@@ -42,10 +46,10 @@ One short file per change (`specs/NNN-name/changes/TNN.md`). It opens with the p
 
 ## Four spec-validation pillars (zero core-comment pollution)
 Code-vs-spec drift is checked without editing core code comments or sprinkling `if dev:` flags:
-1. **Log-level structured boundary logs:** Control trace verbosity via log level / injected `LogPort` adapter config. Production stays on strict Spec 013 allowlisted logs; test/review runs enable richer boundary events at existing seams.
-2. **Persisted DB / state checks:** Independently open the store (including across restart) and verify what was actually saved or erased, never trusting a log line's claim alone.
-3. **Transformation & contract checks:** Validate inputs, decisions, and outputs against versioned schemas (`*.schema.json`) and invariants at each boundary.
-4. **Mutation checks (L3):** Break spec-enforcing lines on purpose in a copy; a `Proof` row is marked **mutation-proven** only when its linked test fails on the break (otherwise it is shown as **tested only**).
+1. **Log-level structured boundary logs & cross-process tracing:** Control trace verbosity via log level / injected `LogPort` adapter config, and propagate Spec 013's `trace` ID (`traceparent` / `X-Homie-Trace`) across HTTP/WebSocket/MCP/container boundaries so multi-process runs stitch into one timeline.
+2. **Persisted DB / state checks & black-box port diffs:** Independently open the store (including across restart) and capture port inputs, outputs/errors, and persisted state diffs before/after — giving full visibility across C libraries (SQLCipher), Docker containers, and remote services without native instrumentation.
+3. **Transformation & contract checks + SARIF ingestion:** Validate inputs, decisions, and outputs against versioned schemas (`*.schema.json`), and ingest standard **SARIF** static/security findings (`ruff`, `pyright`, `bandit`, `semgrep`, `CodeQL`) directly onto affected components.
+4. **Mutation & property checks (L3) + change-triggered adversarial checklists:** Break spec-enforcing lines on purpose (`tested` vs. `mutation-proven`), support property-based invariant hooks (e.g., Hypothesis), and emit change-triggered adversarial checklists (parsers, storage/restart, multi-home/auth) for the automated independent reviewer.
 
 Optional line-level Python tracing (`sys.monitoring`) may be used for drill-down debugging, never as a requirement for core code edits or narration. Narration labels come from `SPEC.md`, contract schemas, structured log events, and optional `.tellback/` overlays.
 

@@ -13,13 +13,13 @@ meets the exit bar in [spec.md](spec.md) and needs 10,000-file scale.
 | Pull request | What you get | Folders | Needs |
 |---|---|---|---|
 | **T00** Temp Constitution Rule 15 exception | Single-file PR adding the bounded 90-day / 10-PR incubation exception for `tellback/` | `CONSTITUTION.md` | Spec approved |
-| **T01** Method, manifesto & skill file | AI writes changes with six fields, inline `you:` quotes, and known-weakness guidelines; no core code edits | `.claude` `AGENTS.md` `docs` | T00 |
+| **T01** Method, manifesto & skills | AI generates six fields + PR body from plain human messages, inline `you:` quotes, known-weakness guidelines, and LLM bootstrap skill (deterministically verified by Tellback) | `.claude` `AGENTS.md` `docs` | T00 |
 | **T02** Fixture cases & `tellback/1` schema | Small example projects + planted faults + `tellback/1` JSON schema | `tellback` | T01 |
-| **T03** Layer 1: `tellback map` & `tellback check` (Python) | Static map (`<1s` on Homie), doc/spec drift, six-field & inline-quote checks, `.tellback/` config, safe Critical-folder folding | `tellback` `.tellback` | T02 |
-| **T04** Layer 2: Spec-mapped runtime evidence | Log-level boundary trace adapter + persisted DB/state checks + transformation/contract checks (zero core comment edits, zero `if dev:` flags) | `tellback` | T03 |
+| **T03** Layer 1: `tellback map`, `check` & SARIF (Python) | Static map (`<1s` on Homie), zero-config inference, doc/spec drift, six-field & inline-quote checks, SARIF ingestion, change-triggered adversarial checklists, `.tellback/` config, safe Critical-folder folding | `tellback` `.tellback` | T02 |
+| **T04** Layer 2: Spec-mapped runtime & cross-process evidence | Log-level boundary trace adapter + `traceparent`/`X-Homie-Trace` cross-process stitching + black-box port/DB state diffs + transformation/contract checks (zero core comment edits, zero `if dev:` flags) | `tellback` | T03 |
 | **T05** Strict secret redaction & export gate | Value-tracking + field-pattern `[redacted]` scrubbing (zero prefix chars) + mandatory redaction gate on `tellback export` | `tellback` | T04 |
-| **T06** Layer 3: Targeted mutation health & sound test selection | Per-test `TELLBACK_REACH` + static imports locally, full-suite fallback on CI/config/port/registry changes, `tested` vs. `mutation-proven` `Proof` | `tellback` | T05 |
-| **T07** `tellback review` page & automated reviewer integration | Review UI showing inline quotes, assumptions, L2/L3 evidence, and automated independent reviewer findings | `tellback` | T06 |
+| **T06** Layer 3: Targeted mutation, property hooks & sound test selection | Per-test `TELLBACK_REACH` + static imports locally, full-suite fallback on CI/config/port/registry changes, Hypothesis property-test hooks, `tested` vs. `mutation-proven` `Proof` | `tellback` | T05 |
+| **T07** `tellback review` page, PR generator & automated reviewer integration | Review UI showing inline quotes, assumptions, SARIF, L2/L3 evidence, PR-body generation from six fields, and automated independent reviewer findings | `tellback` | T06 |
 | **T08** Homie hook & CI wiring | Pre-commit L1 hook (`<1s`) and CI job, with `tools/boundaries.json` keeping `harness/*` isolated from `tellback/` | `tools` `.github` | T07 |
 
 `tools/` and `.github/` stay separate from product code per Homie's workflow rules.

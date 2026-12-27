@@ -20,9 +20,9 @@ persisted, and proved by mutation) — without reading every line of code.
 
 ## Three Decoupled Layers (One Format: `tellback/1`)
 Tellback is one product split into three explicit layers that all write to the same `tellback/1` schema:
-- **Layer 1 · Static + Intent (`<1s`, pre-commit & CI, any language):** codebase map, doc/spec drift, six fields, inline source quotes, and automated gap questions.
-- **Layer 2 · Runtime Evidence (per-language adapter, on-demand / PR):** log-level boundary traces, persisted DB/state checks, and input→output transformation/contract checks mapped to spec rules and tests (zero `if dev:` branches or comment edits in core code).
-- **Layer 3 · Mutation Health (PR / CI):** targeted fault injection on changed lines so `Proof` distinguishes **tested** from **mutation-proven**.
+- **Layer 1 · Static + Intent (`<1s`, pre-commit & CI, any language):** codebase map, doc/spec drift, six fields, inline source quotes, SARIF static/security finding ingestion, change-triggered adversarial checklists, and automated gap questions.
+- **Layer 2 · Runtime Evidence (per-language adapter, on-demand / PR):** log-level boundary traces with cross-process `trace` propagation (`traceparent` / `X-Homie-Trace`), black-box port capture (inputs/outputs + persisted DB/state diff before/after), and input→output transformation/contract checks mapped to spec rules and tests (zero `if dev:` branches or comment edits in core code).
+- **Layer 3 · Mutation & Property Health (PR / CI):** targeted fault injection on changed lines and property-based invariant hooks (e.g., Hypothesis) so `Proof` distinguishes **tested** from **mutation-proven**.
 
 ## What will be true afterwards
 - **R1** One command draws the whole codebase from the code alone, with no AI. The first screen has a flat map, a panel
@@ -58,6 +58,16 @@ Tellback is one product split into three explicit layers that all write to the s
 - **R12** Recordings, trace-level logs, and exported HTML reports redact secrets completely (`[redacted]`, zero prefix characters)
   using both value-tracking and field patterns; `tellback export` refuses to write HTML if redaction fails.
   *(you: "Never keep secret prefixes... mandatory redaction gate before tellback export")*
+- **R13** Layer 1 ingests standard **SARIF** static/security reports onto affected components and emits **change-triggered
+  adversarial checklists** (e.g., parser malformed-input repeats, storage restart-after-full-disk, multi-home collisions) for the
+  automated independent reviewer; spec rules may also link property-based invariant tests.
+- **R14** Cross-process and native boundaries stay visible without native instrumentation by propagating `trace` IDs across
+  HTTP/WebSocket/MCP/container boundaries (`traceparent` / `X-Homie-Trace`) and capturing black-box port inputs, outputs/errors,
+  and persisted state diffs before/after.
+- **R15** Bootstrapping a repo without Tellback metadata works via zero-config inference plus an optional LLM bootstrap skill
+  whose proposed `.tellback/` files or reorganizations are immediately validated and shown on the deterministic Tellback page
+  for human sign-off. For everyday PRs, humans share plain messages, LLMs generate the 6-field change record (which also
+  generates the PR description as a single source of truth), and humans validate the result.
 
 ## Known Weaknesses & Guidelines
 Tellback cannot prove semantic alignment between a quote and a claim, nor can it invent adversarial edge cases that no test
