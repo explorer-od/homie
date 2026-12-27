@@ -7,6 +7,7 @@ from typing import Any, Literal
 from harness.records.service import RecordsService
 
 JobStatus = Literal["active", "waiting", "finished"]
+Ended = Literal["finished", "waiting", "limit", "failed"]
 StepStatus = Literal["running", "done", "refused", "failed", "uncertain"]
 JOBS, APPROVALS, PENDING, LAST, SPENT = "jobs", "approvals", "job_pending", "job_last", "job_spent"
 
@@ -54,6 +55,7 @@ class Job:
     created_at: float
     profile: str
     status: JobStatus = "active"
+    ended: Ended = "finished"
     steps: list[Step] = field(default_factory=list[Step])
     waiting: Waiting | None = None
     after_outside_text: bool = False
