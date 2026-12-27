@@ -1,6 +1,5 @@
 """Reads what a project is made of: its areas, its parts, and the named files inside a part."""
 
-import ast
 import posixpath
 import re
 import tomllib
@@ -23,15 +22,7 @@ class Parts:
 
     def messages(self) -> dict[str, dict]:
         """The message formats, by the name their type has in the code."""
-        out = {}
-        for one in self.reader.contracts():
-            word = one["id"].rsplit(".", 2)[-2]
-            out[word[0].upper() + word[1:]] = {
-                **one,
-                "type": word[0].upper() + word[1:],
-                "format": one["id"].rsplit(".", 1)[0] + "/" + one["id"].rsplit(".", 1)[1],
-            }
-        return out
+        return {entry["type"]: entry for entry in self.reader.contracts()}
 
     def table(self, path: str) -> dict:
         """One of the tables in .tellback, or nothing if the project has none."""
@@ -97,7 +88,8 @@ class Parts:
                 "files": files,
             }
             for file in files:
-                doc = ast.get_docstring(self.reader.trees[file]) if file.endswith(".py") else ""
+                adapter = self.reader.adapter(file)
+                doc = adapter.doc(file) if adapter else ""
                 named = re.match(r"([A-Z][a-z]+(?: [a-z]+){0,2}): (.+)", first(doc))
                 if named and name.lower() not in named[1].lower():  # else it is the part itself
                     job = named[2][0].upper() + named[2][1:]

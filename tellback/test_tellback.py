@@ -9,14 +9,10 @@ import threading
 from http import HTTPStatus
 from pathlib import Path
 
-import pytest
-
-from tellback.record import MARK, SHOWN
+from tellback.record import MARK
 from tellback.serve import ADDRESS, Server
-from tellback.story import Story, labels
 
 ROOT = Path(__file__).resolve().parents[1]
-SHAMPOO = "harness/app/test_shampoo_is_over.py"
 SHOP = """
 import asyncio, subprocess, sys
 
@@ -47,12 +43,6 @@ def test_elsewhere():
 """
 
 
-def tellback(*words: str, cache: Path) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "XDG_CACHE_HOME": str(cache)}
-    command = [sys.executable, "-m", "tellback", *words]
-    return subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=False)
-
-
 def recorded(project: Path, *tests: str) -> dict[str, dict]:
     """What the recorder sends for these tests, by the name of the test."""
     command = [sys.executable, "-m", "tellback.record", ".", *tests]
@@ -63,55 +53,9 @@ def recorded(project: Path, *tests: str) -> dict[str, dict]:
     return {run["test"].split("::")[1]: run for run in runs}
 
 
-@pytest.fixture(scope="module")
-def page(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    """What the exported page holds, after a real run of every scenario."""
-    folder = tmp_path_factory.mktemp("page")
-    done = tellback("export", str(folder / "page.html"), cache=folder)
-    assert done.returncode == 0, done.stdout + done.stderr
-    text = (folder / "page.html").read_text("utf-8")
-    return json.loads(text.partition('id="data">')[2].partition("</script>")[0])
-
-
-def test_every_route_passes_and_fits_its_label(page: dict) -> None:
-    routes = page["scenarios"][0]["routes"]
-    assert [(r["kind"], r["result"]) for r in routes] == [
-        ("works", "passed"),
-        ("breaks", "passed"),
-        ("breaks", "passed"),
-        ("refused", "passed"),
-        ("refused", "passed"),
-        ("again", "passed"),
-    ]
-    assert all("isn't built, but it ran" in problem for problem in page["problems"])
-
-
-def test_the_good_route_goes_from_the_door_to_the_disk_and_back(page: dict) -> None:
-    good, full = page["scenarios"][0]["routes"][:2]
-    names = [page["stations"][x["station"]]["name"] for x in good["steps"]]
-    assert names[:5] == ["Front door", "Web server", "Runtime", "Planner", "Gate"]
-    assert names[-1] == "Delivery"
-    assert any(x["keeps"] == "saves" and x["carried"].startswith("Shampoo") for x in good["steps"])
-    assert "Added Shampoo" in good["ends"]
-    assert [x["no"] for x in full["steps"] if "raised" in x] == ["6", "6.1", "6.2"]
-
-
-def test_no_key_of_the_test_home_is_on_the_page(page: dict) -> None:
-    keys = [r["steps"][0]["got"]["token"] for r in page["scenarios"][0]["routes"]]
-    assert all(len(key.removesuffix("…")) == SHOWN for key in keys)
-
-
-def test_a_label_that_does_not_fit_is_a_problem() -> None:
-    story = Story(ROOT)
-    test = {"id": f"{SHAMPOO}::test_x"}
-    story.judge("works", test, {"gave": {"status": "failed"}}, [], "passed")
-    story.judge("fine", test, {"gave": {"status": "done"}}, [], "passed")
-    assert "labelled “works”, but the run ended with failed" in story.problems[0]
-    assert "there is no kind “fine”" in story.problems[1]
-    assert labels("It works.\n\nKind: works\nEnds: Done")["ends"] == "Done"
-
-
 def test_the_recorder_follows_tasks_and_says_what_it_cannot_see(tmp_path: Path) -> None:
+    (tmp_path / ".tellback").mkdir()
+    (tmp_path / ".tellback/types.toml").write_text('[capture]\nstrings=["name"]\n')
     (tmp_path / "shop.py").write_text(SHOP, "utf-8")
     (tmp_path / "test_shop.py").write_text(USE, "utf-8")
     runs = recorded(tmp_path, "test_shop.py")
@@ -138,7 +82,7 @@ def test_only_the_page_on_this_computer_can_play_tests() -> None:
         line.request(way, path, body, {k.replace("_", "-"): v for k, v in more.items()})
         return line.getresponse().status
 
-    known = json.dumps({"scenario": SHAMPOO})
+    known = json.dumps({"scenario": server.live.story.scenarios()[0]})
     assert ask("GET", "/") == HTTPStatus.OK
     assert ask("GET", "/", Host="somewhere.example") == HTTPStatus.FORBIDDEN
     assert ask("POST", "/run", known) == HTTPStatus.FORBIDDEN

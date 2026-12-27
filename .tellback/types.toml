@@ -11,7 +11,7 @@ file = "harness/ports/tools.py"
 names = ["call"]
 
 [kinds.works]
-means = "It goes the way it should."
+means = "Expected to succeed."
 status = ["done"]
 
 [kinds.refused]
@@ -52,4 +52,35 @@ add = "{value} on {collection}"
 # Things that a test puts in the place of something real. The page says so wherever one answers.
 [stand_ins]
 starts = "Fake"
-means = "A stand-in from the test. The real part has tests of its own."
+means = "Stand-in used by this test."
+
+[presentation]
+actor = "At home"
+input = "In reach"
+endpoint = "Device"
+boundary = "Simulated patch, web callbacks, clock and storage. No physical device or live network."
+
+[coverage]
+required = ["refused", "breaks"]
+
+[verification]
+runner = "pytest"
+tests = [
+  "tests/journeys/test_first_request.py::test_jou2_a_new_patch_pairs_and_hears_that_nothing_is_installed_yet",
+  "tests/journeys/test_matrix_e2e.py::test_jou1_full_matrix_four_standins_three_languages_missing_parts_concurrent_homes",
+  "tests/journeys/test_matrix_e2e.py::test_jou1_matrix_homes_keep_own_values_languages_and_refuse_without_mic",
+  "tests/journeys/test_shampoo.py::test_jou1_shampoo_from_bathroom_to_fridge_across_two_homes",
+]
+
+[[observations]]
+file = "harness/ports/storage.py"
+function = "FakeStore.append_entry"
+field = "added"
+labels = { true = "Added an entry", false = "No new entry" }
+
+# Only these fields from synthetic fixtures are intended for display.
+[capture]
+strings = ["format", "request_id", "text", "label", "parts", "language", "status",
+           "spoken", "shown", "lines", "signal", "value", "collection", "ability_id",
+           "item_id", "kind", "title", "verdict", "reason", "namespace", "entry_id"]
+errors = ["unauthorized", "storage deadline exceeded", "storage is full"]

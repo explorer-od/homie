@@ -3,14 +3,13 @@
 It keeps three things apart: the code, the recorded run, and the few lines a person wrote.
 """
 
-import ast
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
 from tellback.parts import Parts
 from tellback.source import Source
-from tellback.values import Words, find, first, labels, opened
+from tellback.values import Words, find, opened
 from tellback.way import Way
 
 
@@ -100,11 +99,18 @@ class Story:
                 (inner["station"], c["fn"]), {"station": inner["station"], "times": 0, **c}
             )
             one["times"] += 1
+        effect = self.way.keeps(visit)
+        observed = ""
+        for rule in self.types.get("observations", []):
+            if entry["fn"] == rule["function"] and entry["file"] == rule["file"]:
+                value = find(entry.get("result"), rule["field"])
+                observed = rule["labels"].get(str(value).lower(), "")
         return {
             **self.call(entry),
             "station": visit["station"],
             "area": self.stations[visit["station"]]["area"],
-            "keeps": self.way.keeps(visit),
+            "keeps": effect,
+            "observation": observed,
             "main": found["main"],
             "keeper": found["keeper"],
             "depth": found["depth"],
@@ -151,13 +157,13 @@ class Story:
         kind = doc.get("kind", "")
         self.judge(kind, test, answer, calls, recorded["result"])
         return {
-            "test": test["id"],
+            "test": recorded["test"],
             "line": test["line"],
             "title": doc["title"],
             "kind": kind,
             "result": recorded["result"],
             "rule": test["rule"],
-            "before": self.before(test["id"]),
+            "before": self.reader.before(test["id"]),
             "steps": steps,
             "answer": answer,
             "looks": looks,
@@ -184,13 +190,17 @@ class Story:
     def judge(self, kind: str, test: dict, answer: dict, calls: list[dict], result: str) -> None:
         """Whether the run shows what its label says."""
         wanted = self.types.get("kinds", {}).get(kind)
+        if not self.types.get("kinds"):
+            if result != "passed":
+                self.problems.append(f"{test['id']}: the test {result}")
+            return
         if wanted is None:
             self.problems.append(
                 f"{test['id']}: there is no kind “{kind}”. "
                 f"Choose from: {', '.join(self.types.get('kinds', {}))}"
             )
             return
-        status = find(answer, "status")
+        status = find(answer, wanted.get("field", "status"))
         fits = (
             status in wanted.get("status", [])
             or (wanted.get("error") and "raised" in answer)
@@ -203,25 +213,6 @@ class Story:
             )
         if result != "passed":
             self.problems.append(f"{test['id']}: the test {result}")
-
-    def before(self, test: str) -> list[str]:
-        """What was set up first, from the names of the fixtures."""
-        file, name = test.split("::")
-        node = self.source.locate(self.reader.trees[file], [name.split("[")[0]])
-        used = [a.arg for a in node.args.args]
-        for mark in node.decorator_list:
-            if isinstance(mark, ast.Call) and "usefixtures" in ast.unparse(mark.func):
-                used += [a.value for a in mark.args if isinstance(a, ast.Constant)]
-        out = []
-        for one in used:
-            try:
-                out.append(
-                    first(ast.get_docstring(self.source.locate(self.reader.trees[file], [one])))
-                    or one.replace("_", " ")
-                )
-            except StopIteration:
-                continue
-        return out
 
     @staticmethod
     def differs(a: dict, b: dict) -> bool:
@@ -253,7 +244,14 @@ class Story:
 
     def scenario(self, file: str, recorded: list[dict]) -> dict:
         """One test file: a person, a wish, and every way it can go."""
-        doc = labels(ast.get_docstring(self.reader.trees[file]))
+        doc = self.reader.scenarios[file]
+        prior = self.reader.original(file)
+        edited = bool(prior) and any(
+            prior.get(k) != doc.get(k)
+            for k in ("title", "scenario", "who", "wish", "where", "starts")
+        )
+        if edited:
+            self.problems.append(f"{file}: example changed since HEAD. Review the new intent.")
         for need in ("who", "wish", "where"):
             if need not in doc:
                 self.problems.append(f"{file}: the scenario has no {need.capitalize()}")
@@ -261,14 +259,26 @@ class Story:
         routes = []
         for run in recorded:
             test = known[run["test"].split("[")[0]]
-            node = self.source.locate(self.reader.trees[file], [test["id"].split("::")[1]])
+            if not run["calls"]:
+                self.problems.append(
+                    f"{run['test']}: {run['result']}, no application calls recorded"
+                )
+                continue
+            info = self.reader.descriptions[test["id"]]
             routes.append(
                 {
-                    **self.route(test, run, labels(ast.get_docstring(node))),
+                    **self.route(test, run, info),
                     "when": run.get("when", ""),
                     "old": run.get("old", False),
                 }
             )
+        for route in routes:
+            template = doc.get("starts", "")
+            fields = re.findall(r"\{(\w+)\}", template)
+            if any(find(route["sent"], field) is None for field in fields):
+                route["starts"] = "Input missing from this run"
+            else:
+                route["starts"] = self.fill(template, route["sent"], file)
         way = routes[0]["steps"] if routes else []
         for route in routes[1:]:
             pairs = zip(way, route["steps"], strict=False)
@@ -278,29 +288,27 @@ class Story:
             )
             route["leaves"] = min(same, len(way) - 1)
         kinds = {r["kind"] for r in routes}
-        for wanted in ("refused", "breaks"):
+        for wanted in self.types.get("coverage", {}).get("required", []):
             if len(routes) == len(known) and wanted not in kinds:
                 self.problems.append(f"{file}: no test plays a “{wanted}” of this scenario")
-        started = self.fill(doc.get("starts", ""), routes[0]["sent"], file) if routes else ""
         return {
             "id": doc.get("scenario", ""),
             "title": doc["title"],
             "who": doc.get("who", ""),
             "where": doc.get("where", ""),
             "wish": doc.get("wish", ""),
-            "starts": started,
+            "example": "Edited since HEAD"
+            if edited
+            else ("From checkout" if prior else "New example"),
+            "prior_wish": prior.get("wish", "") if edited else "",
             "file": file,
             "routes": routes,
-            "waiting": len(known) - len(routes),
+            "waiting": len(set(known) - {r["test"].split("[")[0] for r in routes}),
         }
 
     def scenarios(self) -> list[str]:
         """The test files that play a scenario."""
-        return [
-            f
-            for f, tree in self.reader.trees.items()
-            if self.reader.is_test(f) and "scenario" in labels(ast.get_docstring(tree))
-        ]
+        return list(self.reader.scenarios)
 
     def tell(self, recorded: list[dict]) -> dict:
         """Everything the page needs, as plain data."""
@@ -328,4 +336,5 @@ class Story:
             "kinds": self.types.get("kinds", {}),
             "stand_in": self.types.get("stand_ins", {}).get("means", ""),
             "tests": len(self.tests),
+            "presentation": self.types.get("presentation", {}),
         }

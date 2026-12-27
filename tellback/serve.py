@@ -10,7 +10,7 @@ from pathlib import Path
 from tellback.live import Live
 from tellback.page import page
 
-ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
+ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 0.45
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -34,15 +34,18 @@ class Server(http.server.ThreadingHTTPServer):
         while True:
             time.sleep(EVERY)
             if self.live.playing.locked():
+                if not self.live.invalid and self.live.look() != self.live.stamps:
+                    self.live.invalid = "Inputs changed during execution."
+                    self.tell("story", self.live.news())
                 continue
             if (says := self.live.again()) is not None:
                 self.tell("story", self.live.news())
                 self.tell("done", {"says": says})
 
-    def play(self, tests: list[str]) -> None:
+    def play(self, tests: list[str], verify_all: bool) -> None:
         """Play tests because the page asked, and send what came out."""
         self.live.allowed = True
-        says = self.live.play(tests)
+        says = self.live.play(tests, verify_all=verify_all)
         self.tell("story", self.live.news())
         self.tell("done", {"says": says})
 
@@ -97,7 +100,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(404, "This project has no labelled test with this name.")
         if live.playing.locked():
             return self.answer(409, "Another run is still going on.")
-        threading.Thread(target=self.server.play, args=(tests,), daemon=True).start()
+        threading.Thread(
+            target=self.server.play, args=(tests, asked.get("verify") is True), daemon=True
+        ).start()
         return self.answer(202, "It runs.")
 
     def stream(self) -> None:

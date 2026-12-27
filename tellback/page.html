@@ -107,6 +107,18 @@ aside h2 { font-size: 1.35em; font-weight: 650; margin-top: 4px } aside h3 { fon
 .warn { background: var(--warn-wash); border-radius: 10px; padding: 9px 14px; margin-bottom: 14px }
 @media (max-width: 900px) { .page { display: block } nav { position: static; height: auto; border: 0 } .three { grid-template-columns: 1fr } .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } main { padding: 16px } header .live span { display: none } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+ .evidence {margin:10px 0 16px;padding:10px 14px;background:#eff4fa;border-radius:10px;overflow-wrap:anywhere}
+ .evidence p {margin:4px 0 0}
+ @media(max-width:720px) {
+   header {display:flex;flex-wrap:wrap;height:auto;gap:6px;padding:8px}
+   header .crumbs {display:none} header .live span {display:block;font-size:12px}
+   header .live {min-width:0;flex:1;overflow:hidden}
+   main,nav,.card,.step,.head,.three > div {min-width:0;overflow-wrap:anywhere}
+   .head {flex-direction:column} .chip {max-width:100%}
+   .stage,.fold,.track,.player,nav {overflow-x:auto}
+   .stage .map {min-width:780px}
+   .grid {grid-template-columns:minmax(0,1fr)}
+ }
 </style>
 <header></header>
 <div class="page"><nav aria-label="Scenarios and parts"></nav><main></main></div>
@@ -182,7 +194,7 @@ function side() {
   fill($("nav"), 
     el("button", { class: at.view === "home" ? "on" : "", on: () => (stop(), go({ view: "home" })) }, icon("map"), "The whole map"),
     D.scenarios.map((s, i) => [el("h2", {}, s.title), s.routes.map((r, j) => el("button", { class: at.view === "play" && at.scenario === i && at.route === j ? "on" : "", on: () => (stop(), go({ view: "play", scenario: i, route: j, step: 0 })) },
-      el(`span.${r.kind}`, { title: D.kinds[r.kind]?.means }, icon(r.kind)), r.title)),
+      el("span", {class:r.old || r.result !== "passed" ? "bad" : "good"}, outcome(r)), " · ", r.title)),
       s.waiting ? el("button", { on: () => go({ view: "play", scenario: i, route: 0, step: 0 }) }, icon("play"), `${s.waiting} tests, not run yet`) : ""]),
     el("h2", {}, "Parts"),
     Object.entries(D.areas).map(([id, a]) => {
@@ -194,12 +206,33 @@ function side() {
 
 // ---- the whole map
 
+function outcome(r) {
+  if (r.old) return "Stale";
+  return r.result === "passed" ? "Test passed" : "Test " + r.result;
+}
+function verification() {
+  const routes = D.scenarios.flatMap(s => s.routes);
+  const current = routes.filter(r => !r.old);
+  const failed = current.filter(r => r.result !== "passed").length;
+  const stale = routes.length - current.length;
+  const pending = D.scenarios.reduce((n,s) => n + s.waiting, 0);
+  const state = [current.length - failed + " passed", failed + " failed or skipped", stale + " stale", pending + " awaiting execution"];
+  return el("div.evidence", {}, el("strong", {class: stale || failed ? "bad" : ""}, state.join(" · ")),
+    el("p.soft.small", {}, "Snapshot " + D.snapshot.slice(0,10), D.revision ? " · " + D.revision.slice(0,9) : ""),
+    D.presentation.boundary ? el("p.soft", {}, D.presentation.boundary) : "",
+    D.problems.length && at.view === "home" ? el("p.warn", {}, D.problems.join(" · ")) : "",
+    D.journey ? el("details", {},
+      el("summary", {class: D.journey.passed ? "good" : ""}, D.journey.summary),
+      (D.journey.tests || []).map(t => el("p.small", {}, t.status, " · ", t.test))) : "",
+    D.live && D.journey && D.scenarios.length ? el("button.more", {disabled:!!busy, on:()=>ask({scenario:scenario().file,verify:true})}, "Run scenario and independent tests") : "");
+}
 function home() {
-  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), el("div.head", {}, el("div", {}, el("h1", {}, D.says), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas, held up by ${D.tests} tests.`))),
-    el("h2.sect", {}, "Follow one request"),
+  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), el("div.head", {}, el("div", {}, el("h1", {}, D.says), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas, ${D.tests} test definitions found.`))),
+    verification(),
+    D.scenarios.length ? el("h2.sect", {}, "Follow one request") : el("p.warn", {}, "No labelled scenarios. Add Scenario to a test module docstring."),
     el("div.grid", {}, D.scenarios.map((s, i) => el("div.card", {}, el("h3", {}, icon("person"), s.title), el("p", {}, `${cap(s.who)} wants to ${s.wish}.`),
       s.routes.length ? [el("button.main", { style: "margin:4px 12px 8px 0", on: () => { go({ view: "play", scenario: i, route: 0, step: 0 }); play(); } }, "Play it"), s.routes.slice(1).map((r, j) => el("button.part", { on: () => go({ view: "play", scenario: i, route: j + 1, step: 0 }) }, r.title))] : el("button.more", { on: () => go({ view: "play", scenario: i, step: 0 }) }, "Run its tests and watch")))),
-    el("h2.sect", {}, "What the parts are for"),
+    Object.keys(D.areas).length ? el("h2.sect", {}, "What the parts are for") : "",
     el("div.grid", {}, Object.entries(D.areas).map(([id, a]) => el("div.card", {}, el("h3", {}, icon(id), a.name), el("p.soft", {}, a.means),
       Object.values(D.stations).filter((x) => x.area === id && x.job).map((p) => el(`button.part${p.built ? "" : ".no"}`, { title: p.built ? p.job : `Not built yet. ${p.job}`, on: () => part(p.id) }, p.name)))))];
 }
@@ -254,15 +287,15 @@ function talk(x, y, w, text, id) {
 function stage(r) {
   const { legs, deep, keeper, s } = layout(r), touch = D.stations[s.where], all = draw("svg", { class: "map", viewBox: `0 0 ${WIDE} 486`, role: "group", "aria-label": "The way of the request" });
   const band = (y, h, n, name, means) => [draw("rect", { class: "band", x: 0, y, width: WIDE, height: h, rx: 12 }), draw("text", { class: "layer", x: 14, y: y + 26 }, `${n}  ${name}`), draw("text", { class: "s", x: 14, y: y + 45 }, means)];
-  all.append(...[band(8, 88, 1, "At home", "who asks"), band(104, 78, 2, "In reach", "what they use"), band(190, 290, 3, `In ${D.name}`, "what happens")].flat());
-  all.append(icon("person", { x: LEFT + 8, y: 30, width: 34, height: 34 }), draw("text", { class: "s", x: LEFT + 8, y: 84 }, cap(s.who)), talk(LEFT + 54, 26, 290, s.starts, "said"), talk(LEFT + 366, 26, 420, r.ends, "heard"));
+  all.append(...[band(8, 88, 1, D.presentation.actor || "Request", "initiator"), band(104, 78, 2, D.presentation.input || "Input", "entry point"), band(190, 290, 3, `In ${D.name}`, "what happens")].flat());
+  all.append(icon("person", { x: LEFT + 8, y: 30, width: 34, height: 34 }), draw("text", { class: "s", x: LEFT + 8, y: 84 }, cap(s.who)), talk(LEFT + 54, 26, 290, r.starts, "said"), talk(LEFT + 366, 26, 420, r.ends, "heard"));
   all.append(draw("text", { class: "s", x: WIDE - 14, y: 84, "text-anchor": "end" }, `Wants to ${s.wish}`));
   const t = place["@"];
-  all.append(box(s.where, t.x, t.y, t.w, t.h, touch?.name || s.where, touch?.built ? "Device" : "Device, not built yet", "devices", touch?.built ? "" : "planned"));
+  all.append(box(s.where, t.x, t.y, t.w, t.h, touch?.name || s.where, D.presentation.endpoint || "Interface", "devices", touch?.built === false ? "planned" : ""));
   const inner = Object.values(D.stations).filter((x) => touch?.runs && x.id.startsWith(touch.runs + "/"));
   if (inner.length) {
     let x = t.x + t.w + 26;
-    all.append(draw("text", { class: "s", x, y: 124 }, "What is planned inside it. In this run, the test sends what the device would send."));
+    all.append(draw("text", { class: "s", x, y: 124 }, "Design context from project documents"));
     for (const p of inner) { const w = p.name.length * 7.6 + 24; all.append(draw("g", { class: "box planned", "data-id": p.id, tabindex: 0, role: "button" }, draw("title", {}, p.job), draw("rect", { x, y: 134, width: w, height: 32, rx: 8 }), draw("text", { class: "t", x: x + 12, y: 155, style: "font-weight:500" }, p.name))); x += w + 8; }
   }
   ways = {};
@@ -386,7 +419,7 @@ function leaving() {
 
 /** The message that went in: the first value of a known format, or everything that was handed over. */
 const sent = (r) => r.sent.flatMap((x) => Object.values(x)).find((v) => v && D.contracts[v.format]) || r.sent.at(-1);
-const src = (kind) => el("span.src", { title: { run: "Seen in the recorded run", code: "Read from the code", person: "Written by a person, next to the code" }[kind] }, { run: "from the run", code: "from the code", person: "written down" }[kind]);
+const src = (kind) => el("span.src", { title: { run: "Seen in the recorded run", code: "Read from the code", person: "Project text. Authorship and approval unverified." }[kind] }, { run: "from the run", code: "from the code", person: "project text" }[kind]);
 const nothing = (v) => v === null || v === undefined || v === "" || (typeof v === "object" && !Object.keys(v).filter((k) => k !== "$type").length);
 /** Any value, as names and values. A known message brings the meaning of its fields along. */
 function value(v, most = 5) {
@@ -410,8 +443,9 @@ function step() {
   const room = $(".step"), r = route();
   if (!room || !r) return;
   const s = scenario(), x = r.steps[at.step - 1];
-  if (!at.step) return fill(room, el("div.top", {}, el("h2", {}, `${cap(s.who)} ${s.starts.charAt(0).toLowerCase() + s.starts.slice(1)}`)),
-    el("div.three", {}, el("div", {}, el("h3", {}, "What they want", src("person")), el("p.big", {}, cap(s.wish)), el("p.soft", {}, `With the ${(D.stations[s.where]?.name || s.where).toLowerCase()}: ${D.stations[s.where]?.job || ""}`)),
+  if (!at.step) return fill(room, el("div.top", {}, el("h2", {}, r.starts || "Request input")),
+    el("div.three", {}, el("div", {}, el("h3", {}, "Example from the test", src("person")), el("p.big", {}, cap(s.wish)), el("p.small", {}, s.example + " · approval unverified · " + s.file),
+        s.prior_wish ? el("p.warn", {}, "Previous wish · ", s.prior_wish) : "", el("p.soft", {}, `With the ${(D.stations[s.where]?.name || s.where).toLowerCase()}: ${D.stations[s.where]?.job || ""}`)),
       el("div", {}, el("h3", {}, "How things stand", src("person")), el("ul", { style: "margin:0;padding-left:18px" }, r.before.map((b) => el("li", {}, b)))),
       el("div", {}, el("h3", {}, "What is sent", src("run")), value(sent(r)))));
   if (!x) return fill(room, el("div.top", {}, el("h2", {}, r.ends)),
@@ -427,10 +461,10 @@ function step() {
     el("div.top", {}, el("h2", {}, el("span.no", {}, x.no + " "), el("button", { on: () => part(x.station) }, st.name)), el("span", {}, x.says), src("person"), el("span.soft", { style: "margin-left:auto" }, x.by ? `for ${D.stations[x.by.station].name}` : "")),
     el("div.three", {},
       el("div", {}, el("h3", {}, "Got", src("run")), x.carried ? el("p.big", {}, x.carried) : "", value(x.got, x.carried ? 2 : 4)),
-      el("div", {}, el("h3", {}, "Did", src("code"), src("run")), x.keeps ? el("p.big", {}, x.raised ? "Tried to save, and failed" : `${cap(x.keeps)} it`, ...x.state.map((q) => el("span.soft", { style: "font-weight:400" }, `, ${words(q.name)} ${q.was} → ${q.now}`))) : "",
+      el("div", {}, el("h3", {}, "Did", src("code"), src("run")), x.keeps ? el("p.big", {}, x.raised ? "Operation raised an error" : x.observation || "Call returned · effect unverified", ...x.state.map((q) => el("span.soft", { style: "font-weight:400" }, `, ${words(q.name)} ${q.was} → ${q.now}`))) : "",
         list, asked.length ? el("ul.checks", {}, asked.map((a) => el("li", {}, icon("ask"), el("div", {}, `Asked ${D.stations[a.station].name}${a.times > 1 ? ` ${a.times} times` : ""}. `, el("span.soft", {}, a.says || cap(words(a.fn.split(".").at(-1)))), " ", el("b", {}, cut(a.returned, 40)))))) : "",
         quiet ? el("button.more.small", { on: (e) => { fill(list, all.map((c) => check(c, true))); e.target.remove(); } }, `All ${all.length} checks, with what they saw`) : "", !all.length && !asked.length && !x.keeps ? el("p.soft", {}, "No choices here: it only passes things on.") : "",
-        x.gaps.map((g) => el("p.bad", {}, `It started another program (${g}). What that did wasn't seen.`))),
+        x.gaps.map((g) => el("p.bad", {}, "Unobserved · ", g))),
       el("div", {}, el("h3", {}, x.raised ? "Failed" : "Passed on", src("run")), x.raised ? el("p.big.bad", {}, x.raised.says) : x.returned ? el("p.big", {}, x.returned) : "", x.raised ? el("p.soft", {}, `${words(x.raised.$type)}, back to ${x.by ? D.stations[x.by.station].name : "the caller"}`) : nothing(x.gave) ? el("p.soft", {}, "Nothing to tell: it is done.") : typeof x.gave === "object" ? value(x.gave, 3) : "",
         x.stand_in ? el("p.soft.small", { style: "margin-top:8px" }, D.stand_in) : "")),
     forks.length ? el("div.forks", {}, el("p", {}, "From here it can also go another way:"), forks.map((j) => other(j))) : "",
@@ -473,8 +507,13 @@ function show() {
   if (at.view === "home") return fill($("main"), home());
   const s = scenario(), r = route();
   if (!r) return fill($("main"), el("div.head", {}, el("div", {}, el("h1", {}, s.title), el("p", {}, `${cap(s.who)} wants to ${s.wish}.`))), el("div.card.step", {}, el("p.big", {}, "Nothing has run yet"), el("p", {}, `This scenario has ${s.waiting} tests. Press Run it to play them with the code in this folder, and watch what happens.`), el("p.soft.small", { style: "margin-top:8px" }, "They run on this computer, with this folder's code. After that, they run again by themselves when the code changes, until you change branch.")));
-  fill($("main"), D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), r.old ? el("p.warn", {}, `The code has changed since this was recorded, ${r.when}. Run it again to see it as it is now.`) : "", D.problems.length ? el("details.warn", {}, el("summary", {}, `${D.problems.length} notes don't fit the code or the run`), el("ul", {}, D.problems.map((p) => el("li", {}, p)))) : "",
-    el("div.head", {}, el("div", {}, el("h1", {}, r.title), el("p.soft", {}, D.kinds[r.kind]?.means, r.when ? ` Recorded ${r.when}.` : "")), el(`span.chip.${r.kind}`, {}, icon(r.kind), r.ends)), el("div.card.stage", {}, stage(r), el("div.player")), el("section.card.step", { "aria-live": "polite" }));
+  fill($("main"), D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), r.old ? el("p.warn", {}, `Stale recording · ${r.when}. This is a previous result.`) : "", D.problems.length ? el("details.warn", {}, el("summary", {}, `${D.problems.length} notes don't fit the code or the run`), el("ul", {}, D.problems.map((p) => el("li", {}, p)))) : "",
+    verification(),
+    el("div.head", {}, el("div", {}, el("h1", {}, r.title),
+      el("p", {class:r.old || r.result !== "passed" ? "bad" : "soft"}, outcome(r), " · ",r.when),
+      r.looks.length ? el("p", {}, "Follow-up observation · ", r.looks.map(x => x.returned || "empty").join(" · ")) : "",
+      r.why ? el("p.bad", {}, r.why) : ""),
+      el("span", {class:"chip " + (r.old || r.result !== "passed" ? "breaks" : r.kind)}, r.ends)), el("div.card.stage", {}, stage(r), el("div.player")), el("section.card.step", { "aria-live": "polite" }));
 }
 function toast(text) { $(".toast")?.remove(); const t = el("div.toast", { role: "status" }, text); document.body.append(t); setTimeout(() => t.remove(), 6000); }
 
@@ -487,10 +526,10 @@ async function ask(what) {
   if (!answer?.ok) { busy = ""; header(); toast(answer ? await answer.text() : "The program has stopped. Start it again in the terminal."); }
 }
 const HEAR = {
-  story(news) { const where = { ...at }; D = { ...D, ...news }; read(); at.tab = where.tab; $("aside") || (at.part = ""); show(); header(); step(); track(); settle(); },
+  story(news) { stop(); const where = { ...at }; D = { ...D, ...news }; read(); at.tab = where.tab; $("aside") || (at.part = ""); show(); header(); step(); track(); settle(); },
   run(news) { busy = news.says; header(); for (const b of document.querySelectorAll(".map .box")) b.classList.toggle("asked", b.dataset.id === news.station); },
   done(news) { busy = ""; header(); if (news.says) toast(news.says);
-    if (wanted) { const i = D.scenarios.findIndex((s) => s.file === wanted || s.routes.some((r) => r.test === wanted)); wanted && i >= 0 && go({ view: "play", scenario: i, route: Math.max(0, D.scenarios[i].routes.findIndex((r) => r.test === wanted)), step: 0 }); wanted = ""; play(); } },
+    if (wanted) { const i = D.scenarios.findIndex((s) => s.file === wanted || s.routes.some((r) => r.test === wanted)); wanted && i >= 0 && go({ view: "play", scenario: i, route: Math.max(0, D.scenarios[i].routes.findIndex((r) => r.test === wanted)), step: 0 }); wanted = ""; if (route() && !route().old) play(); } },
 };
 if (D.live) {
   const line = new EventSource("/events");

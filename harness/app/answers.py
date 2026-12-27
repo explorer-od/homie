@@ -19,6 +19,8 @@ def reply_text(
     phrase: ItemAbilitiesItemPhrasesItem, value: str, result: RunResult, language: str
 ) -> str:
     """The reply of a known phrase that matches what happened."""
+    if result.status == "uncertain":
+        return _words("uncertain", language)
     if result.status == "done" and result.reason == "undone":
         return fixed_reply(UNDONE, language)
     if result.status != "done":

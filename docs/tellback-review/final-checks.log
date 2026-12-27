@@ -1,0 +1,22 @@
+.........................                                                [100%]
+test status 0
+Running 1 of 6: It goes on the list
+Running 2 of 6: The disk is full
+Running 3 of 6: It is saved, but the disk never says so
+Running 4 of 6: The lists skill is switched off
+Running 5 of 6: The patch's key is wrong
+Running 6 of 6: The patch sends the same message again
+Independent tests pending for this snapshot.
+1 scenarios, 6 routes, 0 problems
+check status 0
+Running 1 of 6: It goes on the list
+Running 2 of 6: The disk is full
+Running 3 of 6: It is saved, but the disk never says so
+Running 4 of 6: The lists skill is switched off
+Running 5 of 6: The patch's key is wrong
+Running 6 of 6: The patch sends the same message again
+Running independent tests…
+Independent tests · 4/4 passed
+1 scenarios, 6 routes, 0 problems
+Saved ../tellback-candidate.html
+export status 0

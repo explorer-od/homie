@@ -1,0 +1,10 @@
+6 passed · 0 failed or skipped · 0 stale · 0 awaiting execution
+
+Snapshot a32cd4f4f5 · 39c2a8e8c
+
+Simulated patch, web callbacks, clock and storage. No physical device or live network.
+
+Independent tests · 4/4 passed
+calculator 1  Requestinitiator2  Inputentry point3  In tinywhat happensCallerDouble
+broken-storage 1  At homeinitiator2  In reachentry point3  In .what happensSomebody in 
+match true current 6 errors []

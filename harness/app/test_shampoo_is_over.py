@@ -129,6 +129,7 @@ def test_har3_a_full_disk_is_told_and_nothing_is_saved(house: House) -> None:
     """
     answer = house.say("Shampoo is over")
     assert answer.status == "failed"
+    assert answer.spoken == "I couldn't save that."
     assert house.shopping_list() == []
 
 
@@ -140,7 +141,8 @@ def test_har3_a_save_without_a_reply_is_called_uncertain(house: House) -> None:
     Ends: The patch says “{spoken}”
     """
     answer = house.say("Shampoo is over")
-    assert answer.status != "done"
+    assert answer.status == "failed"
+    assert answer.spoken == "I'm not sure that happened. Please check before asking again."
     assert house.shopping_list() == ["Shampoo"]
 
 
@@ -153,6 +155,7 @@ def test_har3_a_skill_that_is_off_is_not_used(house: House) -> None:
     """
     answer = house.say("Shampoo is over")
     assert answer.status == "unsupported"
+    assert answer.spoken == "I can't do that yet."
     assert house.shopping_list() == []
 
 
@@ -165,6 +168,7 @@ def test_har3_a_wrong_key_gets_no_further_than_the_door(house: House) -> None:
     with pytest.raises(HttpAuthError) as refused:
         house.door.verify("not-a-real-key", "10.0.0.5")
     assert refused.value.code == "unauthorized"
+    assert house.heard == []
 
 
 @pytest.mark.usefixtures("already_sent")
@@ -176,4 +180,6 @@ def test_har3_the_same_message_twice_adds_one_entry(house: House) -> None:
     """
     answer = house.say("Shampoo is over")
     assert answer.status == "done"
+    assert answer.spoken == "Shampoo is already on the list."
+    assert answer.receipt_id and answer.receipt_id == house.heard[0].receipt_id
     assert house.shopping_list() == ["Shampoo"]

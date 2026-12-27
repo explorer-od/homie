@@ -18,13 +18,14 @@ import dis
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
+import tomllib
 from pathlib import Path
 from types import FrameType
 
-SECRET = {"token", "password", "secret", "master_key", "api_key", "key_hex"}
 LEAVES, WAITS = {"RETURN_VALUE", "RETURN_CONST"}, {"YIELD_VALUE", "RESUME"}
 DEEPEST, LONGEST, BIG, SHOWN = 5, 600, 400, 4
 MARK = "::tellback:: "
@@ -58,6 +59,14 @@ class Recorder:
         self.root, self.start = root, f"{root}/"
         self.on = False
         self.asks: dict[str, dict[int, list[tuple[str, object]]]] = {}
+        config = root / ".tellback/types.toml"
+        capture = (
+            tomllib.loads(config.read_text(encoding="utf-8")).get("capture", {})
+            if config.is_file()
+            else {}
+        )
+        self.public = set(capture.get("strings", ["status"]))
+        self.errors = set(capture.get("errors", []))
         self.secrets: set[str] = set()
         self.clear()
 
@@ -77,12 +86,41 @@ class Recorder:
                 value = value.replace(secret, secret[:SHOWN] + "…")
         return value if len(value) <= LONGEST else value[:LONGEST] + "…"
 
+    def error(self, error):
+        message = str(error)
+        return self.text(message) if message in self.errors else "Message omitted"
+
     def plain(self, value: object, name: str = "", depth: int = 0) -> object:  # noqa: PLR0911
         """A value as plain data, without the secrets in it."""
-        if isinstance(value, str):
-            if name in SECRET and len(value) > SHOWN:
+        key = re.sub("[^a-z0-9]", "", name.casefold())
+        if key.endswith(
+            (
+                "token",
+                "secret",
+                "password",
+                "apikey",
+                "privatekey",
+                "masterkey",
+                "authorization",
+                "cookie",
+                "keyhex",
+                "credential",
+                "passphrase",
+            )
+        ):
+            if isinstance(value, str) and len(value) > SHOWN:
                 self.secrets.add(value)
-            return self.text(value)
+                return value[:SHOWN] + "…"
+            return "…"
+        if isinstance(value, str):
+            if depth < DEEPEST and value.lstrip().startswith(("{", "[")):
+                try:
+                    nested = json.loads(value)
+                except ValueError:
+                    pass
+                else:
+                    return json.dumps(self.plain(nested, depth=depth + 1), ensure_ascii=False)
+            return self.text(value) if name in self.public else "…"
         if value is None or isinstance(value, bool | int | float):
             return value
         kind = type(value).__name__
@@ -98,7 +136,7 @@ class Recorder:
             some = sorted(value, key=str) if isinstance(value, set | frozenset) else value
             return [self.plain(v, name, depth + 1) for v in list(some)[:20]]
         elif isinstance(value, BaseException):
-            return {"$type": kind, "says": self.text(str(value))}
+            return {"$type": kind, "says": self.error(value)}
         else:
             return {"$type": kind}
         big = depth > 0 and len(json.dumps(fields, default=str)) > BIG
@@ -233,7 +271,7 @@ class Recorder:
                 if broke:
                     call["raised"] = {
                         "$type": failed[0][0].__name__,
-                        "says": self.text(str(failed[0][1])),
+                        "says": self.error(failed[0][1]),
                     }
                 else:
                     call["result"] = self.plain(value)
@@ -254,7 +292,7 @@ class Recorder:
         """Keep a line of the log with the call that wrote it."""
         now = INSIDE.get()
         if self.on and now and line.strip():
-            now["log"].append(self.text(line.rstrip()))
+            now["log"].append("Log event recorded. Message omitted.")
 
     def left(self, event: str, args: tuple) -> None:
         """Another program was started. What it does isn't seen here, and the page says so."""
@@ -283,7 +321,11 @@ class Recorder:
         threading.settrace(None)
         self.on = False
         if report.when == "call" or report.outcome != "passed":
-            why = self.text(report.longreprtext[-LONGEST:]) if report.outcome == "failed" else ""
+            why = (
+                "Assertion or test error. Inspect the test locally."
+                if report.outcome == "failed"
+                else ""
+            )
             send(
                 {
                     "done": {

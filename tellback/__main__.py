@@ -39,18 +39,23 @@ def main() -> int:
     ask.add_argument("--name", default="", help="what to call the project, if not by its folder")
     ask.add_argument("--port", type=int, default=8790)
     ask.add_argument("--no-browser", action="store_true", help="only print the address")
+    ask.add_argument(
+        "--verify",
+        action="store_true",
+        help="also run the configured independent tests during check or export",
+    )
     said = ask.parse_args()
     root = said.project.resolve()
-    if not (root / ".tellback").is_dir():
-        ask.error(f"{root} has no .tellback folder. Start this in the project's own folder")
+    if not root.is_dir():
+        ask.error(f"{root} is not a project directory")
     if said.do == "open":
         return show(root, said.port, said.name, browser=not said.no_browser)
     if said.do == "export" and not said.file:
         ask.error("say where to save the page: python -m tellback export FILE.html")
-    return record(root, said.name, said.file)
+    return record(root, said.name, said.file, verify_all=said.verify)
 
 
-def record(root: Path, name: str, file: Path | None) -> int:
+def record(root: Path, name: str, file: Path | None, *, verify_all: bool = False) -> int:
     """Play every scenario. Save the page, or without a file fail when something doesn't fit."""
 
     def follow(kind: str, news: dict) -> None:
@@ -58,9 +63,11 @@ def record(root: Path, name: str, file: Path | None) -> int:
             say(news["says"])
 
     live = Live(root, follow, name=name)
-    wrong = live.play(live.known())
+    wrong = live.play(live.known(), verify_all=verify_all)
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
     told = {**live.news(), "live": False, "state": "A recording", "about": about}
+    if "journey" in told:
+        say(told["journey"]["summary"])
     text, bad = page(root, told)
     problems = [wrong] * bool(wrong) + told["problems"] + bad
     for line in problems:
@@ -70,7 +77,7 @@ def record(root: Path, name: str, file: Path | None) -> int:
     if file:
         file.write_text(text, encoding="utf-8")
         say(f"Saved {file}")
-    return 0 if file and not wrong else bool(problems)
+    return int(bool(problems))
 
 
 def show(root: Path, port: int, name: str, *, browser: bool) -> int:

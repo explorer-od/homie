@@ -9,7 +9,7 @@ Fits the answer to the place: speech, screen, light, sound or the person’s pho
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Designed, not built |
+| State | Implemented |
 
 The rules of [harness](../SPEC.md) apply here too.
 
