@@ -1,9 +1,11 @@
 """Startup item confirmation and provider-neutral engine settings tests (R5, R13)."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
-from harness.app.engine_settings import EngineSettings, load_engine
+from harness.app.engine_settings import load_engine
 from harness.app.owner import switch_on
 from harness.app.test_engine_support import HOME, SHOP, Trial
 
@@ -62,10 +64,31 @@ def test_app1_second_provider_keeps_its_own_setting() -> None:
     loaded = load_engine(env, kinds={"local": ("HOMIE_LOCAL_ENDPOINT",)})
     assert loaded.kind == "local"
     assert loaded.model == "local-7b"
-    assert loaded.project == ""
+    assert not hasattr(loaded, "project")
     assert loaded.setting("HOMIE_LOCAL_ENDPOINT") == "http://127.0.0.1:11434"
 
 
-def test_app1_engine_settings_preserves_explicit_project() -> None:
-    """An explicit project argument on EngineSettings is preserved."""
-    assert EngineSettings(kind="adk", model="m", project="p").project == "p"
+def test_app1_provider_settings_in_fresh_process() -> None:
+    """A second provider loads identically before and after importing app settings."""
+    script = (
+        "from harness.app.engine_settings import load_engine\n"
+        "env = {\n"
+        "  'HOMIE_ENGINE': 'local',\n"
+        "  'HOMIE_ENGINE_MODEL': 'local-7b',\n"
+        "  'HOMIE_LOCAL_KEY': 'k1',\n"
+        "  'HOMIE_ENGINE_PRICE_IN': '1',\n"
+        "  'HOMIE_ENGINE_PRICE_OUT': '2',\n"
+        "}\n"
+        "kinds = {'local': ('HOMIE_LOCAL_KEY',)}\n"
+        "before = load_engine(env, kinds=kinds)\n"
+        "import harness.app.settings\n"
+        "after = load_engine(env, kinds=kinds)\n"
+        "assert before == after\n"
+        "assert before.setting('HOMIE_LOCAL_KEY') == 'k1'\n"
+        "assert not hasattr(before, 'project')\n"
+        "assert not hasattr(after, 'project')\n"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+    assert res.returncode == 0, res.stderr
