@@ -24,10 +24,11 @@ function stands() {
   const parts = Object.entries(H()?.parts || {}).filter(([id]) => !/\.\w+$/.test(id)).map(([, h]) => h), sum = (f) => parts.reduce((n, h) => n + f(h), 0), of = (s) => sum((h) => h.asks.filter((a) => a.state === s).length);
   const row = (kind, sign, says, open) => el("div.card", { style: "display:flex;gap:10px;align-items:baseline;padding:10px 16px;margin:0 0 6px" }, el(`span.${kind}`, {}, icon(sign)), el("span", { style: "flex:1" }, says), open || "");
   return [el("h2.sect", {}, "Where it stands"),
-    row("good", "works", `${good.length} of ${all.length} routes passed, and nothing disagreed`),
+    row("good", "works", `${good.length} of ${all.length} routes passed, and what was said is what was there, where the test looked`),
     good.length < all.length ? row("bad", "breaks", `${all.length - good.length} ${all.length - good.length > 1 ? "routes don't" : "route doesn't"}: see above`) : "",
     parts.length && measured() ? [row("good", "past", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
       row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${x[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
+    D.warnings.length ? row("bad", "open", [`${D.warnings.length} times something is saved or fails, and the program's own log doesn't tell of it: `, el("span.small", {}, D.warnings.map((w) => w.split(": ")[0]).join(", "))]) : "",
     D.unseen.length ? row("bad", "open", [`No scenario goes through ${D.unseen.length} files with code, so nothing is shown of them: `, el("span.small", {}, D.unseen.join(", "))]) : "",
     unbuilt.length ? row("soft", "open", `Not built yet: ${unbuilt.map((x) => x.name).join(", ")}`) : ""];
 }

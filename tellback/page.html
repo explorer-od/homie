@@ -245,8 +245,10 @@ function first() {
   const all = D.scenarios.flatMap((s) => s.routes), old = all.filter((r) => r.old).length, passed = all.filter((r) => !r.old && r.result === "passed").length, waiting = D.scenarios.reduce((n, s) => n + s.waiting, 0);
   const says = [`${passed} of ${all.length} tests passed`, old ? `${old} ran with older code, so they don't count` : "", waiting ? `${waiting} haven't run yet` : ""].filter(Boolean).join(", ");
   if (!all.length) return "";
-  return el("div", { style: "margin-bottom:26px" }, el("h1", {}, D.findings.length ? `${D.findings.length} ${D.findings.length > 1 ? "things don't" : "thing doesn't"} agree` : "Nothing disagrees"), el("p.soft", {}, `${says}. In ${all.filter((r) => r.looks?.length).length} of them, the test also looked at what is really there afterwards.`),
-    D.findings.map((f) => { const s = D.scenarios[f.scenario], r = s.routes[f.route]; return el("div.card.room", {}, el("h3", {}, `${s.title}: ${r.title.charAt(0).toLowerCase() + r.title.slice(1)}`), r.steps.length ? agree(r) : el("p.bad", {}, f.says), el("button.more", { on: () => go({ view: "play", scenario: f.scenario, route: f.route, step: 0 }) }, "Walk through it")); }));
+  const apart = D.findings.length + D.problems.length;
+  return el("div", { style: "margin-bottom:26px" }, el("h1", {}, apart ? `${apart} ${apart > 1 ? "things don't" : "thing doesn't"} agree` : "Nothing disagrees"), el("p.soft", {}, `${says}. In ${all.filter((r) => r.looks?.length).length} of them, the test also looked at what is really there afterwards.`),
+    D.findings.map((f) => { const s = D.scenarios[f.scenario], r = s.routes[f.route]; return el("div.card.room", {}, el("h3", {}, `${s.title}: ${r.title.charAt(0).toLowerCase() + r.title.slice(1)}`), r.steps.length ? agree(r) : el("p.bad", {}, f.says), el("button.more", { on: () => go({ view: "play", scenario: f.scenario, route: f.route, step: 0 }) }, "Walk through it")); }),
+    D.problems.length ? el("div.card.room", {}, el("h3", {}, "Notes that don't fit the code or the run"), el("ul", { style: "margin:6px 0 0;padding-left:18px" }, D.problems.map((p) => el("li", {}, p)))) : "");
 }
 
 /** A box for your own words. A real test sends them through the project's real code. */

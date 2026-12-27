@@ -11,7 +11,7 @@ const assumedFirst = (rows) => [...rows].sort((a, b) => (b.source === "assumed" 
 function versions(w) {
   const cell = (name, x) => (x.result === "not run" ? el("div.off", {}, el("h3", {}, name), el("p", {}, "It couldn't run: what this test needs wasn't there")) : el(`div${x.differs || x.result !== "passed" ? ".off" : ""}`, {}, el("h3", {}, name), x.result === "passed" ? el("p", {}, x.ends || "Nothing") : el("p.bad", {}, `The test ${x.result}. ${x.why}`), x.differs ? el("p.bad.small", {}, icon("breaks"), " ", x.differs) : "", x.there ? el("p.soft.small", {}, `Really there afterwards: ${x.there}`) : ""));
   return el("div.card.room", {}, el("h3", {}, wayName(w)), el("div.two", {}, cell("Before", w.was), cell("Now", w.now)),
-    w.gone.map((x) => el("p.small", {}, el("b.bad", {}, "− log "), x)), w.added.map((x) => el("p.small", {}, el("b.good", {}, "+ log "), x)),
+    w.gone.map((x) => el("p.small", { style: "overflow-wrap:anywhere" }, el("b.bad", {}, "− log "), x)), w.added.map((x) => el("p.small", { style: "overflow-wrap:anywhere" }, el("b.good", {}, "+ log "), x)),
     w.was.ends === w.now.ends && w.was.result === w.now.result && !w.added.length && !w.gone.length ? el("p.soft.small", {}, "The answer is the same. It gets there another way.") : "", walk(w));
 }
 const wayName = (w) => `${cap(w.scenario)}: ${w.title.charAt(0).toLowerCase() + w.title.slice(1)}`;
