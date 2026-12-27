@@ -53,7 +53,10 @@ class Recorded(BaseLlm):
             part = types.Part(function_call=types.FunctionCall(name=name, args={"value": value}))
         else:
             part = types.Part(text="Here you are.")
-        yield LlmResponse(content=types.Content(role="model", parts=[part]))
+        usage = types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=7, candidates_token_count=3
+        )
+        yield LlmResponse(content=types.Content(role="model", parts=[part]), usage_metadata=usage)
 
 
 def _calls(words: str) -> list[tuple[str, str]]:
