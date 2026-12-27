@@ -1,12 +1,13 @@
 """What a job is given and what it answers, shared by the coordinator and undo."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate
 from harness.ports.clock import ClockPort
 from harness.ports.engine import EnginePort
+from harness.ports.log import Value
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_record import Ended, Job, Step
@@ -18,8 +19,20 @@ def always(_home_id: str, _patch_id: str) -> bool:
     return True
 
 
-def quiet(_line: str) -> None:
-    """The developer log when nobody is reading it."""
+@dataclass(frozen=True)
+class JobFact:
+    """One thing that happened in a job, for the log: numbers, ids and fixed words only.
+
+    ``receipt`` stands for the request it belongs to, since a request's own id may hold words.
+    """
+
+    receipt: str
+    event: str
+    fields: Mapping[str, Value]
+
+
+def quiet(_fact: JobFact) -> None:
+    """The log when nobody is keeping one."""
 
 
 @dataclass(frozen=True)
@@ -32,7 +45,7 @@ class JobParts:
     runner: Runner
     engine: EnginePort
     clock: ClockPort
-    log: Callable[[str], None] = quiet
+    log: Callable[[JobFact], None] = quiet
     patch_present: Callable[[str, str], bool] = always
 
 
