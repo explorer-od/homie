@@ -199,7 +199,10 @@ class Review:
     # ---- the same tests on both versions
 
     def ways(self, then: Live, now: Live) -> list[Data]:
-        """Each route, before and now. What differs is played again, in case it always does."""
+        """Each route, before and now. What differs is played again.
+
+        When both versions can end in the same way, the change isn't what made the difference.
+        """
         old, new = routes(then.news()), routes(now.news())
         ways = [way(old.get(t), r) for t, r in new.items() if r["steps"] and not r["typed"]]
         seen = [{t: {sign(r)} for t, r in x.items()} for x in (old, new)]
@@ -217,7 +220,7 @@ class Review:
                     had.setdefault(test, set()).add(sign(route))
             for one in ways:
                 signs = [had.get(one["test"], set()) for had in seen]
-                if one["other"] and one["test"] in old and max(map(len, signs)) > 1:
+                if one["other"] and one["test"] in old and signs[0] & signs[1]:
                     one |= {"varies": True, "other": False}
         return ways
 
