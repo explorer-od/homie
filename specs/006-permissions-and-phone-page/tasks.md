@@ -11,8 +11,8 @@
 - **Needs:** nothing
 
 ## T02 · Admin, members and who owns a patch
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** builder
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

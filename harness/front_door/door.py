@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import NoReturn
 
 from contracts.generated.homie_pair_1 import Pair
-from harness.front_door.owners import Ownership
+from harness.front_door.owners import ADMIN, OwnerError, Owners, Ownership, check_member
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
 from harness.records.service import RecordsService
@@ -43,6 +43,7 @@ class VerifiedCaller:
     parts: tuple[str, ...]
     approver: bool = False
     role: str = "patch"
+    """Whose key this is: a patch's, a member's phone or the admin's phone."""
     person: str = ""
 
 
@@ -59,7 +60,8 @@ class PairingResult:
 class _CodeEntry:
     home_id: str
     expires_at: float
-    approver: bool = False
+    role: str = "patch"
+    person: str = ""
 
 
 SYSTEM_HOME = "_system"
@@ -83,6 +85,7 @@ class FrontDoor:
         lockout_s: float = 60.0,
     ) -> None:
         self._records = records
+        self._owners = Owners(records)
         self._clock = clock
         self._code_ttl_s = code_ttl_s
         self._max_failures = max_failures
@@ -103,10 +106,19 @@ class FrontDoor:
         return tuple(self._failures)
 
     def issue_code(self, home_id: str, *, approver: bool = False, member: str = "") -> str:
-        """Hand out a fresh pairing code for the home that expires after the code lifetime."""
+        """Hand out a fresh pairing code for the home that expires after the code lifetime.
+
+        The code says what it makes: a patch, a named member's phone, or the admin's phone.
+        """
+        check_member(member)
+        if approver and member:
+            raise OwnerError("one code makes one thing")
+        role = "admin" if approver else "member" if member else "patch"
         now = self._clock.now(deadline_s=1.0)
         code = f"PAIR-{secrets.token_hex(4).upper()}"
-        self._codes[code] = _CodeEntry(home_id, now + self._code_ttl_s, approver)
+        self._codes[code] = _CodeEntry(
+            home_id, now + self._code_ttl_s, role, ADMIN if approver else member
+        )
         return code
 
     def _refuse_if_limited(self, source: str, now: float) -> None:
@@ -144,12 +156,16 @@ class FrontDoor:
         if raw is None or not hmac.compare_digest(str(idx["digest"]), candidate):
             return None
         data = json.loads(raw)
+        # A key saved before there were members says only whether it may approve.
+        role = str(data.get("role") or ("admin" if data.get("approver") is True else "patch"))
         return VerifiedCaller(
             home_id=home_id,
             patch_id=patch_id,
             label=str(data["label"]),
             parts=tuple(str(p) for p in data["parts"]),
-            approver=data.get("approver") is True,
+            approver=role == "admin",
+            role=role,
+            person=str(data.get("person") or (ADMIN if role == "admin" else "")),
         )
 
     def _take_code(self, code: str, now: float) -> _CodeEntry | None:
@@ -183,12 +199,15 @@ class FrontDoor:
                 self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
             self._records.delete_kv(SYSTEM_HOME, HOME_KEYS, home_id)
 
-    def _save_patch(self, home_id: str, patch_id: str, payload: str, index_val: str) -> None:
+    def _save_patch(self, patch_id: str, entry: _CodeEntry, payload: str, index_val: str) -> None:
+        home_id = entry.home_id
         digest = str(json.loads(index_val)["digest"])
         self._records.put_kv(home_id, PATCHES, patch_id, payload)
         try:
             with self._keys_lock:
                 self._set_home_keys(home_id, [*self._home_keys(home_id), digest])
+                if entry.person:
+                    self._owners.add(home_id, entry.person)
             self._records.put_kv(SYSTEM_HOME, KEY_LIST, digest, index_val)
         except PortError:
             # Saved together or not at all: undo what was written.
@@ -209,10 +228,11 @@ class FrontDoor:
         token = secrets.token_urlsafe(24)
         digest = self._digest(token)
         saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
-        payload = json.dumps(saved | {"approver": entry.approver})
+        whose = {"approver": entry.role == "admin", "role": entry.role, "person": entry.person}
+        payload = json.dumps(saved | whose)
         index_val = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
         try:
-            self._save_patch(entry.home_id, patch_id, payload, index_val)
+            self._save_patch(patch_id, entry, payload, index_val)
         except PortError:
             self._put_code_back(msg.code, entry)
             raise FrontDoorUnavailableError("harness needs attention") from None
@@ -242,6 +262,8 @@ class FrontDoor:
             label=caller.label,
             parts=tuple(parts),
             approver=caller.approver,
+            role=caller.role,
+            person=caller.person,
         )
 
     def remove(self, home_id: str, patch_id: str) -> bool:
@@ -252,6 +274,7 @@ class FrontDoor:
         digest = str(json.loads(raw)["digest"])
         self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
         self._drop_home_key(home_id, digest)
+        self._owners.forget(home_id, patch_id)
         return self._records.delete_kv(home_id, PATCHES, patch_id)
 
     def has(self, home_id: str, patch_id: str) -> bool:
@@ -259,18 +282,25 @@ class FrontDoor:
         return self._records.get_kv(home_id, PATCHES, patch_id) is not None
 
     def people(self, home_id: str) -> tuple[str, ...]:
-        """Everybody who has a phone in the home."""
-        raise NotImplementedError("not implemented")
+        """Everybody who has been given a phone in the home."""
+        return self._owners.people(home_id)
 
     def ownership(self, home_id: str, patch_id: str) -> Ownership:
         """Whose a patch is."""
-        raise NotImplementedError("not implemented")
+        return self._owners.ownership(home_id, patch_id)
 
     def set_ownership(
         self, home_id: str, patch_id: str, people: Sequence[str], *, personal: bool
     ) -> None:
-        """Give a patch to one person, or let named people share it."""
-        raise NotImplementedError("not implemented")
+        """Give a patch to one person, or let named people share it. Only the admin's command."""
+        raw = self._records.get_kv(home_id, PATCHES, patch_id)
+        if (
+            raw is None
+            or json.loads(raw).get("role", "patch") != "patch"
+            or json.loads(raw)["approver"]
+        ):
+            raise OwnerError("there is no patch of this home with that id")
+        self._owners.give(home_id, patch_id, people, personal=personal)
 
     def erase_home(self, home_id: str) -> None:
         """Forget every key of the home, then erase the home's records (REC-4)."""

@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** issue_code, pair, verify, update_parts, remove, has, erase_home, on_erase (told the home being erased)
+- **What others see:** issue_code, pair, verify, update_parts, remove, has, people, ownership, set_ownership, erase_home, on_erase (told the home being erased)
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
@@ -40,6 +40,12 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | DOR-3 | A removed phone or patch is refused at its next message. | Remove during an open connection |
 | DOR-4 | A pairing code works once and runs out. | Use twice, use late, use from another home |
 | DOR-5 | Repeated wrong tries slow down, for one home without affecting another. | Flood one home and time the other |
+
+## Phones and owners
+
+A pairing code says what it makes: a patch, a named member's phone, or the admin's phone. Only the admin's phone may
+approve. Each patch is one person's or shared by named people, as the admin sets it; a patch nobody has set up is
+shared by nobody. The front door records this and decides nothing with it.
 
 ## When things go wrong
 
