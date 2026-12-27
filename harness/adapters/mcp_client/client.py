@@ -1,10 +1,12 @@
 """The tool port over MCP: one tool call to one server the owner named (ADP-1)."""
 
 import asyncio
+import hashlib
 import logging
 from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any
+from urllib.parse import urlsplit
 
 from mcp.client.client import Client
 
@@ -37,6 +39,20 @@ class McpTools:
         if connection not in self._servers:
             raise ToolError("no such tool server")
         return asyncio.run(self._call(self._servers[connection], tool, value, deadline_s))
+
+    def target_digest(self, connection: str, *, deadline_s: float) -> str:
+        """Return a stable digest of the configured destination for ``connection``."""
+        if deadline_s <= 0:
+            raise PortTimeoutError("tool deadline exceeded")
+        server = self._servers.get(connection)
+        if server is None:
+            return ""
+        if isinstance(server, str):
+            parts = urlsplit(server)
+            normalized = f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path}"
+            return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+        name = getattr(server, "name", type(server).__name__)
+        return hashlib.sha256(f"mem:{name}".encode()).hexdigest()
 
     async def _call(self, server: Any, tool: str, value: str, deadline_s: float) -> str:
         sent: list[bool] = []
