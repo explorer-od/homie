@@ -141,6 +141,7 @@ class HomieRuntime:
             patch_present=self.front_door.has,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
+        self.front_door.on_erase.append(self.desk.forget_home)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
