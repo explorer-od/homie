@@ -1,8 +1,8 @@
 ---
 id: 012
 title: Tellback, a map of the code that writes itself
-status: draft
-owner_approved: 
+status: approved
+owner_approved: 2026-12-27
 folders: [tellback, .tellback, .claude, tools, .github, docs, specs, AGENTS.md]
 contracts: none in Homie. Tellback has its own format, tellback/1
 risk: Critical
