@@ -1,6 +1,5 @@
 """Homie runtime wiring: front door, planner, gate, runner, and delivery (APP-1, APP-2, HAR-3)."""
 
-import argparse
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -11,41 +10,34 @@ from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
-from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
-from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.adapters.web.http_server import (
-    HTTP_SERVICE_UNAVAILABLE,
-    HTTP_TOO_MANY_REQUESTS,
-    HTTP_UNAUTHORIZED,
-    HttpAuthError,
     WebCallbacks,
     build_web_app,
 )
 from harness.app.answers import fits, phrase_answer, plain, too_long
+from harness.app.arguments import make_parser
 from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
+from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
+from harness.app.web_door import WebDoor
 from harness.app.wiring import EngineLinks, build_links, log_line
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import (
     SYSTEM_HOME,
     FrontDoor,
-    FrontDoorError,
-    FrontDoorUnavailableError,
-    RateLimitedError,
-    UnauthorizedError,
     VerifiedCaller,
 )
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner
 from harness.ports.clock import ClockPort
-from harness.ports.errors import PortError, StorageCorruptError, StorageError
+from harness.ports.errors import PortError, StorageError
 from harness.ports.storage import StorePort
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
@@ -53,15 +45,9 @@ from harness.runner.job_types import JobParts
 from harness.runner.jobs import Jobs
 from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
-KEY_MARK_NAMESPACE = "key_mark"
-KEY_MARK = "main_key"
+__all__ = ["KEY_MARK", "KEY_MARK_NAMESPACE", "HomieRuntime", "run_cli"]
+
 TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
-KEY_CHECK_S = 2.0
-WRONG_KEY = "HOMIE_MASTER_KEY does not open the data already in HOMIE_DATA_DIR"
-UNPROVED_KEY = (
-    "HOMIE_MASTER_KEY cannot be checked against the data already in HOMIE_DATA_DIR: "
-    "name one of its homes with HOMIE_BOOTSTRAP_HOME or --issue-code"
-)
 
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 
@@ -85,14 +71,6 @@ def _run_handler(work: Callable[[], Answer]) -> Answer:
 
 def _error(request_id: str, language: str, text: str) -> Answer:
     return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
-
-
-def _translate_auth_error(exc: Exception) -> HttpAuthError:
-    if isinstance(exc, RateLimitedError):
-        return HttpAuthError(HTTP_TOO_MANY_REQUESTS, "rate_limited")
-    if isinstance(exc, FrontDoorUnavailableError):
-        return HttpAuthError(HTTP_SERVICE_UNAVAILABLE, "unavailable")
-    return HttpAuthError(HTTP_UNAUTHORIZED, "unauthorized")
 
 
 class HomieRuntime:
@@ -142,6 +120,7 @@ class HomieRuntime:
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
         self.front_door.on_erase.append(self.desk.forget_home)
+        self.web_door = WebDoor(self.front_door, self.desk)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -283,49 +262,12 @@ class HomieRuntime:
             self.in_flight -= 1
 
     def check_master_key(self) -> None:
-        """Refuse to start when the main key does not open the data already stored (APP-1).
-
-        The first start writes a key mark, so a later start with another key is refused before
-        any home is touched. An earlier version's folder has no mark: the key must open the
-        homes this start names before the mark is written, or nothing changes.
-        """
-        try:
-            if self.records.get_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK) is None:
-                self._prove_key()
-                self.records.put_kv(SYSTEM_HOME, KEY_MARK_NAMESPACE, KEY_MARK, "1")
-        except StorageCorruptError:
-            raise ConfigError(WRONG_KEY) from None
-
-    def _prove_key(self) -> None:
-        if isinstance(self._store, SqlCipherStore) and not self._store.check_key(
-            [home for home in self._homes if home], deadline_s=KEY_CHECK_S
-        ):
-            raise ConfigError(UNPROVED_KEY)
+        """Refuse to start when the main key does not open the data already stored (APP-1)."""
+        check_key_mark(self.records, self._store, self._homes)
 
     def stop(self) -> None:
         """Refuse new requests from now on."""
         self.stopped = True
-
-    def _pair_cb(self, msg: Pair, source: str) -> tuple[str, str]:
-        try:
-            result = self.front_door.pair(msg, source=source)
-        except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:
-            raise _translate_auth_error(exc) from None
-        return result.patch_id, result.token
-
-    def _verify_cb(self, token: str, source: str) -> object:
-        try:
-            return self.front_door.verify(token, source=source)
-        except (UnauthorizedError, RateLimitedError, FrontDoorUnavailableError) as exc:
-            raise _translate_auth_error(exc) from None
-
-    def _hello_cb(self, caller: object, hello: Hello) -> object:
-        try:
-            return self.front_door.update_parts(
-                cast("VerifiedCaller", caller), list(hello.working_parts)
-            )
-        except FrontDoorError as exc:
-            raise _translate_auth_error(exc) from None
 
     def _waiting_cb(self, caller: object) -> list[Answer | Approval]:
         known = cast("VerifiedCaller", caller)
@@ -337,14 +279,14 @@ class HomieRuntime:
             raise ConfigError("an online HOMIE_ENGINE serves only a trial home")
         return build_web_app(
             WebCallbacks(
-                pair=self._pair_cb,
-                verify=self._verify_cb,
-                on_hello=self._hello_cb,
+                pair=self.web_door.pair,
+                verify=self.web_door.verify,
+                on_hello=self.web_door.hello,
                 on_request=lambda c, r: self.handle_request(cast("VerifiedCaller", c), r),
                 on_stop=self.stop,
                 on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
                 waiting=self._waiting_cb,
-                on_sent=lambda c, a: self.desk.ack_held(cast("VerifiedCaller", c), a.request_id),
+                on_sent=self.web_door.sent,
             )
         )
 
@@ -356,15 +298,7 @@ def run_cli(
     serve: ServeFn | None = None,
 ) -> None:
     """Start the server issuing pairing codes, or make one owner change and exit."""
-    parser = argparse.ArgumentParser(prog="homie")
-    parser.add_argument("--setup", action="store_true", help="make the main key file, then stop")
-    parser.add_argument("--issue-code", dest="issue_codes", action="append", default=[])
-    parser.add_argument("--approver-code", dest="approver_codes", action="append", default=[])
-    parser.add_argument("--make-trial", action="store_true", help="only for an empty data folder")
-    parser.add_argument("--codes", type=int, default=1, help="how many codes for each home named")
-    parser.add_argument("--home", default="")
-    parser.add_argument("--install", default="", metavar="ITEM_JSON")
-    parser.add_argument("--switch-on", dest="switch_on", default="", metavar="ITEM_ID")
+    parser = make_parser()
     args = parser.parse_args(list(argv))
     if args.setup:
         set_up(env)
