@@ -30,8 +30,11 @@ On a cloud machine with four cores, on 27 December 2026. "Large" is Home Assista
 | Homie, page for pull request 67, without tests | 2.8 s | Opens before the tests end | - |
 | Large, the whole map | 174 s and 5.2 GB | Under 10 s for 10,000 files | 1 s and 0.2 GB for 21,352 files |
 | Large, boxes on one screen | 1,656 | About 30 | - |
+| Large, page for a change of 413 files | Stopped, unfinished after 9 minutes | Opens before the tests end | - |
 
-Reading the code took 61 of the 174 seconds. The rest is how the first version searches and what it keeps, so Rust alone isn't enough:
+Reading the code took 61 of the 174 seconds. The rest is how the first version searches and what it keeps, so Rust alone isn't enough. Huge
+changes don't work yet at all: the page builds both whole maps to compare them. With the first step below it needs only the changed files.
+
 1. Keep a small record per file, not everything read from it, and reuse it while the file's content is the same. The records sit in
    `.git/tellback/`, which is never committed. A hook then reads only changed files.
 2. List the words in all tests once. Searching for each name took 75 seconds.
