@@ -7,7 +7,7 @@ from typing import Any, Literal
 from harness.records.service import RecordsService
 
 JobStatus = Literal["active", "waiting", "finished"]
-Ended = Literal["finished", "waiting", "limit", "failed", "busy"]
+Ended = Literal["finished", "waiting", "limit", "failed", "busy", "reused"]
 StepStatus = Literal["running", "done", "refused", "failed", "uncertain"]
 JOBS, APPROVALS, PENDING, LAST, SPENT = "jobs", "approvals", "job_pending", "job_last", "job_spent"
 ALL_HOMES, TOTAL = "_system", "total"
@@ -57,6 +57,8 @@ class Job:
     profile: str
     status: JobStatus = "active"
     ended: Ended = "finished"
+    # A digest of the words asked, kept after the words are dropped.
+    said: str = ""
     steps: list[Step] = field(default_factory=list[Step])
     waiting: Waiting | None = None
     after_outside_text: bool = False
