@@ -4,7 +4,8 @@ import threading
 
 import pytest
 
-from harness.ports.engine import Allowance, FakeEngine
+from harness.ports.engine import Allowance, BurstResult, FakeEngine, Goal, Perform
+from harness.ports.errors import PortTimeoutError
 from harness.ports.storage import FakeStore, PutIfRequest
 from harness.runner.job_types import JobConfig, JobOutcome, JobRequest
 from harness.runner.test_jobs_support import ADD, PricedEngine, World
@@ -171,3 +172,40 @@ def test_run2_settle_retries_on_concurrent_day_spend_update() -> None:
     assert world.saved().total_cost() == 1.0
     assert not world.saved().reserve_day("home-a", 0, (10.0, 0.0), (5.0, 60.0))
     assert not world.saved().reserve_total(10.0, 5.0)
+
+
+class _UnknownUsageEngine(FakeEngine):
+    """Returns or raises an unknown-usage result to test conservative hold retention."""
+
+    def __init__(self, *, timeout: bool = False) -> None:
+        super().__init__()
+        self._timeout = timeout
+
+    def burst(
+        self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
+    ) -> BurstResult:
+        del goal, perform, max_rounds, deadline_s
+        if self._timeout:
+            raise PortTimeoutError("late", input_tokens=7, output_tokens=3, usage_unknown=True)
+        return BurstResult("limit", "", 1, 7, 3, usage_unknown=True)
+
+
+def test_run2_unknown_usage_and_timeout_retain_conservative_hold() -> None:
+    """Unknown usage never refunds the reserved hold to zero, including after restart."""
+    hold_cap = 2.0
+    cfg = JobConfig(
+        job_cost=hold_cap,
+        day_cost=5.0,
+        total_cost=5.0,
+        price_in_per_million=100.0,
+        price_out_per_million=100.0,
+    )
+    w1 = World(config=cfg, engine=_UnknownUsageEngine())
+    assert w1.ask("req-unk").status == "limit"
+    assert w1.saved().spent("home-a", 0)[0] == hold_cap
+    assert w1.saved().total_cost() == hold_cap
+
+    w2 = World(config=cfg, engine=_UnknownUsageEngine(timeout=True))
+    assert w2.ask("req-late").status == "failed"
+    assert w2.saved().spent("home-a", 0)[0] == hold_cap
+    assert w2.saved().total_cost() == hold_cap

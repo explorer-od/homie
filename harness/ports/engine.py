@@ -83,6 +83,7 @@ class BurstResult:
     rounds: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    usage_unknown: bool = False
 
 
 Perform = Callable[[str, str], Outcome]
