@@ -60,6 +60,8 @@ class GateRequest:
     after_outside_text: bool | None = None
     approval_id: str = ""
     receiver: str = "home"
+    # False when Homie has no way of its own to take the change back, whatever the item says.
+    homie_can_undo: bool = True
 
 
 @dataclass(frozen=True)
