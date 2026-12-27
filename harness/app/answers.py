@@ -78,6 +78,11 @@ _JOB_WORDS = {
         "hi": "मैं अभी इस पर काम कर रहा हूँ.",
         "mr": "मी अजून यावर काम करत आहे.",
     },
+    "reused": {
+        "en": "I already had that request number with other words.",
+        "hi": "यह अनुरोध संख्या पहले दूसरे शब्दों के साथ आ चुकी है.",
+        "mr": "हा विनंती क्रमांक आधी वेगळ्या शब्दांसह आला आहे.",
+    },
     "undone": {"en": "Undone.", "hi": "वापस ले लिया.", "mr": "मागे घेतले."},
     "kept": {
         "en": "I couldn't undo all of it.",
@@ -145,6 +150,8 @@ def _status(outcome: JobOutcome) -> str:
 
 def job_answer(outcome: JobOutcome, request_id: str) -> Answer:
     """Answer for a job: the engine's words, and Homie's own lines of what really happened."""
+    if outcome.status == "reused":
+        return plain(request_id, outcome.language, "refused", _words("reused", outcome.language))
     words = {
         "waiting": _words("waiting", outcome.language),
         "busy": _words("busy", outcome.language),
