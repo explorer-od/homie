@@ -173,6 +173,7 @@ class Runner:
         ability that runs, so a replacement in between can never borrow the decision.
         """
         item = self._registry.find(run_input.home_id, run_input.item_id)
+        # The skill is on, and may use this list.
         if (
             item is None
             or not self._registry.is_enabled(run_input.home_id, run_input.item_id)
@@ -188,6 +189,7 @@ class Runner:
         registered = next((a for a in item.abilities if a.id == decision.ability_id), None)
         if registered is None or registered != ability:
             return "changed_ability"
+        # The yes must be fresh, unused, and for exactly this.
         if not self._valid_decision(decision, ability, run_input):
             return "invalid_decision"
         return registered
@@ -198,7 +200,7 @@ class Runner:
         ability: ItemAbilitiesItem,
         run_input: RunInput,
     ) -> RunResult:
-        """Carry out the ability once, only under a fresh, matching gate decision."""
+        """Do what the gate allowed, once, and only that."""
         checked = self._checked(decision, ability, run_input)
         if isinstance(checked, str):
             return RunResult(status="refused", reason=checked)

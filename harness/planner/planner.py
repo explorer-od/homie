@@ -147,7 +147,7 @@ class Planner:
         model_pick: Callable[[list[str]], str] | None = None,
         rounds: int = 1,
     ) -> PlanOutcome:
-        """Pick one offered ability for the request, or say why none fits."""
+        """Find the one thing that this sentence asks for, or say why nothing fits."""
         tag = request.language
         if rounds > self._max_rounds:
             return PlanOutcome(kind="unsupported", question=self._say(tag, "rounds"))
@@ -156,6 +156,7 @@ class Planner:
         text = request.text[: ending.start()] if ending else request.text
         text = text.strip()
         hits = _phrase_matches(items, text, tag)
+        # Two things fit: ask which one was meant.
         if len(hits) > 1:
             return PlanOutcome(kind="ask", question=self._say(tag, "ask"))
         outcome = hits[0] if hits else None
@@ -163,6 +164,7 @@ class Planner:
             outcome = _from_model(items, model_pick, text, self._say(tag, "unsupported"))
         if outcome is None:
             return PlanOutcome(kind="unsupported", question=self._say(tag, "unsupported"))
+        # A question is not an order.
         if outcome.kind == "match" and ending and _QUESTION.search(ending.group()):
             return PlanOutcome(kind="ask", question=self._say(tag, "question"))
         return outcome

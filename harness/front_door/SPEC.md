@@ -4,6 +4,8 @@ Knows which home and which phone or patch is asking, from its key.
 
 | | |
 |---|---|
+| Name | Front door |
+| Without it | Any device on the network could speak for any patch, in any home. |
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |

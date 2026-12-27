@@ -4,6 +4,7 @@ Which pin goes where, one file for each device.
 
 | | |
 |---|---|
+| Name | Boards |
 | Level | **Physical** |
 | Proof needed | Measured evidence, signed by a named person |
 | Who approves a change | Another agent, and the owner |

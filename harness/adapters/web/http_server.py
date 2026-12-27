@@ -82,7 +82,7 @@ def _read_object(raw: str) -> dict[str, object]:
 def _dispatch_text(
     callbacks: WebCallbacks, caller: object, raw: str
 ) -> tuple[object, list[Answer | Approval]]:
-    """Handle one message and return what to send back."""
+    """Read one message from a patch, and send back what comes of it."""
     raw_id: object = FALLBACK_REQUEST_ID
     try:
         data = _read_object(raw)

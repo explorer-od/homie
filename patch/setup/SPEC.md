@@ -4,6 +4,7 @@ Works out what the patch is from its hardware and tells the harness.
 
 | | |
 |---|---|
+| Name | Setup |
 | Level | **Standard** |
 | Proof needed | 90% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |

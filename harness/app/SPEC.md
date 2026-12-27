@@ -4,6 +4,8 @@ Joins the parts into one program.
 
 | | |
 |---|---|
+| Name | Runtime |
+| Without it | A request would meet the parts in any order, and an error on the way could leave the patch waiting for ever. |
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |

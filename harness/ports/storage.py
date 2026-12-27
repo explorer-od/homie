@@ -1,4 +1,4 @@
-"""Storage port and in-memory fake (PRT-1, PRT-2)."""
+"""Store: keeps each home's entries, settings and log, with an in-memory fake (PRT-1, PRT-2)."""
 
 import unicodedata
 from typing import Protocol
@@ -79,7 +79,7 @@ class StorePort(Protocol):
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
     ) -> WriteOutcome:
-        """Add one entry in one write with its log line, or report the entry already there."""
+        """Write the entry and its log line together, or say that the entry is there already."""
         ...
 
     def list_entries(
@@ -111,7 +111,7 @@ class StorePort(Protocol):
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
-        """Save one setting of this home, replacing any value under the same key."""
+        """Write one note of this home over the older one."""
         ...
 
     def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
@@ -161,12 +161,15 @@ class FakeStore:
         self._seq = 0
 
     def _guard(self, deadline_s: float, *, writing: bool = False) -> None:
+        # The disk must answer in time.
         if deadline_s <= 0 or self.fail_timeout:
             raise PortTimeoutError("storage deadline exceeded")
+        # There must be room left.
         if writing and self.fail_full:
             raise StorageFullError("storage is full")
 
     def _live(self, home_id: str) -> None:
+        # An erased home keeps nothing.
         if home_id in self._erased:
             raise HomeErasedError("home has been erased")
 
@@ -186,7 +189,7 @@ class FakeStore:
     def append_entry(
         self, home_id: str, request: AppendRequest, *, deadline_s: float
     ) -> WriteOutcome:
-        """Add one entry in one write with its log line, or report the entry already there."""
+        """Write the entry and its log line together, or say that the entry is there already."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         bucket = self._entries.setdefault(home_id, [])
@@ -292,7 +295,7 @@ class FakeStore:
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
     ) -> None:
-        """Save one setting of this home, replacing any value under the same key."""
+        """Write one note of this home over the older one."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         self._kv.setdefault(home_id, {})[namespace, key] = value

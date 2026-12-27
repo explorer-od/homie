@@ -1,4 +1,4 @@
-"""Run a job: the engine chooses, and Homie checks, runs and records every step (RUN-1..4)."""
+"""Job service: the engine chooses, and Homie checks, runs and records every step (RUN-1..4)."""
 
 import hashlib
 import secrets
