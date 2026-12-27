@@ -142,6 +142,7 @@ class HomieRuntime:
             engine=(links.engine if self._engine_on else None) or NoEngine(),
             clock=self._clock,
             log=_log_line,
+            patch_present=self.front_door.has,
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
 
@@ -241,7 +242,7 @@ class HomieRuntime:
                 ability_id=plan.ability_id,
                 payload_digest=digest,
                 now_s=now,
-                private=False,
+                private=plan.ability.about == "person",
                 after_outside_text=False,
             )
         )

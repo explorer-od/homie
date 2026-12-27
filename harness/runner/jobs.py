@@ -6,10 +6,10 @@ import threading
 from dataclasses import replace
 
 from contracts.generated.homie_approval_1 import Approval
-from harness.gate.gate import ApprovalGrant, GateRequest, compute_payload_digest
+from harness.gate.gate import ApprovalGrant, compute_payload_digest
 from harness.ports.engine import BurstResult, Goal, Offer, Outcome, PastStep
 from harness.ports.errors import EngineError, PortError
-from harness.runner.job_asking import approval_for, told, waiting_for
+from harness.runner.job_asking import approval_for, gate_request, told, waiting_for
 from harness.runner.job_budget import Budget, Hold
 from harness.runner.job_record import Job, JobStore, Step, Waiting
 from harness.runner.job_types import (
@@ -87,9 +87,12 @@ class Jobs:
                     language=request.language,
                     text=request.text,
                     created_at=self._now(),
+                    said=_digest(request.text),
                     profile=self._config.version,
                 )
                 self._store.save(job)
+            elif job.said and job.said != _digest(request.text):
+                return self._outcome(job, "reused")
             elif job.status != "active":
                 if job.waiting is not None and job.waiting.expires_at <= self._now():
                     return self._expire(job, job.waiting)
@@ -210,22 +213,6 @@ class Jobs:
                 return Outcome("refused", "too long")
             return self._decide(job, choice, value, approval_id="", earlier=earlier)
 
-    def _request(self, job: Job, choice: Choice, value: str, approval_id: str) -> GateRequest:
-        return GateRequest(
-            home_id=job.home_id,
-            patch_parts=job.patch_parts,
-            item_id=choice.item.id,
-            ability_id=choice.ability.id,
-            payload_digest=compute_payload_digest(choice.item.id, choice.ability.id, value),
-            now_s=self._now(),
-            private=choice.ability.about == "person",
-            after_outside_text=job.after_outside_text,
-            approval_id=approval_id,
-            receiver=choice.ability.receiver or "home",
-            # Homie can take back only its own list changes, whatever a tool claims.
-            homie_can_undo=choice.ability.action != "tool.call",
-        )
-
     def _decide(
         self,
         job: Job,
@@ -235,7 +222,7 @@ class Jobs:
         approval_id: str,
         earlier: Step | None,
     ) -> Outcome:
-        request = self._request(job, choice, value, approval_id)
+        request = gate_request(job, choice, value, approval_id, self._now())
         decision = self._gate.decide(request)
         self._log(
             f"job={job.job_id} ability={choice.ability.id} verdict={decision.verdict} "
@@ -355,12 +342,14 @@ class Jobs:
 
     def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool) -> None:
         """Run exactly what was shown, or record that it was not allowed."""
-        choice = choices(self._registry, job).get(waiting.ability_id)
+        present = self._parts.patch_present(job.home_id, job.patch_id)
+        choice = choices(self._registry, job).get(waiting.ability_id) if present else None
         expired = waiting.expires_at <= self._now()
         changed = self._registry.digest(job.home_id, waiting.item_id) != waiting.item_digest
         if not yes or expired or choice is None or changed:
             why = "expired" if expired else "the person said no"
             why = "it changed or was switched off" if choice is None or changed else why
+            why = why if present else "the patch was removed"
             job.steps.append(
                 Step(waiting.ability_id, waiting.item_id, waiting.value, "refused", why)
             )
@@ -396,3 +385,7 @@ class Jobs:
             result = undo_job(job, self._parts, self._now())
             self._store.save(job)
         return result
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
