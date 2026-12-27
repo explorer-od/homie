@@ -202,7 +202,7 @@ class Story:
             "looks": looks,
             "differs": self.claims.differs(answer, [x for x in steps if x["root"] == last], looks),
             "who": self.who(calls),
-            "starts": self.words.short(self.words.messages(sent)[-1:]),
+            "starts": self.asked(main),
             "caught": sorted(
                 {c["raised"]["$type"] + ": " + c["raised"]["says"] for c in calls if "raised" in c}
             ),
@@ -213,6 +213,12 @@ class Story:
             "why": recorded["why"],
             "sent": sent,
         }
+
+    def asked(self, main: dict) -> str:
+        """The first message that came in with this request. A wrong key gets none through."""
+        calls = sorted((c for v in self.way.all(main) for c in v["calls"]), key=lambda c: c["n"])
+        came = next((c["args"] for c in calls if self.holds_message(c["args"])), None)
+        return self.words.short(self.words.inside(came)) if came else ""
 
     def ends(self, end: dict) -> str:
         """What came back: the project's own message, or the error."""
@@ -354,7 +360,7 @@ class Story:
         files = {f for p in self.stations.values() if p["area"] not in skip for f in p["files"]}
         trees = self.reader.trees
         code = {f for f in files if any(isinstance(x, FUNCTIONS) for x in ast.walk(trees[f]))}
-        return sorted(code - met)
+        return sorted(f for f in code - met if not self.reader.is_test(f) and "conftest" not in f)
 
     def typed(self, test: str) -> bool:
         """Whether the page may give this test the words that somebody typed."""

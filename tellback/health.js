@@ -24,7 +24,7 @@ function stands() {
   const parts = Object.entries(H()?.parts || {}).filter(([id]) => !/\.\w+$/.test(id)).map(([, h]) => h), sum = (f) => parts.reduce((n, h) => n + f(h), 0), of = (s) => sum((h) => h.asks.filter((a) => a.state === s).length);
   const row = (kind, sign, says, open) => el("div.card", { style: "display:flex;gap:10px;align-items:baseline;padding:10px 16px;margin:0 0 6px" }, el(`span.${kind}`, {}, icon(sign)), el("span", { style: "flex:1" }, says), open || "");
   return [el("h2.sect", {}, "Where it stands"),
-    row("good", "works", `${good.length} of ${all.length} routes work, and what is said is what is really there`),
+    row("good", "works", `${good.length} of ${all.length} routes passed, and nothing disagreed`),
     good.length < all.length ? row("bad", "breaks", `${all.length - good.length} ${all.length - good.length > 1 ? "routes don't" : "route doesn't"}: see above`) : "",
     parts.length && measured() ? [row("good", "past", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
       row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${x[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
@@ -55,7 +55,7 @@ function healthPage() {
 function placeRow(p) {
   const f = p.fault, set = Object.entries(p.set).filter(([k]) => !k.startsWith("_") || !(k.slice(1) in p.set)).map(([k, v]) => `${words(k)} is ${v}`), text = H().files[p.file].split("\n");
   const found = f?.by && H().tests.find((t) => t.id === f.by);
-  return el("div.place", {}, el("div", {}, stateMark(!p.tests.length ? "untested" : !f?.did ? "tested" : f.by ? "proven" : "weak"), el("span", {}, " ", el("b", {}, `${p.fn} `), p.says, set.length ? el("span.soft", {}, `, ${set.join(", ")}`) : "", " ",
+  return el("div.place", {}, el("div", {}, stateMark(!p.tests.length ? "untested" : !f?.did ? "tested" : !f.by ? "weak" : f.fakes.length ? "fake" : "proven"), el("span", {}, " ", el("b", {}, `${p.fn} `), p.says, set.length ? el("span.soft", {}, `, ${set.join(", ")}`) : "", " ",
       el("button.src.code", { on: () => panel(el("p.soft", {}, "From the code"), el("h2", {}, p.fn), el("p", {}, `${p.file}, line ${p.line}`), listing(text.slice(Math.max(0, p.line - 9), p.end + 8).join("\n"), Math.max(1, p.line - 8), new Set(Array.from({ length: p.end - p.line + 1 }, (_, i) => p.line + i)))) }, "from the code"))),
     el("p.soft.small", {}, p.tests.length ? el("button.more.small", { style: "margin:0", on: () => tests(`Tests that went to ${p.fn}`, p.tests) }, `${p.tests.length} tests go here`) : el("span.bad", {}, "No test goes here"), ". ",
       !p.tests.length ? "" : !f ? "Not broken on purpose yet." : !f.did ? "It could not be broken on purpose: its tests don't pass in a copy of the project." : f.by ? [`Broken on purpose: ${f.did}. `, el("b.good", {}, "Noticed"), " by ", found ? testLink(found) : f.by, "."] : [`Broken on purpose: ${f.did}. `, el("b.warnt2", {}, `All ${f.tests} tests still passed.`)],

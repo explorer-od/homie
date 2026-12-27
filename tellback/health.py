@@ -203,7 +203,7 @@ class Health:
             rows = [self.answer(part, q, here, told, tests) for q in asked]
             counted = [r for r in rows if r["state"] != "skipped"]
             shaky = [r["id"] for r in counted if self.asks[r["id"]].get("serious")
-                     and r["state"] in ("open", "untested", "promised", "weak", "fake")]  # fmt: skip
+                     and STATES.index(r["state"]) <= STATES.index("fake")]  # fmt: skip
             out[part] = {
                 "does": does,
                 "tests": self.covering(part, files, here, runs, tests),

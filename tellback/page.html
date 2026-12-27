@@ -245,7 +245,7 @@ function first() {
   const all = D.scenarios.flatMap((s) => s.routes), old = all.filter((r) => r.old).length, passed = all.filter((r) => !r.old && r.result === "passed").length, waiting = D.scenarios.reduce((n, s) => n + s.waiting, 0);
   const says = [`${passed} of ${all.length} tests passed`, old ? `${old} ran with older code, so they don't count` : "", waiting ? `${waiting} haven't run yet` : ""].filter(Boolean).join(", ");
   if (!all.length) return "";
-  return el("div", { style: "margin-bottom:26px" }, el("h1", {}, D.findings.length ? `${D.findings.length} ${D.findings.length > 1 ? "things don't" : "thing doesn't"} agree` : "What was said is what is really there"), el("p.soft", {}, `${says}.`),
+  return el("div", { style: "margin-bottom:26px" }, el("h1", {}, D.findings.length ? `${D.findings.length} ${D.findings.length > 1 ? "things don't" : "thing doesn't"} agree` : "Nothing disagrees"), el("p.soft", {}, `${says}. In ${all.filter((r) => r.looks?.length).length} of them, the test also looked at what is really there afterwards.`),
     D.findings.map((f) => { const s = D.scenarios[f.scenario], r = s.routes[f.route]; return el("div.card.room", {}, el("h3", {}, `${s.title}: ${r.title.charAt(0).toLowerCase() + r.title.slice(1)}`), r.steps.length ? agree(r) : el("p.bad", {}, f.says), el("button.more", { on: () => go({ view: "play", scenario: f.scenario, route: f.route, step: 0 }) }, "Walk through it")); }));
 }
 
@@ -546,7 +546,7 @@ function some(items, most) {
 
 // ---- the log: only what the program itself wrote
 
-const entry = (l, here) => el(`button.entry${l.step === here ? ".here" : ""}`, { on: () => l.step && (stop(), go({ step: l.step })) }, el("span.ms", {}, `${l.at.toFixed(1)} ms`), el("b", {}, D.stations[l.station]?.name), el("span", {}, l.what), l.private ? el("span.bad", {}, "holds a private value") : "");
+const entry = (l, here) => el(`button.entry${l.step === here ? ".here" : ""}`, { on: () => l.step && (stop(), go({ step: l.step })) }, el("span.ms", {}, `${l.at.toFixed(1)} ms`), el("span.soft", { style: "white-space:nowrap" }, l.step ? `step ${route().steps[l.step - 1].no}` : "outside a step"), el("span", { style: "overflow-wrap:anywhere;min-width:0" }, l.what), l.private ? el("span.bad", {}, "holds a private value") : "");
 const noLog = () => el("p.gap", {}, icon("breaks"), `No log exists: ${D.name} wrote no line on this route. After release, nobody could follow it.`);
 /** The lines around the step you are at. */
 function strip() {
