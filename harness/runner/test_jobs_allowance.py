@@ -209,3 +209,22 @@ def test_run2_unknown_usage_and_timeout_retain_conservative_hold() -> None:
     assert w2.ask("req-late").status == "failed"
     assert w2.saved().spent("home-a", 0)[0] == hold_cap
     assert w2.saved().total_cost() == hold_cap
+
+
+def test_run2_trial_last_credit() -> None:
+    """A burst that would overrun the last remaining trial credit stops with zero spend."""
+    engine = FakeEngine()
+    engine.turn_tokens = (2, 0)
+    engine.script = [[(ADD, "soap")], "done"]
+    config = JobConfig(
+        job_cost=1.0,
+        day_cost=1.0,
+        total_cost=1.0,
+        price_in_per_million=1_000_000.0,
+        price_out_per_million=1_000_000.0,
+    )
+    world = World(config=config, engine=engine)
+    assert world.ask("req-last").status == "limit"
+    assert world.saved().spent("home-a", 0) == (0.0, 0.0)
+    assert world.saved().total_cost() == 0.0
+    assert world.listed("home-a") == []
