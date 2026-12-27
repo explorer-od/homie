@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from harness.app.engine_settings import load_engine
+from harness.app.engine_settings import EngineSettings, load_engine
 from harness.app.owner import switch_on
 from harness.app.test_engine_support import HOME, SHOP, Trial
 
@@ -64,3 +64,8 @@ def test_app1_second_provider_keeps_its_own_setting() -> None:
     assert loaded.model == "local-7b"
     assert loaded.project == ""
     assert loaded.setting("HOMIE_LOCAL_ENDPOINT") == "http://127.0.0.1:11434"
+
+
+def test_app1_engine_settings_preserves_explicit_project() -> None:
+    """An explicit project argument on EngineSettings is preserved."""
+    assert EngineSettings(kind="adk", model="m", project="p").project == "p"
