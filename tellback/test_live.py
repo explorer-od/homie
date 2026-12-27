@@ -95,7 +95,7 @@ def test_only_the_places_where_a_test_comes_by_are_broken(shop: Path) -> None:
     live = Live(shop, quiet)
     runs = live.reach(["test_shop.py"])
     (check, *_), *_ = module.Health(live.story.parts).places(runs).values()
-    never = {**check, "tests": []}
+    never: Data = {**check, "tests": []}
     live.probe([check, never])
     assert check["fault"]["by"] == "test_shop.py::test_too_many"
     assert not never.get("fault")

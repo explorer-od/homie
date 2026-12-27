@@ -163,7 +163,7 @@ def test_a_list_of_words_is_said_as_words() -> None:
     assert (values.say(None), values.say(3)) == ("", "3")
 
 
-def test_a_route_without_a_run_is_caught(shop: Path) -> None:
+def test_tel1_a_route_without_a_run_is_caught(shop: Path) -> None:
     live = played(shop)
     told = live.news()
     runs = dict(live.runs)

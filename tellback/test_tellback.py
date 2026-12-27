@@ -28,7 +28,7 @@ def test_each_route_shows_its_own_values(shop: Path) -> None:
     assert (many["starts"], many["ends"]) == ("cups 9", "status failed, total 0")
 
 
-def test_a_run_is_old_as_soon_as_a_file_that_it_opened_changes(shop: Path) -> None:
+def test_tel2_a_run_is_old_as_soon_as_a_file_that_it_opened_changes(shop: Path) -> None:
     live = played(shop)
     assert not any(r["old"] for r in routes(Live(shop, quiet)))
     (shop / "prices.json").write_text('{"tea": 3}', "utf-8")
@@ -52,7 +52,7 @@ def test_what_a_run_did_not_use_leaves_it_as_it_was(shop: Path) -> None:
     assert live.again() == "notes.md and 1 more changed. No recorded run uses it."
 
 
-def test_a_change_while_the_tests_run_throws_their_results_away(shop: Path) -> None:
+def test_tel2_a_change_while_the_tests_run_throws_their_results_away(shop: Path) -> None:
     def meddle(kind: str, _: Data) -> None:
         if kind == "run":
             (shop / "prices.json").write_text('{"tea": 7}', "utf-8")
@@ -100,7 +100,7 @@ def test_no_labelled_test_is_a_problem(shop: Path) -> None:
     assert "No test here plays a scenario yet" in done.stdout
 
 
-def test_a_value_that_no_run_saw_is_caught(shop: Path) -> None:
+def test_tel1_a_value_that_no_run_saw_is_caught(shop: Path) -> None:
     live = played(shop)
     told = body(page(shop, live.news())[0])
     assert made_up(told, live.runs, live.story.types) == []
@@ -197,7 +197,7 @@ def test_a_person_can_say_why_a_question_does_not_apply(shop: Path) -> None:
     assert (wrong["state"], wrong["why"]) == ("skipped", "Guests only press buttons")
 
 
-def test_only_the_page_on_this_computer_can_run_something(shop: Path) -> None:
+def test_tel5_only_the_page_on_this_computer_can_run_something(shop: Path) -> None:
     server = Server(shop, 0, "")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     here = f"{ADDRESS}:{server.server_port}"
@@ -224,7 +224,9 @@ def test_only_the_page_on_this_computer_can_run_something(shop: Path) -> None:
     server.shutdown()
 
 
-def test_a_page_that_holds_a_key_is_not_saved(shop: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_tel4_a_page_that_holds_a_key_is_not_saved(
+    shop: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     told = body(page(shop, played(shop).news())[0])
     assert leaks(told) == []
     step = told["scenarios"][0]["routes"][1]["steps"][0]
@@ -235,7 +237,7 @@ def test_a_page_that_holds_a_key_is_not_saved(shop: Path, monkeypatch: pytest.Mo
     assert leaks(told) == ["The page holds what looks like a key: SHOP_API_KEY"]
 
 
-def test_nothing_may_take_the_place_of_something_real(shop: Path) -> None:
+def test_tel3_nothing_may_take_the_place_of_something_real(shop: Path) -> None:
     change(shop / "test_shop.py", "def test_two():", "def test_two(monkeypatch):")
     assert played(shop).news()["problems"] == [
         (

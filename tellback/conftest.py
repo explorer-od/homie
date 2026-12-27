@@ -3,7 +3,9 @@
 import io
 import json
 import sys
+import threading
 import webbrowser
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -38,7 +40,7 @@ def opened(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def play(shop: Path, monkeypatch: pytest.MonkeyPatch) -> Play:
+def play(shop: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Play]:
     """Runs a program that plays tests in this program, where each of its lines can be seen."""
 
     def given(program: ModuleType, *tests: str) -> list[Data]:
@@ -51,4 +53,6 @@ def play(shop: Path, monkeypatch: pytest.MonkeyPatch) -> Play:
         lines = out.getvalue().splitlines()
         return [json.loads(x.removeprefix(record.MARK)) for x in lines if x]
 
-    return given
+    threads = threading.gettrace()
+    yield given
+    threading.settrace(threads)

@@ -56,14 +56,11 @@ def test_what_lies_too_deep_is_only_named() -> None:
     deep: object = 1
     for _ in range(DEEPEST + 2):
         deep = [deep]
-    told = Taken().plain(deep)
-    for _ in range(DEEPEST + 1):
-        assert isinstance(told, list)
-        (told,) = told
-    assert told == {"$type": "list"}
+    told = str(Taken().plain(deep))
+    assert told == "[" * (DEEPEST + 1) + "{'$type': 'list'}" + "]" * (DEEPEST + 1)
 
 
-def test_a_secret_is_known_by_its_name_and_hidden_everywhere(
+def test_tel4_a_secret_is_known_by_its_name_and_hidden_everywhere(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("SHOP_API_KEY", "canary-1")

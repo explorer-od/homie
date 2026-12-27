@@ -162,7 +162,7 @@ def test_new_places_are_broken_and_gone_ones_are_named(changed: Path) -> None:
     assert any(x["says"].endswith("and no test notices if that breaks") for x in told["look"])
 
 
-def test_two_commits_are_compared_without_touching_the_folder(
+def test_tel6_two_commits_are_compared_without_touching_the_folder(
     changed: Path,
 ) -> None:
     commit(changed, "Less tea")

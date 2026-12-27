@@ -143,7 +143,7 @@ def test_code_that_is_not_python_is_not_judged(till: Path) -> None:
     assert health(till)[1]["full"]["state"] == "unknown"
 
 
-def test_each_test_says_how_close_it_comes_and_what_it_pretends(till: Path) -> None:
+def test_tel3_each_test_says_how_close_it_comes_and_what_it_pretends(till: Path) -> None:
     told, _ = health(till)
     tests = [t["id"].split("::")[1] for t in told["tests"]]
     close = {tests[n]: how for n, how in told["parts"]["till"]["tests"]}

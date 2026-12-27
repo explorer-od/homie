@@ -65,7 +65,7 @@ def test_export_saves_a_page_that_holds_the_runs(run: Run, tmp_path: Path) -> No
 
 
 @pytest.mark.parametrize("words", [["export"], ["review", "HEAD", "--save"]])
-def test_a_page_that_holds_a_known_key_is_not_saved(
+def test_tel4_a_page_that_holds_a_known_key_is_not_saved(
     run: Run, shop: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str], words: list[str],
 ) -> None:  # fmt: skip

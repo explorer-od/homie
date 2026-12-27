@@ -1,6 +1,5 @@
 """The program that plays tests and tells what happens, run here and not in a program of its own."""
 
-import importlib.util
 import io
 import logging
 import runpy
@@ -8,7 +7,8 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -26,7 +26,7 @@ def test_playing_tests_leaves_everything_around_it_as_it_was(play: Play) -> None
     def mine(*_: object) -> None:
         """Watch, as a debugger does."""
 
-    was, others = sys.gettrace(), threading.gettrace()
+    was = sys.gettrace()
     threading.settrace(mine)
     before = around()
     for program in (record, reach):
@@ -34,7 +34,7 @@ def test_playing_tests_leaves_everything_around_it_as_it_was(play: Play) -> None
         after = around()
         sys.settrace(was)
         assert after == before
-    threading.settrace(others)
+    threading.settrace(None)
 
 
 GIVEN = {"cups": 2, "sugar": True}
@@ -78,31 +78,35 @@ async def drink():
 
 def runs(does):
     exec(does)
+
+
+def here():
+    return globals()
 """
 
 
 @pytest.fixture
-def program(tmp_path: Path) -> ModuleType:
-    """A program of one file, loaded as Python loads any file."""
+def program(tmp_path: Path) -> dict[str, Any]:
+    """The names in a program of one file, as Python has them after running it."""
     file = tmp_path / "pot.py"
     file.write_text(PROGRAM, "utf-8")
-    spec = importlib.util.spec_from_file_location("pot", file)
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    names: dict[str, Any] = runpy.run_path(str(file))["here"]()
+    return names
 
 
-def watched(root: Path, module: ModuleType, does: str) -> list[Data]:
+def watched(root: Path, names: dict[str, Any], does: str) -> list[Data]:
     """What the recorder keeps while this runs."""
     recorder = record.Recorder(root)
     recorder.on = True
     watch = Watched(recorder.called)
-    vars(module)["say"] = lambda text: watch.here(recorder.printed, f"{text}\n")
+
+    def say(text: str) -> None:
+        watch.here(recorder.printed, f"{text}\n")
+
+    names["say"] = say
 
     def run() -> None:
-        vars(module)["runs"](does)
+        names["runs"](does)
 
     watch.run(run)
     record.INSIDE.set(None)
@@ -110,7 +114,7 @@ def watched(root: Path, module: ModuleType, does: str) -> list[Data]:
 
 
 def test_a_call_is_kept_with_what_it_got_looked_at_ran_and_gave(
-    tmp_path: Path, program: ModuleType
+    tmp_path: Path, program: dict[str, Any]
 ) -> None:
     pour, told = watched(tmp_path, program, "Pot().pour(2, sugar=True)")
     assert (pour["fn"], pour["file"], pour["args"]) == (
@@ -125,26 +129,26 @@ def test_a_call_is_kept_with_what_it_got_looked_at_ran_and_gave(
     assert not pour["log"]
 
 
-def test_an_error_is_kept_without_its_secrets(tmp_path: Path, program: ModuleType) -> None:
+def test_an_error_is_kept_without_its_secrets(tmp_path: Path, program: dict[str, Any]) -> None:
     (call,) = watched(tmp_path, program, "try: fails()\nexcept NameError: pass")
     assert call["raised"] == {"$type": "NameError", "says": "name 'gone' is not defined"}
     assert "result" not in call
 
 
-def test_a_call_that_waits_is_one_call(tmp_path: Path, program: ModuleType) -> None:
+def test_a_call_that_waits_is_one_call(tmp_path: Path, program: dict[str, Any]) -> None:
     (call,) = watched(tmp_path, program, "asyncio.run(drink())")
     assert (call["fn"], call["result"]) == ("drink", "drunk")
 
 
-def test_what_a_call_can_not_show_is_left_out(tmp_path: Path, program: ModuleType) -> None:
+def test_what_a_call_can_not_show_is_left_out(tmp_path: Path, program: dict[str, Any]) -> None:
     (call,) = watched(tmp_path, program, "try: Pot().pour(9)\nexcept NameError: pass")
     assert [set(v["values"]) for v in call["saw"].values()] == [{"cups", "LIMIT", "self.cups"}]
 
 
-def test_only_the_files_of_the_project_are_kept(tmp_path: Path, program: ModuleType) -> None:
+def test_only_the_files_of_the_project_are_kept(tmp_path: Path, program: dict[str, Any]) -> None:
     recorder = record.Recorder(tmp_path / "elsewhere")
     recorder.on = True
-    Watched(recorder.called).run(vars(program)["Pot"])
+    Watched(recorder.called).run(program["Pot"])
     assert not recorder.calls
 
 
@@ -218,14 +222,16 @@ def test_a_long_test_says_where_it_is(shop: Path, play: Play) -> None:
     assert [(x["at"], x["fn"]) for x in where] == [("slow.py", "after")]
 
 
-def test_a_check_keeps_the_values_that_it_can_reach(tmp_path: Path, program: ModuleType) -> None:
-    vars(program)["cup"] = SimpleNamespace(maker=SimpleNamespace(name="Ada"))
+def test_a_check_keeps_the_values_that_it_can_reach(
+    tmp_path: Path, program: dict[str, Any]
+) -> None:
+    program["cup"] = SimpleNamespace(maker=SimpleNamespace(name="Ada"))
     (call,) = watched(tmp_path, program, "nested(cup, SimpleNamespace(x=9))")
     assert [v["values"] for v in call["saw"].values()] == [{"cup.maker.name": "Ada", "deep.x": 9}]
 
 
 def test_a_slow_program_says_where_it_is(
-    tmp_path: Path, program: ModuleType, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, program: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out = io.StringIO()
     monkeypatch.setattr(record, "OUT", out)
@@ -237,7 +243,8 @@ def test_a_slow_program_says_where_it_is(
 def test_what_leaves_the_program_is_noted_with_the_call(tmp_path: Path) -> None:
     (tmp_path / ".tellback").mkdir()
     (tmp_path / ".tellback/types.toml").write_text(LOGS, "utf-8")
-    recorder, call = record.Recorder(tmp_path), {"gaps": [], "log": []}
+    recorder = record.Recorder(tmp_path)
+    call: Data = {"gaps": [], "log": []}
     recorder.left("subprocess.Popen", ("/bin/true",))  # nobody watches yet
     recorder.on = True
     recorder.left("subprocess.Popen", ("/bin/true",))  # no call asked for it
