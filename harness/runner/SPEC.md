@@ -29,6 +29,7 @@ A resent request reports how it ended. A burst's share is saved on the job too. 
 - An unanswered approval closes its job once it expires: no answer means no.
 - One job is worked on by one caller at a time. Each burst sets its share of the limits aside first.
 - A tool call is never shown as undoable: Homie has no way to take one back.
+- A burst is told what it may still spend, and stops before a turn that would go over.
 
 ## Must never
 
