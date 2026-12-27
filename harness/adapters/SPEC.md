@@ -52,6 +52,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 Recorded replies in normal checks. The real service only in the nightly run.
 
+An adapter that prints, or keeps a log of its own, fails `harness/adapters/test_log_complete.py`. It names a failure by raising it, and the log of requests tells it.
+
 ## Changing this file
 
 Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.
