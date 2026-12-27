@@ -42,7 +42,12 @@ class PatchOfflineError(PatchLinkError):
 
 
 class EngineError(PortError):
-    """Raised when the engine or its model cannot be used."""
+    """Raised when the engine or its model cannot be used, with what it had used by then."""
+
+    def __init__(self, message: str = "", *, input_tokens: int = 0, output_tokens: int = 0) -> None:
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
 
 
 class ToolError(PortError):
