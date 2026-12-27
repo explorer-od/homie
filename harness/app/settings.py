@@ -7,16 +7,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
-from harness.app.engine_settings import (
-    ENGINE_KEYS,
-    KINDS,
-    EngineSettings,
-    load_engine,
-    register_kind,
-)
+from harness.app.engine_settings import ENGINE_KEYS, EngineSettings, load_engine
 from harness.app.keys import ConfigError, read_key_file
 
-register_kind("adk", ("HOMIE_GOOGLE_PROJECT",))
+ENGINE_KINDS: Mapping[str, tuple[str, ...]] = {"adk": ("HOMIE_GOOGLE_PROJECT",)}
 
 KNOWN_KEYS = (
     frozenset(
@@ -33,7 +27,7 @@ KNOWN_KEYS = (
         }
     )
     | {f"HOMIE_{key.upper()}" for key in ENGINE_KEYS}
-    | {name for names in KINDS.values() for name in names}
+    | {name for names in ENGINE_KINDS.values() for name in names}
 )
 # What the settings file may hold. A secret never goes in it, only the path of one.
 FILE_KEYS = (
@@ -177,5 +171,5 @@ def load_settings(environment: Mapping[str, str]) -> Settings:
         switch_on=tuple(
             Path(part.strip()) for part in env.get("HOMIE_SWITCH_ON", "").split(",") if part.strip()
         ),
-        engine=load_engine(env),
+        engine=load_engine(env, kinds=ENGINE_KINDS),
     )

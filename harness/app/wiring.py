@@ -1,11 +1,18 @@
 """Connects the ports the engine works through to their real adapters."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from harness.adapters.mcp_client.client import McpTools
 from harness.app.engine_settings import EngineSettings
+from harness.gate.gate import ToolEffect
 from harness.ports.engine import EnginePort
 from harness.ports.tools import ToolPort
+
+DEFAULT_REVIEWED_TOOLS: Mapping[tuple[str, str], ToolEffect] = MappingProxyType(
+    {("shop", "price"): "looks"}
+)
 
 
 @dataclass(frozen=True)
@@ -14,6 +21,7 @@ class EngineLinks:
 
     engine: EnginePort | None = None
     tools: ToolPort | None = None
+    reviewed_tools: Mapping[tuple[str, str], ToolEffect] = DEFAULT_REVIEWED_TOOLS
 
 
 def build_links(settings: EngineSettings) -> EngineLinks:
