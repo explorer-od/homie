@@ -32,4 +32,4 @@ def test_har3_whatever_is_said_gets_one_answer(milk: House, words: str) -> None:
     language = "hi" if any("ऀ" <= letter <= "ॿ" for letter in words) else "en"
     answer = milk.say(words, "bathroom", language=language)
     assert answer.spoken or answer.shown
-    assert len(milk.shopping_list()) <= len(["Milk", words])
+    assert len(milk.kept("shopping")) <= len(["Milk", words])

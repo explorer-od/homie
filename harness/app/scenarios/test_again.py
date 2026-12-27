@@ -29,7 +29,7 @@ def test_run3_the_same_number_does_nothing_twice(lost: House) -> None:
     Kind: again
     """
     lost.say("Shampoo is over", number="b-1")
-    assert lost.shopping_list() == ["Shampoo"]
+    assert lost.kept("shopping") == ["Shampoo"]
 
 
 def test_rvy1_the_same_number_after_a_restart(restarted: House) -> None:
@@ -38,4 +38,4 @@ def test_rvy1_the_same_number_after_a_restart(restarted: House) -> None:
     Kind: again
     """
     restarted.say("Shampoo is over", number="b-1")
-    assert restarted.shopping_list() == ["Shampoo"]
+    assert restarted.kept("shopping") == ["Shampoo"]

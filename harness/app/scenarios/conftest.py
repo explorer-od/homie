@@ -96,10 +96,10 @@ class House:
         header = {"Authorization": f"Bearer {key}"}
         return patch.ws_connect(self.server.make_url("/ws"), headers=header)
 
-    def shopping_list(self, home: str = HOME) -> list[str]:
-        """What stands on the list. The files are opened anew, as after a restart."""
+    def kept(self, collection: str, home: str = HOME) -> list[str]:
+        """What a collection holds. The files are opened anew, as after a restart."""
         disk = SqlCipherStore(self.folder, MAIN_KEY)
-        return [entry.value for entry in disk.list_entries(home, "shopping", deadline_s=2.0)]
+        return [entry.value for entry in disk.list_entries(home, collection, deadline_s=2.0)]
 
 
 @contextmanager

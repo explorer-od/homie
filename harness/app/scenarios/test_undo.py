@@ -39,7 +39,7 @@ def test_rec3_undo_takes_back_the_last_change(added: House) -> None:
     """
     answer = added.say("undo", "bathroom")
     assert (answer.status, answer.spoken) == ("done", "Undone.")
-    assert added.shopping_list() == []
+    assert added.kept("shopping") == []
 
 
 def test_rec3_undo_at_another_patch_takes_nothing_back(added: House) -> None:
@@ -49,7 +49,7 @@ def test_rec3_undo_at_another_patch_takes_nothing_back(added: House) -> None:
     """
     answer = added.say("undo", "kitchen")
     assert answer.status == "failed"
-    assert added.shopping_list() == ["Shampoo"]
+    assert added.kept("shopping") == ["Shampoo"]
 
 
 def test_rec3_undo_twice_takes_back_only_once(taken_back: House) -> None:
@@ -59,7 +59,7 @@ def test_rec3_undo_twice_takes_back_only_once(taken_back: House) -> None:
     """
     answer = taken_back.say("undo", "bathroom")
     assert answer.status == "failed"
-    assert taken_back.shopping_list() == ["Milk"]
+    assert taken_back.kept("shopping") == ["Milk"]
 
 
 def test_rvy1_undo_still_works_after_a_restart(restarted: House) -> None:
@@ -69,4 +69,4 @@ def test_rvy1_undo_still_works_after_a_restart(restarted: House) -> None:
     """
     answer = restarted.say("undo", "bathroom")
     assert answer.status == "done"
-    assert restarted.shopping_list() == []
+    assert restarted.kept("shopping") == []

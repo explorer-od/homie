@@ -72,7 +72,7 @@ def test_har3_shampoo_goes_on_the_list(house: House) -> None:
     """
     answer = house.say("Shampoo is over")
     assert (answer.status, answer.spoken) == ("done", "Added Shampoo to the list.")
-    assert house.shopping_list() == ["Shampoo"]
+    assert house.kept("shopping") == ["Shampoo"]
 
 
 def test_har3_a_full_disk_is_told_and_nothing_is_saved(house: House) -> None:
@@ -83,7 +83,7 @@ def test_har3_a_full_disk_is_told_and_nothing_is_saved(house: House) -> None:
     with no_room():
         answer = house.say("Shampoo is over")
     assert answer.status == "failed"
-    assert house.shopping_list() == []
+    assert house.kept("shopping") == []
 
 
 def test_har3_a_file_that_is_in_use_is_told_and_nothing_is_saved(house: House) -> None:
@@ -94,7 +94,7 @@ def test_har3_a_file_that_is_in_use_is_told_and_nothing_is_saved(house: House) -
     with in_use(house), pytest.raises(WSServerHandshakeError) as refused:
         house.say("Shampoo is over")
     assert refused.value.status == HTTPStatus.SERVICE_UNAVAILABLE
-    assert house.shopping_list() == []
+    assert house.kept("shopping") == []
 
 
 @pytest.mark.usefixtures("switched_off")
@@ -105,7 +105,7 @@ def test_har3_a_skill_that_is_off_is_not_used(house: House) -> None:
     """
     answer = house.say("Shampoo is over")
     assert (answer.status, answer.spoken) == ("unsupported", "I can't do that yet.")
-    assert house.shopping_list() == []
+    assert house.kept("shopping") == []
 
 
 def test_har3_a_wrong_key_gets_no_further_than_the_door(house: House) -> None:
@@ -116,7 +116,7 @@ def test_har3_a_wrong_key_gets_no_further_than_the_door(house: House) -> None:
     with pytest.raises(WSServerHandshakeError) as refused:
         house.say("Shampoo is over", key="not-a-real-key")
     assert refused.value.status == HTTPStatus.UNAUTHORIZED
-    assert house.shopping_list() == []
+    assert house.kept("shopping") == []
 
 
 @pytest.mark.usefixtures("already_sent")
@@ -128,4 +128,4 @@ def test_har3_the_same_message_twice_adds_one_entry(house: House) -> None:
     answer = house.say("Shampoo is over")
     assert (answer.status, answer.spoken) == ("done", "Shampoo is already on the list.")
     assert answer.receipt_id == house.heard[0].receipt_id
-    assert house.shopping_list() == ["Shampoo"]
+    assert house.kept("shopping") == ["Shampoo"]

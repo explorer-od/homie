@@ -41,7 +41,7 @@ def test_har3_two_patches_each_get_their_own_answer(family: House) -> None:
     assert [a.status for a in answers] == ["done", "done"]
     assert "Shampoo" in answers[0].spoken
     assert "Milk" in answers[1].shown
-    assert sorted(family.shopping_list()) == ["Milk", "Shampoo"]
+    assert sorted(family.kept("shopping")) == ["Milk", "Shampoo"]
 
 
 def test_rec2_the_same_thing_twice_is_one_entry(family: House) -> None:
@@ -50,7 +50,7 @@ def test_rec2_the_same_thing_twice_is_one_entry(family: House) -> None:
     Kind: again
     """
     both(family, (HOME, "bathroom", "Milk is over"), (HOME, "kitchen", "Milk is over"))
-    assert family.shopping_list() == ["Milk"]
+    assert family.kept("shopping") == ["Milk"]
 
 
 def test_rec1_two_homes_never_mix(next_door: House) -> None:
@@ -63,5 +63,5 @@ def test_rec1_two_homes_never_mix(next_door: House) -> None:
         (HOME, "bathroom", "Shampoo is over"),
         (NEXT_DOOR, "bathroom", "Milk is over"),
     )
-    assert next_door.shopping_list() == ["Shampoo"]
-    assert next_door.shopping_list(NEXT_DOOR) == ["Milk"]
+    assert next_door.kept("shopping") == ["Shampoo"]
+    assert next_door.kept("shopping", NEXT_DOOR) == ["Milk"]
