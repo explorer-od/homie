@@ -21,8 +21,8 @@
 - **Needs:** T01
 
 ## T03 · The registry keeps the admin's choice for an outside tool
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** builder
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/gate](../gate/SPEC.md), [harness/runner](../runner/SPEC.md), [harness/planner](../planner/SPEC.md), [harness/delivery](../delivery/SPEC.md), [harness/app](../app/SPEC.md)
-- **What others see:** check, switch_on, switch_off, find, digest, offered_on
+- **What others see:** check, switch_on, switch_off, find, digest, offered_on, set_unasked, runs_unasked
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
@@ -37,7 +37,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|---|
 | REG-1 | A new item is always off until the owner switches it on. | Install each kind and check it is off |
 | REG-2 | If any file of an approved item changes, it switches off. | Change one byte |
-| REG-3 | An MCP server’s tools start as “ask me each time”, whatever the server claims. | A server that calls its tools read-only |
+| REG-3 | An MCP server’s tools start as “ask me each time”, whatever the server claims. Only the admin may choose that one ability of those exact item bytes runs without asking; a changed or removed item is asked about again. | A server that calls its tools read-only; change the item and change it back, remove it, switch it off, another home |
 | REG-4 | Removing an item keeps the person’s data. | Remove, reinstall, compare |
 | REG-5 | An ability is offered on a patch only if the patch has the working parts it needs. | Remove or fail each part in turn |
 

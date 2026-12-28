@@ -25,6 +25,8 @@ _OLD_MEMBERS_LOG = f"collection={_OLD_MEMBERS} result="
 _REMOVED = "removed:"
 _RECORDS = "registry"
 _SWITCHES = "registry_switch"
+# The abilities an admin let run unasked, with the item digest they were chosen for.
+_UNASKED = "registry_unasked"
 
 
 class RegistryBusyError(StorageError):
@@ -158,6 +160,9 @@ class Registry:
             "install_id": uuid.uuid4().hex,
         }
         with _CHANGES:
+            # A changed item, or one coming back after removal, is asked about again (REG-3).
+            # Forgotten first: a save that fails leaves Homie asking.
+            self._forget_choice_of_another(home_id, item.id, digest)
             self._records.put_kv(home_id, _RECORDS, item.id, json.dumps(record))
             self._change_index(home_id, lambda listed: listed | {item.id})
         return digest
@@ -201,12 +206,49 @@ class Registry:
         return entry is not None and entry.enabled and self._intact(home_id, item_id, entry)
 
     def set_unasked(self, home_id: str, item_id: str, ability_id: str, *, unasked: bool) -> bool:
-        """Keep the admin's choice for one change of an outside tool; False if there is none such."""
-        raise NotImplementedError("not implemented")
+        """Keep the admin's choice for an outside tool's change; False if there is no such one."""
+        # Checked before the lock: finding changed bytes switches the item off, which takes it.
+        if not self.digest(home_id, item_id):
+            return False
+        with _CHANGES:
+            entry = self._entry(home_id, item_id)
+            if entry is None or entry.item.kind != "mcp":
+                return False
+            if ability_id not in {a.id for a in entry.item.abilities}:
+                return False
+            for _ in range(_TRIES):
+                raw, chosen = self._chosen(home_id, item_id, entry.digest)
+                chosen = chosen | {ability_id} if unasked else chosen - {ability_id}
+                value = json.dumps({"digest": entry.digest, "abilities": sorted(chosen)})
+                if self._records.put_kv_if(home_id, _UNASKED, item_id, raw, value):
+                    return True
+        raise RegistryBusyError(f"the choice kept changing; {_TRIES} tries, nothing changed")
 
     def runs_unasked(self, home_id: str, item_id: str, ability_id: str) -> bool:
-        """Return True if the admin chose to let this change run without asking (REG-6)."""
-        raise NotImplementedError("not implemented")
+        """Return True if the admin chose to let this change run without asking (REG-3)."""
+        entry = self._entry(home_id, item_id)
+        if entry is None or not entry.enabled or not self._intact(home_id, item_id, entry):
+            return False
+        return ability_id in self._chosen(home_id, item_id, entry.digest)[1]
+
+    def _chosen(self, home_id: str, item_id: str, digest: str) -> tuple[str | None, set[str]]:
+        """The stored value, and the abilities in it that were chosen for this very digest."""
+        raw = self._records.get_kv(home_id, _UNASKED, item_id)
+        if raw is None:
+            return raw, set()
+        stored = cast("dict[str, object]", json.loads(raw))
+        if stored["digest"] != digest:
+            return raw, set()
+        return raw, {str(a) for a in cast("list[str]", stored["abilities"])}
+
+    def _forget_choice_of_another(self, home_id: str, item_id: str, digest: str) -> None:
+        """Drop a choice made for other bytes, or for an item that was removed since."""
+        raw = self._records.get_kv(home_id, _UNASKED, item_id)
+        if raw is None:
+            return
+        listed = item_id in self._index(home_id).listed
+        if not listed or json.loads(raw)["digest"] != digest:
+            self._records.delete_kv(home_id, _UNASKED, item_id)
 
     def requires_ask(self, home_id: str, item_id: str) -> bool:
         """Return True if each use of the item needs the person's approval."""
