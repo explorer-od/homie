@@ -10,7 +10,7 @@ from tellback.data import Data
 from tellback.evidence import unrun
 from tellback.promises import rule_items
 from tellback.reader import git
-from tellback.steady import lines_moved, moved, shaky, twice
+from tellback.steady import lines_moved, moved, shaky, twice, unsure
 from tellback.test_compare import step, walk
 from tellback.test_review import commit, heard, review
 from tellback.test_support import change
@@ -270,3 +270,13 @@ def test_the_log_of_a_walkthrough_that_varies_says_nothing() -> None:
     assert one["added"] == []
     twice([one := {**one, "varies": False}], sold, lent)
     assert (one["added"], one["gone"]) == (["lent"], ["sold"])
+
+
+def test_an_ending_is_played_again_until_the_old_code_is_seen_to_vary_it() -> None:
+    def ran(there: str) -> dict[str, Data]:
+        return {"a.py::t[1]": {"looks": [{"returned": there}]}}
+
+    old, new = [ran("tea")] * 3, [ran("milk")] * 3
+    assert unsure(old, new) == ["a.py::t"]
+    assert unsure([*old, ran("milk")], new) == []
+    assert unsure(old, old) == []

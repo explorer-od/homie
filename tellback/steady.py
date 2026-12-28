@@ -78,6 +78,11 @@ def shaky(test: str, old: list[dict[str, Data]], new: list[dict[str, Data]]) -> 
     return ["there"] if wavers(*runs) else []
 
 
+def unsure(old: list[dict[str, Data]], new: list[dict[str, Data]]) -> list[str]:
+    """The walkthroughs that end differently, where chance is not yet ruled out."""
+    raise NotImplementedError
+
+
 def doubtful(old: dict[str, Data], new: dict[str, Data], keys: Iterable[str]) -> list[str]:
     """The walkthroughs with any value, ending or log line that differs."""
     held = tuple(keys)
