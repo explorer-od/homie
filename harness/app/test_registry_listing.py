@@ -60,7 +60,7 @@ def _opened(folder: Path) -> tuple[_Disk, Registry]:
 
 
 def _choose(registry: Registry, home: str = HOME, *, unasked: bool = True) -> None:
-    digest = registry.digest(home, TOOL)
+    digest = registry.choice_digest(home, TOOL)
     assert registry.set_unasked(home, TOOL, ADD, digest=digest, unasked=unasked)
 
 

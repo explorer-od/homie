@@ -36,7 +36,7 @@ def _item(version: str = "1.0.0") -> Item:
 
 def _shown(registry: Registry, home: str = HOME) -> str:
     """The digest of the version a set-up screen would show."""
-    return registry.digest(home, TOOL)
+    return registry.choice_digest(home, TOOL)
 
 
 _BOTH_ORDERS = [("yes", "no"), ("no", "yes")]
