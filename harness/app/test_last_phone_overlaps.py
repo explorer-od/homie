@@ -9,9 +9,11 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
+
 from contracts.generated.homie_pair_1 import Pair
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.front_door.door import FrontDoor, VerifiedCaller
+from harness.front_door.door import FrontDoor, UnauthorizedError, VerifiedCaller
 from harness.front_door.owners import OwnerError, Ownership
 from harness.ports.clock import FakeClock
 from harness.ports.errors import StorageFullError
@@ -222,3 +224,26 @@ def test_dor3_a_removal_that_fails_half_way_never_splits_what_somebody_keeps(
         else:
             assert nth > 0
             return
+
+
+def test_dor3_an_old_update_cannot_restore_a_removal(tmp_path: Path) -> None:
+    first = _Opened(tmp_path)
+    phone = first.pair("asha")
+    personal = first.pair()
+    first.door.set_ownership(HOME, personal.patch_id, ["asha"], personal=True)
+    second = _Opened(tmp_path)
+
+    def interrupt() -> None:
+        second.disk.left = 1
+
+        def full() -> None:
+            raise StorageFullError("full")
+
+        second.disk.before = full
+        with contextlib.suppress(StorageFullError):
+            second.door.remove(HOME, phone.patch_id)
+
+    first.disk.before = interrupt
+    with pytest.raises(UnauthorizedError):
+        first.door.update_parts(phone, ["screen"])
+    assert _Opened(tmp_path).door.ownership(HOME, personal.patch_id) == _own()

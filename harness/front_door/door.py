@@ -237,11 +237,13 @@ class FrontDoor:
     def update_parts(self, caller: VerifiedCaller, parts: list[str]) -> VerifiedCaller:
         """Save the patch's new list of parts and return the caller with those parts."""
         raw = self._records.get_kv(caller.home_id, PATCHES, caller.patch_id)
-        if raw is None:
+        if raw is None or (data := json.loads(raw)).get("removed"):
             raise UnauthorizedError("unauthorized")
-        data = json.loads(raw)
         data["parts"] = list(parts)
-        self._records.put_kv(caller.home_id, PATCHES, caller.patch_id, json.dumps(data))
+        if not self._records.put_kv_if(
+            caller.home_id, PATCHES, caller.patch_id, raw, json.dumps(data)
+        ):
+            raise UnauthorizedError("patch changed during update")
         return VerifiedCaller(
             home_id=caller.home_id,
             patch_id=caller.patch_id,
