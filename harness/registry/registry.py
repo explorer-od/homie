@@ -200,6 +200,14 @@ class Registry:
         entry = self._entry(home_id, item_id)
         return entry is not None and entry.enabled and self._intact(home_id, item_id, entry)
 
+    def set_unasked(self, home_id: str, item_id: str, ability_id: str, *, unasked: bool) -> bool:
+        """Keep the admin's choice for one change of an outside tool; False if there is none such."""
+        raise NotImplementedError("not implemented")
+
+    def runs_unasked(self, home_id: str, item_id: str, ability_id: str) -> bool:
+        """Return True if the admin chose to let this change run without asking (REG-6)."""
+        raise NotImplementedError("not implemented")
+
     def requires_ask(self, home_id: str, item_id: str) -> bool:
         """Return True if each use of the item needs the person's approval."""
         entry = self._entry(home_id, item_id)
