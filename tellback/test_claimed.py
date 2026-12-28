@@ -315,3 +315,43 @@ def test_one_case_that_a_plugin_takes_away_stops_the_count(ruled: Path) -> None:
     told, (wrong,) = claims(ruled)
     assert not told
     assert "pytest left out test_more.py::test_more[" in wrong
+
+
+def test_a_hidden_test_in_a_class_is_named_with_its_class(
+    ruled: Path, play: Play, capsys: pytest.CaptureFixture[str]
+) -> None:
+    another(ruled)
+    (ruled / "pytest.ini").write_text(f"{MARKERS.lstrip()}python_classes = Shop*\n", "utf-8")
+    (ruled / "cups_test.py").write_text("class TestCups:\n    def test_a(self):\n        pass\n")
+    (ruled / "more_test.py").write_text("def test_b():\n    pass\n", "utf-8")
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "pytest left out cups_test.py::TestCups::test_a." in wrong
+    assert play(tags, ".") == []
+    assert "pytest left out cups_test.py::TestCups::test_a " in capsys.readouterr().out
+
+
+def test_what_is_no_test_or_is_lent_to_another_class_stops_nothing(ruled: Path, play: Play) -> None:
+    another(ruled)
+    lent = """
+class Lent:
+    def test_lent(self):
+        def test_inside():
+            pass
+        test_inside()
+
+class TestTakes(Lent):
+    pass
+"""
+    with (ruled / "test_more.py").open("a", encoding="utf-8") as file:
+        file.write(lent)
+    (ruled / "helper.py").write_text("def test_helper():\n    pass\n", "utf-8")
+    told, wrong = claims(ruled)
+    assert not wrong
+    assert told[0] == ".: 2 of 12 questions claimed, 10 not tested"
+    assert [x["tag"]["kind"] for x in play(tags, ".")] == ["again", "very much"]
+
+
+def test_a_hidden_test_outside_the_folders_asked_for_stops_nothing(ruled: Path, play: Play) -> None:
+    another(ruled)
+    assert [x["tag"]["test"] for x in play(tags, "test_shop.py")] == ["test_shop.py::test_too_many"]

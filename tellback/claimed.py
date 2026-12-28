@@ -117,7 +117,8 @@ def claims(root: Path) -> tuple[list[str], list[str]]:
         done = start(words, root, {**os.environ, "PYTHONPATH": here})
         lines = done.communicate()[0].splitlines()
         if done.returncode:
-            said = [x.lstrip("E ") for x in lines if x.startswith("E  ")] or lines[-1:]
+            ended = [x.partition("Exit: ")[2].rstrip("! ") + "." for x in lines if "Exit: " in x]
+            said = [x.lstrip("E ") for x in lines if x.startswith("E  ")] or ended + lines[-1:]
             return [], [f"The tags could not be read: {' '.join(said)}"]
         tags += [json.loads(x.removeprefix(MARK))["tag"] for x in lines if x.startswith(MARK)]
     found = Claimed(parts, tags)
