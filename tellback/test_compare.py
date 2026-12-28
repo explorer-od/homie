@@ -152,3 +152,9 @@ def test_the_same_end_reached_another_way_is_told_apart(shop: Path) -> None:
     says = [x["says"] for x in told["attention"]]
     assert "1 walkthrough ends the same, but gets there another way" in says
     assert not any("Two cups" in x for x in says)
+
+
+def test_a_random_code_in_capitals_is_new_in_every_run() -> None:
+    was = step("pair", carried="the code PAIR-C8728E87 from a new lamp")
+    now = step("pair", carried="the code PAIR-6EFAD74C from a new lamp")
+    assert [r["is"] for r in align([was], [now])] == ["same"]
