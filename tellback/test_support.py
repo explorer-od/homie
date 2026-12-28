@@ -95,6 +95,66 @@ def test_two():
 ''',
 }
 
+RULES = """
+# shop
+
+Sells tea.
+
+| Rule | What must hold | How the test tries to break it |
+|---|---|---|
+| TEA-1 | Nobody gets more than the pot holds. | Ask for too much |
+| TEA-2 | What was sold is written down. | Look afterwards |
+"""
+MARKERS = """
+[pytest]
+markers =
+    proves(rule, kind): what it tries to break
+    still_works(rule): what goes on working
+"""
+
+TILL = '''
+"""Keeps what each guest ordered, in a file of their own."""
+import os
+import socket
+from pathlib import Path
+
+
+class Till:
+    def __init__(self, folder, meanwhile=lambda: None):
+        self.folder, self.meanwhile = Path(folder), meanwhile
+
+    def add(self, guest, order, *, within=2.0):
+        self.meanwhile()
+        with (self.folder / guest).open("a") as file:
+            file.write(f"{order}\\n")
+
+    def read(self, guest, *, within=2.0):
+        self.meanwhile()
+        return (self.folder / guest).read_text().splitlines()
+
+    def drop(self, guest, order, *, within=2.0):
+        kept = [x for x in self.read(guest) if x != order]
+        (self.folder / guest).write_text("".join(f"{x}\\n" for x in kept))
+
+
+def ask(port):
+    """Ask the tea house on the other side of the street."""
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=2).close()
+    except OSError:
+        return "closed"
+    return "open"
+
+
+def stop():
+    os._exit(1)
+'''
+RUN = """
+owner = ["guest"]
+ids = ["order"]
+limit = ["within"]
+"""
+
 
 type Play = Callable[..., list[Data]]
 """Runs a program that plays tests, right here, and gives every line that it sends."""

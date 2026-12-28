@@ -8,37 +8,7 @@ import pytest
 
 from tellback import tags
 from tellback.claimed import KINDS, claims
-from tellback.test_support import Play, change, tellback
-
-RULES = """
-# shop
-
-Sells tea.
-
-| Rule | What must hold | How the test tries to break it |
-|---|---|---|
-| TEA-1 | Nobody gets more than the pot holds. | Ask for too much |
-| TEA-2 | What was sold is written down. | Look afterwards |
-"""
-MARKERS = """
-[pytest]
-markers =
-    proves(rule, kind): what it tries to break
-    still_works(rule): what goes on working
-"""
-
-
-@pytest.fixture
-def ruled(shop: Path) -> Path:
-    """The shop with two rules, a tagged test, and a list that says it was started."""
-    (shop / "SPEC.md").write_text(RULES.lstrip(), "utf-8")
-    (shop / "pytest.ini").write_text(MARKERS.lstrip(), "utf-8")
-    (shop / ".tellback/started.toml").write_text('parts = ["."]\n', "utf-8")
-    tagged = 'import pytest\n\n\n@pytest.mark.proves("TEA-1", kind="very much")\ndef test_too_many'
-    change(shop / "test_shop.py", "def test_too_many", tagged)
-    change(shop / ".tellback/languages.toml", "suite", "tags = "
-           '"python -m tellback.tags . {tests}"\nsuite')  # fmt: skip
-    return shop
+from tellback.test_support import MARKERS, Play, change, tellback
 
 
 def tag(shop: Path, says: str) -> None:
