@@ -7,7 +7,7 @@ import pytest
 from tellback.claimed import KINDS
 from tellback.facts import LOOKS
 from tellback.shown import shown
-from tellback.test_support import tellback
+from tellback.test_support import MARKERS, change, tellback
 
 START = """
 import socket
@@ -72,6 +72,10 @@ MUCH = """
     till.add("bob", "o1")
     assert len(till.read("ann")) == 100_000
     assert len(till.read("bob")) == 1
+"""
+POURED = """
+    from till import pour
+    assert pour("ann", "o1") == pour("bob", "o1")
 """
 AGAIN = """
     till.add("ann", "o1")
@@ -148,3 +152,64 @@ def test_the_command_says_what_the_runs_show(tea: Path) -> None:
 
 def test_every_kind_has_something_to_look_for() -> None:
     assert [*LOOKS] == [*KINDS]
+
+
+def test_a_function_outside_a_class_has_no_operations_beside_it(tea: Path) -> None:
+    (tea / "till.py").write_text(
+        "def pour(guest, order):\n    return order\n\n\nTill = ask = str\n"
+    )
+    told, wrong = tries(tea, "another's data", POURED)
+    assert not wrong
+    assert "1 of 1 ids were used for two owners" in "".join(told)
+
+
+@pytest.mark.parametrize(
+    ("does", "why"),
+    [
+        ("    pytest.skip('not today')\n", "it was skipped, so it shows nothing"),
+        ("    till._exit\n", "it failed, so it shows nothing"),
+    ],
+)
+def test_a_test_that_did_not_get_to_its_end_shows_nothing(tea: Path, does: str, why: str) -> None:
+    _, (wrong,) = tries(tea, "again", does)
+    assert wrong == f"test_till.py::test_it: {why}"
+
+
+def test_a_test_that_nobody_played_shows_nothing(tea: Path) -> None:
+    change(tea / ".tellback/languages.toml", "tellback.happened . {tests}", "tellback.happened .")
+    (tea / "pytest.ini").write_text(f"{MARKERS.lstrip()}testpaths = nowhere\n", "utf-8")
+    (tea / "nowhere").mkdir()
+    _, (wrong,) = tries(tea, "again", AGAIN)
+    assert wrong == "test_till.py::test_it: it was not played, so it shows nothing"
+
+
+def test_a_project_that_can_not_look_at_a_run_says_so(tea: Path) -> None:
+    change(tea / ".tellback/languages.toml", "happened =", "other =")
+    _, (wrong,) = tries(tea, "again", AGAIN)
+    assert wrong == ".tellback/languages.toml: [python] has no command “happened” to look at a run"
+
+
+def test_wrong_tags_are_told_before_anything_runs(tea: Path) -> None:
+    told, (wrong,) = tries(tea, "agian", AGAIN)
+    assert "there is no kind “agian”" in wrong
+    assert "In its run" not in "".join(told)
+
+
+def test_tags_that_nobody_can_read_are_told(tea: Path) -> None:
+    change(tea / ".tellback/languages.toml", "tags =", "other =")
+    told, (wrong,) = tries(tea, "again", AGAIN)
+    assert not told
+    assert "[python] has no command “tags”" in wrong
+
+
+def test_what_a_class_keeps_to_itself_is_no_operation(tea: Path) -> None:
+    inner = "class Other:\n    def pour(self, guest):\n        pass\n\n\nclass Till:\n"
+    inner += "    def _count(self, guest):\n        pass\n\n    def close(self):\n        pass\n"
+    change(tea / "till.py", "class Till:\n", inner)
+    assert tries(tea, "another's data", TWO_GUESTS)[1] == []
+
+
+def test_a_language_without_claims_needs_no_run(tea: Path) -> None:
+    other = '[tea]\nfiles = [".tea"]\nsuite = ["cups"]\ntags = "python -c pass"\n\n[python]\n'
+    change(tea / ".tellback/languages.toml", "[python]\n", other)
+    assert tries(tea, "again", AGAIN)[1] == []
