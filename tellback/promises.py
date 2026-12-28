@@ -57,6 +57,35 @@ def item(level: str, says: str, why: str, view: str, at: str = "") -> Data:
     return {"level": level, "says": says, "why": why, "go": {"view": view, "id": at}}
 
 
+def look(whole: Data, stations: Data) -> list[Data]:
+    """What a person should look at first, the most serious on top."""
+    change, ways = whole["change"], whole["ways"]
+    bad = [
+        f"“{w['title']}” passed with the old code, and fails now"
+        for w in ways
+        if w["was"]["result"] == "passed" and w["now"]["result"] != "passed"
+    ]
+    if change is None and any(w["other"] and w["was"]["result"] != "not run" for w in ways):
+        bad.append("Something goes another way now, and no change file says why")
+    warn = [f"The message format {f} was changed" for f in whole["formats"]]
+    if change:
+        bad += change["wrong"]
+        bad += [f"The test {t.split('::')[1]} {how or 'did not run'}"
+                for t, how in whole["results"].items() if how != "passed"]  # fmt: skip
+        touches = change["fields"].get("Touches", [])
+        named = " ".join(x["says"] + x["from"] for x in touches).casefold()
+        for part in (p for p in whole["parts"] if p["code"]):
+            name = stations.get(part["id"], {}).get("name", part["id"])
+            if name.casefold() not in named and part["id"].casefold() not in named:
+                warn.append(f"{name} was changed, and “Touches” doesn't name it")
+    for one in whole["asks"]:
+        if one["is"] == "gone":
+            warn.append(f"{one['fn']} no longer {one['says']}")
+        elif not one["fault"] or not one["fault"]["by"]:
+            warn.append(f"{one['fn']} now {one['says']}, and no test notices if that breaks")
+    return [{"kind": "bad", "says": x} for x in bad] + [{"kind": "warn", "says": x} for x in warn]
+
+
 def walk_items(told: Data) -> Iterator[Data]:
     """What the walkthroughs ask a person to look at."""
     for w in told["walks"]:

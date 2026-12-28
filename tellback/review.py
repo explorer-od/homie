@@ -16,16 +16,17 @@ from typing import Any
 from tellback.branches import branches
 from tellback.compare import walks
 from tellback.data import Data
-from tellback.evidence import collect, edited_cases, hunks, key, recall, remember, summary, unrun
+from tellback.evidence import edited_cases, hunks, summary, unrun
 from tellback.fields import Fields, read
 from tellback.health import Health
 from tellback.live import Live
 from tellback.parts import Parts
-from tellback.promises import attention, ledger, note, rules
+from tellback.promises import attention, ledger, look, note, rules
 from tellback.reader import git
 from tellback.roles import boundary, classify
 from tellback.roles import rules as file_rules
 from tellback.story import Story
+from tellback.suites import Versions, run_both
 from tellback.traceability import matrix
 
 VARIES = re.compile(r"\b(?=\w*\d)[\w.-]+\b")
@@ -180,30 +181,6 @@ class Review:
                 borrowed.append(label)
         return borrowed
 
-    def before(self, old: Path, *, fresh: bool) -> Data:
-        """The suite on the old code. A commit doesn't change, so it is measured once."""
-        live = self.live(old, "Base suite")
-        lists = live.story.reader.text(".tellback/languages.toml")
-        file = live.kept.with_name(f"suite-{key([str(self.root), self.base, lists])}.json")
-        if not fresh and (had := recall(file)):
-            self.say(f"Base suite: unchanged since {had['when']}, so it isn't run again")
-            return had
-        self.say("Base suite: Running the old code's tests")
-        batch = collect(live)
-        remember(file, batch)
-        return batch
-
-    def suites(self, old: Path, extra: Path | None, *, quick: bool, fresh: bool) -> Data:
-        """Both versions' own tests, and a reviewer's own file on the new code."""
-        if quick:
-            none: Data = {"complete": False, "suite": [], "runs": []}
-            return {"base": none, "head": none}
-        out = {"base": self.before(old, fresh=fresh)}
-        out["head"] = collect(self.live(self.new, "Head suite"))
-        if extra:
-            out["probe"] = collect(self.live(self.new, "Reviewer"), extra)
-        return out
-
     def both(self, old: Path) -> tuple[Live, Live]:
         """Play the same scenarios on the old code and on the new."""
         own = Story(self.new)
@@ -229,7 +206,8 @@ class Review:
             f["file"]: boundary(old, f["file"], str(Path(f["file"]).parent), prior) for f in files
         }
         edits = edited_cases(old, self.new, files)
-        suites = self.suites(old, extra, quick=quick, fresh=fresh)
+        versions = Versions(self.root, self.base, old, self.new, self.live)
+        suites = run_both(versions, self.say, extra, quick=quick, fresh=fresh)
         evidence: Data = {
             "base": summary(suites["base"], removed),
             "head": summary(suites["head"], added),
@@ -278,7 +256,7 @@ class Review:
                 c["format"] for c in now.story.parts.contracts.values() if c["file"] in paths
             ],
         }
-        out["look"] = self.look({**told, **out}, now)
+        out["look"] = look({**told, **out}, now.story.stations)
         return out
 
     def still(
@@ -412,34 +390,3 @@ class Review:
         rows = [seen[x] for x in fresh if x in seen]
         now.probe(rows)
         return [{"is": "new", **{k: r[k] for k in SHOWN}} for r in rows]
-
-    @staticmethod
-    def look(whole: Data, live: Live) -> list[Data]:
-        """What a person should look at first, the most serious on top."""
-        change, ways = whole["change"], whole["ways"]
-        bad = [
-            f"“{w['title']}” passed with the old code, and fails now"
-            for w in ways
-            if w["was"]["result"] == "passed" and w["now"]["result"] != "passed"
-        ]
-        if change is None and any(w["other"] and w["was"]["result"] != "not run" for w in ways):
-            bad.append("Something goes another way now, and no change file says why")
-        warn = [f"The message format {f} was changed" for f in whole["formats"]]
-        if change:
-            bad += change["wrong"]
-            bad += [f"The test {t.split('::')[1]} {how or 'did not run'}"
-                    for t, how in whole["results"].items() if how != "passed"]  # fmt: skip
-            touches = change["fields"].get("Touches", [])
-            named = " ".join(x["says"] + x["from"] for x in touches).casefold()
-            for part in (p for p in whole["parts"] if p["code"]):
-                name = live.story.stations.get(part["id"], {}).get("name", part["id"])
-                if name.casefold() not in named and part["id"].casefold() not in named:
-                    warn.append(f"{name} was changed, and “Touches” doesn't name it")
-        for one in whole["asks"]:
-            if one["is"] == "gone":
-                warn.append(f"{one['fn']} no longer {one['says']}")
-            elif not one["fault"] or not one["fault"]["by"]:
-                warn.append(f"{one['fn']} now {one['says']}, and no test notices if that breaks")
-        return [{"kind": "bad", "says": x} for x in bad] + [
-            {"kind": "warn", "says": x} for x in warn
-        ]
