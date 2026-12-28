@@ -14,7 +14,7 @@ const WALK = {
   gone: ["bad", "Gone", "Only the old code played it"],
   runs: ["main", "Same end, changed code", "It runs a changed line or reads a changed file, and ends as before"],
   varies: ["soft", "Differs run to run", "Both versions can end either way, so it says nothing about the change"],
-  notrun: ["soft", "Couldn't run", "It passed with neither version, so it says nothing about the change"],
+  notrun: ["soft", "Not compared", "It passed with neither version, or it needs someone to type, so it says nothing about the change"],
   same: ["soft", "Untouched", "It ran no changed line and nothing about it is different"],
 };
 const AFFECTED = ["fails", "differs", "inside", "new", "gone", "runs"];
@@ -104,8 +104,10 @@ function verdict() {
   return review().quick ? ["warn", "Nothing stands out, but the tests weren't run"] : ["good", "Nothing needs a second look"];
 }
 function counts() {
-  const all = walksOf(), n = (s) => all.filter((w) => s.includes(w.status)).length;
-  return [n(CHANGED) ? `${n(CHANGED)} of ${many(all.length, "walkthrough")} end differently` : `All ${all.length} walkthroughs end as before`, n(["inside"]) ? `${n(["inside"])} get there another way` : "", n(["runs"]) ? `${n(["runs"])} run changed code and end the same` : "", n(["same"]) ? `${n(["same"])} untouched` : "", n(["notrun", "varies"]) ? `${n(["notrun", "varies"])} say nothing` : ""].filter(Boolean).join(". ") + ".";
+  const all = walksOf(), n = (...s) => all.filter((w) => s.includes(w.status)).length;
+  const changed = n(...CHANGED), alike = all.length - changed - n("notrun", "varies");
+  const head = changed ? `${changed} of ${many(all.length, "walkthrough")} end differently` : alike === all.length ? `All ${all.length} walkthroughs end as before` : `${alike} of ${all.length} walkthroughs end as before`;
+  return [head, n("inside") ? `${n("inside")} get there another way` : "", n("runs") ? `${n("runs")} run changed code and end the same` : "", n("same") ? `${n("same")} untouched` : "", n("varies") ? `${n("varies")} differ from run to run` : "", n("notrun") ? `${n("notrun")} not compared` : ""].filter(Boolean).join(". ") + ".";
 }
 const squares = () => el("div.squares", { "aria-label": "Every walkthrough" }, walksOf().map((w) => el(`button.sq.${w.status}`, { title: `${w.scenario}: ${w.title} · ${WALK[w.status][1]}`, "aria-label": `${w.title}: ${WALK[w.status][1]}`, on: () => openWalk(w.test) })));
 function again() {
