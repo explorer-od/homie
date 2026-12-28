@@ -6,9 +6,10 @@ from dataclasses import dataclass
 import pytest
 
 from contracts.generated.homie_pair_1 import Pair
-from harness.front_door.door import FrontDoor, VerifiedCaller
+from harness.front_door.door import FrontDoor, FrontDoorUnavailableError, VerifiedCaller
 from harness.front_door.owners import NOBODY, OwnerError, Ownership
 from harness.ports.clock import FakeClock
+from harness.ports.errors import StorageError, StorageFullError
 from harness.ports.storage import FakeStore
 from harness.records.service import RecordsService
 
@@ -119,5 +120,79 @@ def test_dor3_a_removed_patch_keeps_no_owner_and_an_erased_home_no_people(homes:
     homes.door.set_ownership(HOME, patch.patch_id, ["asha"], personal=True)
     assert homes.door.remove(HOME, patch.patch_id)
     assert homes.door.ownership(HOME, patch.patch_id) == NOBODY
+    homes.pair(OTHER, member="ravi")
     homes.door.erase_home(HOME)
-    assert homes.door.people(OTHER) == ()
+    with pytest.raises(StorageError):
+        homes.door.ownership(HOME, patch.patch_id)
+    assert homes.door.people(HOME) == ()
+    assert homes.door.people(OTHER) == ("ravi",)
+
+
+def _pairing_fails(homes: Homes, monkeypatch: pytest.MonkeyPatch, member: str) -> None:
+    """Pair while the last write of a pairing, its key, can't be saved."""
+    save = homes.records.put_kv
+
+    def full(home_id: str, namespace: str, key: str, value: str) -> None:
+        if namespace == "token_index":
+            raise StorageFullError("full")
+        save(home_id, namespace, key, value)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(homes.records, "put_kv", full)
+        with pytest.raises(FrontDoorUnavailableError):
+            homes.pair(member=member)
+
+
+def _restarted(homes: Homes) -> FrontDoor:
+    return FrontDoor(homes.records, FakeClock(100.0))
+
+
+def test_dor1_a_phone_that_never_finished_pairing_names_nobody(
+    homes: Homes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    patch = homes.pair()
+    _pairing_fails(homes, monkeypatch, "asha")
+    assert _restarted(homes).people(HOME) == ()
+    with pytest.raises(OwnerError):
+        _restarted(homes).set_ownership(HOME, patch.patch_id, ["asha"], personal=True)
+    homes.pair(member="asha")
+    _pairing_fails(homes, monkeypatch, "asha")
+    assert _restarted(homes).people(HOME) == ("asha",)
+
+
+def test_dor1_the_admin_of_an_older_home_can_be_given_a_patch(homes: Homes) -> None:
+    """A home from the last release has an approver's key and no record of people."""
+    patch = homes.pair()
+    code = homes.door.issue_code(HOME, approver=True)
+    paired = homes.door.pair(Pair(format="homie.pair/1", code=code, label="x", parts=["screen"]))
+    raw = homes.records.get_kv(HOME, "patches", paired.patch_id)
+    assert raw
+    old = {k: v for k, v in json.loads(raw).items() if k not in ("role", "person")}
+    homes.records.put_kv(HOME, "patches", paired.patch_id, json.dumps(old))
+    homes.records.delete_kv(HOME, "people", "people")
+    homes.pair(OTHER, member="ravi")
+    assert _restarted(homes).people(HOME) == ("admin",)
+    homes.door.set_ownership(HOME, patch.patch_id, ["admin"], personal=True)
+    assert homes.door.ownership(HOME, patch.patch_id) == Ownership(personal=True, people=("admin",))
+
+
+def test_dor3_somebody_whose_only_phone_was_removed_cannot_be_named(homes: Homes) -> None:
+    patch, phone = homes.pair(), homes.pair(member="asha")
+    assert homes.door.remove(HOME, phone.patch_id)
+    assert homes.door.people(HOME) == ()
+    with pytest.raises(OwnerError):
+        homes.door.set_ownership(HOME, patch.patch_id, ["asha"], personal=True)
+
+
+@pytest.mark.parametrize("lost", ["key", "patch"])
+def test_dor3_what_a_half_undone_pairing_leaves_behind_names_nobody(
+    homes: Homes, lost: str
+) -> None:
+    phone = homes.pair(member="asha")
+    raw = homes.records.get_kv(HOME, "patches", phone.patch_id)
+    assert raw
+    if lost == "key":
+        homes.records.delete_kv("_system", "token_index", json.loads(raw)["digest"])
+    else:
+        homes.records.delete_kv(HOME, "patches", phone.patch_id)
+    assert homes.door.people(HOME) == ()
