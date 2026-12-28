@@ -4,11 +4,11 @@ Only T02 is recorded here. The settings page (R3), the check for a committed sec
 and the real-provider test (R11) still need tasks.
 
 ## T02 · Set up and start the whole house in Docker
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #56 (029b919, 2026-12-27)
 - **Rule:** APP-1, REG-1, TST-1, TST-3 (from R1, R2, R5, R6, R7, R10, R12, R13)
 - **Folder:** harness/app, tests/standins, Dockerfile, .dockerignore, compose.yaml, README.md
 - **Needs:** 002/T13
