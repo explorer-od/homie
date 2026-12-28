@@ -7,7 +7,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
+from harness.gate.wider import UNKNOWN, Answer, AskedFrom, Length
 from harness.registry.registry import Registry, ability_of
 
 Verdict = Literal["yes", "no", "ask"]
@@ -125,6 +127,16 @@ class Gate:
         self._approvals[approval_id] = _Approval(grant=grant, item_digest=installed)
         return approval_id
 
+    def offers(
+        self, person: str, request: GateRequest, asked_from: AskedFrom
+    ) -> tuple[Length, ...]:
+        """The lengths of yes this person may give here; none if they may not answer."""
+        raise NotImplementedError("not implemented")
+
+    def widen(self, request: GateRequest, asked_from: AskedFrom, answer: Answer) -> Grant | None:
+        """The wider yes this answer makes, or None if it may not make one."""
+        raise NotImplementedError("not implemented")
+
     def _decision(
         self, req: GateRequest, verdict: Verdict, reason: str, reviewed: str
     ) -> GateDecision:
@@ -205,7 +217,7 @@ class Gate:
                 verdict, reason = "ask", "needs_approval"
         return verdict, reason
 
-    def decide(self, request: GateRequest) -> GateDecision:
+    def decide(self, request: GateRequest, asked_from: AskedFrom = UNKNOWN) -> GateDecision:
         """Return yes, no or ask for the request, using up a matching approval at most once.
 
         The decision comes from one read of the item and names that version's digest; a yes or
