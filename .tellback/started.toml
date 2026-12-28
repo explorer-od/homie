@@ -1,0 +1,2 @@
+# The parts whose rules are asked for all six kinds of trouble. The owner adds one when its turn comes. The others are only counted.
+parts = ["harness/records"]
