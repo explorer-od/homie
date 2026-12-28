@@ -123,7 +123,7 @@ def test_what_is_gone_or_fails_a_check_of_the_reviewer_is_on_the_list() -> None:
         "A reviewer's check fails: p.py::test_b",
         "The test test_a is gone",
     ]
-    walk_gone = {"status": "gone", "title": "Tea", "scenario": "Shop", "why": [], "test": "t"}
+    walk_gone: Data = {"status": "gone", "title": "Tea", "scenario": "Shop", "why": [], "test": "t"}
     assert [x["says"] for x in walk_items({"walks": [walk_gone]})] == [
         "“Tea” (Shop) is no longer played"
     ]

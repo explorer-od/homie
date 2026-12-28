@@ -310,7 +310,8 @@ def test_a_reviewers_own_file_runs_on_the_new_code(shop: Path) -> None:
 def test_a_saved_review_and_a_live_one_are_not_asked_together(
     shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert review(shop, monkeypatch, "HEAD", "--interactive", "--save", "x.html") == 2
+    refused = 2
+    assert review(shop, monkeypatch, "HEAD", "--interactive", "--save", "x.html") == refused
     assert "Use --save for a snapshot or --interactive" in capsys.readouterr().err
 
 

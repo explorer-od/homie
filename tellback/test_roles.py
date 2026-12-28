@@ -96,3 +96,10 @@ def test_a_file_without_a_rule_goes_by_how_it_is_named(path: str, role: str) -> 
 def test_a_contract_is_listed_even_when_nobody_says_who_owns_it(tmp_path: Path) -> None:
     listed = [["a.proto", "shop", "contract", ""], ["b.py", "shop", "runtime", ""]]
     assert list(relationships(tmp_path, listed, [])) == ["a.proto"]
+
+
+def test_a_rule_says_who_owns_a_contract(tmp_path: Path) -> None:
+    listed = [["a.proto", "shop", "contract", ""]]
+    said: list[Data] = [{"role": "contract", "paths": ["*.proto"], "provider": "orders"}]
+    link = relationships(tmp_path, listed, said)["a.proto"]
+    assert (link["provider"], link["source"]) == ("orders", ".tellback/files.toml")
