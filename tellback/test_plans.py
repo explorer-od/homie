@@ -216,3 +216,9 @@ def test_tel1_a_receipt_counts_only_when_its_commit_is_in_the_main_branch(planne
     assert first["merged"][0]["commit"] == here
     assert second["stage"] == "waiting"
     assert second["apart"] == "Its record says “merged”, but no merge of it was found"
+
+
+def test_a_branch_that_no_task_names_is_nobodys_work(planned: Path) -> None:
+    before = told(planned)["plans"]
+    work(planned, "tidy-up")
+    assert told(planned)["plans"] == before

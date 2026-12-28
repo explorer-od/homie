@@ -10,7 +10,7 @@ from tellback.data import Data
 from tellback.evidence import unrun
 from tellback.promises import rule_items
 from tellback.reader import git
-from tellback.steady import lines_moved, shaky
+from tellback.steady import lines_moved, moved, shaky, twice
 from tellback.test_compare import step, walk
 from tellback.test_review import commit, heard, review
 from tellback.test_support import change
@@ -91,6 +91,11 @@ def test_tel1_a_walkthrough_that_fails_on_both_sides_is_never_dismissed(shop: Pa
     assert two["status"] == "broken"
     assert "the answer" in two["why"]
     assert levels(told)["“Two cups” (Somebody buys tea) fails on both versions"] == "stop"
+
+
+def test_a_walkthrough_that_nobody_played_is_still_not_compared() -> None:
+    way = {"was": EMPTY, "now": EMPTY, "varies": False}
+    assert status(way, before=True, after=True, differs=False, affected=False) == "notrun"
 
 
 @pytest.mark.parametrize(
@@ -213,6 +218,13 @@ def test_tel2_a_kept_run_of_the_old_code_is_not_used_for_another_commit(shop: Pa
     assert "test_gate.py::test_wall" in names[1]
 
 
+def test_the_rest_of_a_signature_is_not_a_line_that_no_test_ran(tmp_path: Path) -> None:
+    text = "def f(\n    a: int, b: str\n) -> bool:\n    return bool(a)\n"
+    (tmp_path / "a.py").write_text(text, "utf-8")
+    ran: Data = {"runs": [{"ran": {"a.py": [4, 4]}, "elsewhere": {}}]}
+    assert unrun(tmp_path, {"a.py": {1, 2, 3, 4}}, ran) == {}
+
+
 def test_a_value_that_the_old_code_varies_too_is_no_difference() -> None:
     def ran(waiting: int, calls: str) -> list[Data]:
         return [step("a", saved=[{"now": waiting}], calls=[[calls, ""]])]
@@ -221,6 +233,14 @@ def test_a_value_that_the_old_code_varies_too_is_no_difference() -> None:
     assert align(ran(1, "sell"), ran(2, "sell"), again)[0]["is"] == "same"
     both = (ran(2, "sell"), ran(1, "lend"))
     assert align(ran(1, "sell"), ran(2, "lend"), both)[0]["what"] == ["calls"]
+
+
+def test_a_value_that_only_the_new_code_varies_is_a_difference() -> None:
+    def ran(waiting: int) -> list[Data]:
+        return [step("a", saved=[{"now": waiting}])]
+
+    again = (ran(1), ran(1), ran(1), ran(2))
+    assert align(ran(1), ran(2), again)[0]["what"] == ["saved"]
 
 
 def test_what_is_there_in_either_order_is_said_to_differ_from_run_to_run() -> None:
@@ -234,3 +254,19 @@ def test_what_is_there_in_either_order_is_said_to_differ_from_run_to_run() -> No
            "now": {**EMPTY, "result": "passed", "there": "milk, tea"},
            "varies": False, "shaky": ["there"]}  # fmt: skip
     assert status(way, before=True, after=True, differs=False, affected=False) == "same"
+
+
+def test_ids_are_not_compared_when_there_are_more_of_them_in_one_run() -> None:
+    assert not moved(("a1b2c3d4", "a1b2c3d4 0b11aa93"), ("d4c3b2a1", "d4c3b2a1"))
+
+
+def test_the_log_of_a_walkthrough_that_varies_says_nothing() -> None:
+    def ran(line: str) -> dict[str, Data]:
+        return {"t": {"log": [{"what": line}]}}
+
+    one: Data = {"test": "t", "varies": True, "added": [], "gone": []}
+    sold, lent = (ran("sold"), ran("lent")), (ran("sold"), ran("lent"))
+    twice([one], sold, lent)
+    assert one["added"] == []
+    twice([one := {**one, "varies": False}], sold, lent)
+    assert (one["added"], one["gone"]) == (["lent"], ["sold"])

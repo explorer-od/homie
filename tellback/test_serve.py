@@ -24,29 +24,36 @@ class Page:
 
     def __init__(self, server: Server) -> None:
         self.here = f"{ADDRESS}:{server.server_port}"
+        self.asked = False
         self.line = http.client.HTTPConnection(self.here, timeout=SOON)
         self.line.request("GET", "/events")
         self.news = self.line.getresponse()
 
     def ask(self, asked: Data) -> int:
         """What the page's own buttons send."""
+        self.asked = True
         line = http.client.HTTPConnection(self.here, timeout=SOON)
         own = {"Origin": f"http://{self.here}", "X-Tellback": "1"}
         line.request("POST", "/run", json.dumps(asked), own)
         return line.getresponse().status
 
     def finished(self, begins: str) -> str:
-        """How a run ended. News of a file that changed meanwhile is no answer to it."""
+        """How a run ended, once it says what it should begin with."""
         while not (says := str(self.hear("done")["says"])).startswith(begins):
             pass
         return says
 
     def hear(self, wanted: str) -> Data:
-        """The next news of this kind."""
+        """The next news of this kind.
+
+        Once something was asked, news of a file that changed meanwhile is no answer to it.
+        """
         while True:
             line = self.news.readline().decode()
             if line == f"event: {wanted}\n":
                 told: Data = json.loads(self.news.readline().decode().removeprefix("data: "))
+                if wanted == "done" and self.asked and " changed." in told["says"]:
+                    continue
                 return told
 
 

@@ -88,9 +88,11 @@ version has it. What a test prints isn't kept, because it may hold a secret.
 
 A walkthrough that ends the same but gets there another way is told apart from one that
 ends differently. A walkthrough that differs from run to run says nothing about the change.
-A full review plays a doubtful walkthrough twice on each side: a value that looks like an id
-or a time counts as a difference when each version repeats its own. `--quick` doesn't do this,
-and the page says so. A name that git doesn't know is refused.
+A full review plays a doubtful walkthrough again on each side, up to three times in all. A value
+that looks like an id counts when each version repeats its own. A value that the old code varies by
+itself, such as which of two requests came first, isn't blamed on the change. One that only the new
+code varies is. `--quick` doesn't do this, and the page says so. A name that git doesn't know is refused.
+
 Use a clean checkout. This runs each revision's configured suites before borrowing scenarios.
 Configure `suite`, `files` and `reach` in `.tellback/languages.toml`. A historical checkout
 without metadata can borrow today's configuration. Full suites can take several minutes.
