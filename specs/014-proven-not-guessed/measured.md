@@ -79,6 +79,18 @@ Each break was put in alone. Then the tests ran that go through that place, from
 A crash also makes two tests fail at their own check, because they count what went right. So both conditions of R6 are needed.
 A break that is wrong in a cleverer way than a crash passes both. Only the reviewer sees that.
 
+**When hardly any other test runs the place (R6a).** Of 497 functions of the harness that tests run, 54 are run by fewer than three tests of another rule, and 25 by none.
+There the second condition says nothing. It was tried on `validate_container_policy`, which only the test of RUN-5 runs, with a counter-test added in a copy:
+a container that asks for nothing wrong is still allowed.
+
+| Change to the code | The test of RUN-5 | The counter-test |
+|---|---|---|
+| The rule is gone: every container is allowed | Fails at its own check | Passes |
+| Every container is refused | Fails at its own check | Fails, so the break is refused |
+| The function only raises an error | Ends with an error | Ends with an error |
+
+Without the counter-test, the second row would have counted as proof. The rules were taken from test names here too, so 54 and 25 show the size only.
+
 ## What a run shows of each kind (R12)
 
 | Kind | What was looked for | Result |

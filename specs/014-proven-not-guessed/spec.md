@@ -35,8 +35,13 @@ the name of another rule. *(asked, measured)*
 - **R5** Each rule has its **break** written down: a small change to the code that takes away the very thing the rule demands, made at
   the place where the code keeps it, in whatever folder that is. For REC-6 it is "every home gets the same key", in the store. The break belongs
   to the rule and not to the test, so nobody picks an easy one for their own test. *(review)*
-- **R6** A break that only makes the code fall over is refused. The tagged test must fail at a check of its own, not from an error in the
-  code, and more than half of the other tests that run that place must still pass. *(review. How: measured. Half: assumed)*
+- **R6** A break that stops more than the rule is refused. The tagged test must fail at a check of its own, not from an error in the
+  code. And of the other tests that run that place, more than half must still pass. Tests tagged with the same rule don't count
+  as others, since they should fail too. *(review. How: measured. Half: assumed)*
+- **R6a** With fewer than three such others, their number says nothing, and with none the check would pass by itself. Then the rule needs a
+  **counter-test**: it runs the same place, asks for something that the rule allows, and passes with the break in and without it. Its tag is
+  `still_works("RUN-5")`, and it is reviewed like any test. Without one, the page says "break not checked" and the rule is tested
+  at most, never proven. *(review. How: measured. Three: assumed)*
 - **R7** Someone who didn't write the test reviews it: is the tag right, does the test mean something or is it there for show, and
   does the break take away what the rule demands, no more and no less? The answer is saved with one sentence of reason. *(asked)*
 - **R8** **Tested** means: the test passes, the facts of its kind are in the run, and a review holds. **Proven** also means that the
@@ -108,6 +113,7 @@ All six are *asked*. How each is shown is *assumed*, and what was tried is in [m
 | Works | A change to the Planner, which nobody has started | The check runs | It passes, and the page says "not started" |
 | Refused | A tag "at once" on a test that does one thing after the other | The check runs | It fails: "nothing ran at the same time" |
 | Refused | A break that raises an error at the top of the function | The check runs | It fails: "this break stops everything, not only the rule" |
+| Refused | RUN-5 has one test and no counter-test, and the break refuses every container | The page opens | "Break not checked". It isn't proven, though its test failed at its own check |
 | Breaks | Someone makes the store give every home the same key | The page opens | REC-6 is out of date at once, in Records, though the change is in another folder. Played again, it fails |
 | Breaks | Tellback is removed as R15 says | `./check all` runs | Everything passes as before |
 
