@@ -99,3 +99,14 @@ def test_a_change_note_is_drafted_with_its_sources(shop: Path) -> None:
     assert {x["source"] for x in draft["fields"]["Must not change"]} == {"assumed"}
     assert set(draft["fields"]) >= {"Want", "Failure", "Proof", "Examples"}
     assert told["note"] == note(told)
+
+
+def test_what_the_walkthroughs_call_now_and_did_not_before_is_named(shop: Path) -> None:
+    commit(shop, "A shop")
+    price = 'json.loads(Path("prices.json").read_text())["tea"]'
+    change(shop / "shop.py", f'"total": cups * {price}', '"total": price(cups)')
+    helper = f"def price(cups):\n    return cups * {price}\n\n\ndef sold():"
+    change(shop / "shop.py", "def sold():", helper)
+    told, _ = heard(shop)
+    item = next(x for x in told["attention"] if "another way" in x["says"])
+    assert item["why"].startswith("1 now also calls price")
