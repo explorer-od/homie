@@ -32,6 +32,10 @@ class RegistryBusyError(StorageError):
     """Other registries kept changing the home's list of items, so this change was not made."""
 
 
+class AmbiguousItemError(ValueError):
+    """An item that gives two abilities one ID, so nobody can tell which one is meant."""
+
+
 def runs_if_chosen(ability: ItemAbilitiesItem) -> bool:
     """The only change the admin may let run unasked: at home, and one that can be undone.
 
