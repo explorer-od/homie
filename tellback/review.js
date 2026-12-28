@@ -405,10 +405,10 @@ function testDelta(e) {
 
 function branchRow(b) {
   const command = `python -m tellback review ${review().base} ${b.name}`;
-  return el("div.branch", {}, el("div.grow", {}, el("b", {}, b.name), el("span.soft.small", {}, ` ${b.when.slice(0, 10)} · ${many(b.commits, "commit")} · ${many(b.files, "file")} · ${b.parts.slice(0, 4).join(", ")}${b.parts.length > 4 ? "…" : ""}`), b.shares.length ? el("div.small.warnt2", {}, `Changes the same files as ${b.shares.slice(0, 3).map(([n, k]) => `${n} (${k})`).join(", ")}`) : ""),
+  return el("div.branch", {}, el("div.grow", {}, el("b", {}, b.name), el("span.soft.small", {}, ` ${b.when.slice(0, 10)}${b.unread ? " · not looked into, because so many branches are newer" : ` · ${many(b.commits, "commit")} · ${many(b.files, "file")} · ${b.parts.slice(0, 4).join(", ")}${b.parts.length > 4 ? ` and ${b.parts.length - 4} more` : ""}`}`), b.shares?.length ? el("div.small.warnt2", {}, `Changes the same files as ${b.shares.slice(0, 3).map(([n, k]) => `${n} (${k})`).join(", ")}${b.shares.length > 3 ? ` and ${many(b.shares.length - 3, "other")}` : ""}`) : ""),
     D.interactiveReview ? [el("button.ghost", { disabled: !!busy, on: () => ask({ branch: b.name, quick: true }) }, "Quick look"), el("button.main", { disabled: !!busy, on: () => ask({ branch: b.name }) }, "Review")] : el("button.ghost", { on: () => copy(command, "Command copied") }, "Copy command"));
 }
 function branchCard() {
   const waiting = review()?.branches || [];
-  return waiting.length ? el("section.card.pad", {}, el("h2", {}, "Waiting on branches"), el("p.soft.small", {}, `Branches on this computer with changes that aren't in the base. ${D.interactiveReview ? "Reviewing one runs its code here, so read it first if it isn't yours." : "To review one, run the command that it gives you."}`), some(waiting.map(branchRow), 6)) : "";
+  return waiting.length ? el("section.card.pad", {}, el("h2", {}, `Waiting on ${many(waiting.length, "branch", "branches")}`), el("p.soft.small", {}, `Branches on this computer with changes that aren't in the base. ${D.interactiveReview ? "Reviewing one runs its code here, so read it first if it isn't yours." : "To review one, run the command that it gives you."}`), some(waiting.map(branchRow), 6)) : "";
 }

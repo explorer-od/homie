@@ -7,7 +7,7 @@ from tellback.data import Data
 from tellback.reader import git
 
 MOST = 40
-"""Branches that are looked at, the newest first."""
+"""Branches that are looked into, the newest first. The others are only named."""
 
 
 def names(root: Path) -> list[tuple[str, str]]:
@@ -34,17 +34,25 @@ def names(root: Path) -> list[tuple[str, str]]:
     return out
 
 
+def merged(root: Path, base: str) -> set[str]:
+    """The branches that hold nothing that the base doesn't have."""
+    told = git(root, "for-each-ref", f"--merged={base}", "--format=%(refname)")
+    return {r.removeprefix("refs/heads/").removeprefix("refs/remotes/") for r in told.splitlines()}
+
+
 def branches(root: Path, base: str, part: Callable[[str], str]) -> list[Data]:
     """Each branch with changes: how much, where, and which others change the same files."""
     if not git(root, "rev-parse", "--verify", "-q", f"{base}^{{commit}}"):
         return []
     found: list[tuple[Data, set[str]]] = []
-    for name, when in names(root)[:MOST]:
+    done = merged(root, base)
+    open_ = [(name, when) for name, when in names(root) if name not in done]
+    for name, when in open_[:MOST]:
         commits = int(git(root, "rev-list", "--count", f"{base}..{name}") or 0)
         files = set(git(root, "diff", "--name-only", "-z", f"{base}...{name}").split("\0")) - {""}
-        if commits and files:
-            one = {"name": name, "when": when[:16], "commits": commits, "files": len(files)}
-            found.append(({**one, "parts": sorted({part(f) for f in files})}, files))
+        one = {"name": name, "when": when[:16], "commits": commits, "files": len(files)}
+        found.append(({**one, "parts": sorted({part(f) for f in files})}, files))
+    unread: list[Data] = [{"name": n, "when": w[:16], "unread": True} for n, w in open_[MOST:]]
     return [
         {
             **one,
@@ -55,4 +63,4 @@ def branches(root: Path, base: str, part: Callable[[str], str]) -> list[Data]:
             ],
         }
         for one, files in found
-    ]
+    ] + unread
