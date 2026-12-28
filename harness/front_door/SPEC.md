@@ -37,7 +37,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|---|
 | DOR-1 | The key alone decides the home and the person, and whether it may approve. Only a pairing code made for an approver makes one. | A valid key with another home’s name in the request |
 | DOR-2 | A wrong key and an unknown home get the same answer in the same time. | Compare wording and timing |
-| DOR-3 | A removed phone or patch is refused at its next message. | Remove during an open connection |
+| DOR-3 | A removed phone or patch is refused at its next message. | Remove during an open connection, and while it tells its parts |
 | DOR-4 | A pairing code works once and runs out. | Use twice, use late, use from another home |
 | DOR-5 | Repeated wrong tries slow down, for one home without affecting another. | Flood one home and time the other |
 
@@ -63,6 +63,7 @@ two processes, both hold.
 | Removing a phone or patch fails at its first write | It stays paired, with every patch as it was. The admin tries again |
 | Removing it fails later | It is already refused and its person's last patches are already nobody's. Removing it again finishes |
 | Others keep changing the home's keys | After 20 tries, change nothing more and say the harness needs attention |
+| A phone or patch tells its parts while something else changes its record | Read again and write over that. If it was removed meanwhile, refuse it and leave the removal as it is. After 20 tries, say the harness needs attention |
 | A source is slowed down | Refuse its pairing codes too, even the right one, with the same slowed answer |
 | Many patches send one code at once | The code is taken before anything is saved, so only one pairs |
 | A code is used at the very moment it runs out, or later | Refuse it, as a code that has run out; another home’s codes are unaffected |

@@ -7,7 +7,7 @@ import secrets
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import NoReturn, cast
 
 from contracts.generated.homie_pair_1 import Pair
@@ -66,6 +66,7 @@ class _CodeEntry:
 
 
 PATCHES = "patches"
+_TRIES = 20
 
 
 class FrontDoor:
@@ -236,23 +237,15 @@ class FrontDoor:
 
     def update_parts(self, caller: VerifiedCaller, parts: list[str]) -> VerifiedCaller:
         """Save the patch's new list of parts and return the caller with those parts."""
-        raw = self._records.get_kv(caller.home_id, PATCHES, caller.patch_id)
-        if raw is None or (data := json.loads(raw)).get("removed"):
-            raise UnauthorizedError("unauthorized")
-        data["parts"] = list(parts)
-        if not self._records.put_kv_if(
-            caller.home_id, PATCHES, caller.patch_id, raw, json.dumps(data)
-        ):
-            raise UnauthorizedError("patch changed during update")
-        return VerifiedCaller(
-            home_id=caller.home_id,
-            patch_id=caller.patch_id,
-            label=caller.label,
-            parts=tuple(parts),
-            approver=caller.approver,
-            role=caller.role,
-            person=caller.person,
-        )
+        for _ in range(_TRIES):
+            raw = self._records.get_kv(caller.home_id, PATCHES, caller.patch_id)
+            if raw is None or (data := json.loads(raw)).get("removed"):
+                raise UnauthorizedError("unauthorized")
+            value = json.dumps({**data, "parts": list(parts)})
+            # Written only over what was read, so a removal meanwhile stands.
+            if self._records.put_kv_if(caller.home_id, PATCHES, caller.patch_id, raw, value):
+                return replace(caller, parts=tuple(parts))
+        raise FrontDoorUnavailableError("harness needs attention")
 
     def remove(self, home_id: str, patch_id: str) -> bool:
         """Forget the patch and its key, reporting whether the patch was there."""
