@@ -1,13 +1,15 @@
 """The scripts of a page fit together: a name that two of them use would leave the page empty."""
 
 import re
+import tomllib
 from collections import Counter
 from pathlib import Path
 
 from tellback.data import Data
 from tellback.live import Live
+from tellback.look import css, look
 from tellback.overview import overview
-from tellback.page import page
+from tellback.page import HERE, page
 from tellback.test_support import change
 
 
@@ -57,3 +59,22 @@ def test_a_wrong_setting_for_the_page_or_the_plan_is_a_problem_to_solve(shop: Pa
 def test_the_history_is_read_where_the_project_is(shop: Path, tmp_path: Path) -> None:
     change(shop / "prices.json", "2", "3")
     assert overview(Live(shop, quiet), tmp_path)["source"]["branch"] == ""
+
+
+def told_by_the_page() -> str:
+    """Everything that the page is made of, without the project's data."""
+    files = [HERE / "page.html", *HERE.glob("*.css"), *HERE.glob("*.js")]
+    return "\n".join(f.read_text("utf-8") for f in sorted(files))
+
+
+def test_the_page_takes_its_colours_and_drawings_from_the_toolkit(tmp_path: Path) -> None:
+    text = told_by_the_page()
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|[:\s](?:white|black)[;}]", text) == []
+    whole, _ = look(tmp_path / "none.toml")
+    given = set(re.findall(r"--([\w-]+):", css(whole) + text))
+    assert set(re.findall(r"var\(--([\w-]+)", text)) - given == set()
+    drawn = tomllib.loads((HERE / "icons.toml").read_text("utf-8"))
+    named = set(re.findall(r"""\bicon\("([\w-]+)\"""", text))
+    assert named
+    assert named - set(drawn) == set()
+    assert "homie" not in text.lower()

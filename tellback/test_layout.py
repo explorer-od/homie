@@ -29,6 +29,18 @@ def test_a_project_changes_the_order_the_names_and_the_commands(shop: Path) -> N
     assert not bad
 
 
+def test_a_project_arranges_the_walkthrough_and_its_details(shop: Path) -> None:
+    text = '[walk]\npictures = ["map"]\nsteps = "every"\nopen = 1\ndetails = ["code", "log"]\n'
+    whole, bad = layout(own(shop, text))
+    assert whole["walk"] == {
+        "pictures": ["map"],
+        "steps": "every",
+        "open": 1,
+        "details": ["code", "log"],
+    }
+    assert not bad
+
+
 @pytest.mark.parametrize(
     ("text", "says"),
     [
@@ -45,6 +57,24 @@ def test_a_project_changes_the_order_the_names_and_the_commands(shop: Path) -> N
     ],
 )
 def test_tel1_a_wrong_line_is_named_and_hides_nothing(shop: Path, text: str, says: str) -> None:
+    usual, _ = layout(shop)
+    whole, bad = layout(own(shop, text))
+    assert says in bad[0]
+    assert whole == usual
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        pytest.param("walk.pictures = []", "walk.pictures needs at least one", id="no_picture"),
+        pytest.param('walk.steps = "few"', "must be one of: main, every", id="unknown_steps"),
+        pytest.param("walk.steps = 5", "must be one of: main, every", id="a_number_for_steps"),
+        pytest.param("walk.open = 40", "must be a number from 0 to 20", id="too_many_open"),
+        pytest.param("walk.open = true", "must be a number from 0 to 20", id="yes_for_a_number"),
+        pytest.param('walk.details = ["code"]', "log can't be left out", id="the_log_left_out"),
+    ],
+)
+def test_tel1_a_wrong_line_for_the_walkthrough_is_named(shop: Path, text: str, says: str) -> None:
     usual, _ = layout(shop)
     whole, bad = layout(own(shop, text))
     assert says in bad[0]
