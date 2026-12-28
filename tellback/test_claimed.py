@@ -230,3 +230,12 @@ def test_the_same_tag_twice_on_one_test_is_wrong_and_told_once(
     assert wrong.startswith("test_shop.py::test_too_many: ")
     assert "the same tag twice" in wrong
     assert told[0] == ".: 1 of 12 questions claimed, 11 not tested"
+
+
+def test_picking_only_some_tests_stops_before_any_tag_is_told(ruled: Path, play: Play) -> None:
+    assert len(play(tags, "test_shop.py")) == 1
+    assert play(tags, "-k", "test_two", "test_shop.py") == []
+    (ruled / "pytest.ini").write_text(f"{MARKERS.lstrip()}addopts = -k test_too_many\n", "utf-8")
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "1 deselected" in wrong

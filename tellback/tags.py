@@ -35,16 +35,24 @@ def said(mark: pytest.Mark) -> Data:
 class Tags:
     """Listens while pytest looks for tests."""
 
-    def pytest_deselected(self, items: list[pytest.Item]) -> None:
-        """A filtered collection cannot establish the full claim count."""
-        if items:
-            pytest.exit("Incomplete collection: tests were deselected", returncode=2)
+    whole = True
+
+    def pytest_deselected(self) -> None:
+        """Only some tests were picked."""
+        self.whole = False
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
-        """Send every tag of every test that was found."""
+        """Send every tag of every test that was found, or none when some were left out."""
+        if not self.whole:
+            pytest.exit("Incomplete collection: tests were deselected", returncode=2)
         for item in session.items:
+            told: list[Data] = []
             for mark in (m for m in item.iter_markers() if m.name in TAGS):
-                send({"tag": {"test": item.nodeid, "tag": mark.name, **said(mark)}})
+                tag = {"test": item.nodeid, "tag": mark.name, **said(mark)}
+                # Looked for in one case: the cases of a test share its tags.
+                twice = {"rule": "", "kind": "", "wrong": "the same tag twice"}
+                send({"tag": tag | twice if tag in told else tag})
+                told.append(tag)
 
 
 def main(words: list[str]) -> int:
