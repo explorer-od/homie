@@ -7,9 +7,10 @@ import pytest
 from tellback.branches import branches
 from tellback.compare import EMPTY, align, status
 from tellback.data import Data
+from tellback.evidence import unrun
 from tellback.promises import rule_items
 from tellback.reader import git
-from tellback.steady import lines_moved
+from tellback.steady import lines_moved, shaky
 from tellback.test_compare import step, walk
 from tellback.test_review import commit, heard, review
 from tellback.test_support import change
@@ -210,3 +211,26 @@ def test_tel2_a_kept_run_of_the_old_code_is_not_used_for_another_commit(shop: Pa
     assert "test_gate.py::test_gate" in names[0]
     assert "test_gate.py::test_gate" not in names[1]
     assert "test_gate.py::test_wall" in names[1]
+
+
+def test_a_value_that_the_old_code_varies_too_is_no_difference() -> None:
+    def ran(waiting: int, calls: str) -> list[Data]:
+        return [step("a", saved=[{"now": waiting}], calls=[[calls, ""]])]
+
+    again = (ran(1, "sell"), ran(1, "sell"), ran(2, "sell"), ran(2, "sell"))
+    assert align(ran(1, "sell"), ran(2, "sell"), again)[0]["is"] == "same"
+    both = (ran(2, "sell"), ran(1, "lend"))
+    assert align(ran(1, "sell"), ran(2, "lend"), both)[0]["what"] == ["calls"]
+
+
+def test_what_is_there_in_either_order_is_said_to_differ_from_run_to_run() -> None:
+    def ran(there: str) -> dict[str, Data]:
+        return {"t": {"looks": [{"returned": there}], "log": []}}
+
+    old, new = [ran("tea, milk"), ran("milk, tea")], [ran("milk, tea"), ran("milk, tea")]
+    assert shaky("t", old, new) == ["there"]
+    assert shaky("t", old[:1] * 2, new) == []
+    way = {"was": {**EMPTY, "result": "passed", "there": "tea, milk"},
+           "now": {**EMPTY, "result": "passed", "there": "milk, tea"},
+           "varies": False, "shaky": ["there"]}  # fmt: skip
+    assert status(way, before=True, after=True, differs=False, affected=False) == "same"

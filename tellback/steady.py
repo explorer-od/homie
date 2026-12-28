@@ -58,6 +58,11 @@ def lines_moved(old: list[list[str]], new: list[list[str]]) -> tuple[list[str], 
     )
 
 
+def shaky(test: str, old: list[dict[str, Data]], new: list[dict[str, Data]]) -> list[str]:
+    """What of a walkthrough's ending the old code itself varies from run to run."""
+    raise NotImplementedError
+
+
 def doubtful(old: dict[str, Data], new: dict[str, Data], keys: Iterable[str]) -> list[str]:
     """The walkthroughs with a value that differs and looks like an id, or a log that differs."""
     held = tuple(keys)
