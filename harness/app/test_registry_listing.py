@@ -123,3 +123,21 @@ def test_reg3_an_item_listed_by_an_earlier_version_can_be_chosen_for(
     registry.install(HOME, _item())
     registry.switch_on(HOME, TOOL)
     assert not registry.runs_unasked(HOME, TOOL, ADD)
+
+
+def test_reg3_a_choice_taken_back_during_a_later_install_stays_taken_back(
+    chosen: tuple[_Disk, Registry], tmp_path: Path
+) -> None:
+    disk, registry = chosen
+    other_disk, other = _opened(tmp_path)
+    other_disk.trouble = "full"
+    assert other.remove(HOME, TOOL)
+    other_disk.trouble = ""
+    registry.install(HOME, _item())
+    registry.switch_on(HOME, TOOL)
+    _choose(registry)
+    assert registry.runs_unasked(HOME, TOOL, ADD)
+    disk.meanwhile = lambda: _choose(other, unasked=False)
+    registry.install(HOME, _item())
+    registry.switch_on(HOME, TOOL)
+    assert not _opened(tmp_path)[1].runs_unasked(HOME, TOOL, ADD)
