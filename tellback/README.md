@@ -47,6 +47,21 @@ Each part answers the questions that its kind of work asks for: wrong input, not
 ### Compare test results in a change review
 
 Run `python -m tellback review BASE --save /path/outside/project/review.html` on trusted code.
+To compare two branches or commits without checking them out, name both:
+`python -m tellback review BASE HEAD --save ...`.
+
+The page opens with what to look at, in order. It then shows each walkthrough before and
+after, the changed lines with those that no test ran, the rules that were added, reworded
+or removed, and a draft of the change note. Ticks for "looked at" stay in your browser.
+Press `?` on the page for the keys, and `/` to search.
+
+- `--quick` plays the walkthroughs only. It runs no suite and breaks nothing, and the page says so.
+- `--fresh` runs the old code's tests again. Without it, a finished run with nothing failed is
+  used again while the old code, Tellback and the installed packages are the same.
+- `careful = true` on an area in `.tellback/areas.toml` puts its changed files first.
+
+A walkthrough that ends the same but gets there another way is told apart from one that
+ends differently. A walkthrough that differs from run to run says nothing about the change.
 Use a clean checkout. This runs each revision's configured suites before borrowing scenarios.
 Configure `suite`, `files` and `reach` in `.tellback/languages.toml`. A historical checkout
 without metadata can borrow today's configuration. Full suites can take several minutes.
