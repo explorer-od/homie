@@ -16,7 +16,8 @@ type Lines = dict[str, set[int]]
 NOISE = re.compile(
     r"0x[0-9a-f]+|\b\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z|[+-]\d\d:?\d\d)?"
     r"|\b\d{9,}(?:\.\d+)?\b|\b(?=[0-9a-f-]*\d)[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b"
-    r"|(?:/private)?(?:/tmp|/var/folders)/[^\s\"']+"
+    r"|(?:/private)?(?:/tmp|/var/folders)/[^\s\"']+",
+    re.IGNORECASE,
 )
 """Ids, times and temporary folders. They are new in every run, so they say nothing."""
 HELD = ("got", "gave", "returned", "carried", "raised", "checks", "saved", "calls")
