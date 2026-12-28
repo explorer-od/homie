@@ -1,5 +1,6 @@
 """The admin's choice to let an outside tool's change run without asking (REG-3)."""
 
+import contextlib
 import json
 from collections.abc import Callable
 
@@ -10,6 +11,7 @@ from harness.ports.clock import FakeClock
 from harness.ports.errors import StorageFullError
 from harness.ports.storage import FakeStore, PutIfRequest
 from harness.records.service import RecordsService
+from harness.registry import registry as registry_module
 from harness.registry.registry import Registry, RegistryBusyError
 
 HOME, OTHER = "home-alpha", "home-beta"
@@ -302,3 +304,21 @@ def test_reg3_an_install_that_cannot_keep_the_choice_says_so() -> None:
     store.meanwhile = someone_writes_first
     with pytest.raises(RegistryBusyError):
         registry.install(HOME, _item())
+
+
+def test_reg3_a_removal_while_the_same_item_is_installed_still_asks_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Another owner process does not share this one's lock.
+    monkeypatch.setattr(registry_module, "_CHANGES", contextlib.nullcontext())
+    store = _Meanwhile()
+    records = RecordsService(store, FakeClock(100.0))
+    registry = Registry(records)
+    registry.install(HOME, _item())
+    registry.switch_on(HOME, TOOL)
+    registry.set_unasked(HOME, TOOL, ADD, digest=_shown(registry), unasked=True)
+    # Another process removes the item between the install's read and its write.
+    store.meanwhile = lambda: Registry(records).remove(HOME, TOOL)
+    registry.install(HOME, _item())
+    registry.switch_on(HOME, TOOL)
+    assert not registry.runs_unasked(HOME, TOOL, ADD)
