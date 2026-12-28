@@ -1,0 +1,100 @@
+# Tasks for 015 · Family and personal settings
+
+## T01 · Wire trials for four patch proxies
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R7, R8
+- **Folder:** tests/standins
+- **Needs:** nothing
+- **Test:** test_patch_environments.py verifies interleaved homes, degraded output and retries
+
+## T02 · Choose permitted defaults
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1, R3
+- **Folder:** harness/gate
+- **Needs:** T01
+- **Test:** environment.py and test_environment.py exercise two members, denied accounts and explicit destinations
+
+## T03 · Settings and conversation formats
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R2, R4
+- **Folder:** contracts
+- **Needs:** T02
+- **Test:** add schemas and generate types, reject extra identity fields and accept old requests
+
+## T04 · Save settings by scope
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R2, R5
+- **Folder:** harness/records
+- **Needs:** T03
+- **Test:** race revision edits, fail a write, reopen and erase one home
+
+## T05 · Phone login, claim and edit
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1, R2, R5
+- **Folder:** harness/app
+- **Needs:** T04 and 006 T07
+- **Test:** revoke mid-job and reject cross-user writes through the real phone route
+
+## T06 · Clarify on the right output
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R4, R5
+- **Folder:** harness/delivery
+- **Needs:** T05
+- **Test:** lose speaker, replace question, claim privately and expire
+
+## T07 · Phone settings and source display
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R2, R3
+- **Folder:** app
+- **Needs:** T06 and 006 T09
+- **Test:** reset an override, refuse a family edit by a member
+
+## T08 · Cart binding and verification
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R6
+- **Folder:** harness/adapters
+- **Needs:** T07
+- **Test:** synthetic MCP readback, changed cart and unknown write outcome
+
+## T09 · Full journey and health comparison
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1 through R8
+- **Folder:** tests/standins
+- **Needs:** T08
+- **Test:** pair two homes, switch members, approve, restart, compare recordings and calls
