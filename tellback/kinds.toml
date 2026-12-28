@@ -1,0 +1,19 @@
+# The six kinds of trouble that every rule is asked for. A tag on a test names one of them.
+
+["at once"]
+means = "Two people or programs do it in the same moment."
+
+["broken line"]
+means = "The disk is full, a connection breaks, or the program is stopped halfway."
+
+["many steps"]
+means = "One thing after another, in an order that nobody thought of."
+
+["another's data"]
+means = "Somebody uses the name or the number of what belongs to somebody else."
+
+["very much"]
+means = "A hundred thousand entries instead of five."
+
+["again"]
+means = "The same message comes twice."

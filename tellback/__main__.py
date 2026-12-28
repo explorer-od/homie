@@ -5,6 +5,7 @@ python -m tellback export FILE.html  one page with recordings, which opens witho
 python -m tellback check             plays every scenario, and fails if anything doesn't fit
 python -m tellback health [PART...]  runs all tests, breaks parts on purpose, tells what is proven
 python -m tellback review [BASE] [HEAD]   plays the same tests on both, and shows before and after
+python -m tellback claims            which rules the tests say they try, and which nobody does
 """
 
 import argparse
@@ -17,6 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 from tellback.checkout import known
+from tellback.claimed import claims
 from tellback.data import Data
 from tellback.live import Live
 from tellback.overview import overview
@@ -42,7 +44,7 @@ def main() -> int:
     ask = argparse.ArgumentParser(
         prog="tellback", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ask.add_argument("do", choices=["open", "export", "check", "health", "review"])
+    ask.add_argument("do", choices=["open", "export", "check", "health", "review", "claims"])
     ask.add_argument(
         "what",
         nargs="*",
@@ -67,6 +69,11 @@ def main() -> int:
         return show(root, said.port, said.name, browser=not said.no_browser)
     if said.do == "health":
         return health(root, said.what)
+    if said.do == "claims":
+        told, wrong = claims(root)
+        for line in told + wrong:
+            say(line)
+        return bool(wrong)
     if said.do == "review":
         return reviewed(ask, root, said)
     if said.do == "export" and len(said.what) != 1:
