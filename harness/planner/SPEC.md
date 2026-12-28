@@ -7,7 +7,7 @@ Works out which ability a request means.
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Designed, not built |
+| State | Built (known phrases of the switched-on items, a question when two match equally well, and a model behind a port that may only pick what is offered on that patch) |
 
 The rules of [harness](../SPEC.md) apply here too.
 

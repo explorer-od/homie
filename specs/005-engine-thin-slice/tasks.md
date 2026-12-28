@@ -13,109 +13,109 @@ The two new packages are a change of their own (branch `005/T09-packages`), beca
 with product code.
 
 ## T01 · Formats: ability facts, waiting answers, approvals
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #58 (2cc1e33, 2026-12-27)
 - **Rule:** from R5, R7
 - **Folder:** contracts
 
 ## T02 · Engine and tool ports with fakes
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #59 (aedf2ff, 2026-12-27)
 - **Rule:** from R3, R4, R13
 - **Folder:** harness/ports
 
 ## T03 · One permission rule from ability facts
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #60 (f5fc409, 2026-12-27)
 - **Rule:** from R5, R6
 - **Folder:** harness/gate
 
 ## T04 · Saved jobs, guarded steps, approval, undo and limits
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #61 (4a02592, 2026-12-27)
 - **Rule:** from R1-R4, R7, R9-R12
 - **Folder:** harness/runner
 
 ## T05 · Settings, approver phone and wiring
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #62 (f42f410, 2026-12-27)
 - **Rule:** from R8, R13-R15
 - **Folder:** harness/app
 
 ## T06 · MCP connection and a pretend shop
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #64 (f5cebaa, 2026-12-27)
 - **Rule:** from R4, R11
 - **Folder:** harness/adapters
 
 ## T07 · ADK engine adapter
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #65 (d7d5edc, 2026-12-27)
 - **Rule:** from R3, R4, R12, R13
 - **Folder:** harness/adapters
 
 ## T08 · Trial command, Docker and journey
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #66 (0745574, 2026-12-27)
 - **Rule:** from R14
 - **Folder:** tests
 
 ## T09 · Add the two packages
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #63 (61efeb6, 2026-12-27)
 - **Rule:** from R3
 - **Folder:** pyproject.toml, uv.lock
 
 ## T10 · The answer also reaches the patch that asked
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #67 (2c885ce, 2026-12-27)
 - **Rule:** HAR-3, PAT-2
 - **Folder:** harness/app, tests
 
 ## T11 · Read the list before adding to it
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #68 (cf007ba, 2026-12-27)
 - **Rule:** ADP-1 (best effort: it is an instruction to the model)
 - **Folder:** items/skills, harness/app, harness/adapters
 
 ## T13 · A burst cannot go over the job's or the day's limit
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #70 (c76fa9d, 2026-12-27)
 - **Rule:** RUN-2. The owner chose a spending cap after review of the runner.
 - **Folder:** harness
