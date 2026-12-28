@@ -1,0 +1,192 @@
+"""A review never reassures without a reason: what it could not see is said, and said first."""
+
+from pathlib import Path
+
+import pytest
+
+from tellback.branches import branches
+from tellback.compare import EMPTY, status
+from tellback.data import Data
+from tellback.promises import rule_items
+from tellback.reader import git
+from tellback.steady import lines_moved
+from tellback.test_compare import walk
+from tellback.test_review import commit, heard, review
+from tellback.test_support import change
+
+GATE = "def test_gate():\n    assert True\n"
+
+
+def with_gate(shop: Path, before: str = GATE) -> None:
+    """The shop with a second file of tests, and a harmless change waiting."""
+    lists = shop / ".tellback/languages.toml"
+    change(lists, '["test_shop.py"]', '["test_shop.py", "test_gate.py"]')
+    (shop / "test_gate.py").write_text(before, "utf-8")
+    commit(shop, "A shop")
+    change(shop / "prices.json", '{"tea": 2}', '{"tea": 2 }')
+
+
+def levels(told: Data) -> dict[str, str]:
+    return {x["says"]: x["level"] for x in told["attention"]}
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        pytest.param("import nothing_here\n", id="a_file_that_can_not_be_loaded"),
+        pytest.param("import os\n\ndef test_gate():\n    os._exit(3)\n", id="a_program_that_dies"),
+    ],
+)
+def test_tel1_new_tests_that_stopped_early_stop_the_review(shop: Path, now: str) -> None:
+    with_gate(shop)
+    (shop / "test_gate.py").write_text(now, "utf-8")
+    told, _ = heard(shop)
+    assert not told["evidence"]["head"]["complete"]
+    assert told["attention"][0]["level"] == "stop"
+    assert told["attention"][0]["says"].startswith("The new code's tests stopped early")
+
+
+def test_tel1_a_project_that_names_no_tests_is_not_called_fine(shop: Path) -> None:
+    change(shop / ".tellback/languages.toml", 'suite = ["test_shop.py"]', "suite = []")
+    commit(shop, "A shop")
+    change(shop / "prices.json", '{"tea": 2}', '{"tea": 2 }')
+    told, _ = heard(shop)
+    assert levels(told)["No tests are named to run, so nothing says whether any pass"] == "check"
+
+
+def test_tel1_a_test_that_is_skipped_now_is_pointed_out(shop: Path) -> None:
+    with_gate(shop)
+    skipped = "import pytest\n\n\n@pytest.mark.skip(reason='later')\n" + GATE
+    (shop / "test_gate.py").write_text(skipped, "utf-8")
+    told, _ = heard(shop)
+    assert levels(told)["The test test_gate passed before and is skipped now"] == "check"
+
+
+def test_tel2_a_test_that_only_passed_the_second_time_is_pointed_out(shop: Path) -> None:
+    with_gate(shop)
+    once = shop.parent / "once"
+    text = f"""from pathlib import Path
+
+
+def test_gate():
+    seen = Path({str(once)!r})
+    first = not seen.exists()
+    seen.touch()
+    assert not first
+"""
+    (shop / "test_gate.py").write_text(text, "utf-8")
+    told, _ = heard(shop)
+    assert told["evidence"]["head"]["unsteady"] == ["test_gate.py::test_gate"]
+    says = "The test test_gate failed once, and passed when it ran again on the new code"
+    assert levels(told)[says] == "check"
+
+
+def test_tel1_a_walkthrough_that_fails_on_both_sides_is_never_dismissed(shop: Path) -> None:
+    change(shop / "test_shop.py", "== 4", "== 5")
+    commit(shop, "A shop")
+    change(shop / "shop.py", "    keep(cups)\n", "    raise PermissionError('not allowed')\n")
+    told, _ = heard(shop, quick=True)
+    two = walk(told, "Two cups")
+    assert two["status"] == "broken"
+    assert "the answer" in two["why"]
+    assert levels(told)["“Two cups” (Somebody buys tea) fails on both versions"] == "stop"
+
+
+@pytest.mark.parametrize(
+    ("was", "now"),
+    [
+        pytest.param("1000000000", "9000000000", id="a_large_amount"),
+        pytest.param("'2027-01-01T00:00:00'", "'2099-01-01T00:00:00'", id="a_last_day"),
+        pytest.param("'a1b2c3d4'", "'d4c3b2a1'", id="an_owner"),
+    ],
+)
+def test_tel1_a_value_that_looks_like_an_id_but_never_varies_is_a_difference(
+    shop: Path, was: str, now: str
+) -> None:
+    (shop / "till.py").write_text(
+        f'"""Till: lends a cup."""\n\n\ndef lend(cups):\n    """Lend."""\n    return {was}\n',
+        "utf-8",
+    )
+    change(shop / "shop.py", "import json\n", "import json\nfrom till import lend\n")
+    change(shop / "shop.py", "    keep(cups)\n", "    keep(cups)\n    lend(cups)\n")
+    commit(shop, "A shop")
+    change(shop / "till.py", was, now)
+    two = walk(heard(shop)[0], "Two cups")
+    assert two["status"] == "inside"
+    assert any(r["is"] == "changed" for r in two["rows"])
+
+
+def test_a_quick_look_says_which_values_it_did_not_compare(shop: Path) -> None:
+    commit(shop, "A shop")
+    change(shop / "prices.json", '{"tea": 2}', '{"tea": 2 }')
+    told, _ = heard(shop, quick=True)
+    says = [x["says"] for x in told["ledger"] if not x["done"]]
+    assert "Values that look like an id or a time were not compared" in says
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "moved"),
+    [
+        pytest.param(["sold for 40"] * 2, ["sold for 90"] * 2, True, id="another_amount"),
+        pytest.param(["id 41", "id 42"], ["id 43", "id 44"], False, id="new_in_every_run"),
+        pytest.param(["took 3 ms"] * 2, ["took 4 ms"] * 2, False, id="how_long_it_took"),
+        pytest.param(["sold tea"] * 2, ["sold tea"] * 2, False, id="the_same_line"),
+    ],
+)
+def test_tel1_a_number_in_the_log_counts_only_if_each_version_repeats_it(
+    old: list[str], new: list[str], *, moved: bool
+) -> None:
+    runs = ([[x] for x in old], [[x] for x in new])
+    assert lines_moved(*runs) == (([new[0]], [old[0]]) if moved else ([], []))
+
+
+def test_a_reworded_rule_is_not_judged_by_tests_that_did_not_run() -> None:
+    rule = {"component": ".", "key": "A-1", "is": "changed", "tests": None, "test_changed": False}
+    assert list(rule_items({"rules": [rule], "unrun": {}})) == []
+
+
+def test_only_a_file_of_tests_is_left_out_of_the_lines_nobody_ran(shop: Path) -> None:
+    (shop / "latest_prices.py").write_text("X = 1\n", "utf-8")
+    commit(shop, "A shop")
+    (shop / "latest_prices.py").write_text("X = 1\n\n\ndef f():\n    return 2\n", "utf-8")
+    assert heard(shop)[0]["unrun"] == {"latest_prices.py": "5"}
+
+
+def test_a_reviewers_own_file_runs_in_a_quick_look_too(
+    shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(shop, "A shop")
+    extra = shop.parent / "test_mine.py"
+    extra.write_text("def test_mine():\n    assert False\n", "utf-8")
+    words = ("HEAD", "--quick", "--extra-tests", str(extra), "--save", str(shop.parent / "x.html"))
+    assert review(shop, monkeypatch, *words) == 0
+    assert "stop: A reviewer's check fails: test_mine.py::test_mine" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("words", [("nowhere",), ("HEAD", "nowhere")])
+def test_a_name_that_git_does_not_know_is_refused(
+    shop: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    words: tuple[str, ...],
+) -> None:
+    commit(shop, "A shop")
+    refused = 2
+    assert review(shop, monkeypatch, *words, "--quick", "--save", "x.html") == refused
+    assert "There is no commit or branch called nowhere here" in capsys.readouterr().err
+
+
+def test_a_pushed_branch_that_is_ahead_of_the_one_here_is_listed_too(shop: Path) -> None:
+    git(shop, "checkout", "-q", "-b", "main")
+    commit(shop, "A shop")
+    git(shop, "checkout", "-q", "-b", "dearer")
+    change(shop / "prices.json", "2", "3")
+    commit(shop, "Three")
+    git(shop, "checkout", "-q", "-b", "later")
+    change(shop / "prices.json", "3", "4")
+    commit(shop, "Four")
+    git(shop, "update-ref", "refs/remotes/origin/dearer", "later")
+    git(shop, "checkout", "-q", "main")
+    git(shop, "branch", "-qD", "later")
+    got = {b["name"]: b["commits"] for b in branches(shop, "main", str)}
+    assert got == {"dearer": 1, "origin/dearer": 2}
