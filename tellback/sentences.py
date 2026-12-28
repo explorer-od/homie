@@ -182,8 +182,12 @@ def _comparison(node: ast.Compare) -> str:
             return f"{value(x)} has more than {value(most)} entries"
         case ast.Compare(left=left, ops=[op], comparators=[right]):
             return _compared(value(left), op, right)
-        case ast.Compare(left=left, ops=[_, _], comparators=[middle, right]):
+        case ast.Compare(ops=[ast.Eq(), ast.Eq()]):
+            return f"all three values are equal ({ast.unparse(node)})"
+        case ast.Compare(left=left, ops=[ast.Lt(), ast.Lt()], comparators=[middle, right]):
             return f"{value(middle)} lies between {value(left)} and {value(right)}"
+        case ast.Compare(ops=[_, _]):
+            return ast.unparse(node)
         case _:
             return UNSAID
 

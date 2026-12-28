@@ -49,6 +49,10 @@ def main() -> int:
     ask.add_argument("--name", default="", help="what to call the project, if not by its folder")
     ask.add_argument("--port", type=int, default=8790)
     ask.add_argument("--no-browser", action="store_true", help="only print the address")
+    ask.add_argument(
+        "--extra-tests", type=Path, help="additional trusted test file for the head only"
+    )
+    ask.add_argument("--interactive", action="store_true", help="serve a rerunnable review locally")
     ask.add_argument("--save", type=Path, help="where review saves its page, instead of showing it")
     said = ask.parse_args()
     root = said.project.resolve()
@@ -60,7 +64,17 @@ def main() -> int:
         return health(root, said.what)
     if said.do == "review":
         base = said.what[0] if said.what else ""
-        return review(root, base, said.save, browser=not said.no_browser)
+        if said.interactive:
+            if said.save:
+                ask.error("Use --save for a snapshot or --interactive for a server")
+            return show(
+                root,
+                said.port,
+                said.name,
+                browser=not said.no_browser,
+                comparison=(base or base_of(root), said.extra_tests),
+            )
+        return review(root, base, said.save, extra=said.extra_tests, browser=not said.no_browser)
     if said.do == "export" and len(said.what) != 1:
         ask.error("say where to save the page: python -m tellback export FILE.html")
     return record(root, said.name, Path(said.what[0]) if said.do == "export" else None)
@@ -128,11 +142,13 @@ def record(root: Path, name: str, file: Path | None) -> int:
     return int(bool(problems))
 
 
-def review(root: Path, base: str, file: Path | None, *, browser: bool) -> int:
+def review(
+    root: Path, base: str, file: Path | None, *, browser: bool, extra: Path | None = None
+) -> int:
     """Compare this code with an older version, and show or save what goes another way."""
     whole = Review(root, base or base_of(root), "", say)
     try:
-        now, told = whole.tell()
+        now, told = whole.tell(extra.resolve() if extra else None)
     finally:
         whole.close()
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
@@ -154,11 +170,21 @@ def review(root: Path, base: str, file: Path | None, *, browser: bool) -> int:
     return 0
 
 
-def show(root: Path, port: int, name: str, *, browser: bool) -> int:
+def show(
+    root: Path,
+    port: int,
+    name: str,
+    *,
+    browser: bool,
+    comparison: tuple[str, Path | None] | None = None,
+) -> int:
     """Open the live page, until Ctrl+C."""
     say(f"Reading {root.name}…")
     try:
         server = Server(root, port, name)
+        if comparison:
+            server.comparison = comparison
+            server.refresh_review()
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise

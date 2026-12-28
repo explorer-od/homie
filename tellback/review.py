@@ -14,12 +14,16 @@ from pathlib import Path
 from typing import Any
 
 from tellback.data import Data
+from tellback.evidence import collect, edited_cases, hunks, summary
 from tellback.fields import Fields, read
 from tellback.health import Health
 from tellback.live import Live
 from tellback.parts import Parts
-from tellback.reader import CODE, git
+from tellback.reader import git
+from tellback.roles import boundary, classify
+from tellback.roles import rules as file_rules
 from tellback.story import Story
+from tellback.traceability import matrix
 
 VARIES = re.compile(r"\b(?=\w*\d)[\w.-]+\b")
 """A number or a code. It is another one in each run, so it says nothing about a change."""
@@ -134,12 +138,6 @@ class Review:
                  "less": 0} for f in new if f]  # fmt: skip
         return out
 
-    def before(self, story: Story) -> Path:
-        """The old code with today's tests, so that both versions answer the same questions."""
-        old = copy(self.root, self.base, self.folder / "old")
-        self.lend(story, old)
-        return old
-
     @staticmethod
     def lend(story: Story, to: Path) -> None:
         """Copy the scenarios of one version into another, with the lists that they need.
@@ -168,30 +166,65 @@ class Review:
 
         return Live(root, follow, name=self.root.name)
 
-    def tell(self) -> tuple[Live, Data]:
+    def tell(self, extra: Path | None = None) -> tuple[Live, Data]:
         """Everything about the change, as plain data for the page."""
         files = self.changed()
+        old = copy(self.root, self.base, self.folder / "old")
+        borrowed = []
+        for label, path in (("base", old), ("head", self.new)):
+            if not (path / ".tellback").exists() and (self.root / ".tellback").exists():
+                shutil.copytree(self.root / ".tellback", path / ".tellback")
+                borrowed.append(label)
+        removed, added = hunks(self.new, self.base, files)
+        prior_rules = file_rules(old)
+        prior = {
+            f["file"]: boundary(old, f["file"], str(Path(f["file"]).parent), prior_rules)
+            for f in files
+        }
+        edits = edited_cases(old, self.new, files)
+        before = collect(self.live(old, "Base suite"))
+        after = collect(self.live(self.new, "Head suite"))
+        evidence = {
+            "base": summary(before, removed),
+            "head": summary(after, added),
+            "borrowed": borrowed,
+        }
+        if extra:
+            evidence["probe"] = summary(collect(self.live(self.new, "Reviewer"), extra), added)
         own = Story(self.new)
         if not own.scenarios():  # an older version, from before the project had scenarios
             own = Story(self.root)
             self.lend(own, self.new)
-        now, then = self.live(self.new, "New code"), self.live(self.before(own), "Old code")
+        self.lend(own, old)
+        now, then = self.live(self.new, "New code"), self.live(old, "Old code")
         for live in (now, then):
             self.play(live, live.known())
         paths = [f["file"] for f in files]
         change = self.change(now, paths)
         named = {t for x in lines(change) for t in x["tests"]}
         fresh, gone = self.places(then, now, paths)
-        near = {str(Path(p).parent) for p in paths if fresh and p.endswith(".py")}
-        mine = {t["id"].split("::")[0] for t in now.story.tests}
-        wanted = {t.split("::")[0] for t in named}
-        wanted |= {f for f in mine if str(Path(f).parent) in near}
-        self.say(f"Running the tests of {len(wanted)} files near the change")
-        runs = now.reach(sorted(wanted)) if wanted else []
+        runs = after["runs"]
         results = {
             t: worst(r["result"] for r in runs if r["test"].split("[")[0] == t) for t in named
         }
         told = {
+            "patches": {
+                f["file"]: git(
+                    self.new,
+                    "diff",
+                    "--no-color",
+                    "--no-ext-diff",
+                    "--no-renames",
+                    self.base,
+                    "--",
+                    f["file"],
+                )
+                for f in files
+            },
+            "requirements": matrix(self.new, now.story.stations, evidence["head"]["cases"]),
+            "editedCases": edits,
+            "priorBoundaries": prior,
+            "evidence": evidence,
             "when": time.strftime("%d %b %Y, %H:%M"),
             "base": self.base[:9],
             "head": git(self.new, "rev-parse", "--short=9", "HEAD").strip(),
@@ -243,6 +276,7 @@ class Review:
         """The parts that the changed files belong to, the most changed first."""
         story = live.story
         out: dict[str, Data] = {}
+        overrides = file_rules(live.root)
         for one in files:
             file = one["file"]
             test = story.reader.is_test(file) or Path(file).name == "conftest.py"
@@ -250,7 +284,8 @@ class Review:
             place = story.parts.station(file) if known else str(Path(file).parent)
             new: Data = {"id": place, "code": 0, "tests": 0, "words": 0, "files": []}
             part = out.setdefault(place, new)
-            kind = "tests" if test else "code" if Path(file).suffix in CODE else "words"
+            role, _ = classify(file, overrides, test=test)
+            kind = {"tests": "tests", "runtime": "code"}.get(role, "words")
             part[kind] += one["more"] + one["less"]
             part["files"].append(file)
         return sorted(out.values(), key=lambda p: (-p["code"], -p["tests"], p["id"]))

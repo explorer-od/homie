@@ -43,3 +43,113 @@ Each part answers the questions that its kind of work asks for: wrong input, not
 - Change what a test checks, or how it ends
 - Run a command that comes from the page
 - Keep a recording in the project
+
+### Compare test results in a change review
+
+Run `python -m tellback review BASE --save /path/outside/project/review.html` on trusted code.
+Use a clean checkout. This runs each revision's configured suites before borrowing scenarios.
+Configure `suite`, `files` and `reach` in `.tellback/languages.toml`. A historical checkout
+without metadata can borrow today's configuration. Full suites can take several minutes.
+The optional `--extra-tests /path/to/test_checks.py` runs a trusted file on the head alone.
+The report lists those results separately.
+
+Expand a test to see which edited lines it reached. Download the JSON to compare full
+runner IDs, phase times and line references. Test IDs can include parameter values.
+Use safe IDs and inspect exports before sharing. Missing records do not establish deletion.
+A recorded hit establishes execution only. Check the assertion and the deliberate edits
+before relying on it. Local reports are unsigned and can include working tree changes.
+
+### Writing readable cases
+
+Name the starting condition, action and observable result. For example,
+`test_removing_the_last_phone_clears_patch_assignments`. Give each parameter
+a descriptive ID such as `storage_full_during_cleanup`. Tellback expands
+underscores for display and retains the runner ID for reproduction.
+
+### Choose what belongs on the repository map
+
+Create `.tellback/files.toml`. Put specific exceptions first. The first matching
+rule wins. Use repository-relative paths, * for one segment and ** for nested folders.
+
+```toml
+[[rule]]
+role = "tests"
+paths = ["**/test_*.py", "qa/**"]
+
+[[rule]]
+role = "archive"
+paths = ["src/retired/**"]
+
+[[rule]]
+role = "runtime"
+paths = ["src/**/*.py"]
+```
+
+Roles are runtime, tests, docs, tools, generated, config, archive and other.
+Unmatched paths use naming conventions. Inspect file assignments shows the
+matching pattern or fallback for each path. Runtime describes intended use.
+The runner's suite selection and execution evidence come from the language adapter.
+
+### Describe a shared boundary
+
+Additional roles include helper, contract, interface, fixture and migration.
+For a shared definition, list the component IDs on each side in the matching
+rule. Use the IDs from areas and component folders. Give each published
+operation its own string. Keep paths narrow for distinct operations.
+
+```toml
+[[rule]]
+role = "contract"
+paths = ["schemas/order.schema.json"]
+provider = "orders"
+consumers = ["checkout", "delivery"]
+provides = ["OrderCreated", "OrderCancelled"]
+
+[[rule]]
+role = "interface"
+paths = ["src/ports/storage.py"]
+provider = "src/ports"
+consumers = ["src/records"]
+provides = ["save", "read"]
+
+[[rule]]
+role = "helper"
+paths = ["src/helpers/**"]
+```
+
+The review also reads Used by and What others see from SPEC.md.
+Those declarations describe allowed dependencies. Use line evidence to
+check which operations ran. A rename may appear as a removal and addition.
+
+### Connect requirements to test groups
+
+Use a stable ID per independently checkable condition. Existing SPEC.md rule
+tables and test_reg3_... names link automatically to REG-3. Give boundaries,
+failure modes and acceptance criteria their own IDs in .tellback/specs.toml.
+Use the repo-relative component path and the exact runner ID from the evidence.
+
+```toml
+[[requirement]]
+component = "orders"
+id = "ORD-7"
+kind = "Boundary"
+text = "Only the buyer can cancel an order."
+
+[[group]]
+name = "Cancellation permissions"
+component = "orders"
+requirements = ["ORD-7"]
+tags = ["buyer_only"]
+cases = ["tests/orders.py::test_cancel_as_*"]
+```
+
+Any matching tag or case pattern links the observation. The reach adapter returns
+a test ID, result, timings and optional tags as an array of strings. Python
+includes pytest keywords. Other frameworks can export tags, traits or categories
+through their own adapter. A missing observation can mean an unlinked case,
+a missing test or a partial run. Split compound rules for condition-level results.
+
+Run a local review with `python -m tellback review BASE --interactive`.
+Use Run all review tests to repeat the configured comparison and any extra
+reviewer file. Explore component health opens the project's health measurements.
+Use the measurement action there to refresh those results. Ctrl+C stops the server.

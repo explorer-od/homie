@@ -13,6 +13,7 @@ from tellback.data import Data
 from tellback.live import Live
 from tellback.pack import pack
 from tellback.page import page
+from tellback.review import Review
 
 ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
 LONGEST_SAID = 200
@@ -30,9 +31,32 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, root: Path, port: int, name: str) -> None:
         super().__init__((ADDRESS, port), Handler)
+        self.comparison: tuple[str, Path | None] | None = None
+        self.report: Data = {}
+        self.review_lock = threading.Lock()
         self.listening: set[News] = set()
         self.live = Live(root, self.tell, name=name)
         threading.Thread(target=self.watch, daemon=True).start()
+
+    def refresh_review(self) -> str:
+        """Run the server-selected suites, retaining the previous snapshot on error."""
+        if not self.comparison:
+            return "No comparison selected."
+        if not self.review_lock.acquire(blocking=False):
+            return "Review already running."
+        try:
+            base, extra = self.comparison
+            review = Review(self.live.root, base, "", lambda s: self.tell("run", {"says": s}))
+            try:
+                _, result = review.tell(extra.resolve() if extra else None)
+                self.report = {"review": result, "interactiveReview": True}
+            finally:
+                review.close()
+        except (RuntimeError, ValueError, OSError, KeyError) as exc:
+            return f"Review stopped ({type(exc).__name__}). Showing the previous results."
+        finally:
+            self.review_lock.release()
+        return "Review updated."
 
     def tell(self, kind: str, news: Data) -> None:
         """Send news to every page that is open."""
@@ -43,17 +67,17 @@ class Server(http.server.ThreadingHTTPServer):
         """Look for changed files, again and again."""
         while True:
             time.sleep(EVERY)
-            if self.live.playing.locked():
+            if self.live.playing.locked() or self.review_lock.locked():
                 continue
             if (says := self.live.again()) is not None:
-                self.tell("story", pack(self.live.news()))
+                self.tell("story", pack({**self.live.news(), **self.report}))
                 self.tell("done", {"says": says})
 
     def do(self, work: Callable[[], str]) -> None:
         """Run something because the page asked, and send what came out."""
         self.live.allowed = True
         says = work()
-        self.tell("story", pack(self.live.news()))
+        self.tell("story", pack({**self.live.news(), **self.report}))
         self.tell("done", {"says": says})
 
 
@@ -78,7 +102,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/":
             self.answer(
                 200,
-                page(self.home.live.root, {**self.home.live.news(), "live": True})[0],
+                page(
+                    self.home.live.root, {**self.home.live.news(), **self.home.report, "live": True}
+                )[0],
                 "text/html",
             )
         elif self.path == "/events":
@@ -104,7 +130,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(400, "This is not a request that the page would send.")
         if not work:
             return self.answer(404, "This project has no labelled test or part with this name.")
-        if self.home.live.playing.locked():
+        if self.home.live.playing.locked() or self.home.review_lock.locked():
             return self.answer(409, "Another run is still going on.")
         threading.Thread(target=self.home.do, args=(work,), daemon=True).start()
         return self.answer(202, "It runs.")
@@ -112,6 +138,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def wanted(self, asked: Data) -> Callable[[], str] | None:
         """What the page asks for, as work to do. Every name in it must be one of the project's."""
         live = self.home.live
+        if asked.get("review") is True and self.home.comparison:
+            return self.home.refresh_review
         if asked.get("measure") is True:
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:

@@ -1,0 +1,20 @@
+# First match wins. Paths start at the repository root. ** matches nested folders.
+[[rule]]
+role = "tests"
+paths = ["tests/**", "**/test_*.py", "**/conftest.py"]
+
+[[rule]]
+role = "docs"
+paths = ["docs/**", "specs/**", "**/*.md"]
+
+[[rule]]
+role = "tools"
+paths = ["tools/**", "tellback/**", ".github/**"]
+
+[[rule]]
+role = "generated"
+paths = ["contracts/generated/**"]
+
+[[rule]]
+role = "runtime"
+paths = ["harness/**/*.py"]

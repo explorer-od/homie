@@ -11,6 +11,7 @@ import pytest
 
 from tellback import serve
 from tellback.data import Data
+from tellback.reader import git
 from tellback.serve import ADDRESS, Server
 from tellback.test_support import change
 
@@ -147,3 +148,28 @@ def test_a_page_that_closed_gets_no_more_news(
         server.tell("run", {"says": "x" * 100_000})
         time.sleep(0.05)
     assert not server.listening
+
+
+def test_review_button_repeats_the_checkout_comparison(
+    shop: Path, served: Callable[[], Server]
+) -> None:
+
+    git(shop, "add", ".")
+    git(
+        shop,
+        "-c",
+        "user.name=Tester",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+        "--allow-empty",
+    )
+    server = served()
+    server.comparison = ("HEAD", None)
+    assert server.refresh_review() == "Review updated."
+    assert server.report["review"]["evidence"]["head"]["cases"]
+    page = Page(server)
+    assert page.ask({"review": True}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done")["says"] == "Review updated."

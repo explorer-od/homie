@@ -133,6 +133,11 @@ def heard(root: Path, base: str = "HEAD", head: str = "") -> tuple[Data, list[st
 
 def test_every_changed_file_is_counted(changed: Path) -> None:
     told, _ = heard(changed)
+    proof = told["evidence"]
+    for side in ("base", "head"):
+        assert proof[side]["complete"]
+        assert proof[side]["cases"]
+    assert any(x["hits"] for x in proof["head"]["cases"])
     files = {f["file"]: (f["more"], f["less"]) for f in told["files"]}
     assert files["new.txt"] == (0, 0)  # it only has another name
     assert files["tea.png"] == (0, 0)  # nobody can count its lines

@@ -171,9 +171,9 @@ class Live:
         draft.chmod(0o600)
         draft.replace(self.kept)
 
-    def command(self, does: str, tests: list[str]) -> list[str]:
+    def command(self, does: str, tests: list[str], *, suffix: str = "") -> list[str]:
         """The command that the project wrote down. Nothing from the page is ever part of it."""
-        language = self.languages()[self.end(tests[0])]
+        language = self.languages()[suffix or self.end(tests[0])]
         words = shlex.split(language[does])
         words[0] = sys.executable if words[0] == "python" else words[0]
         return [x for word in words for x in (tests if word == "{tests}" else [word])]
@@ -211,12 +211,14 @@ class Live:
                                      lambda says: self.tell("run", {"says": says}))  # fmt: skip
         return ""
 
-    def reach(self, tests: list[str]) -> list[Data]:
+    def reach(self, tests: list[str], *, suffix: str = "") -> list[Data]:
         """Where these tests go. Nothing of it is kept."""
         kept, self.measure = self.measure, Measure(self.kept.with_suffix(".once"), self.print_of)
         with self.playing:
             self.measure.begin(version(self.root))
-            self.run(self.command("reach", tests), len(tests))
+            self.reach_error = self.run(
+                self.command("reach", tests, suffix=suffix), len(self.story.tests)
+            )
             runs, self.measure = self.measure.all["runs"], kept
         return runs
 

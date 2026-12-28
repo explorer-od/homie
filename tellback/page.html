@@ -128,8 +128,51 @@ aside h2 { font-size: 1.35em; font-weight: 650; margin-top: 4px } aside h3 { fon
 .tag { background: var(--warn-wash); color: var(--warn) } .tag { border-radius: 20px; padding: 0 9px; font-size: .8em; font-weight: 600; white-space: nowrap }
 
 .agree .cells { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 26px } .agree { border: 1px solid var(--line); border-radius: 12px; background: var(--page); padding: 11px 18px; margin: 0 0 12px } .agree h3 { font-size: .87em; font-weight: 600; color: var(--soft) } .agree p { overflow-wrap: anywhere } .agree.wrong { border-color: var(--bad) } .agree .verdict { color: var(--bad); font-weight: 600; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px } .room .agree { margin: 10px 0 6px }
-@media (max-width: 900px) { .page { display: block } nav { position: static; height: auto; border: 0 } .three { grid-template-columns: 1fr } .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } main { padding: 16px } header { height: auto; flex-wrap: wrap; padding: 8px 14px } header .crumbs { display: none } .head { flex-direction: column } .chip { max-width: 100% } .agree .cells { grid-template-columns: 1fr } .ask summary { flex-wrap: wrap } .player { flex-wrap: wrap } .track { overflow-x: auto; flex: 1 0 100% } }
+@media (max-width: 900px) { .page { display: block } nav { position: static; height: auto; border: 0 } .three { grid-template-columns: 1fr } .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } main { padding: 16px; overflow-wrap: anywhere } main .code { white-space: pre-wrap } header { height: auto; flex-wrap: wrap; padding: 8px 14px } header .crumbs { display: none } .head { flex-direction: column } .chip { max-width: 100% } .agree .cells { grid-template-columns: 1fr } .ask summary { flex-wrap: wrap } .player { flex-wrap: wrap } .track { overflow-x: auto; flex: 1 0 100% } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+/* review diagram */
+.repoTree{margin:12px 0 20px;overflow-wrap:anywhere}
+.treeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:14px;padding-top:18px}
+.treeArea{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--wash);min-width:0}
+.treeArea::before{content:"";position:absolute;left:50%;top:-19px;height:18px;border-left:1px solid var(--edge)}
+.treePart{display:block;width:100%;margin-top:7px;background:var(--box);border:1px solid var(--line);padding:7px 10px;border-radius:7px;font-size:.91em}
+.treePart[data-state=changed]{color:var(--main);background:var(--main-wash);border-color:currentColor;font-weight:600}
+.treePart[data-state=failed]{color:var(--bad);background:var(--bad-wash);border-color:currentColor;font-weight:600}
+.treePart:hover{border-color:var(--main)}
+@media(max-width:600px){.treeGrid{grid-template-columns:1fr 1fr;gap:8px}.treeArea{padding:6px}.treePart{padding:6px}.repoTree{padding:10px}}
+.prmap{overflow-wrap:anywhere}
+.metricsx,.nodesx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:16px 0}
+.mx,.branchx,.panelx,.alertx{border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.mx{background:var(--wash)}
+.mx strong{display:block;font-size:1.45em;letter-spacing:-.04em}
+.alertx,.tagx.fail{background:var(--bad-wash);color:var(--bad)}
+.alertx{margin-bottom:14px;border-color:currentColor}
+.rootx{background:var(--main);color:white;padding:12px;border-radius:10px;text-align:center;font-weight:600}
+.nodesx{margin-top:0;padding-top:22px;background:linear-gradient(var(--edge),var(--edge)) center top/1px 22px no-repeat}
+.branchx{position:relative;display:grid;gap:7px;align-content:start;background:var(--box);overflow-wrap:anywhere}
+.branchx:before{content:"";position:absolute;top:-23px;left:50%;height:22px;border-left:1px solid var(--edge)}
+.branchx:hover,.branchx[aria-pressed=true]{border-color:var(--main);background:var(--main-wash);box-shadow:inset 0 0 0 1px var(--main)}
+.topx,.barsx{display:flex;align-items:center;gap:8px}
+.topx{color:var(--main);font-size:1.1em}
+.barsx{border-radius:6px;overflow:hidden;gap:0;margin:5px 0}
+.barsx span{height:6px;background:var(--main)}
+.barsx .tests{background:var(--good)}
+.barsx .words{background:var(--warn)}
+.tagx{display:inline-block;width:fit-content;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600}
+.tagx.pass{background:var(--good-wash);color:var(--good)}
+.tagx.neutral{background:var(--wash);color:var(--soft)}
+.caseRow,.caseGroup{padding:5px 0}
+.panelx{border-top:3px solid var(--main)}
+@media(max-width:560px){.metricsx{grid-template-columns:1fr 1fr}.mx,.panelx,.branchx{padding:10px}.mx strong{font-size:1.1em}.nodesx{background:none;padding:10px 0 0 12px;border-left:1px solid var(--edge)}.branchx:before{left:-13px;top:50%;width:12px;height:1px;background:var(--edge)}}
+.treePart[hidden],.treeArea[hidden]{display:none}
+.roleButtons{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.roleButtons button{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:.9em}
+.roleButtons button[aria-pressed=true]{background:var(--main);color:white}
+.boundaryCard{padding:16px;margin:12px 0;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+.exchange{display:grid;grid-template-columns:1fr 1fr 2fr;align-items:center;gap:10px;padding:14px;background:var(--wash);border-radius:10px;margin:10px 0}
+.peer{margin:3px;padding:5px 9px;border:1px solid var(--edge);background:var(--box);border-radius:8px}
+.peer[data-edited]{color:var(--main);border-color:currentColor;background:var(--main-wash)}
+@media(max-width:660px){.exchange{grid-template-columns:1fr}}
 </style>
 <header></header>
 <div class="page"><nav aria-label="Scenarios and parts"></nav><main></main></div>
@@ -663,6 +706,7 @@ function part(id) {
   at.part = id;
   panel(el("p.soft", {}, icon(p.area), " ", D.areas[p.area]?.name), el("h2", {}, p.name), el("p", {}, p.job), healthOf(id) ? el("p", { style: "margin-top:8px" }, el(`b.${colour(healthOf(id))}`, {}, count(healthOf(id))), ", ", el("button.more", { on: () => goHealth(id) }, `${healthOf(id).tests.length} tests, and how it copes`)) : "", p.built ? "" : el("p.warn", { style: "margin-top:10px" }, "Designed, not built yet."),
     here.length ? [el("h3", {}, "In this route"), here.map((x) => el("button.more", { style: "display:block", on: () => { $("aside").remove(); stop(); go({ step: x.n }); } }, `${x.no} ${x.says}`))] : "",
+    requirements(D.review,id),
     p.never.length ? [el("h3", {}, "It must never"), el("ul", {}, p.never.map((n) => el("li", {}, n)))] : "", p.rules.length ? [el("h3", {}, `Its ${p.rules.length} rules`), el("ul", {}, p.rules.map((q) => el("li", {}, q.says, " ", el(`span.small.${q.tests ? "good" : "bad"}`, {}, q.tests ? `${q.tests} tests` : "no test"))))] : "",
     p.wrong.length ? [el("h3", {}, "When things go wrong"), FOLD.wrong(null, p)] : "", p.files.length ? [el("h3", {}, "Files"), el("p.soft.small", {}, p.files.join(", "))] : "");
 }
@@ -673,7 +717,73 @@ function part(id) {
 /** The test that plays this way, always in view. */
 const proven = (r) => el("div.proven", {}, el(`b.${r.result === "passed" ? "good" : "bad"}`, {}, icon(r.result === "passed" ? "works" : "breaks"), ` Test ${r.result}`), el("button.more", { on: () => view("test") }, `${r.proof.file.split("/").at(-1)}, line ${r.line}`), el("span.soft", {}, `${r.rule ? `for rule ${r.rule}, ` : ""}${r.proof.checks.length} checks, ${r.took} ms`), el("button.more", { style: "margin-left:auto", on: () => view("routes") }, `${new Set(scenario().routes.map((q) => q.title)).size} routes, ${scenario().routes.length} tests`));
 const sources = (r) => el("p.soft.small", { style: "margin-top:14px" }, `This route shows ${r.counts.values.toLocaleString("en")} values from ${r.counts.calls} recorded calls, ${r.counts.functions} functions and ${r.counts.checks} checks read from the code, and ${r.counts.sentences} sentences that stand in the project's code and documents. The titles of routes are the titles of their tests. Press any mark to see its file and line.`);
+function repositoryOverview() {
+  const stations = Object.values(D.stations);
+  const changed = new Set(D.review?.parts.map(p=>p.id) || []);
+  const failed = new Set();
+  for (const t of D.review?.evidence?.probe?.cases || []) {
+    if (t.status === "failed") {
+      for (const part of D.review.parts) {
+        if (t.hits.some(([path])=>part.files.includes(path))) failed.add(part.id);
+      }
+    }
+  }
+  const areas = new Map(Object.entries(D.areas).map(([id,a])=>[id,{name:a.name,items:[]}]));
+  for (const station of stations) {
+    if (!areas.has(station.area)) areas.set(station.area,{name:station.area||"Other",items:[]});
+    areas.get(station.area).items.push(station);
+  }
+  const groups = Array.from(areas).filter(([,a])=>a.items.length);
+  const files=D.inventory||[];
+  const labels={runtime:"Runtime",helper:"Helpers",contract:"Contracts",interface:"Interfaces",fixture:"Test support",migration:"Migrations",tests:"Tests",docs:"Docs",tools:"Tools",generated:"Generated",config:"Config",archive:"Archive",other:"Other"};
+  const controls=el("div.roleButtons",{});
+  const ledger=el("details",{},el("summary",{},"Inspect file assignments"));
+  const box = el("section.card.room.repoTree",{"aria-label":"Repository map"},
+    el("div.topx",{},icon("part"),el("h2",{},"Repository map")),
+    el("p.soft.small",{},groups.length+" areas · "+stations.length+" components · Select a component for its responsibilities, rules and files."),
+    D.review?el("p.small",{},el("b",{style:"color:var(--main)"},"◆ Changed"),"　",el("b.bad",{},"! Failed check reached edits"),"　◇ Planned"):"",
+    controls,ledger,el("div.rootx",{style:"margin-top:14px"},D.name),
+    el("div.treeGrid",{},groups.map(([id,area])=>el("div.treeArea",{},
+      el("div.topx",{},icon(id),el("b",{},area.name)),
+      area.items.map(st=>{
+        const mark=failed.has(st.id)?"! ":changed.has(st.id)?"◆ ":"";
+        return el("button.treePart",{title:st.job||st.id,"data-station":st.id,on:()=>part(st.id),
+          "data-state":failed.has(st.id)?"failed":changed.has(st.id)?"changed":"normal"},
+          mark,st.built?"":"◇ ",st.name||st.id);
+      })))),
+    stations.length?"":el("p.soft",{},"No components discovered in this snapshot."));
+  if (files.length) {
+    const options={all:"All files",...labels};
+    const listing=el("div",{style:"max-height:260px;overflow:auto"});
+    ledger.append(listing);
+    function selectRole(role) {
+      const selected=files.filter(f=>role==="all"||f[2]===role);
+      const ids=new Set(selected.map(f=>f[1]));
+      for(const button of controls.children) button.setAttribute("aria-pressed",String(button.dataset.role===role));
+      for(const item of box.querySelectorAll(".treePart")) item.hidden=role!=="all"&&!ids.has(item.dataset.station);
+      for(const area of box.querySelectorAll(".treeArea")) area.hidden=!area.querySelector(".treePart:not([hidden])");
+      box.querySelector(".rootx").textContent=D.name+" · "+selected.length+" "+options[role].toLowerCase();
+      listing.replaceChildren(...selected.map(([path,id,kind,reason])=>el("div.small",{style:"padding:6px;border-bottom:1px solid var(--line)"},
+        el("b",{},labels[kind]+" · "),path,el("div.soft",{},D.stations[id]?.name||id," · ",reason))));
+    }
+    for(const [role,label] of Object.entries(options)){
+      const size=role==="all"?files.length:files.filter(f=>f[2]===role).length;
+      controls.append(el("button",{"data-role":role,on:()=>selectRole(role)},label+" "+size));
+    }
+    selectRole("all");
+  }
+  return box;
+}
+
 function show() {
+  renderView();
+  const main=$("main");
+  const map=repositoryOverview();
+  const overview=main.querySelector(".prmap");
+  if (overview) overview.before(map);
+  else main.prepend(map);
+}
+function renderView() {
   side();
   if (at.view === "home") return fill($("main"), home());
   if (at.view !== "play") return fill($("main"), at.view === "review" ? reviewPage() : at.view === "health" ? healthPage() : partPage());
