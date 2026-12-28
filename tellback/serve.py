@@ -7,8 +7,9 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast, override
+from typing import NamedTuple, cast, override
 
+from tellback.branches import branches
 from tellback.data import Data
 from tellback.live import Live
 from tellback.pack import pack
@@ -24,6 +25,20 @@ QUIET = 15.0
 type News = queue.Queue[tuple[str, Data]]
 
 
+class Comparison(NamedTuple):
+    """What a live review compares: an old commit, and this folder or another branch."""
+
+    base: str
+    extra: Path | None = None
+    head: str = ""
+    quick: bool = False
+
+
+def whole(said: tuple[str, Path | None] | Comparison) -> Comparison:
+    """A comparison with everything filled in. A pair says only the base and a reviewer's file."""
+    return said if isinstance(said, Comparison) else Comparison(said[0], said[1])
+
+
 class Server(http.server.ThreadingHTTPServer):
     """One live page, for one checkout."""
 
@@ -31,7 +46,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, root: Path, port: int, name: str) -> None:
         super().__init__((ADDRESS, port), Handler)
-        self.comparison: tuple[str, Path | None] | None = None
+        self.comparison: tuple[str, Path | None] | Comparison | None = None
         self.report: Data = {}
         self.review_lock = threading.Lock()
         self.listening: set[News] = set()
@@ -45,18 +60,28 @@ class Server(http.server.ThreadingHTTPServer):
         if not self.review_lock.acquire(blocking=False):
             return "Review already running."
         try:
-            base, extra = self.comparison
-            review = Review(self.live.root, base, "", lambda s: self.tell("run", {"says": s}))
-            try:
-                _, result = review.tell(extra.resolve() if extra else None)
-                self.report = {"review": result, "interactiveReview": True}
-            finally:
-                review.close()
+            self.compare(whole(self.comparison))
         except (RuntimeError, ValueError, OSError, KeyError) as exc:
             return f"Review stopped ({type(exc).__name__}). Showing the previous results."
         finally:
             self.review_lock.release()
         return "Review updated."
+
+    def compare(self, what: Comparison) -> None:
+        """Run one comparison, and keep what it says for the page."""
+
+        def say(says: str) -> None:
+            self.tell("run", {"says": says})
+
+        review = Review(self.live.root, what.base, what.head, say)
+        try:
+            extra = what.extra.resolve() if what.extra else None
+            _, result = review.tell(extra, quick=what.quick)
+        finally:
+            review.close()
+        if what.head:
+            result["name"] = what.head
+        self.report = {"review": result, "interactiveReview": True}
 
     def tell(self, kind: str, news: Data) -> None:
         """Send news to every page that is open."""
@@ -138,8 +163,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def wanted(self, asked: Data) -> Callable[[], str] | None:
         """What the page asks for, as work to do. Every name in it must be one of the project's."""
         live = self.home.live
-        if asked.get("review") is True and self.home.comparison:
-            return self.home.refresh_review
+        if (had := self.home.comparison) and ("branch" in asked or asked.get("review") is True):
+            return self.review_of(whole(had), asked)
         if asked.get("measure") is True:
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:
@@ -152,6 +177,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         names = {str(asked.get("test", "")).split("[")[0], str(asked.get("scenario", ""))} - {""}
         tests = [t for t in live.known() if names & {t, t.split("::")[0]}]
         return (lambda: live.play(tests)) if tests else None
+
+    def review_of(self, had: Comparison, asked: Data) -> Callable[[], str] | None:
+        """A review again, or of a branch that the page itself listed."""
+        head = str(asked.get("branch", had.head))
+        listed = {b["name"] for b in self.home.report.get("review", {}).get("branches", [])}
+        listed |= {b["name"] for b in branches(self.home.live.root, had.base, str)}
+        if head and head not in listed:
+            return None
+        wanted = had._replace(head=head, quick=bool(asked.get("quick")))
+
+        def work() -> str:
+            self.home.comparison = wanted
+            return self.home.refresh_review()
+
+        return work
 
     def stream(self) -> None:
         """Keep one line open, and write each piece of news to it."""

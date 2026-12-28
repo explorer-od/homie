@@ -4,7 +4,7 @@ python -m tellback open              a live page on this computer
 python -m tellback export FILE.html  one page with recordings, which opens without this program
 python -m tellback check             plays every scenario, and fails if anything doesn't fit
 python -m tellback health [PART...]  runs all tests, breaks parts on purpose, tells what is proven
-python -m tellback review [BASE]     plays the same tests on BASE and on this code, and shows both
+python -m tellback review [BASE] [HEAD]   plays the same tests on both, and shows before and after
 """
 
 import argparse
@@ -13,13 +13,14 @@ import sys
 import tempfile
 import time
 import webbrowser
+from collections import Counter
 from pathlib import Path
 
 from tellback.data import Data
 from tellback.live import Live
 from tellback.page import page
 from tellback.review import Review, base_of
-from tellback.serve import ADDRESS, Server
+from tellback.serve import ADDRESS, Comparison, Server
 from tellback.truth import body, leaks, made_up
 
 ABOUT = (
@@ -53,6 +54,8 @@ def main() -> int:
         "--extra-tests", type=Path, help="additional trusted test file for the head only"
     )
     ask.add_argument("--interactive", action="store_true", help="serve a rerunnable review locally")
+    ask.add_argument("--quick", action="store_true", help="review the walkthroughs, run no suite")
+    ask.add_argument("--fresh", action="store_true", help="review: run the old tests again too")
     ask.add_argument("--save", type=Path, help="where review saves its page, instead of showing it")
     said = ask.parse_args()
     root = said.project.resolve()
@@ -63,18 +66,7 @@ def main() -> int:
     if said.do == "health":
         return health(root, said.what)
     if said.do == "review":
-        base = said.what[0] if said.what else ""
-        if said.interactive:
-            if said.save:
-                ask.error("Use --save for a snapshot or --interactive for a server")
-            return show(
-                root,
-                said.port,
-                said.name,
-                browser=not said.no_browser,
-                comparison=(base or base_of(root), said.extra_tests),
-            )
-        return review(root, base, said.save, extra=said.extra_tests, browser=not said.no_browser)
+        return reviewed(ask, root, said)
     if said.do == "export" and len(said.what) != 1:
         ask.error("say where to save the page: python -m tellback export FILE.html")
     return record(root, said.name, Path(said.what[0]) if said.do == "export" else None)
@@ -142,32 +134,63 @@ def record(root: Path, name: str, file: Path | None) -> int:
     return int(bool(problems))
 
 
-def review(
-    root: Path, base: str, file: Path | None, *, browser: bool, extra: Path | None = None
-) -> int:
-    """Compare this code with an older version, and show or save what goes another way."""
-    whole = Review(root, base or base_of(root), "", say)
+def reviewed(ask: argparse.ArgumentParser, root: Path, said: argparse.Namespace) -> int:
+    """`review [BASE [HEAD]]`: a saved page, or a live one that runs it again."""
+    base, head = (*said.what, "", "")[:2]
+    if said.interactive:
+        if said.save:
+            ask.error("Use --save for a snapshot or --interactive for a server")
+        return show(
+            root,
+            said.port,
+            said.name,
+            browser=not said.no_browser,
+            comparison=Comparison(base or base_of(root), said.extra_tests, head, quick=said.quick),
+        )
+    whole = Review(root, base or base_of(root), head, say)
     try:
-        now, told = whole.tell(extra.resolve() if extra else None)
+        extra = said.extra_tests.resolve() if said.extra_tests else None
+        now, told = whole.tell(extra, quick=said.quick, fresh=said.fresh)
+        made = saved(root, now, told)
     finally:
         whole.close()
+    return kept(made, told, said.save, browser=not said.no_browser)
+
+
+def saved(root: Path, now: Live, told: Data) -> str:
+    """The page of one review, with its recordings in it."""
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
-    text, _ = page(root, {**now.news(), "live": False, "state": "A review", "about": about,
-                          "review": told})  # fmt: skip
+    news = {**now.news(), "live": False, "state": "A review", "about": about, "review": told}
+    return page(root, news)[0]
+
+
+def kept(text: str, told: Data, file: Path | None, *, browser: bool) -> int:
+    """Say what the review found, and save its page unless it holds a secret."""
     if keys := leaks(body(text)):
         for line in keys:
             say(line)
         return 1
     other = sum(w["other"] for w in told["ways"])
     say(f"{other} of {len(told['ways'])} routes go another way now")
-    for one in told["look"]:
-        say(f"{one['kind']}: {one['says']}")
-    kept = file or Path(tempfile.mkdtemp(prefix="tellback-")) / "review.html"
-    kept.write_text(text, encoding="utf-8")
-    say(f"Saved {kept}")
+    say(f"walkthroughs: {counted(told['walks'])}")
+    for one in told["attention"]:
+        say(f"{one['level']}: {one['says']}")
+    out = file or Path(tempfile.mkdtemp(prefix="tellback-")) / "review.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    say(f"Saved {out}")
     if browser and not file:
-        webbrowser.open(kept.as_uri())
+        webbrowser.open(out.as_uri())
     return 0
+
+
+def counted(walks: list[Data]) -> str:
+    """How many walkthroughs of each kind, the ones to look at first."""
+    said = {"fails": "fails", "differs": "differs", "new": "new", "gone": "gone",
+            "runs": "runs changed code", "varies": "varies", "same": "untouched",
+            "notrun": "not run"}  # fmt: skip
+    many = Counter(w["status"] for w in walks)
+    return ", ".join(f"{many[k]} {v}" for k, v in said.items() if many[k]) or "none"
 
 
 def show(
@@ -176,7 +199,7 @@ def show(
     name: str,
     *,
     browser: bool,
-    comparison: tuple[str, Path | None] | None = None,
+    comparison: Comparison | None = None,
 ) -> int:
     """Open the live page, until Ctrl+C."""
     say(f"Reading {root.name}…")

@@ -13,12 +13,15 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from tellback.branches import branches
+from tellback.compare import walks
 from tellback.data import Data
-from tellback.evidence import collect, edited_cases, hunks, summary
+from tellback.evidence import collect, edited_cases, hunks, key, recall, remember, summary, unrun
 from tellback.fields import Fields, read
 from tellback.health import Health
 from tellback.live import Live
 from tellback.parts import Parts
+from tellback.promises import attention, ledger, note, rules
 from tellback.reader import git
 from tellback.roles import boundary, classify
 from tellback.roles import rules as file_rules
@@ -111,7 +114,9 @@ class Review:
     """What a change does, seen in runs of the same tests on both versions."""
 
     def __init__(self, root: Path, base: str, head: str, say: Callable[[str], None]) -> None:
-        self.root, self.say = root, say
+        self.root, self.say, self.against = root, say, base
+        if head:
+            head = git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip()
         self.folder = Path(tempfile.mkdtemp(prefix="tellback-review-"))
         self.base = git(root, "merge-base", base, head or "HEAD").strip()
         self.new = copy(root, head, self.folder / "new") if head else root
@@ -166,31 +171,41 @@ class Review:
 
         return Live(root, follow, name=self.root.name)
 
-    def tell(self, extra: Path | None = None) -> tuple[Live, Data]:
-        """Everything about the change, as plain data for the page."""
-        files = self.changed()
-        old = copy(self.root, self.base, self.folder / "old")
-        borrowed = []
+    def borrow(self, old: Path) -> list[str]:
+        """Give a version without its own lists today's, and say which needed them."""
+        borrowed: list[str] = []
         for label, path in (("base", old), ("head", self.new)):
             if not (path / ".tellback").exists() and (self.root / ".tellback").exists():
                 shutil.copytree(self.root / ".tellback", path / ".tellback")
                 borrowed.append(label)
-        removed, added = hunks(self.new, self.base, files)
-        prior_rules = file_rules(old)
-        prior = {
-            f["file"]: boundary(old, f["file"], str(Path(f["file"]).parent), prior_rules)
-            for f in files
-        }
-        edits = edited_cases(old, self.new, files)
-        before = collect(self.live(old, "Base suite"))
-        after = collect(self.live(self.new, "Head suite"))
-        evidence = {
-            "base": summary(before, removed),
-            "head": summary(after, added),
-            "borrowed": borrowed,
-        }
+        return borrowed
+
+    def before(self, old: Path, *, fresh: bool) -> Data:
+        """The suite on the old code. A commit doesn't change, so it is measured once."""
+        live = self.live(old, "Base suite")
+        lists = live.story.reader.text(".tellback/languages.toml")
+        file = live.kept.with_name(f"suite-{key([str(self.root), self.base, lists])}.json")
+        if not fresh and (had := recall(file)):
+            self.say(f"Base suite: unchanged since {had['when']}, so it isn't run again")
+            return had
+        self.say("Base suite: Running the old code's tests")
+        batch = collect(live)
+        remember(file, batch)
+        return batch
+
+    def suites(self, old: Path, extra: Path | None, *, quick: bool, fresh: bool) -> Data:
+        """Both versions' own tests, and a reviewer's own file on the new code."""
+        if quick:
+            none: Data = {"complete": False, "suite": [], "runs": []}
+            return {"base": none, "head": none}
+        out = {"base": self.before(old, fresh=fresh)}
+        out["head"] = collect(self.live(self.new, "Head suite"))
         if extra:
-            evidence["probe"] = summary(collect(self.live(self.new, "Reviewer"), extra), added)
+            out["probe"] = collect(self.live(self.new, "Reviewer"), extra)
+        return out
+
+    def both(self, old: Path) -> tuple[Live, Live]:
+        """Play the same scenarios on the old code and on the new."""
         own = Story(self.new)
         if not own.scenarios():  # an older version, from before the project had scenarios
             own = Story(self.root)
@@ -199,38 +214,63 @@ class Review:
         now, then = self.live(self.new, "New code"), self.live(old, "Old code")
         for live in (now, then):
             self.play(live, live.known())
-        paths = [f["file"] for f in files]
-        change = self.change(now, paths)
-        named = {t for x in lines(change) for t in x["tests"]}
-        fresh, gone = self.places(then, now, paths)
-        runs = after["runs"]
-        results = {
-            t: worst(r["result"] for r in runs if r["test"].split("[")[0] == t) for t in named
+        return now, then
+
+    def tell(
+        self, extra: Path | None = None, *, quick: bool = False, fresh: bool = False
+    ) -> tuple[Live, Data]:
+        """Everything about the change, as plain data for the page."""
+        files = self.changed()
+        old = copy(self.root, self.base, self.folder / "old")
+        borrowed = self.borrow(old)
+        removed, added = hunks(self.new, self.base, files)
+        prior = file_rules(old)
+        before_rules = {
+            f["file"]: boundary(old, f["file"], str(Path(f["file"]).parent), prior) for f in files
         }
-        told = {
-            "patches": {
-                f["file"]: git(
-                    self.new,
-                    "diff",
-                    "--no-color",
-                    "--no-ext-diff",
-                    "--no-renames",
-                    self.base,
-                    "--",
-                    f["file"],
-                )
-                for f in files
-            },
-            "requirements": matrix(self.new, now.story.stations, evidence["head"]["cases"]),
+        edits = edited_cases(old, self.new, files)
+        suites = self.suites(old, extra, quick=quick, fresh=fresh)
+        evidence: Data = {
+            "base": summary(suites["base"], removed),
+            "head": summary(suites["head"], added),
+            "borrowed": borrowed,
+        }
+        if extra and "probe" in suites:
+            evidence["probe"] = summary(suites["probe"], added)
+        now, then = self.both(old)
+        told: Data = {
+            "quick": quick,
             "editedCases": edits,
-            "priorBoundaries": prior,
+            "priorBoundaries": before_rules,
             "evidence": evidence,
             "when": time.strftime("%d %b %Y, %H:%M"),
             "base": self.base[:9],
             "head": git(self.new, "rev-parse", "--short=9", "HEAD").strip(),
             "files": files,
+            "patches": self.patches(files),
             "ways": self.ways(then, now),
             "parts": self.parts(now, files),
+        }
+        told |= self.asked(then, now, suites["head"]["runs"], [f["file"] for f in files], told)
+        told |= self.still(then, now, (removed, added), suites["head"], told)
+        return now, told
+
+    def patches(self, files: list[Data]) -> Data:
+        """The changed lines of each file, as git tells them."""
+        plain = ("diff", "--no-color", "--no-ext-diff", "--no-renames", self.base, "--")
+        return {f["file"]: git(self.new, *plain, f["file"]) for f in files}
+
+    def asked(self, then: Live, now: Live, runs: list[Data], paths: list[str], told: Data) -> Data:
+        """What was asked for, what the change added or took away, and what to look at."""
+        change = self.change(now, paths)
+        quick = bool(told["quick"])
+        named: set[str] = set() if quick else {t for x in lines(change) for t in x["tests"]}
+        nothing: tuple[set[tuple[Any, ...]], list[Data]] = set(), []
+        fresh, gone = nothing if quick else self.places(then, now, paths)
+        results = {
+            t: worst(r["result"] for r in runs if r["test"].split("[")[0] == t) for t in named
+        }
+        out: Data = {
             "change": change,
             "results": results,
             "asks": gone + self.probed(now, fresh, runs),
@@ -238,8 +278,49 @@ class Review:
                 c["format"] for c in now.story.parts.contracts.values() if c["file"] in paths
             ],
         }
-        told["look"] = self.look(told, now)
-        return now, told
+        out["look"] = self.look({**told, **out}, now)
+        return out
+
+    def still(
+        self, then: Live, now: Live, lines: tuple[Data, Data], head: Data, told: Data
+    ) -> Data:
+        """Walkthroughs before and after, changed rules, and what is left for a person."""
+        cases = told["evidence"]["head"]["cases"]
+        known = {c["id"] for c in told["evidence"]["base"]["cases"]}
+        edited = set(told["editedCases"]) | {c["id"] for c in cases if c["id"] not in known}
+        rows = matrix(self.new, now.story.stations, cases)
+        seen = {
+            "sides": [told["evidence"]["base"]["cases"], cases],
+            "reads": self.reads(then, now, [f["file"] for f in told["files"]]),
+        }
+        stations = now.story.stations
+
+        def part(file: str) -> str:
+            found = now.story.parts.station(file)
+            return str(stations.get(found, {}).get("name", found))
+
+        out: Data = {
+            "requirements": rows,
+            "walks": walks(told["ways"], then.news(), now.news(), lines, seen),
+            "rules": rules(
+                then.story.stations, stations, rows, None if told["quick"] else cases, edited
+            ),
+            "unrun": {} if told["quick"] else unrun(self.new, lines[1], head),
+            "branches": branches(self.root, self.against, part),
+        }
+        whole = {**told, **out}
+        return {**out, "attention": attention(whole), "ledger": ledger(whole), "note": note(whole)}
+
+    @staticmethod
+    def reads(then: Live, now: Live, paths: list[str]) -> Data:
+        """For each walkthrough, the changed files that it opened and that aren't Python."""
+        data = {p for p in paths if not p.endswith(".py")}
+        out: dict[str, set[str]] = {}
+        for live in (then, now):
+            for test, run in live.runs.items():
+                if found := data & set(run["used"]):
+                    out.setdefault(test, set()).update(found)
+        return out
 
     # ---- the same tests on both versions
 

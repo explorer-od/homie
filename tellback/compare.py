@@ -3,23 +3,204 @@
 Nothing here is written by anyone: it only lines up two recordings and names what is not the same.
 """
 
-from tellback.data import Data
+import json
+import re
+from collections.abc import Iterator
+from difflib import SequenceMatcher
+from pathlib import PurePosixPath
+
+from tellback.data import Data, is_table
 
 type Lines = dict[str, set[int]]
+
+NOISE = re.compile(
+    r"0x[0-9a-f]+|\b\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z|[+-]\d\d:?\d\d)?"
+    r"|\b(?=[0-9a-f-]*\d)[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b|\b\d{9,}\b"
+    r"|(?:/private)?(?:/tmp|/var/folders)/[^\s\"']+"
+)
+"""Ids, times and temporary folders. They are new in every run, so they say nothing."""
+HELD = ("got", "gave", "returned", "carried", "raised", "checks", "saved", "calls")
+"""What two versions of one step are held against."""
+ORDER = ("fails", "differs", "new", "gone", "runs", "varies", "same", "notrun")
+"""How urgently a walkthrough wants a look."""
+SAID = {"ends": "the answer", "result": "how the test ends", "there": "what is there afterwards"}
+LINE = 90
+EMPTY: Data = {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
+
+
+def calm(value: object) -> str:
+    """A value as one text, without what differs from run to run by nature."""
+    return NOISE.sub("…", json.dumps(value, sort_keys=True, default=str))
+
+
+def short(value: object) -> str:
+    """A value that no words were written for, small enough for one line."""
+    if value is None or value == "":
+        return ""
+    if is_table(value) and set(value) <= {"$type"}:
+        return str(value.get("$type", ""))
+    return json.dumps(value, ensure_ascii=False, default=str)[:LINE]
+
+
+def parts_of(step: Data) -> Iterator[Data]:
+    """A step, the calls inside it, and the parts it asked."""
+    yield step
+    yield from step.get("inner", [])
+    yield from step.get("asked", [])
 
 
 def outline(step: Data, code: Data) -> Data:
     """The few things about one step that two versions are held against."""
-    raise NotImplementedError
+    ran: Lines = {}
+    for call in parts_of(step):
+        ran.setdefault(call["file"], set()).update(call.get("ran", []))
+    own = [step, *step.get("inner", [])]
+    source = code.get(step["code"], {"start": 0, "text": ""})
+    inside = [[x["fn"], ""] for x in step.get("inner", [])]
+    asked = [[f"{x['station']}: {x['fn']}", x["returned"]] for x in step.get("asked", [])]
+    kept = ("no", "station", "fn", "file", "says", "got", "carried")
+    return {
+        **{k: step[k] for k in kept},
+        "gave": step.get("gave"),
+        "returned": step["returned"] or short(step.get("gave")),
+        "raised": step.get("raised", {}).get("says", ""),
+        "checks": [[c["says"], c["yes"]] for call in own for c in call.get("checks", [])],
+        "saved": step.get("state", {}),
+        "calls": inside + asked,
+        "ran": {file: sorted(lines) for file, lines in ran.items() if lines},
+        "first": source["start"],
+        "last": source["start"] + max(len(source["text"].splitlines()) - 1, 0),
+    }
+
+
+def different(was: Data, now: Data) -> list[str]:
+    """The names of what is not the same in two versions of one step."""
+    return [k for k in HELD if calm(was.get(k)) != calm(now.get(k))]
 
 
 def align(was: list[Data], now: list[Data]) -> list[Data]:
     """Line the steps of two versions up, and name what is different in each pair."""
-    raise NotImplementedError
+
+    def names(steps: list[Data]) -> list[str]:
+        return [f"{s['station']}|{s['fn']}" for s in steps]
+
+    rows: list[Data] = []
+    match = SequenceMatcher(a=names(was), b=names(now), autojunk=False)
+    for _, a, b, c, d in match.get_opcodes():
+        same = b - a == d - c and names(was[a:b]) == names(now[c:d])
+        if same:
+            for i, j in zip(range(a, b), range(c, d), strict=True):
+                what = different(was[i], now[j])
+                is_ = "changed" if what else "same"
+                rows.append({"is": is_, "was": i, "now": j, "what": what})
+            continue
+        rows += [{"is": "removed", "was": i, "now": None, "what": []} for i in range(a, b)]
+        rows += [{"is": "added", "was": None, "now": j, "what": []} for j in range(c, d)]
+    return rows
+
+
+def mark(steps: list[Data], lines: Lines) -> int:
+    """Say of each step whether it ran a changed line, and count those that did."""
+    for step in steps:
+        step["changed"] = {
+            file: hit
+            for file, ran in step["ran"].items()
+            if (hit := sorted(lines.get(file, set()) & set(ran)))
+        }
+    return sum(bool(s["changed"]) for s in steps)
+
+
+def routes(news: Data) -> dict[str, Data]:
+    """Every route of a set of runs, by its test, with the outlines of its steps."""
+    out: dict[str, Data] = {}
+    for scenario in news["scenarios"]:
+        for route in scenario["routes"]:
+            steps = [outline(s, news["code"]) for s in route["steps"]]
+            out[route["test"]] = {**route, "scenario": scenario["title"], "outline": steps}
+    return out
+
+
+def reasons(way: Data, rows: list[Data], touched: int, reads: list[str]) -> list[str]:
+    """Why a walkthrough is worth a look, in a few words each."""
+    was, now = way["was"], way["now"]
+    out = [says for key, says in SAID.items() if was[key] != now[key]]
+    if way["added"] or way["gone"]:
+        out.append("log lines")
+    for kind, one, more in (
+        ("changed", "step differs", "steps differ"),
+        ("added", "new step", "new steps"),
+        ("removed", "step is gone", "steps are gone"),
+    ):
+        if many := sum(r["is"] == kind for r in rows):
+            out.append(f"{many} {more if many > 1 else one}")
+    if touched and not out:
+        many = f"{touched} steps run" if touched > 1 else "1 step runs"
+        out.append(f"{many} changed lines")
+    return out + [f"reads {PurePosixPath(f).name}" for f in reads]
+
+
+def status(way: Data, *, before: bool, after: bool, differs: bool, affected: bool) -> str:
+    """One word for what a change did to a walkthrough."""
+    if before and after and way["was"]["result"] == "passed" != way["now"]["result"]:
+        return "fails"
+    if before != after:
+        return "new" if after else "gone"
+    if way["varies"]:
+        return "varies"
+    if way["now"]["result"] != "passed" and way["was"]["result"] != "passed":
+        return "notrun"
+    return "differs" if differs else "runs" if affected else "same"
+
+
+def reached(seen: Data, test: str) -> bool:
+    """Whether the suite saw this test run a changed line, on the old or on the new code."""
+    return any(
+        case["hits"] for side in seen.get("sides", []) for case in side if case["id"] == test
+    )
+
+
+def walk(test: str, old: Data | None, new: Data | None, way: Data | None, more: Data) -> Data:
+    """One walkthrough: the old steps beside the new, and what the change did to it."""
+    one: Data = new or old or {}
+    removed, added = more["lines"]
+    before: list[Data] = old["outline"] if old else []
+    after: list[Data] = new["outline"] if new else []
+    mark(before, removed)
+    touched = mark(after, added)
+    rows = align(before, after)
+    reads = sorted(more["reads"].get(test, []))
+    facts = way or {"was": EMPTY, "now": EMPTY, "added": [], "gone": [], "varies": False}
+    moved = any(r["is"] != "same" for r in rows)
+    other = bool(way and way["other"]) or moved
+    affected = bool(touched or reads or any(s["changed"] for s in before) or more["hit"])
+    word = status(facts, before=bool(before), after=bool(after), differs=other, affected=affected)
+    told = {
+        "test": test,
+        "title": one["title"],
+        "scenario": one["scenario"],
+        "kind": one.get("kind", ""),
+        "status": word,
+        "why": reasons(facts, rows, touched, reads) if word not in ("same", "notrun") else [],
+        "was": facts["was"],
+        "now": facts["now"],
+        "added": facts["added"],
+        "gone": facts["gone"],
+        "touched": touched,
+        "steps": len(after),
+    }
+    shown = word not in ("same", "notrun")
+    return {**told, "rows": rows if shown else [], "before": before if shown else [],
+            "after": after if shown else []}  # fmt: skip
 
 
 def walks(
     ways: list[Data], old: Data, new: Data, lines: tuple[Lines, Lines], seen: Data
 ) -> list[Data]:
     """Every walkthrough, with what the change did to it. The ones to look at come first."""
-    raise NotImplementedError
+    was, now = routes(old), routes(new)
+    by = {w["test"]: w for w in ways}
+    out: list[Data] = []
+    for test in [*now, *(t for t in was if t not in now)]:
+        more = {"lines": lines, "reads": seen.get("reads", {}), "hit": reached(seen, test)}
+        out.append(walk(test, was.get(test), now.get(test), by.get(test), more))
+    return sorted(out, key=lambda w: ORDER.index(w["status"]))

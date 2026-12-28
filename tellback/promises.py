@@ -1,25 +1,166 @@
 """What a person still has to look at: changed rules, lines no test ran, and what is unknown."""
 
+from collections.abc import Iterator
+
 from tellback.data import Data
+from tellback.fields import FIELDS
+
+LEVELS = ("stop", "check", "know")
+"""Don't merge before this is understood, look before you merge, and good to know."""
+
+
+def said(stations: Data) -> dict[tuple[str, str], str]:
+    """Every rule of every part, by part and number."""
+    return {
+        (part, rule["id"]): rule["says"]
+        for part, station in stations.items()
+        for rule in station["rules"]
+    }
 
 
 def rules(
-    old: Data, new: Data, rows: list[Data], cases: list[Data], edited: set[str]
+    old: Data, new: Data, rows: list[Data], cases: list[Data] | None, edited: set[str]
 ) -> list[Data]:
-    """Every rule that was added, reworded or taken out, with the tests that show it now."""
-    raise NotImplementedError
+    """Every rule that was added, reworded or taken out, with the tests that show it now.
+
+    Without cases no test was run, so what shows a rule isn't known.
+    """
+    was, now = said(old), said(new)
+    ran: list[Data] = cases or []
+    linked: dict[tuple[str, str], list[Data]] = {
+        (r["component"], r["key"]): [ran[i] for i, _ in r["matches"]] for r in rows
+    }
+    out: list[Data] = []
+    for key in sorted(was.keys() | now.keys()):
+        before, after = was.get(key, ""), now.get(key, "")
+        if before == after:
+            continue
+        tests = linked.get(key, [])
+        kind = "added" if not before else "removed" if not after else "changed"
+        out.append(
+            {
+                "component": key[0],
+                "name": new.get(key[0], old.get(key[0], {})).get("name", key[0]),
+                "key": key[1],
+                "is": kind,
+                "was": before,
+                "now": after,
+                "tests": None if cases is None else [[t["id"], t["status"]] for t in tests],
+                "test_changed": any(t["id"].split("[")[0] in edited for t in tests),
+            }
+        )
+    return out
+
+
+def item(level: str, says: str, why: str, view: str, at: str = "") -> Data:
+    """One thing to look at, and where on the page it is."""
+    return {"level": level, "says": says, "why": why, "go": {"view": view, "id": at}}
+
+
+def walk_items(told: Data) -> Iterator[Data]:
+    """What the walkthroughs ask a person to look at."""
+    for w in told["walks"]:
+        name = f"“{w['title']}” ({w['scenario']})"
+        why = ", ".join(w["why"])
+        if w["status"] == "fails":
+            yield item("stop", f"{name} passed before and fails now", why, "walks", w["test"])
+        if w["status"] == "differs":
+            yield item("check", f"{name} goes another way now", why, "walks", w["test"])
+        if w["status"] == "gone":
+            yield item("check", f"{name} is no longer played", why, "walks", w["test"])
+
+
+def test_items(told: Data) -> Iterator[Data]:
+    """What the two runs of the suite ask a person to look at."""
+    base = {t["id"]: t["status"] for t in told["evidence"]["base"]["cases"]}
+    head = {t["id"]: t["status"] for t in told["evidence"]["head"]["cases"]}
+    for name, status in head.items():
+        if status == "failed":
+            how = "passed before and fails now" if base.get(name) == "passed" else "fails"
+            yield item("stop", f"The test {name.split('::')[-1]} {how}", name, "tests", name)
+    for case in told["evidence"].get("probe", {}).get("cases", []):
+        if case["status"] == "failed":
+            yield item("stop", f"A reviewer's check fails: {case['id']}", "", "tests", case["id"])
+    if told["evidence"]["base"]["complete"] and told["evidence"]["head"]["complete"]:
+        for name in sorted(base.keys() - head.keys()):
+            yield item("check", f"The test {name.split('::')[-1]} is gone", name, "tests", name)
+
+
+def rule_items(told: Data) -> Iterator[Data]:
+    """What the rules and the changed lines ask a person to look at."""
+    for r in told["rules"]:
+        name, at = f"Rule {r['key']}", f"{r['component']}/{r['key']}"
+        if r["is"] == "removed":
+            yield item("check", f"{name} was removed", r["was"], "rules", at)
+        elif r["tests"] == []:
+            yield item("check", f"{name} has no test", r["now"], "rules", at)
+        elif r["is"] == "changed" and not r["test_changed"]:
+            says = f"{name} was reworded, and no test of it changed"
+            yield item("check", says, r["now"], "rules", at)
+    for path, lines in told["unrun"].items():
+        many = "lines" if "," in lines or "-" in lines else "line"
+        says = f"In new code, no test runs {path} {many} {lines}"
+        yield item("check", says, "A fault there would go unnoticed", "code", path)
 
 
 def attention(told: Data) -> list[Data]:
     """What to look at before saying yes, the most serious first."""
-    raise NotImplementedError
+    out = [*walk_items(told), *test_items(told), *rule_items(told)]
+    repeats = ("passed with the old code", "goes another way now")
+    for one in told["look"]:
+        if not any(x in one["says"] for x in repeats):
+            level = "stop" if one["kind"] == "bad" else "check"
+            out.append(item(level, one["says"], "", "overview"))
+    if told["change"] is None and told["files"]:
+        says = "No change note says what this was meant to do"
+        out.append(item("know", says, "A draft is ready to correct", "rules", "note"))
+    return sorted(out, key=lambda x: LEVELS.index(x["level"]))
 
 
 def ledger(told: Data) -> list[Data]:
     """What this review rests on, and what it could not check."""
-    raise NotImplementedError
+    out: list[Data] = []
+
+    def add(says: str, *, done: bool) -> None:
+        out.append({"done": done, "says": says})
+
+    played = sum(bool(w["before"] or w["status"] in ("same", "runs")) for w in told["walks"])
+    add(f"{played} walkthroughs were played on the old and on the new code", done=bool(played))
+    if told["quick"]:
+        says = "A quick look: the tests were not run, so nothing says whether they pass"
+        add(says, done=False)
+    else:
+        for side, says in (("base", "old"), ("head", "new")):
+            batch = told["evidence"][side]
+            many = f"{len(batch['cases'])} tests ran on the {says} code"
+            add(many if batch["complete"] else f"{many}, and it stopped", done=batch["complete"])
+    if told["asks"]:
+        add(f"{len(told['asks'])} changed places were checked for a test that notices", done=True)
+    if told["change"] is None:
+        add("Nothing says what was asked for, so nothing here checks it", done=False)
+    else:
+        add("The change note was held against the request, the code and the tests", done=True)
+    add("No program can tell whether this is what you meant. Read the walkthroughs", done=False)
+    return out
 
 
 def note(told: Data) -> str:
     """A draft of the change note, for a person to correct. Every line says where it is from."""
-    raise NotImplementedError
+    code = [f for p in told["parts"] if p["code"] for f in p["files"][:1]]
+    same = [w for w in told["walks"] if w["status"] == "same"]
+    other = [w for w in told["walks"] if w["status"] in ("differs", "new", "fails")]
+    ask = {name: f"- TODO: {question} `assumed`" for name, question in FIELDS.items()}
+    touches = [f"- The code around `{f}` `code: {f}`" for f in code]
+    ask["Touches"] = "\n".join(touches) or "- Nothing that runs `assumed`"
+    kept = [f"- “{w['title']}” ends as before `assumed`" for w in same[:5]]
+    ask["Must not change"] = "\n".join(kept) or "- TODO: what stays `assumed`"
+    proof = [f"- “{w['title']}” `{w['test'].split('[')[0]}`" for w in other[:5]]
+    ask["Proof"] = "\n".join(f"{x} `assumed`" for x in proof) or ask["Proof"]
+    ask["Examples"] = (
+        "| Kind | Given | When | Then | Test |\n|---|---|---|---|---|\n"
+        "| works | TODO | TODO | TODO | `assumed` |"
+    )
+    fields = "\n\n".join(f"## {name}\n{ask[name]}" for name in FIELDS)
+    return (
+        f"# TODO: what changes\n\n> TODO: paste what you asked for, in your own words\n\n{fields}\n"
+    )

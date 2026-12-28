@@ -1,8 +1,16 @@
 """Compare individual test executions against the two sides of a Git diff."""
 
 import ast
+import hashlib
+import json
+import os
 import re
+import sys
+import time
+from importlib.metadata import distributions
+from inspect import CO_OPTIMIZED
 from pathlib import Path
+from types import CodeType
 
 from tellback.data import Data
 from tellback.live import Live
@@ -34,6 +42,30 @@ def collect(live: Live, extra: Path | None = None) -> Data:
         "suite": [x for g in groups for x in g["suite"]],
         "runs": [x for g in groups for x in g["runs"]],
     }
+
+
+def key(parts: list[str]) -> str:
+    """One name for everything that a suite's result depends on."""
+    own = sorted(Path(__file__).parent.rglob("*.py"))
+    code = [hashlib.sha256(f.read_bytes()).hexdigest() for f in own]
+    there = sorted(f"{d.name}=={d.version}" for d in distributions())
+    whole = "\0".join([*parts, sys.version, *code, *there])
+    return hashlib.sha256(whole.encode()).hexdigest()[:24]
+
+
+def remember(file: Path, batch: Data) -> None:
+    """Keep a suite that finished with nothing failed. Anything else is run again next time."""
+    if batch["complete"] and all(r["result"] != "failed" for r in batch["runs"]):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        draft = file.with_suffix(f".{os.getpid()}")
+        draft.write_text(json.dumps({**batch, "when": time.strftime("%d %b, %H:%M")}), "utf-8")
+        draft.chmod(0o600)
+        draft.replace(file)
+
+
+def recall(file: Path) -> Data | None:
+    """What was kept, or nothing."""
+    return json.loads(file.read_text("utf-8")) if file.is_file() else None
 
 
 def hunks(root: Path, base: str, files: list[Data]) -> tuple[Data, Data]:
@@ -100,9 +132,44 @@ def summary(batch: Data, changed: Data) -> Data:
     return {"cases": cases, "complete": batch["complete"], "suite": batch["suite"]}
 
 
+def inside_functions(code: CodeType) -> set[int]:
+    """The lines that only run when a function is called."""
+    out: set[int] = set()
+    for inner in (c for c in code.co_consts if isinstance(c, CodeType)):
+        out |= inside_functions(inner)
+        if inner.co_flags & CO_OPTIMIZED:
+            out |= {n for _, _, n in inner.co_lines() if n and n != inner.co_firstlineno}
+    return out
+
+
+def ran_lines(batch: Data, path: str) -> set[int]:
+    """Every line of one file that any test of a suite ran."""
+    out: set[int] = set()
+    for run in batch["runs"]:
+        for source in ("ran", "elsewhere"):
+            ranges = run.get(source, {}).get(path, [])
+            for a, b in zip(ranges[::2], ranges[1::2], strict=True):
+                out.update(range(a, b + 1))
+    return out
+
+
 def unrun(root: Path, added: Data, batch: Data) -> Data:
-    """Changed lines inside a function that no test ran, for each file of code."""
-    raise NotImplementedError
+    """Changed lines inside a function that no test ran, for each file of code.
+
+    A file of tests isn't asked, and neither is one that can't be read as Python.
+    """
+    out: Data = {}
+    for path, lines in sorted(added.items()):
+        file = root / path
+        if not path.endswith(".py") or not file.is_file() or "test_" in file.name:
+            continue
+        try:
+            code = compile(file.read_bytes(), path, "exec")
+        except (SyntaxError, ValueError):
+            continue
+        if missed := sorted((lines & inside_functions(code)) - ran_lines(batch, path)):
+            out[path] = compact(missed)
+    return out
 
 
 def edited_cases(old: Path, new: Path, files: list[Data]) -> list[str]:
