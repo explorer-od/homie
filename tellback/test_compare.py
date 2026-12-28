@@ -133,3 +133,22 @@ def test_a_failure_while_both_suites_ran_is_checked_alone(shop: Path) -> None:
     assert "Head suite: Running again on its own, since a test failed while both ran" in said
     assert not any(x.startswith("Base suite: Running again") for x in said)
     assert "failed" in [c["status"] for c in told["evidence"]["head"]["cases"]]
+
+
+def test_a_time_with_a_fraction_is_new_in_every_run() -> None:
+    was = step("a", calls=[["clock.now", "1798447141.4233885"]])
+    now = step("a", calls=[["clock.now", "1798447153.4629147"]])
+    assert align([was], [now])[0]["is"] == "same"
+
+
+def test_the_same_end_reached_another_way_is_told_apart(shop: Path) -> None:
+    commit(shop, "A shop")
+    price = 'json.loads(Path("prices.json").read_text())["tea"]'
+    change(shop / "shop.py", f'"total": cups * {price}', '"total": price(cups)')
+    helper = f"def price(cups):\n    return cups * {price}\n\n\ndef sold():"
+    change(shop / "shop.py", "def sold():", helper)
+    told, _ = heard(shop)
+    assert walk(told, "Two cups")["status"] == "inside"
+    says = [x["says"] for x in told["attention"]]
+    assert "1 walkthrough ends the same, but gets there another way" in says
+    assert not any("Two cups" in x for x in says)
