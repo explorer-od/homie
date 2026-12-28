@@ -37,9 +37,9 @@ class Tags:
 
     whole = True
 
-    def pytest_deselected(self) -> None:
-        """Only some tests were picked."""
-        self.whole = False
+    def pytest_deselected(self, items: list[pytest.Item]) -> None:
+        """Some tests were left out, unless a plugin only says that it left out none."""
+        self.whole = self.whole and not items
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         """Send every tag of every test that was found, or none when some were left out."""

@@ -1,65 +1,65 @@
 # Tasks for 000 · Foundation
 
 ## T01 · Result type and runner
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #2 (fb66130, 2026-12-25)
 - **Rule:** TOL-2 (from R1, R4)
 - **Folder:** tools
 
 ## T02 · Folder boundaries
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #2 (fb66130, 2026-12-25)
 - **Rule:** TOL-1 (from R3)
 - **Folder:** tools
 
 ## T03 · Specs, links and claims
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #2 (fb66130, 2026-12-25)
 - **Rule:** TOL-3 (from R3)
 - **Folder:** tools
 
 ## T04 · Tidy, tests and coverage
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #2 (fb66130, 2026-12-25)
 - **Rule:** TOL-2 (from R2, R3)
 - **Folder:** tools
 
 ## T05 · Test-first and weakened tests
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #2 (fb66130, 2026-12-25)
 - **Rule:** TOL-1 (from R3)
 - **Folder:** tools
 
 ## T06 · Scope, keys and dependencies
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #2 (fb66130, 2026-12-25)
 - **Rule:** TOL-1 (from R3, R11)
 - **Folder:** tools
 
 ## T07 · CI workflows and repo setup
-- **State:** built locally, not reviewed or merged
+- **State:** merged
 - **Holder:** builder
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #3 (3bcb345, 2026-12-25)
 - **Rule:** GIT-1 (from R1, R5, R7)
 - **Folder:** .github
 
