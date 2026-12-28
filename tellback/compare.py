@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 from pathlib import PurePosixPath
 
 from tellback.data import Data, is_table
-from tellback.steady import calm, moved
+from tellback.steady import calm, moved, wavers
 
 type Lines = dict[str, set[int]]
 
@@ -68,22 +68,35 @@ def different(was: Data, now: Data) -> list[str]:
 
 
 def align(
-    was: list[Data], now: list[Data], again: tuple[list[Data], list[Data]] | None = None
+    was: list[Data], now: list[Data], again: tuple[list[Data], ...] | None = None
 ) -> list[Data]:
     """Line the steps of two versions up, and name what is different in each pair.
 
-    With a second run of both, a value that looks like an id counts when neither version varies it.
+    `again` holds more runs, one of the old and one of the new code in turn. With them, a value
+    that looks like an id counts when neither version varies it, and one that the old code varies
+    by itself doesn't.
     """
 
     def names(steps: list[Data]) -> list[str]:
         return [f"{s['station']}|{s['fn']}" for s in steps]
 
+    olds = [x for x in (again or ())[::2] if names(x) == names(was)]
+    news = [x for x in (again or ())[1::2] if names(x) == names(now)]
+
+    def chance(k: str, i: int, j: int) -> bool:
+        return wavers((calm(x[i].get(k)) for x in (was, *olds)),
+                      (calm(x[j].get(k)) for x in (now, *news)))  # fmt: skip
+
     def hidden(i: int, j: int) -> list[str]:
-        if not again or names(again[0]) != names(was) or names(again[1]) != names(now):
-            return []
-        old, new = (was[i], again[0][i]), (now[j], again[1][j])
         return [
-            k for k in HELD if moved((old[0].get(k), old[1].get(k)), (new[0].get(k), new[1].get(k)))
+            k
+            for k in HELD
+            if olds
+            and news
+            and all(
+                moved((was[i].get(k), a[i].get(k)), (now[j].get(k), b[j].get(k)))
+                for a, b in zip(olds, news, strict=False)
+            )
         ]
 
     rows: list[Data] = []
@@ -92,7 +105,8 @@ def align(
         same = b - a == d - c and names(was[a:b]) == names(now[c:d])
         if same:
             for i, j in zip(range(a, b), range(c, d), strict=True):
-                what = different(was[i], now[j]) or hidden(i, j)
+                what = [k for k in different(was[i], now[j]) if not chance(k, i, j)]
+                what = what or hidden(i, j)
                 is_ = "changed" if what else "same"
                 rows.append({"is": is_, "was": i, "now": j, "what": what})
             continue
@@ -125,7 +139,7 @@ def routes(news: Data) -> dict[str, Data]:
 def reasons(way: Data, rows: list[Data], touched: int, reads: list[str]) -> list[str]:
     """Why a walkthrough is worth a look, in a few words each."""
     was, now = way["was"], way["now"]
-    out = [says for key, says in SAID.items() if was[key] != now[key]]
+    out = [says for k, says in SAID.items() if was[k] != now[k] and k not in way.get("shaky", [])]
     if way["added"] or way["gone"]:
         out.append("log lines")
     for kind, one, more in (
@@ -151,7 +165,7 @@ def status(way: Data, *, before: bool, after: bool, differs: bool, affected: boo
         return "varies"
     if way["now"]["result"] != "passed" and way["was"]["result"] != "passed":
         return "broken" if "failed" in (way["now"]["result"], way["was"]["result"]) else "notrun"
-    if any(way["was"][k] != way["now"][k] for k in SAID):
+    if any(way["was"][k] != way["now"][k] for k in SAID if k not in way.get("shaky", [])):
         return "differs"
     return "inside" if differs else "runs" if affected else "same"
 
@@ -189,6 +203,7 @@ def walk(test: str, old: Data | None, new: Data | None, way: Data | None, more: 
         "now": facts["now"],
         "added": facts["added"],
         "gone": facts["gone"],
+        "shaky": facts.get("shaky", []),
         "touched": touched,
         "steps": len(after),
     }
@@ -207,7 +222,7 @@ def walks(
     out: list[Data] = []
     for test in [*now, *(t for t in was if t not in now)]:
         steps = [r[test]["outline"] for r in second if test in r]
-        again = (steps[0], steps[1]) if len(steps) > 1 else None
+        again = tuple(steps) if len(steps) > 1 else None
         more = {"lines": lines, "reads": seen.get("reads", {}), "hit": reached(seen, test),
                 "again": again}  # fmt: skip
         out.append(walk(test, was.get(test), now.get(test), by.get(test), more))

@@ -141,7 +141,8 @@ def inside_functions(code: CodeType) -> set[int]:
     out: set[int] = set()
     for inner in (c for c in code.co_consts if isinstance(c, CodeType)):
         out |= inside_functions(inner)
-        if inner.co_flags & CO_OPTIMIZED:
+        # From Python 3.14 a signature's types are a function of their own, which only a tool calls.
+        if inner.co_flags & CO_OPTIMIZED and inner.co_name != "__annotate__":
             out |= {n for _, _, n in inner.co_lines() if n and n != inner.co_firstlineno}
     return out
 

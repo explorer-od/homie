@@ -63,6 +63,7 @@ function outcomes(w) {
   return el("table.outcomes", {}, el("tr", {}, el("th"), el("th", {}, "Before"), el("th", {}, "Now")),
     cell("Said", w.was.ends, w.now.ends), cell("Really there", w.was.there, w.now.there), cell("Test", w.was.result, w.now.result),
     w.was.why || w.now.why ? cell("Why it failed", w.was.why, w.now.why) : "",
+    (w.shaky || []).length ? el("tr", {}, el("th", {}, ""), el("td.soft.small", { colspan: 2 }, "The old code already ends in either of these, depending on which comes first. The change did not cause it.")) : "",
     w.added.length || w.gone.length ? el("tr.moved", {}, el("th", {}, "Log"), el("td", {}, w.gone.map((x) => el("div", {}, el("del", {}, x)))), el("td", {}, w.added.map((x) => el("div", {}, el("ins", {}, x))))) : "");
 }
 

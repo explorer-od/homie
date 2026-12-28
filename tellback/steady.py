@@ -58,13 +58,28 @@ def lines_moved(old: list[list[str]], new: list[list[str]]) -> tuple[list[str], 
     )
 
 
+def wavers(old: Iterable[str], new: Iterable[str]) -> bool:
+    """Whether a difference is chance: the old code varies it too, and both came to the same once.
+
+    What only the new code varies is a difference that the change made.
+    """
+    was = set(old)
+    return len(was) > 1 and bool(was & set(new))
+
+
+def there(route: Data) -> str:
+    """What a walkthrough found when it looked afterwards."""
+    return ", ".join(x["returned"] or "nothing" for x in route.get("looks", []))
+
+
 def shaky(test: str, old: list[dict[str, Data]], new: list[dict[str, Data]]) -> list[str]:
     """What of a walkthrough's ending the old code itself varies from run to run."""
-    raise NotImplementedError
+    runs = [[there(r[test]) for r in side if test in r] for side in (old, new)]
+    return ["there"] if wavers(*runs) else []
 
 
 def doubtful(old: dict[str, Data], new: dict[str, Data], keys: Iterable[str]) -> list[str]:
-    """The walkthroughs with a value that differs and looks like an id, or a log that differs."""
+    """The walkthroughs with any value, ending or log line that differs."""
     held = tuple(keys)
 
     def lines(route: Data) -> set[str]:
@@ -72,10 +87,8 @@ def doubtful(old: dict[str, Data], new: dict[str, Data], keys: Iterable[str]) ->
 
     def apart(was: Data, now: Data) -> bool:
         pairs = zip(was["outline"], now["outline"], strict=False)
-        return lines(was) != lines(now) or any(
-            text(a.get(k)) != text(b.get(k)) and calm(a.get(k)) == calm(b.get(k))
-            for a, b in pairs
-            for k in held
+        return (lines(was), there(was)) != (lines(now), there(now)) or any(
+            text(a.get(k)) != text(b.get(k)) for a, b in pairs for k in held
         )
 
     return sorted({t.split("[")[0] for t in old.keys() & new.keys() if apart(old[t], new[t])})

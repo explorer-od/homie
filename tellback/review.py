@@ -27,7 +27,7 @@ from tellback.promises import attention, ledger, look, note, rules
 from tellback.reader import git
 from tellback.roles import boundary, classify
 from tellback.roles import rules as file_rules
-from tellback.steady import doubtful, twice
+from tellback.steady import doubtful, shaky, there, twice
 from tellback.story import Story
 from tellback.suites import Versions, run_both
 from tellback.traceability import matrix
@@ -82,9 +82,8 @@ def told(route: Data | None) -> Data:
     """The few things about a route that a person compares."""
     if route is None:
         return {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
-    there = [x["returned"] or "nothing" for x in route.get("looks", [])]
     return {**{k: route.get(k, "") for k in ("ends", "result", "why", "differs")},
-            "there": ", ".join(there)}  # fmt: skip
+            "there": there(route)}  # fmt: skip
 
 
 def way(old: Data | None, new: Data) -> Data:
@@ -249,16 +248,20 @@ class Review:
         return out
 
     def again(self, then: Live, now: Live, ways: list[Data]) -> list[Data]:
-        """Play once more what differs only in what looks like an id, to tell the two apart."""
-        first = (then.news(), now.news())
-        old, new = (walked(x) for x in first)
-        if doubt := doubtful(old, new, HELD):
+        """Play again what differs, to tell a change from what each version varies by itself."""
+        runs = [then.news(), now.news()]
+        old, new = (walked(x) for x in runs)
+        doubt = doubtful(old, new, HELD)
+        for _ in range(ROUNDS if doubt else 1):
             self.say(f"Playing {len(doubt)} tests again, to see which values each version repeats")
-            for live in (then, now):
+            for live in (then, now) if doubt else ():
                 self.play(live, doubt)
-        second = (then.news(), now.news())
-        twice(ways, (old, new), (walked(second[0]), walked(second[1])))
-        return [*first, *second]
+            runs += [then.news(), now.news()]
+        seen = [walked(x) for x in runs]
+        twice(ways, (old, new), (seen[2], seen[3]))
+        for one in ways:
+            one["shaky"] = shaky(one["test"], seen[::2], seen[1::2])
+        return runs
 
     def still(
         self, lives: tuple[Live, Live], lines: tuple[Data, Data], head: Data, told: Data,
