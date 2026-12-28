@@ -107,7 +107,7 @@ function counts() {
   const all = walksOf(), n = (...s) => all.filter((w) => s.includes(w.status)).length;
   const changed = n(...CHANGED), alike = all.length - changed - n("notrun", "varies");
   const head = changed ? `${changed} of ${many(all.length, "walkthrough")} end differently` : alike === all.length ? `All ${all.length} walkthroughs end as before` : `${alike} of ${all.length} walkthroughs end as before`;
-  return [head, n("inside") ? `${n("inside")} get there another way` : "", n("runs") ? `${n("runs")} run changed code and end the same` : "", n("same") ? `${n("same")} untouched` : "", n("varies") ? `${n("varies")} differ from run to run` : "", n("notrun") ? `${n("notrun")} not compared` : ""].filter(Boolean).join(". ") + ".";
+  return [head, n("inside") ? `${n("inside")} ${n("inside") === 1 ? "gets" : "get"} there another way` : "", n("runs") ? `${n("runs")} ${n("runs") === 1 ? "runs changed code and ends" : "run changed code and end"} the same` : "", n("same") ? `${n("same")} untouched` : "", n("varies") ? `${n("varies")} ${n("varies") === 1 ? "differs" : "differ"} from run to run` : "", n("notrun") ? `${n("notrun")} not compared` : ""].filter(Boolean).join(". ") + ".";
 }
 const squares = () => el("div.squares", { "aria-label": "Every walkthrough" }, walksOf().map((w) => el(`button.sq.${w.status}`, { title: `${w.scenario}: ${w.title} · ${WALK[w.status][1]}`, "aria-label": `${w.title}: ${WALK[w.status][1]}`, on: () => openWalk(w.test) })));
 function again() {
