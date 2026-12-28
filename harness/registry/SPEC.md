@@ -37,7 +37,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|---|
 | REG-1 | A new item is always off until the owner switches it on. | Install each kind and check it is off |
 | REG-2 | If any file of an approved item changes, it switches off. | Change one byte |
-| REG-3 | An MCP server’s tools start as “ask me each time”, whatever the server claims. Only the admin may choose that one ability runs without asking: a change that stays home and can be undone, of the exact version the admin was shown. A changed or removed item is asked about again. | A server that calls its tools read-only; change the item and change it back, replace it while the choice is saved, fail the install, remove it, something that leaves home, another home |
+| REG-3 | An MCP server’s tools start as “ask me each time”, whatever the server claims. Only the admin may choose that one ability runs without asking: a change that stays home and can be undone, of the exact version the admin was shown. A changed or removed item is asked about again. | A server that calls its tools read-only; change the item and change it back, replace it while the choice is saved, fail the install, remove it, remove it while it is installed again, something that leaves home, another home |
 | REG-4 | Removing an item keeps the person’s data. | Remove, reinstall, compare |
 | REG-5 | An ability is offered on a patch only if the patch has the working parts it needs. | Remove or fail each part in turn |
 

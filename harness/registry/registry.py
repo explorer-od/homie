@@ -5,6 +5,7 @@ import json
 import threading
 import uuid
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import cast
 
@@ -237,7 +238,23 @@ class Registry:
         """Take the item out of the home; return False if it was not installed."""
         with _CHANGES:
             # One index write commits the removal; the record stays and is replaced on reinstall.
-            return item_id in self._change_index(home_id, lambda listed: listed - {item_id})
+            removed = item_id in self._change_index(home_id, lambda listed: listed - {item_id})
+            if removed:
+                # An install beside this one may already have read the choice: it now has to
+                # read again. The item is gone either way, so a failure here is not one.
+                with suppress(StorageError):
+                    self._drop_choice(home_id, item_id)
+            return removed
+
+    def _drop_choice(self, home_id: str, item_id: str) -> None:
+        """Take the admin's choice out of a removed item's record, over each newer value."""
+        for _ in range(_TRIES):
+            raw = self._records.get_kv(home_id, _RECORDS, item_id)
+            record = cast("dict[str, object]", json.loads(raw or "{}"))
+            if record.pop("unasked", None) is None:
+                return
+            if self._records.put_kv_if(home_id, _RECORDS, item_id, raw, json.dumps(record)):
+                return
 
     def is_enabled(self, home_id: str, item_id: str) -> bool:
         """Return True only if the item is installed and switched on for the home."""
