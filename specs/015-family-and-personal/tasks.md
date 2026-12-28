@@ -12,7 +12,7 @@
 - **Test:** test_patch_environments.py verifies interleaved homes, degraded output and retries
 
 ## T02 · Choose permitted defaults
-- **State:** planned
+- **State:** planned Codex generation 2
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
