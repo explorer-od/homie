@@ -124,3 +124,12 @@ def test_the_old_tests_are_measured_once_and_used_again(shop: Path) -> None:
     assert len(again["evidence"]["base"]["cases"]) == len(first["evidence"]["base"]["cases"])
     _, forced = heard(shop, fresh=True)
     assert any(x.startswith("Base suite: Running") for x in forced)
+
+
+def test_a_failure_while_both_suites_ran_is_checked_alone(shop: Path) -> None:
+    commit(shop, "A shop")
+    change(shop / "shop.py", "MAX_CUPS = 5", "MAX_CUPS = 1")
+    told, said = heard(shop)
+    assert "Head suite: Running again on its own, since a test failed while both ran" in said
+    assert not any(x.startswith("Base suite: Running again") for x in said)
+    assert "failed" in [c["status"] for c in told["evidence"]["head"]["cases"]]
