@@ -258,3 +258,60 @@ def test_a_plugin_that_leaves_out_nothing_ends_no_search(
     (found,) = play(tags, "test_shop.py")
     assert found["tag"]["test"] == "test_shop.py::test_too_many"
     assert "Incomplete collection" not in capsys.readouterr().out
+
+
+MORE = """
+@pytest.mark.proves("TEA-1", kind="again")
+def test_more():
+    pass
+"""
+
+
+def another(ruled: Path, before: str = "") -> None:
+    """Add a second file of tests, with a claim of its own."""
+    (ruled / "test_more.py").write_text(f"import pytest\n{before}\n{MORE}", "utf-8")
+    change(ruled / ".tellback/languages.toml", 'suite = ["test_shop.py"]', 'suite = ["."]')
+
+
+@pytest.mark.parametrize(
+    ("file", "says"),
+    [
+        ("pytest.ini", f"{MARKERS.lstrip()}addopts = --ignore=test_more.py\n"),
+        ("pytest.ini", f"{MARKERS.lstrip()}addopts = --ignore-glob=*more*\n"),
+        ("pytest.ini", f"{MARKERS.lstrip()}python_files = test_shop.py\n"),
+        ("pytest.ini", f"{MARKERS.lstrip()}python_functions = test_t*\n"),
+        ("conftest.py", 'collect_ignore = ["test_more.py"]\n'),
+        (
+            "conftest.py",
+            "def pytest_collection_modifyitems(items):\n    del items[0]\n",
+        ),
+    ],
+)
+def test_a_test_that_the_project_hides_stops_the_count(ruled: Path, file: str, says: str) -> None:
+    another(ruled)
+    (ruled / file).write_text(says, "utf-8")
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "pytest left out test_more.py::test_more" in wrong
+
+
+@pytest.mark.parametrize(
+    "before", ['pytest.skip("not now", allow_module_level=True)', 'pytest.importorskip("no_such")']
+)
+def test_a_file_that_skips_itself_stops_the_count(ruled: Path, before: str) -> None:
+    another(ruled, before)
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "pytest left out test_more.py::test_more" in wrong
+
+
+def test_one_case_that_a_plugin_takes_away_stops_the_count(ruled: Path) -> None:
+    another(ruled)
+    cases = '@pytest.mark.parametrize("cups", [1, 2])\ndef test_more(cups)'
+    change(ruled / "test_more.py", "def test_more()", cases)
+    (ruled / "conftest.py").write_text(
+        "def pytest_collection_modifyitems(items):\n    items.pop(1)\n", "utf-8"
+    )
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "pytest left out test_more.py::test_more[" in wrong
