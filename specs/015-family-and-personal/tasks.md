@@ -23,8 +23,8 @@
 - **Test:** environment.py and test_environment.py exercise two members, denied accounts and explicit destinations
 
 ## T03 · Settings and conversation formats
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** Codex generation 3
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
