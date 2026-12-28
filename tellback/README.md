@@ -42,7 +42,7 @@ Each part answers the questions that its kind of work asks for: wrong input, not
 @pytest.mark.proves("ABC-1", kind="many steps")
 ```
 
-A test tagged `still_works("ABC-1")` shows that what the rule allows goes on working. A tag for a rule or a kind that doesn't exist fails. A question that no test claims is only told, and a part that isn't started is counted. A claim is never proof. What makes it proof is in [spec 014](../specs/014-proven-not-guessed/spec.md) and isn't built yet, so the health view still picks tests by their names.
+A test tagged `still_works("ABC-1")` shows that what the rule allows goes on working. A tag for a rule or a kind that doesn't exist fails, and so does one that says something twice or too much. When `.tellback/languages.toml` doesn't say how to read the tags, or leaves out tests of a started part, it fails without a count, because a claim that nobody looked for isn't a missing test. A question that no test claims is only told, and a part that isn't started is counted. A claim is never proof. What makes it proof is in [spec 014](../specs/014-proven-not-guessed/spec.md) and isn't built yet, so the health view still picks tests by their names.
 
 ## How it works
 

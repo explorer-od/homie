@@ -17,7 +17,7 @@ from tellback.programs import start
 from tellback.record import MARK
 
 HERE = Path(__file__).parent
-STARTED = ".tellback/started.toml"
+STARTED, LANGUAGES = ".tellback/started.toml", ".tellback/languages.toml"
 KINDS: Data = tomllib.loads((HERE / "kinds.toml").read_text(encoding="utf-8"))
 
 
@@ -48,6 +48,8 @@ class Claimed:
 
     def fault(self, tag: Data) -> str:
         """Why a tag fits nothing."""
+        if "wrong" in tag:
+            return f"it has {tag['wrong'].removeprefix('got an ')}"
         if not tag["rule"]:
             return 'it has to name a rule, as in proves("ABC-1", kind="again")'
         if tag["rule"] not in self.rules:
@@ -83,12 +85,31 @@ class Claimed:
             yield f"Not started: {some(len(rest), 'part')} with {many}"
 
 
+def unread(parts: Parts, languages: Data) -> str:
+    """Why nobody would look at the tests of a part that was started, if so."""
+    if not languages:
+        return "it is empty or not there, so no command can read the tags"
+    for name, language in languages.items():
+        if "tags" not in language:
+            return f"[{name}] has no command “tags” to read them"
+        if not language.get("suite"):
+            return f"[{name}] has no “suite”, the folders where its tests are"
+    looks = [(tuple(x["files"]), [Path(s) for s in x["suite"]]) for x in languages.values()]
+    for file in dict.fromkeys(t["id"].split("::")[0] for t in parts.tests):
+        inside = {Path(file), *Path(file).parents}
+        looked = any(file.endswith(ends) and inside & {*suite} for ends, suite in looks)
+        if parts.reader.folder_of(file) in parts.table(STARTED).get("parts", []) and not looked:
+            return f"no “suite” holds {file}, though its part was started"
+    return ""
+
+
 def claims(root: Path) -> tuple[list[str], list[str]]:
     """What is claimed in this project, and what is wrong with it."""
     parts, tags = Parts(root), list[Data]()
-    for name, language in parts.table(".tellback/languages.toml").items():
-        if "tags" not in language:
-            return [], [f".tellback/languages.toml: [{name}] has no command “tags” to read them"]
+    languages = parts.table(LANGUAGES)
+    if missing := unread(parts, languages):
+        return [], [f"No claim could be collected. {LANGUAGES}: {missing}"]
+    for language in languages.values():
         words = shlex.split(language["tags"])
         words[0] = sys.executable if words[0] == "python" else words[0]
         words = [x for w in words for x in (language["suite"] if w == "{tests}" else [w])]

@@ -56,6 +56,15 @@ def test_pytest_tells_the_tags_and_runs_nothing(ruled: Path, play: Play) -> None
     assert (second["tag"], second["rule"], second["kind"]) == ("still_works", "TEA-1", "")
 
 
+def test_pytest_tells_what_is_wrong_with_a_tag_that_says_two_things(
+    ruled: Path, play: Play
+) -> None:
+    tag(ruled, 'proves("MISSING", rule="TEA-2", kind="again")')
+    _, second = [x["tag"] for x in play(tags, "test_shop.py")]
+    assert (second["rule"], second["kind"]) == ("", "")
+    assert second["wrong"] == "multiple values for argument 'rule'"
+
+
 def test_a_claim_answers_one_question_and_the_others_stay_open(ruled: Path) -> None:
     told, wrong = claims(ruled)
     assert not wrong
