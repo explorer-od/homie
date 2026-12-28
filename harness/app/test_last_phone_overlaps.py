@@ -5,6 +5,7 @@ Each test runs another action, or fills the disk, at every single write of the f
 
 import contextlib
 import itertools
+import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +14,12 @@ import pytest
 
 from contracts.generated.homie_pair_1 import Pair
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.front_door.door import FrontDoor, UnauthorizedError, VerifiedCaller
+from harness.front_door.door import (
+    FrontDoor,
+    FrontDoorUnavailableError,
+    UnauthorizedError,
+    VerifiedCaller,
+)
 from harness.front_door.owners import OwnerError, Ownership
 from harness.ports.clock import FakeClock
 from harness.ports.errors import StorageFullError
@@ -247,3 +253,30 @@ def test_dor3_an_old_update_cannot_restore_a_removal(tmp_path: Path) -> None:
     with pytest.raises(UnauthorizedError):
         first.door.update_parts(phone, ["screen"])
     assert _Opened(tmp_path).door.ownership(HOME, personal.patch_id) == _own()
+
+
+def test_dor3_two_updates_at_once_never_turn_a_paired_phone_away(tmp_path: Path) -> None:
+    first, second = _Opened(tmp_path), _Opened(tmp_path)
+    phone = first.pair("asha")
+
+    def beside() -> None:
+        first.disk.before = None
+        second.door.update_parts(phone, ["mic"])
+
+    first.disk.before = beside
+    assert first.door.update_parts(phone, ["screen", "light"]).parts == ("screen", "light")
+    saved = first.disk.get_kv(HOME, "patches", phone.patch_id, deadline_s=1.0)
+    assert saved
+    assert json.loads(saved)["parts"] == ["screen", "light"]
+
+
+def test_dor3_an_update_that_is_always_beaten_says_so_and_does_not_call_the_phone_unknown(
+    tmp_path: Path,
+) -> None:
+    first, second = _Opened(tmp_path), _Opened(tmp_path)
+    phone = first.pair("asha")
+    turn = itertools.count()
+    first.disk.before = lambda: second.door.update_parts(phone, [f"part-{next(turn)}"])
+    with pytest.raises(FrontDoorUnavailableError):
+        first.door.update_parts(phone, ["screen"])
+    assert first.door.people(HOME) == ("asha",)
