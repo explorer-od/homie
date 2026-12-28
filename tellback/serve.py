@@ -10,10 +10,11 @@ from pathlib import Path
 from typing import NamedTuple, cast, override
 
 from tellback.branches import branches
-from tellback.data import Data
+from tellback.data import Data, is_list
 from tellback.live import Live
 from tellback.pack import pack
 from tellback.page import page
+from tellback.rerun import MOST_RUN, rerun
 from tellback.review import Review
 
 ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
@@ -67,13 +68,13 @@ class Server(http.server.ThreadingHTTPServer):
             self.review_lock.release()
         return "Review updated."
 
+    def say(self, says: str) -> None:
+        """Tell every open page what is being run."""
+        self.tell("run", {"says": says})
+
     def compare(self, what: Comparison) -> None:
         """Run one comparison, and keep what it says for the page."""
-
-        def say(says: str) -> None:
-            self.tell("run", {"says": says})
-
-        review = Review(self.live.root, what.base, what.head, say)
+        review = Review(self.live.root, what.base, what.head, self.say)
         try:
             extra = what.extra.resolve() if what.extra else None
             _, result = review.tell(extra, quick=what.quick)
@@ -165,6 +166,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         live = self.home.live
         if (had := self.home.comparison) and ("branch" in asked or asked.get("review") is True):
             return self.review_of(whole(had), asked)
+        if (had := self.home.comparison) and "run" in asked:
+            return self.tests_of(whole(had), asked["run"])
         if asked.get("measure") is True:
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:
@@ -177,6 +180,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
         names = {str(asked.get("test", "")).split("[")[0], str(asked.get("scenario", ""))} - {""}
         tests = [t for t in live.known() if names & {t, t.split("::")[0]}]
         return (lambda: live.play(tests)) if tests else None
+
+    def tests_of(self, had: Comparison, names: object) -> Callable[[], str] | None:
+        """Tests that the review lists, to be run again on both versions."""
+        review: Data = self.home.report.get("review", {})
+        cases = [c for side in ("base", "head") for c in review["evidence"][side]["cases"]]
+        listed = {c["id"] for c in cases} | {w["test"] for w in review.get("walks", [])}
+        if not is_list(names) or not 0 < len(names) <= MOST_RUN:
+            return None
+        chosen = [name for name in names if isinstance(name, str) and name in listed]
+        if len(chosen) != len(names):
+            return None
+
+        def work() -> str:
+            with self.home.review_lock:
+                again = Review(self.home.live.root, had.base, had.head, self.home.say)
+                try:
+                    ran, says = rerun(again, chosen)
+                except (RuntimeError, ValueError, OSError, KeyError) as exc:
+                    return f"The tests could not be run ({type(exc).__name__})."
+                finally:
+                    again.close()
+            review.setdefault("ran", {}).update(ran)
+            return says
+
+        return work
 
     def review_of(self, had: Comparison, asked: Data) -> Callable[[], str] | None:
         """A review again, or of a branch that the page itself listed."""

@@ -181,13 +181,17 @@ class Review:
                 borrowed.append(label)
         return borrowed
 
-    def both(self, old: Path) -> tuple[Live, Live]:
-        """Play the same scenarios on the old code and on the new."""
+    def lent(self, old: Path) -> None:
+        """Give both versions the same scenarios."""
         own = Story(self.new)
         if not own.scenarios():  # an older version, from before the project had scenarios
             own = Story(self.root)
             self.lend(own, self.new)
         self.lend(own, old)
+
+    def both(self, old: Path) -> tuple[Live, Live]:
+        """Play the same scenarios on the old code and on the new."""
+        self.lent(old)
         now, then = self.live(self.new, "New code"), self.live(old, "Old code")
         for live in (now, then):
             self.play(live, live.known())
