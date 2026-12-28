@@ -1,7 +1,7 @@
 # Tasks for 015 · Family and personal settings
 
 ## T01 · Wire trials for four patch proxies
-- **State:** active
+- **State:** review
 - **Holder:** Codex generation 1
 - **Owner question:**
 - **Blocker:**
