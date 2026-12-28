@@ -27,7 +27,7 @@ from tellback.promises import attention, ledger, look, note, rules
 from tellback.reader import git
 from tellback.roles import boundary, classify
 from tellback.roles import rules as file_rules
-from tellback.steady import doubtful, shaky, there, twice
+from tellback.steady import doubtful, settle, there, unsure
 from tellback.story import Story
 from tellback.suites import Versions, run_both
 from tellback.traceability import matrix
@@ -35,7 +35,7 @@ from tellback.traceability import matrix
 VARIES = re.compile(r"\b(?=\w*\d)[\w.-]+\b")
 """A number or a code. It is another one in each run, so it says nothing about a change."""
 SHOWN = ("part", "file", "line", "fn", "says", "asks", "tests", "fault")
-ROUNDS = 2
+ROUNDS, MORE = 2, 5
 """How often a route that differs is played again on both versions."""
 
 
@@ -250,17 +250,16 @@ class Review:
     def again(self, then: Live, now: Live, ways: list[Data]) -> list[Data]:
         """Play again what differs, to tell a change from what each version varies by itself."""
         runs = [then.news(), now.news()]
-        old, new = (walked(x) for x in runs)
-        doubt = doubtful(old, new, HELD)
-        for _ in range(ROUNDS if doubt else 1):
-            self.say(f"Playing {len(doubt)} tests again, to see which values each version repeats")
-            for live in (then, now) if doubt else ():
-                self.play(live, doubt)
-            runs += [then.news(), now.news()]
         seen = [walked(x) for x in runs]
-        twice(ways, (old, new), (seen[2], seen[3]))
-        for one in ways:
-            one["shaky"] = shaky(one["test"], seen[::2], seen[1::2])
+        doubt = doubtful(seen[0], seen[1], HELD)
+        while doubt and len(runs) <= 2 * (ROUNDS + MORE):
+            self.say(f"Playing {len(doubt)} tests again, to see which values each version repeats")
+            for live in (then, now):
+                self.play(live, doubt)
+                runs.append(live.news())
+                seen.append(walked(runs[-1]))
+            doubt = doubt if len(runs) < 2 * (ROUNDS + 1) else unsure(seen[::2], seen[1::2])
+        settle(ways, seen)
         return runs
 
     def still(

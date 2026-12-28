@@ -80,7 +80,9 @@ def shaky(test: str, old: list[dict[str, Data]], new: list[dict[str, Data]]) -> 
 
 def unsure(old: list[dict[str, Data]], new: list[dict[str, Data]]) -> list[str]:
     """The walkthroughs that end differently, where chance is not yet ruled out."""
-    raise NotImplementedError
+    both = old[0].keys() & new[0].keys()
+    apart = {t for t in both if there(old[0][t]) != there(new[0][t]) and not shaky(t, old, new)}
+    return sorted({t.split("[")[0] for t in apart})
 
 
 def doubtful(old: dict[str, Data], new: dict[str, Data], keys: Iterable[str]) -> list[str]:
@@ -112,3 +114,10 @@ def twice(ways: list[Data], first: tuple[Data, Data], second: tuple[Data, Data])
         old = [x for x in gone if x not in one["gone"]]
         if new or old:
             one |= {"added": one["added"] + new, "gone": one["gone"] + old, "other": True}
+
+
+def settle(ways: list[Data], runs: list[dict[str, Data]]) -> None:
+    """Add to each route what all its runs say. They are of the old and the new code in turn."""
+    twice(ways, (runs[0], runs[1]), (runs[-2], runs[-1]))
+    for one in ways:
+        one["shaky"] = shaky(one["test"], runs[::2], runs[1::2])
