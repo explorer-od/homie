@@ -29,6 +29,12 @@ def test_a_project_changes_the_order_the_names_and_the_commands(shop: Path) -> N
     assert not bad
 
 
+def test_a_project_chooses_what_the_picture_can_be_coloured_by(shop: Path) -> None:
+    whole, bad = layout(own(shop, 'lenses = ["proven", "uses"]\n'))
+    assert whole["lenses"] == ["proven", "uses"]
+    assert not bad
+
+
 def test_a_project_arranges_the_walkthrough_and_its_details(shop: Path) -> None:
     text = '[walk]\npictures = ["map"]\nsteps = "every"\nopen = 1\ndetails = ["code", "log"]\n'
     whole, bad = layout(own(shop, text))
@@ -75,6 +81,20 @@ def test_tel1_a_wrong_line_is_named_and_hides_nothing(shop: Path, text: str, say
     ],
 )
 def test_tel1_a_wrong_line_for_the_walkthrough_is_named(shop: Path, text: str, says: str) -> None:
+    usual, _ = layout(shop)
+    whole, bad = layout(own(shop, text))
+    assert says in bad[0]
+    assert whole == usual
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        pytest.param('lenses = ["uses"]', "proven can't be left out", id="proven_left_out"),
+        pytest.param('lenses = ["proven", "x"]', "there is no x", id="an_unknown_lens"),
+    ],
+)
+def test_tel1_a_wrong_lens_is_named_and_proven_stays(shop: Path, text: str, says: str) -> None:
     usual, _ = layout(shop)
     whole, bad = layout(own(shop, text))
     assert says in bad[0]
