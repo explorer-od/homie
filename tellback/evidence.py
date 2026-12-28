@@ -15,6 +15,9 @@ from tellback.data import Data
 from tellback.live import Live
 from tellback.reader import git
 
+OF_TESTS = re.compile(r"^(test_.*|.*_test|conftest)\.py$")
+"""The names of files that hold tests, or what tests need."""
+
 
 def collect(live: Live, extra: Path | None = None) -> Data:
     """Use each configured runner once. Never treat a partial run as a clean suite."""
@@ -129,7 +132,8 @@ def summary(batch: Data, changed: Data) -> Data:
                 "edited": name.split("::")[0] in changed,
             }
         )
-    return {"cases": cases, "complete": batch["complete"], "suite": batch["suite"]}
+    kept: Data = {k: batch[k] for k in ("complete", "suite")}
+    return {"cases": cases, **kept, "unsteady": batch.get("unsteady", [])}
 
 
 def inside_functions(code: CodeType) -> set[int]:
@@ -161,7 +165,7 @@ def unrun(root: Path, added: Data, batch: Data) -> Data:
     out: Data = {}
     for path, lines in sorted(added.items()):
         file = root / path
-        if not path.endswith(".py") or not file.is_file() or "test_" in file.name:
+        if not path.endswith(".py") or not file.is_file() or OF_TESTS.search(file.name):
             continue
         try:
             code = compile(file.read_bytes(), path, "exec")

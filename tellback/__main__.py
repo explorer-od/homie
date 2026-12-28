@@ -16,6 +16,7 @@ import webbrowser
 from collections import Counter
 from pathlib import Path
 
+from tellback.checkout import known
 from tellback.data import Data
 from tellback.live import Live
 from tellback.page import page
@@ -137,9 +138,14 @@ def record(root: Path, name: str, file: Path | None) -> int:
 def reviewed(ask: argparse.ArgumentParser, root: Path, said: argparse.Namespace) -> int:
     """`review [BASE [HEAD]]`: a saved page, or a live one that runs it again."""
     base, head = (*said.what, "", "")[:2]
+    if said.interactive and said.save:
+        ask.error("Use --save for a snapshot or --interactive for a server")
+    try:
+        for name in filter(None, (base or base_of(root), head)):
+            known(root, name)
+    except ValueError as unknown:
+        ask.error(str(unknown))
     if said.interactive:
-        if said.save:
-            ask.error("Use --save for a snapshot or --interactive for a server")
         return show(
             root,
             said.port,

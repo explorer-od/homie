@@ -4,34 +4,22 @@ Nothing here is written by anyone: it only lines up two recordings and names wha
 """
 
 import json
-import re
 from collections.abc import Iterator
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
 
 from tellback.data import Data, is_table
+from tellback.steady import calm, moved
 
 type Lines = dict[str, set[int]]
 
-NOISE = re.compile(
-    r"0x[0-9a-f]+|\b\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z|[+-]\d\d:?\d\d)?"
-    r"|\b\d{9,}(?:\.\d+)?\b|\b(?=[0-9a-f-]*\d)[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b"
-    r"|(?:/private)?(?:/tmp|/var/folders)/[^\s\"']+",
-    re.IGNORECASE,
-)
-"""Ids, times and temporary folders. They are new in every run, so they say nothing."""
 HELD = ("got", "gave", "returned", "carried", "raised", "checks", "saved", "calls")
 """What two versions of one step are held against."""
-ORDER = ("fails", "differs", "inside", "new", "gone", "runs", "varies", "same", "notrun")
+ORDER = ("fails", "broken", "differs", "inside", "new", "gone", "runs", "varies", "same", "notrun")
 """How urgently a walkthrough wants a look."""
 SAID = {"ends": "the answer", "result": "how the test ends", "there": "what is there afterwards"}
 LINE = 90
 EMPTY: Data = {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
-
-
-def calm(value: object) -> str:
-    """A value as one text, without what differs from run to run by nature."""
-    return NOISE.sub("…", json.dumps(value, sort_keys=True, default=str))
 
 
 def short(value: object) -> str:
@@ -79,11 +67,24 @@ def different(was: Data, now: Data) -> list[str]:
     return [k for k in HELD if calm(was.get(k)) != calm(now.get(k))]
 
 
-def align(was: list[Data], now: list[Data]) -> list[Data]:
-    """Line the steps of two versions up, and name what is different in each pair."""
+def align(
+    was: list[Data], now: list[Data], again: tuple[list[Data], list[Data]] | None = None
+) -> list[Data]:
+    """Line the steps of two versions up, and name what is different in each pair.
+
+    With a second run of both, a value that looks like an id counts when neither version varies it.
+    """
 
     def names(steps: list[Data]) -> list[str]:
         return [f"{s['station']}|{s['fn']}" for s in steps]
+
+    def hidden(i: int, j: int) -> list[str]:
+        if not again or names(again[0]) != names(was) or names(again[1]) != names(now):
+            return []
+        old, new = (was[i], again[0][i]), (now[j], again[1][j])
+        return [
+            k for k in HELD if moved((old[0].get(k), old[1].get(k)), (new[0].get(k), new[1].get(k)))
+        ]
 
     rows: list[Data] = []
     match = SequenceMatcher(a=names(was), b=names(now), autojunk=False)
@@ -91,7 +92,7 @@ def align(was: list[Data], now: list[Data]) -> list[Data]:
         same = b - a == d - c and names(was[a:b]) == names(now[c:d])
         if same:
             for i, j in zip(range(a, b), range(c, d), strict=True):
-                what = different(was[i], now[j])
+                what = different(was[i], now[j]) or hidden(i, j)
                 is_ = "changed" if what else "same"
                 rows.append({"is": is_, "was": i, "now": j, "what": what})
             continue
@@ -149,7 +150,7 @@ def status(way: Data, *, before: bool, after: bool, differs: bool, affected: boo
     if way["varies"]:
         return "varies"
     if way["now"]["result"] != "passed" and way["was"]["result"] != "passed":
-        return "notrun"
+        return "broken" if "failed" in (way["now"]["result"], way["was"]["result"]) else "notrun"
     if any(way["was"][k] != way["now"][k] for k in SAID):
         return "differs"
     return "inside" if differs else "runs" if affected else "same"
@@ -170,7 +171,7 @@ def walk(test: str, old: Data | None, new: Data | None, way: Data | None, more: 
     after: list[Data] = new["outline"] if new else []
     mark(before, removed)
     touched = mark(after, added)
-    rows = align(before, after)
+    rows = align(before, after, more["again"])
     reads = sorted(more["reads"].get(test, []))
     facts = way or {"was": EMPTY, "now": EMPTY, "added": [], "gone": [], "varies": False}
     moved = any(r["is"] != "same" for r in rows)
@@ -202,8 +203,12 @@ def walks(
     """Every walkthrough, with what the change did to it. The ones to look at come first."""
     was, now = routes(old), routes(new)
     by = {w["test"]: w for w in ways}
+    second = [routes(x) for x in seen.get("again", ())]
     out: list[Data] = []
     for test in [*now, *(t for t in was if t not in now)]:
-        more = {"lines": lines, "reads": seen.get("reads", {}), "hit": reached(seen, test)}
+        steps = [r[test]["outline"] for r in second if test in r]
+        again = (steps[0], steps[1]) if len(steps) > 1 else None
+        more = {"lines": lines, "reads": seen.get("reads", {}), "hit": reached(seen, test),
+                "again": again}  # fmt: skip
         out.append(walk(test, was.get(test), now.get(test), by.get(test), more))
     return sorted(out, key=lambda w: ORDER.index(w["status"]))

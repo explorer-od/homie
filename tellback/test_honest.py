@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 
 from tellback.branches import branches
-from tellback.compare import EMPTY, status
+from tellback.compare import EMPTY, align, status
 from tellback.data import Data
 from tellback.promises import rule_items
 from tellback.reader import git
 from tellback.steady import lines_moved
-from tellback.test_compare import walk
+from tellback.test_compare import step, walk
 from tellback.test_review import commit, heard, review
 from tellback.test_support import change
 
@@ -114,6 +114,14 @@ def test_tel1_a_value_that_looks_like_an_id_but_never_varies_is_a_difference(
     two = walk(heard(shop)[0], "Two cups")
     assert two["status"] == "inside"
     assert any(r["is"] == "changed" for r in two["rows"])
+
+
+def test_an_id_that_is_new_in_every_run_stays_out_of_it() -> None:
+    def ran(code: str) -> list[Data]:
+        return [step("a", got={"id": code, "at": "2026-12-28T07:00:01"})]
+
+    again = (ran("0b11aa93fe27"), ran("77aa93fe270b"))
+    assert align(ran("9f3c2a7b41d0"), ran("41d09f3c2a7b"), again)[0]["is"] == "same"
 
 
 def test_a_quick_look_says_which_values_it_did_not_compare(shop: Path) -> None:

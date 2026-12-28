@@ -11,23 +11,27 @@ MOST = 40
 
 
 def names(root: Path) -> list[tuple[str, str]]:
-    """Every branch here and as last fetched, the newest first. A name is listed once."""
+    """Every branch here and as last fetched, the newest first.
+
+    One that is the same here and there is listed once. Where they differ, both are.
+    """
     told = git(
         root,
         "for-each-ref",
         "--sort=-committerdate",
-        "--format=%(refname)\t%(committerdate:iso8601)",
+        "--format=%(refname)\t%(committerdate:iso8601)\t%(objectname)",
         "refs/heads",
         "refs/remotes",
     )
-    out: dict[str, tuple[str, str]] = {}
-    for row in told.splitlines():
-        ref, when = row.split("\t")
+    rows = [row.split("\t") for row in told.splitlines()]
+    here = {ref.removeprefix("refs/heads/"): at for ref, _, at in rows if "refs/heads/" in ref}
+    out: list[tuple[str, str]] = []
+    for ref, when, at in rows:
         name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
         short = name.split("/", 1)[1] if ref.startswith("refs/remotes/") else name
-        if short != "HEAD" and (short not in out or ref.startswith("refs/heads/")):
-            out[short] = (name, when)
-    return list(out.values())
+        if short != "HEAD" and (name == short or here.get(short) != at):
+            out.append((name, when))
+    return out
 
 
 def branches(root: Path, base: str, part: Callable[[str], str]) -> list[Data]:

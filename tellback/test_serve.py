@@ -35,6 +35,12 @@ class Page:
         line.request("POST", "/run", json.dumps(asked), own)
         return line.getresponse().status
 
+    def finished(self, begins: str) -> str:
+        """How a run ended. News of a file that changed meanwhile is no answer to it."""
+        while not (says := str(self.hear("done")["says"])).startswith(begins):
+            pass
+        return says
+
     def hear(self, wanted: str) -> Data:
         """The next news of this kind."""
         while True:

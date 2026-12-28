@@ -110,6 +110,8 @@ def walk_items(told: Data) -> Iterator[Data]:
             yield item("check", f"{name} goes another way now", why, "walks", w["test"])
         if w["status"] == "gone":
             yield item("check", f"{name} is no longer played", why, "walks", w["test"])
+        if w["status"] == "broken":
+            yield item("stop", f"{name} fails on both versions", why, "walks", w["test"])
     if inside := [w for w in told["walks"] if w["status"] == "inside"]:
         many = f"{len(inside)} walkthroughs end the same, but get there"
         says = many if len(inside) > 1 else "1 walkthrough ends the same, but gets there"
@@ -117,14 +119,39 @@ def walk_items(told: Data) -> Iterator[Data]:
         yield item("check", f"{says} another way", why, "walks", inside[0]["test"])
 
 
+def suite_items(told: Data) -> Iterator[Data]:
+    """What the runs of the two suites themselves leave open."""
+    if told.get("quick"):
+        return
+    sides = [(told["evidence"][side], says) for side, says in (("head", "new"), ("base", "old"))]
+    if not any(batch.get("suite", True) for batch, _ in sides):
+        says = "No tests are named to run, so nothing says whether any pass"
+        yield item("check", says, "Name them as suite in .tellback/languages.toml", "tests")
+        return
+    for batch, says in sides:
+        if not batch["complete"]:
+            many = len(batch["cases"])
+            level = "stop" if says == "new" else "check"
+            why = "What did not come back may fail"
+            text = f"The {says} code's tests stopped early: only {many} came back"
+            yield item(level, text, why, "tests")
+        for name in batch.get("unsteady", []):
+            once = f"The test {name.split('::')[-1]} failed once, and passed when it ran again"
+            yield item("check", f"{once} on the {says} code", name, "tests", name)
+
+
 def test_items(told: Data) -> Iterator[Data]:
     """What the two runs of the suite ask a person to look at."""
+    yield from suite_items(told)
     base = {t["id"]: t["status"] for t in told["evidence"]["base"]["cases"]}
     head = {t["id"]: t["status"] for t in told["evidence"]["head"]["cases"]}
     for name, status in head.items():
         if status == "failed":
             how = "passed before and fails now" if base.get(name) == "passed" else "fails"
             yield item("stop", f"The test {name.split('::')[-1]} {how}", name, "tests", name)
+        if status == "skipped" and base.get(name) == "passed":
+            says = f"The test {name.split('::')[-1]} passed before and is skipped now"
+            yield item("check", says, name, "tests", name)
     for case in told["evidence"].get("probe", {}).get("cases", []):
         if case["status"] == "failed":
             yield item("stop", f"A reviewer's check fails: {case['id']}", "", "tests", case["id"])
@@ -141,7 +168,7 @@ def rule_items(told: Data) -> Iterator[Data]:
             yield item("check", f"{name} was removed", r["was"], "rules", at)
         elif r["tests"] == []:
             yield item("check", f"{name} has no test", r["now"], "rules", at)
-        elif r["is"] == "changed" and not r["test_changed"]:
+        elif r["is"] == "changed" and r["tests"] and not r["test_changed"]:
             says = f"{name} was reworded, and no test of it changed"
             yield item("check", says, r["now"], "rules", at)
     for path, lines in told["unrun"].items():
@@ -176,6 +203,7 @@ def ledger(told: Data) -> list[Data]:
     if told["quick"]:
         says = "A quick look: the tests were not run, so nothing says whether they pass"
         add(says, done=False)
+        add("Values that look like an id or a time were not compared", done=False)
     else:
         for side, says in (("base", "old"), ("head", "new")):
             batch = told["evidence"][side]

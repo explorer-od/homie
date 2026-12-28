@@ -14,7 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from tellback.branches import branches
-from tellback.compare import walks
+from tellback.checkout import changed_files, copy, known
+from tellback.compare import HELD, walks
+from tellback.compare import routes as walked
 from tellback.data import Data
 from tellback.evidence import edited_cases, hunks, summary, unrun
 from tellback.fields import Fields, read
@@ -25,6 +27,7 @@ from tellback.promises import attention, ledger, look, note, rules
 from tellback.reader import git
 from tellback.roles import boundary, classify
 from tellback.roles import rules as file_rules
+from tellback.steady import doubtful, twice
 from tellback.story import Story
 from tellback.suites import Versions, run_both
 from tellback.traceability import matrix
@@ -34,13 +37,6 @@ VARIES = re.compile(r"\b(?=\w*\d)[\w.-]+\b")
 SHOWN = ("part", "file", "line", "fn", "says", "asks", "tests", "fault")
 ROUNDS = 2
 """How often a route that differs is played again on both versions."""
-
-
-def copy(root: Path, commit: str, into: Path) -> Path:
-    """One version of the project in a folder of its own. The project itself isn't touched."""
-    git(root, "clone", "-q", "--shared", "--no-checkout", str(root), str(into))
-    git(into, "checkout", "-q", "--detach", commit)
-    return into
 
 
 def base_of(root: Path) -> str:
@@ -116,8 +112,8 @@ class Review:
 
     def __init__(self, root: Path, base: str, head: str, say: Callable[[str], None]) -> None:
         self.root, self.say = root, say
-        if head:
-            head = git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip()
+        known(root, base)
+        head = known(root, head) if head else ""
         self.folder = Path(tempfile.mkdtemp(prefix="tellback-review-"))
         self.base = git(root, "merge-base", base, head or "HEAD").strip()
         self.new = copy(root, head, self.folder / "new") if head else root
@@ -126,23 +122,6 @@ class Review:
     def close(self) -> None:
         """Throw the copies away."""
         shutil.rmtree(self.folder, ignore_errors=True)
-
-    def changed(self) -> list[Data]:
-        """Each changed file: how much, and of which kind."""
-        rows = git(self.new, "diff", "--numstat", "-M", "-z", self.base).split("\0")
-        out: list[Data] = []
-        at = 0
-        while at < len(rows) and rows[at]:
-            more, less, path = rows[at].split("\t")
-            if not path:  # renamed: the two names follow
-                path, at = rows[at + 2], at + 2
-            out.append({"file": path, "more": int(more) if more.isdigit() else 0,
-                        "less": int(less) if less.isdigit() else 0})  # fmt: skip
-            at += 1
-        new = git(self.new, "ls-files", "-z", "-o", "--exclude-standard").split("\0")
-        out += [{"file": f, "more": len((self.new / f).read_text(errors="replace").splitlines()),
-                 "less": 0} for f in new if f]  # fmt: skip
-        return out
 
     @staticmethod
     def lend(story: Story, to: Path) -> None:
@@ -201,7 +180,7 @@ class Review:
         self, extra: Path | None = None, *, quick: bool = False, fresh: bool = False
     ) -> tuple[Live, Data]:
         """Everything about the change, as plain data for the page."""
-        files = self.changed()
+        files = changed_files(self.new, self.base)
         old = copy(self.root, self.base, self.folder / "old")
         borrowed = self.borrow(old)
         removed, added = hunks(self.new, self.base, files)
@@ -231,10 +210,12 @@ class Review:
             "files": files,
             "patches": self.patches(files),
             "ways": self.ways(then, now),
+            "commits": {"base": self.base, "head": self.head},
             "parts": self.parts(now, files),
         }
+        again = [] if quick else self.again(then, now, told["ways"])
         told |= self.asked(then, now, suites["head"]["runs"], [f["file"] for f in files], told)
-        told |= self.still(then, now, (removed, added), suites["head"], told)
+        told |= self.still((then, now), (removed, added), suites["head"], told, again)
         return now, told
 
     def patches(self, files: list[Data]) -> Data:
@@ -263,10 +244,25 @@ class Review:
         out["look"] = look({**told, **out}, now.story.stations)
         return out
 
+    def again(self, then: Live, now: Live, ways: list[Data]) -> list[Data]:
+        """Play once more what differs only in what looks like an id, to tell the two apart."""
+        first = (then.news(), now.news())
+        old, new = (walked(x) for x in first)
+        if doubt := doubtful(old, new, HELD):
+            self.say(f"Playing {len(doubt)} tests again, to see which values each version repeats")
+            for live in (then, now):
+                self.play(live, doubt)
+        second = (then.news(), now.news())
+        twice(ways, (old, new), (walked(second[0]), walked(second[1])))
+        return [*first, *second]
+
     def still(
-        self, then: Live, now: Live, lines: tuple[Data, Data], head: Data, told: Data
-    ) -> Data:
+        self, lives: tuple[Live, Live], lines: tuple[Data, Data], head: Data, told: Data,
+        again: list[Data],
+    ) -> Data:  # fmt: skip
         """Walkthroughs before and after, changed rules, and what is left for a person."""
+        then, now = lives
+        olds, news = (again[0], again[1]) if again else (then.news(), now.news())
         cases = told["evidence"]["head"]["cases"]
         known = {c["id"] for c in told["evidence"]["base"]["cases"]}
         edited = set(told["editedCases"]) | {c["id"] for c in cases if c["id"] not in known}
@@ -274,6 +270,7 @@ class Review:
         seen = {
             "sides": [told["evidence"]["base"]["cases"], cases],
             "reads": self.reads(then, now, [f["file"] for f in told["files"]]),
+            "again": again[2:],
         }
         stations = now.story.stations
 
@@ -283,7 +280,7 @@ class Review:
 
         out: Data = {
             "requirements": rows,
-            "walks": walks(told["ways"], then.news(), now.news(), lines, seen),
+            "walks": walks(told["ways"], olds, news, lines, seen),
             "rules": rules(
                 then.story.stations, stations, rows, None if told["quick"] else cases, edited
             ),

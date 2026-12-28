@@ -47,7 +47,10 @@ def side_by_side(versions: Versions, say: Callable[[str], None]) -> Data:
     for name, (root, says) in sides.items():
         if failed(out[name]):
             say(f"{says}: {AGAIN}")
+            first = {r["test"] for r in out[name]["runs"] if r["result"] == "failed"}
             out[name] = collect(versions.live(root, says))
+            passed = {r["test"] for r in out[name]["runs"] if r["result"] == "passed"}
+            out[name]["unsteady"] = sorted(first & passed)
     return out
 
 
@@ -62,12 +65,15 @@ def run_both(
     """Both suites, and a reviewer's own file on the new code. A quick look runs neither."""
     if quick:
         none: Data = {"complete": False, "suite": [], "runs": []}
-        return {"base": none, "head": none}
+        out: Data = {"base": none, "head": none}
+        if extra:
+            out["probe"] = collect(versions.live(versions.new, "Reviewer"), extra)
+        return out
     then = versions.live(versions.old, "Base suite")
     file = kept(versions, then)
     if not fresh and (had := recall(file)):
         say(f"Base suite: unchanged since {had['when']}, so it isn't run again")
-        out: Data = {"base": had, "head": collect(versions.live(versions.new, "Head suite"))}
+        out = {"base": had, "head": collect(versions.live(versions.new, "Head suite"))}
     else:
         say("Base suite: Running the old code's tests")
         out = side_by_side(versions, say)

@@ -5,8 +5,9 @@ Only results and times are kept. What a test printed may hold a secret, so it is
 
 from pathlib import Path
 
+from tellback.checkout import copy
 from tellback.data import Data
-from tellback.review import Review, copy
+from tellback.review import Review
 
 MOST_RUN = 50
 """How many tests one press may start."""
