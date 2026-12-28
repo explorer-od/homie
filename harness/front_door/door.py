@@ -156,8 +156,7 @@ class FrontDoor:
         if raw is None or not hmac.compare_digest(str(idx["digest"]), candidate):
             return None
         data = json.loads(raw)
-        # A key saved before there were members says only whether it may approve.
-        role = str(data.get("role") or ("admin" if data.get("approver") is True else "patch"))
+        role, person = self._whose(data)
         return VerifiedCaller(
             home_id=home_id,
             patch_id=patch_id,
@@ -165,7 +164,7 @@ class FrontDoor:
             parts=tuple(str(p) for p in data["parts"]),
             approver=role == "admin",
             role=role,
-            person=str(data.get("person") or (ADMIN if role == "admin" else "")),
+            person=person,
         )
 
     def _take_code(self, code: str, now: float) -> _CodeEntry | None:
@@ -206,8 +205,6 @@ class FrontDoor:
         try:
             with self._keys_lock:
                 self._set_home_keys(home_id, [*self._home_keys(home_id), digest])
-                if entry.person:
-                    self._owners.add(home_id, entry.person)
             self._records.put_kv(SYSTEM_HOME, KEY_LIST, digest, index_val)
         except PortError:
             # Saved together or not at all: undo what was written.
@@ -282,8 +279,26 @@ class FrontDoor:
         return self._records.get_kv(home_id, PATCHES, patch_id) is not None
 
     def people(self, home_id: str) -> tuple[str, ...]:
-        """Everybody who has been given a phone in the home."""
-        return self._owners.people(home_id)
+        """Everybody with a phone that finished pairing and is still paired.
+
+        Read from the keys themselves, so it can't disagree with who can sign in.
+        """
+        found: set[str] = set()
+        for digest in self._home_keys(home_id):
+            index = self._records.get_kv(SYSTEM_HOME, KEY_LIST, digest)
+            if index is None:
+                continue
+            raw = self._records.get_kv(home_id, PATCHES, str(json.loads(index)["patch_id"]))
+            if raw is not None:
+                found.add(self._whose(json.loads(raw))[1])
+        return tuple(sorted(found - {""}))
+
+    @staticmethod
+    def _whose(saved: dict[str, object]) -> tuple[str, str]:
+        """The role and person of a saved key."""
+        # A key saved before there were members says only whether it may approve.
+        role = str(saved.get("role") or ("admin" if saved.get("approver") is True else "patch"))
+        return role, str(saved.get("person") or (ADMIN if role == "admin" else ""))
 
     def ownership(self, home_id: str, patch_id: str) -> Ownership:
         """Whose a patch is."""
@@ -300,7 +315,8 @@ class FrontDoor:
             or json.loads(raw)["approver"]
         ):
             raise OwnerError("there is no patch of this home with that id")
-        self._owners.give(home_id, patch_id, people, personal=personal)
+        wanted = Ownership(personal, tuple(people))
+        self._owners.give(home_id, patch_id, wanted, self.people(home_id))
 
     def erase_home(self, home_id: str) -> None:
         """Forget every key of the home, then erase the home's records (REC-4)."""
