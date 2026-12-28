@@ -100,6 +100,11 @@ def summary(batch: Data, changed: Data) -> Data:
     return {"cases": cases, "complete": batch["complete"], "suite": batch["suite"]}
 
 
+def unrun(root: Path, added: Data, batch: Data) -> Data:
+    """Changed lines inside a function that no test ran, for each file of code."""
+    raise NotImplementedError
+
+
 def edited_cases(old: Path, new: Path, files: list[Data]) -> list[str]:
     """Match Python case definitions including decorators across the two trees."""
 

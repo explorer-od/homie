@@ -46,12 +46,18 @@ def checked(entry: object) -> Data:
     paths: object = entry.get("paths") if is_table(entry) else None
     if not is_table(entry) or entry.get("role") not in ROLES or not paths or not texts(paths):
         raise ValueError("Each [[rule]] needs paths and a valid role in .tellback/files.toml")
+    if wrong := misnamed(entry):
+        raise ValueError(wrong)
+    return entry
+
+
+def misnamed(entry: Data) -> str:
+    """What is wrong with the component names of a rule, or nothing."""
     for field in ("consumers", "provides"):
         if not texts(entry.get(field, [])):
-            raise ValueError(f"{field} must list component IDs in .tellback/files.toml")
-    if not isinstance(entry.get("provider", ""), str):
-        raise ValueError("provider must be a component ID")
-    return entry
+            return f"{field} must list component IDs in .tellback/files.toml"
+    named: object = entry.get("provider", "")
+    return "" if isinstance(named, str) else "provider must be a component ID"
 
 
 def classify(name: str, overrides: list[Data], *, test: bool) -> tuple[str, str]:

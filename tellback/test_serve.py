@@ -173,3 +173,25 @@ def test_review_button_repeats_the_checkout_comparison(
     page = Page(server)
     assert page.ask({"review": True}) == http.HTTPStatus.ACCEPTED
     assert page.hear("done")["says"] == "Review updated."
+
+
+def test_tel5_only_a_listed_branch_can_be_reviewed(
+    shop: Path, served: Callable[[], Server]
+) -> None:
+    git(shop, "checkout", "-q", "-b", "main")
+    git(shop, "add", ".")
+    who = ("-c", "user.name=a", "-c", "user.email=a@example.org")
+    git(shop, *who, "commit", "-qm", "base")
+    git(shop, "checkout", "-q", "-b", "dearer")
+    change(shop / "prices.json", "2", "3")
+    git(shop, *who, "commit", "-qam", "dearer")
+    git(shop, "checkout", "-q", "main")
+    server = served()
+    page = Page(server)
+    assert page.ask({"branch": "dearer"}) == http.HTTPStatus.NOT_FOUND
+    server.comparison = ("main", None)
+    assert page.ask({"branch": "main; echo no"}) == http.HTTPStatus.NOT_FOUND
+    assert page.ask({"branch": "dearer", "quick": True}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done")["says"] == "Review updated."
+    assert server.report["review"]["name"] == "dearer"
+    assert server.report["review"]["walks"]

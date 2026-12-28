@@ -121,11 +121,13 @@ def changed(shop: Path) -> Path:
     return shop
 
 
-def heard(root: Path, base: str = "HEAD", head: str = "") -> tuple[Data, list[str]]:
+def heard(
+    root: Path, base: str = "HEAD", head: str = "", *, quick: bool = False, fresh: bool = False
+) -> tuple[Data, list[str]]:
     """What a review tells, and what it says while it works."""
     said: list[str] = []
     whole = Review(root, base, head, said.append)
-    _, told = whole.tell()
+    _, told = whole.tell(quick=quick, fresh=fresh)
     whole.close()
     assert not whole.folder.exists()
     return told, said
@@ -269,3 +271,16 @@ def test_what_was_named_and_noticed_needs_no_second_look(changed: Path) -> None:
     look = [x["says"] for x in heard(changed)[0]["look"]]
     assert not any("Touches" in x for x in look)
     assert not any("checks that cups is 4" in x for x in look)
+
+
+def test_two_named_commits_are_compared_from_the_command(
+    shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(shop, "A shop")
+    change(shop / "prices.json", "2", "3")
+    commit(shop, "Another price")
+    file = shop.parent / "quick.html"
+    words = ("HEAD~1", "HEAD", "--quick", "--save", str(file))
+    assert review(shop, monkeypatch, *words) == 0
+    assert "walkthroughs: 1 fails" in capsys.readouterr().out
+    assert body(file.read_text("utf-8"))["review"]["quick"]
