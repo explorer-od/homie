@@ -3,7 +3,7 @@
 [journey]
 name = "Whole journey"
 means = "Starts the real server and the real encrypted store, and uses them from outside."
-files = "tests/journeys/*"
+files = "tests/journeys/*|tests/standins/test_patch_environments.py|tests/standins/test_followed_request.py"
 
 [recovery]
 name = "Recovery"
