@@ -1,5 +1,6 @@
 """What a person still has to look at: changed rules, lines no test ran, and what is unknown."""
 
+from collections import Counter
 from collections.abc import Iterator
 
 from tellback.data import Data
@@ -86,6 +87,18 @@ def look(whole: Data, stations: Data) -> list[Data]:
     return [{"kind": "bad", "says": x} for x in bad] + [{"kind": "warn", "says": x} for x in warn]
 
 
+def called(walks: list[Data]) -> str:
+    """What these walkthroughs call now and did not before, the most common first."""
+    new: Counter[str] = Counter()
+    for w in walks:
+        was = {name for s in w["before"] for name, _ in s["calls"]}
+        new.update({name for s in w["after"] for name, _ in s["calls"]} - was)
+    return ", ".join(
+        f"{many} now also call{'s' if many == 1 else ''} {name.split(': ')[-1]}"
+        for name, many in new.most_common(2)
+    )
+
+
 def walk_items(told: Data) -> Iterator[Data]:
     """What the walkthroughs ask a person to look at."""
     for w in told["walks"]:
@@ -100,7 +113,7 @@ def walk_items(told: Data) -> Iterator[Data]:
     if inside := [w for w in told["walks"] if w["status"] == "inside"]:
         many = f"{len(inside)} walkthroughs end the same, but get there"
         says = many if len(inside) > 1 else "1 walkthrough ends the same, but gets there"
-        why = ", ".join(sorted({x for w in inside for x in w["why"]})[:4])
+        why = called(inside) or ", ".join(sorted({x for w in inside for x in w["why"]})[:4])
         yield item("check", f"{says} another way", why, "walks", inside[0]["test"])
 
 
