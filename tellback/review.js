@@ -8,6 +8,7 @@ const pill = (tone, says, title) => el(`span.pill.${tone}`, { title }, says);
 /** How a change left a walkthrough. The order is the order of the list. */
 const WALK = {
   fails: ["bad", "Now fails", "It passed with the old code"],
+  broken: ["bad", "Fails on both", "It fails on the old and on the new code, so it proves nothing about either"],
   differs: ["warn", "Ends differently", "The answer, what is there afterwards, or how the test ends is different"],
   inside: ["warn", "Same end, another way", "It ends as before, but a step, a value between parts or the log is different"],
   new: ["main", "New", "Only the new code plays it"],
@@ -17,8 +18,8 @@ const WALK = {
   notrun: ["soft", "Not compared", "It passed with neither version, or it needs someone to type, so it says nothing about the change"],
   same: ["soft", "Untouched", "It ran no changed line and nothing about it is different"],
 };
-const AFFECTED = ["fails", "differs", "inside", "new", "gone", "runs"];
-const CHANGED = ["fails", "differs", "new", "gone"];
+const AFFECTED = ["fails", "broken", "differs", "inside", "new", "gone", "runs"];
+const CHANGED = ["fails", "broken", "differs", "new", "gone"];
 const review = () => D.review;
 const walksOf = () => review().walks || [];
 
@@ -97,8 +98,14 @@ function diffRow(line, shown, unrun) {
 
 // ---- the top: one verdict, and every walkthrough at a glance
 
+/** What to look at, with every test that failed when somebody ran it again from this page. */
+function todo() {
+  const v = review(), known = new Set(v.attention.flatMap((x) => (x.level === "stop" ? [x.why, x.go.id] : [])));
+  const failed = Object.entries(v.ran || {}).filter(([id, r]) => r.head?.status === "failed" && !known.has(id));
+  return [...failed.map(([id, r]) => ({ level: "stop", says: `“${caseTitle(id)}” failed when you ran it again`, why: r.since ? "The folder has changed since this review" : id, go: walksOf().some((w) => w.test === id) ? { view: "walks", id } : { view: "tests", id } })), ...v.attention];
+}
 function verdict() {
-  const items = review().attention, stop2 = items.filter((x) => x.level === "stop").length, check = items.filter((x) => x.level === "check").length;
+  const items = todo(), stop2 = items.filter((x) => x.level === "stop").length, check = items.filter((x) => x.level === "check").length;
   if (stop2) return ["bad", `Don't merge yet: ${many(stop2, "thing fails", "things fail")}`];
   if (check) return ["warn", `Look at ${many(check, "thing")} before you merge`];
   return review().quick ? ["warn", "Nothing stands out, but the tests weren't run"] : ["good", "Nothing needs a second look"];
@@ -126,7 +133,7 @@ function hero() {
 }
 function summaryText() {
   const v = review(), out = [`## Review of ${v.name || v.head} against ${v.base}`, "", `**${verdict()[1]}.** ${counts()}`, ""];
-  for (const x of v.attention) out.push(`- [${looked().has(x.says) ? "x" : " "}] ${x.says}`);
+  for (const x of todo()) out.push(`- [${looked().has(x.says) ? "x" : " "}] ${x.says}`);
   out.push("", "Not checked:", ...v.ledger.filter((x) => !x.done).map((x) => `- ${x.says}`), "", `_Made by Tellback, ${v.when}. A tick means that the reader marked it as looked at._`);
   return out.join("\n");
 }
@@ -178,7 +185,7 @@ function follow(to) {
 }
 const LEVEL = { stop: ["bad", "Stop"], check: ["warn", "Check"], know: ["soft", "Note"] };
 function todoList() {
-  const items = review().attention, progress = el("div.progress", {}, el("i"), el("span.small.soft"));
+  const items = todo(), progress = el("div.progress", {}, el("i"), el("span.small.soft"));
   const update = () => {
     const done = items.filter((x) => looked().has(x.says)).length;
     progress.firstChild.style.setProperty("--done", `${items.length ? (100 * done) / items.length : 100}%`);
@@ -346,7 +353,7 @@ function ranLine(id) {
   const r = review().ran?.[id];
   if (!r) return "";
   const end = (side) => (r[side] ? `${r[side].status}, ${r[side].seconds} s` : "not run");
-  return el(`p.small.${r.head?.status === "passed" ? "good" : r.head?.status === "failed" ? "bad" : "soft"}`, {}, `Run from this page. Old: ${end("base")} · New: ${end("head")}`);
+  return el(`p.small.${r.head?.status === "passed" ? "good" : r.head?.status === "failed" ? "bad" : "soft"}`, {}, `Run from this page. Old: ${end("base")} · New: ${end("head")}${r.since ? ". The folder has changed since this review, so run the review again" : ""}`);
 }
 function caseRow({ id, b, h }, probe = false) {
   const detail = (name, x) => (!x ? el("p.soft.small", {}, `${name}: not there`) : el("div.small", {}, el("b", {}, `${name}: ${x.status}, ${x.seconds} s`), x.edited ? " · its file changed" : "", x.hits.length ? x.hits.map(([path, lines, child]) => el("div.code", {}, `${path} · lines ${lines}${child ? " (in a program it started)" : ""}`)) : el("div.soft", {}, "Ran no changed line")));

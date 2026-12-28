@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from tellback.branches import branches
-from tellback.checkout import changed_files, copy, known
+from tellback.checkout import changed_files, copy, known, state
 from tellback.compare import HELD, walks
 from tellback.compare import routes as walked
 from tellback.data import Data
@@ -210,7 +210,11 @@ class Review:
             "files": files,
             "patches": self.patches(files),
             "ways": self.ways(then, now),
-            "commits": {"base": self.base, "head": self.head},
+            "commits": {
+                "base": self.base,
+                "head": self.head,
+                "state": state(self.new, self.base),
+            },
             "parts": self.parts(now, files),
         }
         again = [] if quick else self.again(then, now, told["ways"])

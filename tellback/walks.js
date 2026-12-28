@@ -25,7 +25,7 @@ function nextWalk(by) {
   if (all.length) openWalk(all[(i + by + all.length) % all.length].test);
 }
 function nextDiff(by) {
-  const rows = current()?.rows || [], marks = rows.map((r, i) => (r.is !== "same" || stepOf(current(), r).changed ? i : -1)).filter((i) => i >= 0);
+  const rows = current()?.rows || [], marks = rows.map((r, i) => (r.is !== "same" || ranChanged(stepOf(current(), r)) ? i : -1)).filter((i) => i >= 0);
   if (!marks.length) return false;
   const next = by > 0 ? marks.find((i) => i > stepAt) ?? marks[0] : [...marks].reverse().find((i) => i < stepAt) ?? marks.at(-1);
   showStep(next);
@@ -44,6 +44,8 @@ function playDiff() {
   running = setTimeout(step, 50);
 }
 
+/** Whether a step ran a changed line. An empty list of lines is no change. */
+const ranChanged = (step) => Object.keys(step.changed || {}).length > 0;
 const stepOf = (w, row) => (row.now === null ? w.before[row.was] : w.after[row.now]);
 
 function walkList() {
@@ -67,7 +69,7 @@ function outcomes(w) {
 function stepCell(step, tone) {
   if (!step) return el("div.cell.none");
   const st = D.stations[step.station];
-  return el(`div.cell.${tone}`, {}, el("div.line", {}, el("span.no", {}, step.no), el("b", {}, st?.name || step.station), step.changed && Object.keys(step.changed).length ? el("i.ran", { title: "Ran changed lines" }) : ""),
+  return el(`div.cell.${tone}`, {}, el("div.line", {}, el("span.no", {}, step.no), el("b", {}, st?.name || step.station), ranChanged(step) ? el("i.ran", { title: "Ran changed lines" }) : ""),
     el("div.small", {}, step.says || cap(words(step.fn.split(".").at(-1)))), step.raised ? el("div.small.bad", {}, cut(step.raised, 90)) : step.returned ? el("div.small.soft", {}, "→ ", cut(step.returned, 70)) : "");
 }
 const HELD = { got: "Got", gave: "Gave", returned: "Said back", carried: "Carried", raised: "Error", checks: "Checks", saved: "Saved", calls: "Asked and called" };
@@ -106,7 +108,7 @@ function stepRow(w, row, i) {
 }
 /** Long runs of equal steps fold away, so the differences stand out. */
 function stepRows(w) {
-  const quiet = (r) => r.is === "same" && !Object.keys(stepOf(w, r).changed || {}).length;
+  const quiet = (r) => r.is === "same" && !ranChanged(stepOf(w, r));
   const out = [];
   for (let i = 0; i < w.rows.length;) {
     let j = i; while (j < w.rows.length && quiet(w.rows[j])) j++;
@@ -123,7 +125,7 @@ function walkDetail(w) {
   const i = D.scenarios.findIndex((s) => s.routes.some((r) => r.test === w.test));
   const [tone, says, means] = WALK[w.status];
   return el("div.walkDetail", {},
-    el("section.card.pad", {}, el("div.line", {}, el("h2", {}, w.title), pill(tone, says, means), el("span.grow"), el("label.small", {}, box(`walk:${w.test}`, "Looked at this walkthrough"), " Looked at")),
+    el("section.card.pad", {}, el("div.line", {}, el("h2", {}, w.title), pill(tone, says, means), el("span.grow"), el("label.small", {}, checkbox(`walk:${w.test}`, "Looked at this walkthrough"), " Looked at")),
       el("p.soft.small", {}, `${cap(w.scenario)} · ${w.why.join(", ") || means}`),
       w.status === "same" || w.status === "notrun" ? el("p", {}, means) : outcomes(w),
       ranLine(w.test), runButton([w.test], "Run this test", true),

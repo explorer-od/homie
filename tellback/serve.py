@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import NamedTuple, cast, override
 
 from tellback.branches import branches
+from tellback.checkout import state
 from tellback.data import Data, is_list
 from tellback.live import Live
 from tellback.pack import pack
@@ -17,7 +18,7 @@ from tellback.page import page
 from tellback.rerun import MOST_RUN, rerun
 from tellback.review import Review
 
-ADDRESS, LONGEST, EVERY = "127.0.0.1", 10_000, 1.0
+ADDRESS, LONGEST, EVERY = "127.0.0.1", 40_000, 1.0
 LONGEST_SAID = 200
 QUIET = 15.0
 """Seconds without news after which an open page hears that this program is still here."""
@@ -166,8 +167,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         live = self.home.live
         if (had := self.home.comparison) and ("branch" in asked or asked.get("review") is True):
             return self.review_of(whole(had), asked)
-        if (had := self.home.comparison) and "run" in asked:
-            return self.tests_of(whole(had), asked["run"], walk=asked.get("walk") is True)
+        if self.home.comparison and "run" in asked:
+            return self.tests_of(asked["run"], walk=asked.get("walk") is True)
         if asked.get("measure") is True:
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:
@@ -181,7 +182,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tests = [t for t in live.known() if names & {t, t.split("::")[0]}]
         return (lambda: live.play(tests)) if tests else None
 
-    def tests_of(self, had: Comparison, names: object, *, walk: bool) -> Callable[[], str] | None:
+    def tests_of(self, names: object, *, walk: bool) -> Callable[[], str] | None:
         """Tests that the review lists, to be run again on both versions."""
         review: Data = self.home.report.get("review", {})
         cases = [c for side in ("base", "head") for c in review["evidence"][side]["cases"]]
@@ -192,16 +193,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if len(chosen) != len(names):
             return None
 
+        at = review["commits"]
+
         def work() -> str:
             with self.home.review_lock:
-                again = Review(self.home.live.root, had.base, had.head, self.home.say)
+                again = Review(self.home.live.root, at["base"], at["head"], self.home.say)
                 try:
+                    since = state(again.new, again.base) != at["state"]
                     ran, says = rerun(again, chosen, walk=walk)
                 except (RuntimeError, ValueError, OSError, KeyError) as exc:
                     return f"The tests could not be run ({type(exc).__name__})."
                 finally:
                     again.close()
-            review.setdefault("ran", {}).update(ran)
+            review.setdefault("ran", {}).update({k: {**v, "since": since} for k, v in ran.items()})
             return says
 
         return work

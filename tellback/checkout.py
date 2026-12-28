@@ -1,5 +1,6 @@
 """Finds the commits of a project, copies them out, and says what changed between two."""
 
+import hashlib
 from pathlib import Path
 
 from tellback.data import Data
@@ -36,3 +37,12 @@ def changed_files(root: Path, base: str) -> list[Data]:
     out += [{"file": f, "more": len((root / f).read_text(errors="replace").splitlines()),
              "less": 0} for f in new if f]  # fmt: skip
     return out
+
+
+def state(root: Path, base: str) -> str:
+    """A fingerprint of everything in this folder that isn't as it is in the base."""
+    whole = hashlib.sha256(git(root, "diff", "--binary", "--no-ext-diff", base).encode())
+    for name in git(root, "ls-files", "-z", "-o", "--exclude-standard").split("\0"):
+        if name:
+            whole.update(name.encode() + (root / name).read_bytes())
+    return whole.hexdigest()
