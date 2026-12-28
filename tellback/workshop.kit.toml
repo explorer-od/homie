@@ -1,0 +1,71 @@
+# A clear, cool workshop: navy words, one strong blue, and a tone for each area.
+says = "Navy and blue on a cool white, with a tone for each area"
+
+[look.text]
+font = "Avenir Next, Segoe UI, system-ui, sans-serif"
+
+[look.shape]
+round = 12
+
+[look.colours.light]
+wash = "#f5f7fb"
+ink = "#14213d"
+soft = "#526079"
+line = "#dbe1ec"
+main = "#2f47c9"
+main_wash = "#ebeefc"
+tone_1 = "#2f47c9"
+tone_2 = "#1f7a8c"
+tone_3 = "#6f4bd8"
+tone_4 = "#b4560c"
+tone_5 = "#b23a6b"
+tone_6 = "#3f7a2a"
+
+# Drawings by the names that projects often give to a folder. A project's own marks.toml comes first.
+[[mark]]
+paths = ["*auth*", "*login*", "*session*", "*front_door*"]
+icon = "door"
+
+[[mark]]
+paths = ["*gate*", "*permission*", "*polic*"]
+icon = "shield"
+
+[[mark]]
+paths = ["*key*", "*secret*", "*vault*"]
+icon = "key"
+
+[[mark]]
+paths = ["*log", "*log.*", "*logs*", "*audit*"]
+icon = "log"
+
+[[mark]]
+paths = ["*db*", "*database*", "*store*", "*storage*", "*record*", "*model*"]
+icon = "database"
+
+[[mark]]
+paths = ["*test*", "*spec*"]
+icon = "flask"
+
+[[mark]]
+paths = ["*doc*"]
+icon = "book"
+
+[[mark]]
+paths = ["*web*", "*ui*", "*page*", "*screen*"]
+icon = "web"
+
+[[mark]]
+paths = ["*api*", "*adapter*", "*client*", "*connection*"]
+icon = "plug"
+
+[[mark]]
+paths = ["*queue*", "*job*", "*task*", "*worker*", "*runner*"]
+icon = "gear"
+
+[[mark]]
+paths = ["*clock*", "*schedul*", "*timer*"]
+icon = "clock"
+
+[[mark]]
+paths = ["*tool*", "*script*"]
+icon = "wrench"

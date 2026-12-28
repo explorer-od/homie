@@ -349,11 +349,12 @@ class Recorder:
         self.written()
         if report.when == "call" or report.outcome != "passed":
             said = [x for x in report.longreprtext.splitlines() if x.startswith("E  ")]
-            why = self.taken.text(said[0].removeprefix("E").strip()) if said else ""
+            skip = report.longrepr if isinstance(report.longrepr, tuple) else ("", 0, "")
+            why = said[0].removeprefix("E").strip() if said else skip[2].removeprefix("Skipped: ")
             done: Data = {
                 "test": report.nodeid,
                 "result": report.outcome,
-                "why": why,
+                "why": self.taken.text(why),
                 "took": report.duration,
                 "used": sorted(self.used - {""}),
                 "calls": self.calls,

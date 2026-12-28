@@ -1,6 +1,7 @@
 # Groups for the map, in the order a request meets them. Only the names and folders are chosen here. Each part belongs to one area.
 
 [access]
+careful = true   # a mistake here reaches who may do what, or what is kept
 name = "Access"
 folders = ["harness/front_door", "harness/adapters/web", "contracts"]
 
@@ -13,6 +14,7 @@ name = "Skills"
 folders = ["harness/registry", "items"]
 
 [permissions]
+careful = true   # a mistake here reaches who may do what, or what is kept
 name = "Permissions"
 folders = ["harness/gate"]
 
@@ -25,6 +27,7 @@ name = "Doing"
 folders = ["harness/runner"]
 
 [storage]
+careful = true   # a mistake here reaches who may do what, or what is kept
 name = "Storage"
 folders = ["harness/records", "harness/ports", "harness/adapters/sqlcipher"]
 

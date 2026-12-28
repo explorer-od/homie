@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from tellback.claims import Claims
+from tellback.claims import Claims, nothing
 from tellback.data import Data, change, follow, is_list, is_table, leaves
 from tellback.fork import fork
 from tellback.labels import Labels
@@ -18,6 +18,8 @@ from tellback.logs import Logs
 from tellback.parts import Parts
 from tellback.proof import Proof, table
 from tellback.reader import FUNCTIONS
+from tellback.roles import classify, relationships
+from tellback.roles import rules as file_rules
 from tellback.source import Source
 from tellback.values import Words, find, first, labels, opened
 from tellback.way import Way
@@ -292,11 +294,12 @@ class Story:
             node = self.source.locate(self.reader.trees[file], [test["id"].split("::")[1]])
             own = labels(ast.get_docstring(node))
             told = {k: run.get(k, "") for k in ("when", "commit", "changed", "old", "test")}
+            own["title"] = own["title"] or test["says"]
             told |= {"title": own["title"], "kind": own.get("kind", ""), "line": test["line"]}
             told |= {"result": run["result"], "why": run["why"], "steps": []}
-            if not run["calls"]:  # it failed before it began, so there is nothing to show
-                why = f"{run['test']}: {run['result']} before it began. {run['why']}"
-                self.problems.append(why)
+            if not run["calls"]:  # nothing of the project was seen running
+                told["differs"] = ""
+                self.problems.append(nothing(run))
             elif not run.get("old"):  # the lines of an old run may mean something else by now
                 told = {**self.route(test, run, own), **{k: told[k] for k in told if k != "steps"}}
             routes.append(told)
@@ -366,7 +369,18 @@ class Story:
                 )
         text = json.dumps([s["routes"] for s in scenarios])
         types = {k: v for k, v in self.classes.items() if f'"$type": "{k}"' in text}
+        overrides = file_rules(self.root)
+        inventory = [
+            [
+                file,
+                self.parts.station(file),
+                *classify(file, overrides, test=self.reader.is_test(file)),
+            ]
+            for file in self.reader.files
+        ]
         return {
+            "inventory": inventory,
+            "boundaries": relationships(self.root, inventory, overrides),
             "format": "tellback/3",
             "types": types,
             "name": self.root.name,

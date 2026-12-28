@@ -1,11 +1,10 @@
-# How the pages look. Copy only the lines you want to change to .tellback/look.toml in your project.
+# How the pages look. tone_1 to tone_6 tell the areas apart. Copy only the lines you want to change to .tellback/look.toml in your project.
 base = "light"            # light or dark. It sets the colours that you don't choose yourself
 
 [text]
 font = "system-ui, -apple-system, Segoe UI, sans-serif"   # fonts on the reader's own computer
 code = "ui-monospace, SFMono-Regular, Menlo, monospace"
 size = 15
-
 
 [colours.light]
 page = "#ffffff"
@@ -17,6 +16,7 @@ line = "#dde2ea"
 edge = "#b9c3d2"
 link = "#c3cbd8"
 main = "#2456c9"
+on_main = "#ffffff"
 main_wash = "#eaf0fd"
 good = "#1d7a46"
 good_wash = "#e6f5ec"
@@ -24,6 +24,12 @@ warn = "#8f5600"
 warn_wash = "#fdf2dc"
 bad = "#b3261e"
 bad_wash = "#fbe9e7"
+tone_1 = "#2456c9"
+tone_2 = "#0f7b7b"
+tone_3 = "#6d4bd0"
+tone_4 = "#a8560a"
+tone_5 = "#b0317a"
+tone_6 = "#4d7a16"
 
 [colours.dark]
 page = "#12161d"
@@ -35,6 +41,7 @@ line = "#2c3440"
 edge = "#465163"
 link = "#4a5567"
 main = "#8fb4ff"
+on_main = "#10203f"
 main_wash = "#1f2f52"
 good = "#7fd3a2"
 good_wash = "#173526"
@@ -42,3 +49,12 @@ warn = "#f0bf6a"
 warn_wash = "#3a2c10"
 bad = "#ff9d94"
 bad_wash = "#46201d"
+tone_1 = "#8fb4ff"
+tone_2 = "#5fd0cf"
+tone_3 = "#b9a3ff"
+tone_4 = "#f0a95f"
+tone_5 = "#f48fc0"
+tone_6 = "#a8d26a"
+
+[shape]
+round = 14                 # how round the corners are, from 0 to 24

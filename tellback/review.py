@@ -13,26 +13,30 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from tellback.branches import branches
+from tellback.checkout import changed_files, copy, known, state
+from tellback.compare import HELD, told, walks
+from tellback.compare import routes as walked
 from tellback.data import Data
+from tellback.evidence import edited_cases, hunks, summary, unrun
 from tellback.fields import Fields, read
 from tellback.health import Health
 from tellback.live import Live
 from tellback.parts import Parts
-from tellback.reader import CODE, git
+from tellback.promises import attention, ledger, look, note, rules
+from tellback.reader import git
+from tellback.roles import boundary, classify
+from tellback.roles import rules as file_rules
+from tellback.steady import doubtful, settle, unsure
 from tellback.story import Story
+from tellback.suites import Versions, run_both
+from tellback.traceability import matrix
 
 VARIES = re.compile(r"\b(?=\w*\d)[\w.-]+\b")
 """A number or a code. It is another one in each run, so it says nothing about a change."""
 SHOWN = ("part", "file", "line", "fn", "says", "asks", "tests", "fault")
-ROUNDS = 2
+ROUNDS, MORE = 2, 5
 """How often a route that differs is played again on both versions."""
-
-
-def copy(root: Path, commit: str, into: Path) -> Path:
-    """One version of the project in a folder of its own. The project itself isn't touched."""
-    git(root, "clone", "-q", "--shared", "--no-checkout", str(root), str(into))
-    git(into, "checkout", "-q", "--detach", commit)
-    return into
 
 
 def base_of(root: Path) -> str:
@@ -74,15 +78,6 @@ def sign(route: Data) -> str:
     return repr((route.get("ends"), route["result"], bool(route.get("differs")), codes, log))
 
 
-def told(route: Data | None) -> Data:
-    """The few things about a route that a person compares."""
-    if route is None:
-        return {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
-    there = [x["returned"] or "nothing" for x in route.get("looks", [])]
-    return {**{k: route.get(k, "") for k in ("ends", "result", "why", "differs")},
-            "there": ", ".join(there)}  # fmt: skip
-
-
 def way(old: Data | None, new: Data) -> Data:
     """One route before and now, and what is different about it."""
     past = old if old and old["steps"] else None
@@ -108,6 +103,8 @@ class Review:
 
     def __init__(self, root: Path, base: str, head: str, say: Callable[[str], None]) -> None:
         self.root, self.say = root, say
+        known(root, base)
+        head = known(root, head) if head else ""
         self.folder = Path(tempfile.mkdtemp(prefix="tellback-review-"))
         self.base = git(root, "merge-base", base, head or "HEAD").strip()
         self.new = copy(root, head, self.folder / "new") if head else root
@@ -116,29 +113,6 @@ class Review:
     def close(self) -> None:
         """Throw the copies away."""
         shutil.rmtree(self.folder, ignore_errors=True)
-
-    def changed(self) -> list[Data]:
-        """Each changed file: how much, and of which kind."""
-        rows = git(self.new, "diff", "--numstat", "-M", "-z", self.base).split("\0")
-        out: list[Data] = []
-        at = 0
-        while at < len(rows) and rows[at]:
-            more, less, path = rows[at].split("\t")
-            if not path:  # renamed: the two names follow
-                path, at = rows[at + 2], at + 2
-            out.append({"file": path, "more": int(more) if more.isdigit() else 0,
-                        "less": int(less) if less.isdigit() else 0})  # fmt: skip
-            at += 1
-        new = git(self.new, "ls-files", "-z", "-o", "--exclude-standard").split("\0")
-        out += [{"file": f, "more": len((self.new / f).read_text(errors="replace").splitlines()),
-                 "less": 0} for f in new if f]  # fmt: skip
-        return out
-
-    def before(self, story: Story) -> Path:
-        """The old code with today's tests, so that both versions answer the same questions."""
-        old = copy(self.root, self.base, self.folder / "old")
-        self.lend(story, old)
-        return old
 
     @staticmethod
     def lend(story: Story, to: Path) -> None:
@@ -168,36 +142,93 @@ class Review:
 
         return Live(root, follow, name=self.root.name)
 
-    def tell(self) -> tuple[Live, Data]:
-        """Everything about the change, as plain data for the page."""
-        files = self.changed()
+    def borrow(self, old: Path) -> list[str]:
+        """Give a version without its own lists today's, and say which needed them."""
+        borrowed: list[str] = []
+        for label, path in (("base", old), ("head", self.new)):
+            if not (path / ".tellback").exists() and (self.root / ".tellback").exists():
+                shutil.copytree(self.root / ".tellback", path / ".tellback")
+                borrowed.append(label)
+        return borrowed
+
+    def lent(self, old: Path) -> None:
+        """Give both versions the same scenarios."""
         own = Story(self.new)
         if not own.scenarios():  # an older version, from before the project had scenarios
             own = Story(self.root)
             self.lend(own, self.new)
-        now, then = self.live(self.new, "New code"), self.live(self.before(own), "Old code")
+        self.lend(own, old)
+
+    def both(self, old: Path) -> tuple[Live, Live]:
+        """Play the same scenarios on the old code and on the new."""
+        self.lent(old)
+        now, then = self.live(self.new, "New code"), self.live(old, "Old code")
         for live in (now, then):
             self.play(live, live.known())
-        paths = [f["file"] for f in files]
-        change = self.change(now, paths)
-        named = {t for x in lines(change) for t in x["tests"]}
-        fresh, gone = self.places(then, now, paths)
-        near = {str(Path(p).parent) for p in paths if fresh and p.endswith(".py")}
-        mine = {t["id"].split("::")[0] for t in now.story.tests}
-        wanted = {t.split("::")[0] for t in named}
-        wanted |= {f for f in mine if str(Path(f).parent) in near}
-        self.say(f"Running the tests of {len(wanted)} files near the change")
-        runs = now.reach(sorted(wanted)) if wanted else []
-        results = {
-            t: worst(r["result"] for r in runs if r["test"].split("[")[0] == t) for t in named
+        return now, then
+
+    def tell(
+        self, extra: Path | None = None, *, quick: bool = False, fresh: bool = False
+    ) -> tuple[Live, Data]:
+        """Everything about the change, as plain data for the page."""
+        files = changed_files(self.new, self.base)
+        old = copy(self.root, self.base, self.folder / "old")
+        borrowed = self.borrow(old)
+        removed, added = hunks(self.new, self.base, files)
+        prior = file_rules(old)
+        before_rules = {
+            f["file"]: boundary(old, f["file"], str(Path(f["file"]).parent), prior) for f in files
         }
-        told = {
+        edits = edited_cases(old, self.new, files)
+        versions = Versions(self.root, self.base, old, self.new, self.live)
+        suites = run_both(versions, self.say, extra, quick=quick, fresh=fresh)
+        evidence: Data = {
+            "base": summary(suites["base"], removed),
+            "head": summary(suites["head"], added),
+            "borrowed": borrowed,
+        }
+        if extra and "probe" in suites:
+            evidence["probe"] = summary(suites["probe"], added)
+        now, then = self.both(old)
+        told: Data = {
+            "quick": quick,
+            "editedCases": edits,
+            "priorBoundaries": before_rules,
+            "evidence": evidence,
             "when": time.strftime("%d %b %Y, %H:%M"),
             "base": self.base[:9],
             "head": git(self.new, "rev-parse", "--short=9", "HEAD").strip(),
             "files": files,
+            "patches": self.patches(files),
             "ways": self.ways(then, now),
+            "commits": {
+                "base": self.base,
+                "head": self.head,
+                "state": state(self.new, self.base),
+            },
             "parts": self.parts(now, files),
+        }
+        again = [] if quick else self.again(then, now, told["ways"])
+        told |= self.asked(then, now, suites["head"]["runs"], [f["file"] for f in files], told)
+        told |= self.still((then, now), (removed, added), suites["head"], told, again)
+        return now, told
+
+    def patches(self, files: list[Data]) -> Data:
+        """The changed lines of each file, as git tells them."""
+        plain = ("diff", "--no-color", "--no-ext-diff", "--no-renames", self.base, "--")
+        return {f["file"]: git(self.new, *plain, f["file"]) for f in files}
+
+    def asked(self, then: Live, now: Live, runs: list[Data], paths: list[str], told: Data) -> Data:
+        """What was asked for, what the change added or took away, and what to look at."""
+        change = self.change(now, paths)
+        quick = bool(told["quick"])
+        named: set[str] = set() if quick else {t for x in lines(change) for t in x["tests"]}
+        nothing: tuple[set[tuple[Any, ...]], list[Data]] = set(), []
+        fresh, gone = nothing if quick else self.places(then, now, paths)
+        results = {
+            t: worst(r["result"] for r in runs if r["test"].split("[")[0] == t) for t in named
+        }
+        out: Data = {
             "change": change,
             "results": results,
             "asks": gone + self.probed(now, fresh, runs),
@@ -205,8 +236,68 @@ class Review:
                 c["format"] for c in now.story.parts.contracts.values() if c["file"] in paths
             ],
         }
-        told["look"] = self.look(told, now)
-        return now, told
+        out["look"] = look({**told, **out}, now.story.stations)
+        return out
+
+    def again(self, then: Live, now: Live, ways: list[Data]) -> list[Data]:
+        """Play again what differs, to tell a change from what each version varies by itself."""
+        runs = [then.news(), now.news()]
+        seen = [walked(x) for x in runs]
+        doubt = doubtful(seen[0], seen[1], HELD)
+        while doubt and len(runs) <= 2 * (ROUNDS + MORE):
+            self.say(f"Playing {len(doubt)} tests again, to see which values each version repeats")
+            for live in (then, now):
+                self.play(live, doubt)
+                runs.append(live.news())
+                seen.append(walked(runs[-1]))
+            doubt = doubt if len(runs) < 2 * (ROUNDS + 1) else unsure(seen[::2], seen[1::2])
+        settle(ways, seen)
+        return runs
+
+    def still(
+        self, lives: tuple[Live, Live], lines: tuple[Data, Data], head: Data, told: Data,
+        again: list[Data],
+    ) -> Data:  # fmt: skip
+        """Walkthroughs before and after, changed rules, and what is left for a person."""
+        then, now = lives
+        olds, news = (again[0], again[1]) if again else (then.news(), now.news())
+        cases = told["evidence"]["head"]["cases"]
+        known = {c["id"] for c in told["evidence"]["base"]["cases"]}
+        edited = set(told["editedCases"]) | {c["id"] for c in cases if c["id"] not in known}
+        rows = matrix(self.new, now.story.stations, cases)
+        seen = {
+            "sides": [told["evidence"]["base"]["cases"], cases],
+            "reads": self.reads(then, now, [f["file"] for f in told["files"]]),
+            "again": again[2:],
+        }
+        stations = now.story.stations
+
+        def part(file: str) -> str:
+            found = now.story.parts.station(file)
+            return str(stations.get(found, {}).get("name", found))
+
+        out: Data = {
+            "requirements": rows,
+            "walks": walks(told["ways"], olds, news, lines, seen),
+            "rules": rules(
+                then.story.stations, stations, rows, None if told["quick"] else cases, edited
+            ),
+            "unrun": {} if told["quick"] else unrun(self.new, lines[1], head),
+            "branches": branches(self.root, base_of(self.root), part),
+        }
+        whole = {**told, **out}
+        return {**out, "attention": attention(whole), "ledger": ledger(whole), "note": note(whole)}
+
+    @staticmethod
+    def reads(then: Live, now: Live, paths: list[str]) -> Data:
+        """For each walkthrough, the changed files that it opened and that aren't Python."""
+        data = {p for p in paths if not p.endswith(".py")}
+        out: dict[str, set[str]] = {}
+        for live in (then, now):
+            for test, run in live.runs.items():
+                if found := data & set(run["used"]):
+                    out.setdefault(test, set()).update(found)
+        return out
 
     # ---- the same tests on both versions
 
@@ -243,6 +334,7 @@ class Review:
         """The parts that the changed files belong to, the most changed first."""
         story = live.story
         out: dict[str, Data] = {}
+        overrides = file_rules(live.root)
         for one in files:
             file = one["file"]
             test = story.reader.is_test(file) or Path(file).name == "conftest.py"
@@ -250,7 +342,8 @@ class Review:
             place = story.parts.station(file) if known else str(Path(file).parent)
             new: Data = {"id": place, "code": 0, "tests": 0, "words": 0, "files": []}
             part = out.setdefault(place, new)
-            kind = "tests" if test else "code" if Path(file).suffix in CODE else "words"
+            role, _ = classify(file, overrides, test=test)
+            kind = {"tests": "tests", "runtime": "code"}.get(role, "words")
             part[kind] += one["more"] + one["less"]
             part["files"].append(file)
         return sorted(out.values(), key=lambda p: (-p["code"], -p["tests"], p["id"]))
@@ -296,34 +389,3 @@ class Review:
         rows = [seen[x] for x in fresh if x in seen]
         now.probe(rows)
         return [{"is": "new", **{k: r[k] for k in SHOWN}} for r in rows]
-
-    @staticmethod
-    def look(whole: Data, live: Live) -> list[Data]:
-        """What a person should look at first, the most serious on top."""
-        change, ways = whole["change"], whole["ways"]
-        bad = [
-            f"“{w['title']}” passed with the old code, and fails now"
-            for w in ways
-            if w["was"]["result"] == "passed" and w["now"]["result"] != "passed"
-        ]
-        if change is None and any(w["other"] and w["was"]["result"] != "not run" for w in ways):
-            bad.append("Something goes another way now, and no change file says why")
-        warn = [f"The message format {f} was changed" for f in whole["formats"]]
-        if change:
-            bad += change["wrong"]
-            bad += [f"The test {t.split('::')[1]} {how or 'did not run'}"
-                    for t, how in whole["results"].items() if how != "passed"]  # fmt: skip
-            touches = change["fields"].get("Touches", [])
-            named = " ".join(x["says"] + x["from"] for x in touches).casefold()
-            for part in (p for p in whole["parts"] if p["code"]):
-                name = live.story.stations.get(part["id"], {}).get("name", part["id"])
-                if name.casefold() not in named and part["id"].casefold() not in named:
-                    warn.append(f"{name} was changed, and “Touches” doesn't name it")
-        for one in whole["asks"]:
-            if one["is"] == "gone":
-                warn.append(f"{one['fn']} no longer {one['says']}")
-            elif not one["fault"] or not one["fault"]["by"]:
-                warn.append(f"{one['fn']} now {one['says']}, and no test notices if that breaks")
-        return [{"kind": "bad", "says": x} for x in bad] + [
-            {"kind": "warn", "says": x} for x in warn
-        ]

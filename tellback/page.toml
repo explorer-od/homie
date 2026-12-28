@@ -1,0 +1,24 @@
+# The order and the names of what a page shows. Copy only the lines you want to change to .tellback/page.toml.
+# What doesn't agree, what the page rests on and the health of the parts can be moved and renamed, but never left out.
+views = ["home", "plan", "tests", "health", "kit"]
+home = ["agree", "parts", "requests", "plan", "stands", "files"]
+lenses = ["uses", "built", "rules", "proven", "ran", "changed"]   # what the picture can be coloured by; the first one opens
+
+[names]
+home = "The whole map"
+plan = "The plan"
+tests = "The tests"
+health = "Health of the parts"
+kit = "The toolkit"
+
+[walk]                       # how a walkthrough is shown
+pictures = ["line", "map"]   # the first one opens. Leave one out to hide it
+steps = "main"               # main: one stop for each main step, and you look inside. every: stop at all of them
+open = 3                     # how many sections of the details are open at first
+details = ["got", "did", "gave", "log", "change", "contract", "inside", "rules", "wrong", "code", "time"]
+
+[commands]                   # what a person types to run the same thing again; {test} becomes the test
+test = ""                    # empty: the command in .tellback/languages.toml
+all = "python -m tellback check"
+health = "python -m tellback health"
+review = "python -m tellback review {base} {head} --interactive"
