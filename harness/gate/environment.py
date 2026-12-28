@@ -41,4 +41,36 @@ def select_binding(
     explicit: Binding | None = None,
 ) -> Selection:
     """Select one candidate without trying another account on denial."""
-    raise NotImplementedError
+    member = access.membership
+    if not access.home or not _current(access):
+        return Selection("deny")
+    if explicit is not None:
+        chosen = Selection("explicit", explicit)
+    elif member and personal is not None:
+        if personal.membership != member:
+            return Selection("deny")
+        chosen = Selection("personal", personal)
+    elif family is not None:
+        if family.membership:
+            return Selection("deny")
+        chosen = Selection("family", family)
+    else:
+        return Selection("ask")
+    resource = chosen.binding
+    if (
+        resource is None
+        or not resource.reference
+        or resource.home != access.home
+        or resource.membership not in ("", member)
+        or resource not in access.permitted
+    ):
+        return Selection("deny")
+    return chosen
+
+
+def _current(access: Access) -> bool:
+    if not access.membership:
+        return not (access.personal_job or access.personal_patch)
+    if access.personal_patch:
+        return access.assigned == {access.membership}
+    return access.membership in access.assigned
