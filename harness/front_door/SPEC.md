@@ -48,8 +48,11 @@ approve. Each patch is one person's or shared by named people, as the admin sets
 shared by nobody. The front door records this and decides nothing with it.
 Somebody is a person of the home while a phone of theirs that finished pairing is still paired; the admin of a home
 from an earlier release counts. The front door reads this from the keys themselves and keeps no second list.
-When a person's last phone is removed, their name comes off every patch. A patch of their own then belongs to nobody
-until the admin assigns it again, and a new phone under the same name gets nothing back.
+All phones that one person has without a gap share a membership, kept with the home's keys. A patch is given to that
+membership, so it stops being theirs in the same write that removes their last phone. A patch of their own then belongs
+to nobody until the admin assigns it again, and a new phone under the same name gets nothing back.
+The home's keys are one value, written only over the value that was read. Two changes made at the same moment, also by
+two processes, both hold.
 
 ## When things go wrong
 
@@ -57,6 +60,9 @@ until the admin assigns it again, and a new phone under the same name gets nothi
 |---|---|
 | The key store can’t be read | Refuse everyone and say the harness needs attention |
 | Saving a new patch fails half way | Undo what was saved, keep the code usable and say the harness needs attention |
+| Removing a phone or patch fails at its first write | It stays paired, with every patch as it was. The admin tries again |
+| Removing it fails later | It is already refused and its person's last patches are already nobody's. Removing it again finishes |
+| Others keep changing the home's keys | After 20 tries, change nothing more and say the harness needs attention |
 | A source is slowed down | Refuse its pairing codes too, even the right one, with the same slowed answer |
 | Many patches send one code at once | The code is taken before anything is saved, so only one pairs |
 | A code is used at the very moment it runs out, or later | Refuse it, as a code that has run out; another home’s codes are unaffected |

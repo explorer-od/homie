@@ -5,13 +5,14 @@ import hmac
 import json
 import secrets
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import NoReturn
+from typing import NoReturn, cast
 
 from contracts.generated.homie_pair_1 import Pair
-from harness.front_door.owners import ADMIN, OwnerError, Owners, Ownership, check_member
+from harness.front_door.keys import KEY_LIST, SYSTEM_HOME, HomeKeys, Keys
+from harness.front_door.owners import ADMIN, NOBODY, OwnerError, Owners, Ownership, check_member
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
 from harness.records.service import RecordsService
@@ -64,9 +65,6 @@ class _CodeEntry:
     person: str = ""
 
 
-SYSTEM_HOME = "_system"
-KEY_LIST = "token_index"
-HOME_KEYS = "home_keys"
 PATCHES = "patches"
 
 
@@ -86,6 +84,7 @@ class FrontDoor:
     ) -> None:
         self._records = records
         self._owners = Owners(records)
+        self._keys = HomeKeys(records)
         self._clock = clock
         self._code_ttl_s = code_ttl_s
         self._max_failures = max_failures
@@ -93,7 +92,6 @@ class FrontDoor:
         self._codes: dict[str, _CodeEntry] = {}
         self._failures: dict[str, tuple[int, float]] = {}
         self._codes_lock = threading.Lock()
-        self._keys_lock = threading.Lock()
         # What else holds a home's words in memory is told when the home is erased.
         self.on_erase: list[Callable[[str], None]] = []
 
@@ -147,21 +145,20 @@ class FrontDoor:
             home_id, patch_id = str(idx["home_id"]), str(idx["patch_id"])
             if self._records.is_erased(home_id):
                 # A line left by an erase that bypassed the front door: answer as unknown.
-                self._forget_keys(home_id)
+                self._keys.forget_all(home_id)
                 self._records.delete_kv(SYSTEM_HOME, KEY_LIST, candidate)
                 return None
-            raw = self._records.get_kv(home_id, PATCHES, patch_id)
+            data = self._saved(home_id, patch_id)
         except PortError:
             raise FrontDoorUnavailableError("harness needs attention") from None
-        if raw is None or not hmac.compare_digest(str(idx["digest"]), candidate):
+        if data is None or not hmac.compare_digest(str(idx["digest"]), candidate):
             return None
-        data = json.loads(raw)
         role, person = self._whose(data)
         return VerifiedCaller(
             home_id=home_id,
             patch_id=patch_id,
             label=str(data["label"]),
-            parts=tuple(str(p) for p in data["parts"]),
+            parts=tuple(cast("list[str]", data["parts"])),
             approver=role == "admin",
             role=role,
             person=person,
@@ -178,42 +175,31 @@ class FrontDoor:
         with self._codes_lock:
             self._codes[code] = entry
 
-    def _home_keys(self, home_id: str) -> list[str]:
-        raw = self._records.get_kv(SYSTEM_HOME, HOME_KEYS, home_id)
-        return [] if raw is None else [str(d) for d in json.loads(raw)]
-
-    def _set_home_keys(self, home_id: str, digests: list[str]) -> None:
-        if digests:
-            self._records.put_kv(SYSTEM_HOME, HOME_KEYS, home_id, json.dumps(digests))
-        else:
-            self._records.delete_kv(SYSTEM_HOME, HOME_KEYS, home_id)
-
-    def _drop_home_key(self, home_id: str, digest: str) -> None:
-        with self._keys_lock:
-            self._set_home_keys(home_id, [d for d in self._home_keys(home_id) if d != digest])
-
-    def _forget_keys(self, home_id: str) -> None:
-        with self._keys_lock:
-            for digest in self._home_keys(home_id):
-                self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
-            self._records.delete_kv(SYSTEM_HOME, HOME_KEYS, home_id)
+    def _saved(self, home_id: str, patch_id: str) -> dict[str, object] | None:
+        """What is saved of a patch or phone, or None once its removal has begun."""
+        raw = self._records.get_kv(home_id, PATCHES, patch_id)
+        data: dict[str, object] = {"removed": True} if raw is None else json.loads(raw)
+        return None if data.get("removed") else data
 
     def _save_patch(self, patch_id: str, entry: _CodeEntry, payload: str, index_val: str) -> None:
         home_id = entry.home_id
         digest = str(json.loads(index_val)["digest"])
-        # A name can only be left over from before: a new phone must not inherit it.
-        if entry.person:
-            self._release_if_no_phone(home_id, entry.person)
+
+        def of_same_person(keys: Keys) -> Mapping[str, str]:
+            return self._members(home_id, keys).get(entry.person, {})
+
         self._records.put_kv(home_id, PATCHES, patch_id, payload)
+        was_empty = not self._keys.read(home_id)
         try:
-            with self._keys_lock:
-                self._set_home_keys(home_id, [*self._home_keys(home_id), digest])
+            self._keys.begin(home_id, digest)
             self._records.put_kv(SYSTEM_HOME, KEY_LIST, digest, index_val)
+            self._keys.finish(home_id, digest, of_same_person)
         except PortError:
             # Saved together or not at all: undo what was written.
             with suppress(PortError):
                 self._records.delete_kv(home_id, PATCHES, patch_id)
-                self._drop_home_key(home_id, digest)
+                self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
+                self._keys.undo(home_id, digest, was_empty=was_empty)
             raise
 
     def pair(self, msg: Pair, *, source: str = "default") -> PairingResult:
@@ -271,48 +257,43 @@ class FrontDoor:
         raw = self._records.get_kv(home_id, PATCHES, patch_id)
         if raw is None:
             return False
-        digest = str(json.loads(raw)["digest"])
-        person = self._whose(json.loads(raw))[1]
-        # Before the key goes: if this can't be saved, the phone stays and can be removed again.
-        if person:
-            self._release_if_no_phone(home_id, person, leaving=patch_id)
+        data = json.loads(raw)
+        digest = str(data["digest"])
+        # This one write removes it: the key is refused and a last phone's person owns nothing.
+        # If a later step fails, removing it again finishes the work.
+        self._records.put_kv(home_id, PATCHES, patch_id, json.dumps({**data, "removed": True}))
         self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
-        self._drop_home_key(home_id, digest)
+        self._keys.drop(home_id, digest)
         self._owners.forget(home_id, patch_id)
         return self._records.delete_kv(home_id, PATCHES, patch_id)
 
     def has(self, home_id: str, patch_id: str) -> bool:
         """Whether that patch is still paired with the home."""
-        return self._records.get_kv(home_id, PATCHES, patch_id) is not None
+        return self._saved(home_id, patch_id) is not None
 
     def people(self, home_id: str) -> tuple[str, ...]:
         """Everybody with a phone that finished pairing and is still paired.
 
         Read from the keys themselves, so it can't disagree with who can sign in.
         """
-        return tuple(sorted({person for _, person in self._paired(home_id)} - {""}))
+        return tuple(sorted(self._members(home_id, self._keys.read(home_id))))
 
-    def _paired(self, home_id: str) -> list[tuple[str, str]]:
-        """Each patch or phone that can sign in, with whose it is ("" for a patch)."""
-        found: list[tuple[str, str]] = []
-        for digest in self._home_keys(home_id):
+    def _members(self, home_id: str, keys: Keys) -> dict[str, dict[str, str]]:
+        """Each person whose phone can sign in, with their phones' keys and memberships."""
+        found: dict[str, dict[str, str]] = {}
+        for digest, membership in keys.items():
             index = self._records.get_kv(SYSTEM_HOME, KEY_LIST, digest)
-            if index is None:
+            if index is None or membership is None:
                 continue
-            patch_id = str(json.loads(index)["patch_id"])
-            raw = self._records.get_kv(home_id, PATCHES, patch_id)
-            if raw is not None:
-                found.append((patch_id, self._whose(json.loads(raw))[1]))
+            saved = self._saved(home_id, str(json.loads(index)["patch_id"]))
+            person = "" if saved is None else self._whose(saved)[1]
+            if person:
+                found.setdefault(person, {})[digest] = membership
         return found
 
-    def _release_if_no_phone(self, home_id: str, person: str, *, leaving: str = "") -> None:
-        """Take a person off every patch, unless a phone of theirs other than `leaving` remains.
-
-        Their own patches then belong to nobody until the admin assigns them again (R3).
-        """
-        paired = self._paired(home_id)
-        if not any(whose == person and patch_id != leaving for patch_id, whose in paired):
-            self._owners.release(home_id, person, [patch_id for patch_id, _ in paired])
+    def _memberships(self, home_id: str) -> dict[str, set[str]]:
+        members = self._members(home_id, self._keys.read(home_id))
+        return {person: set(phones.values()) for person, phones in members.items()}
 
     @staticmethod
     def _whose(saved: dict[str, object]) -> tuple[str, str]:
@@ -323,27 +304,25 @@ class FrontDoor:
 
     def ownership(self, home_id: str, patch_id: str) -> Ownership:
         """Whose a patch is."""
-        return self._owners.ownership(home_id, patch_id)
+        if not self.has(home_id, patch_id):
+            return NOBODY
+        return self._owners.ownership(home_id, patch_id, self._memberships(home_id))
 
     def set_ownership(
         self, home_id: str, patch_id: str, people: Sequence[str], *, personal: bool
     ) -> None:
         """Give a patch to one person, or let named people share it. Only the admin's command."""
-        raw = self._records.get_kv(home_id, PATCHES, patch_id)
-        if (
-            raw is None
-            or json.loads(raw).get("role", "patch") != "patch"
-            or json.loads(raw)["approver"]
-        ):
+        saved = self._saved(home_id, patch_id)
+        if saved is None or self._whose(saved)[0] != "patch":
             raise OwnerError("there is no patch of this home with that id")
         wanted = Ownership(personal, tuple(people))
-        self._owners.give(home_id, patch_id, wanted, self.people(home_id))
+        self._owners.give(home_id, patch_id, wanted, self._memberships(home_id))
 
     def erase_home(self, home_id: str) -> None:
         """Forget every key of the home, then erase the home's records (REC-4)."""
         with self._codes_lock:
             self._codes = {c: e for c, e in self._codes.items() if e.home_id != home_id}
-        self._forget_keys(home_id)
+        self._keys.forget_all(home_id)
         for forget in self.on_erase:
             forget(home_id)
         self._records.erase_home(home_id)
