@@ -6,10 +6,11 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from tellback import serve
+from tellback import live, serve
 from tellback.data import Data
 from tellback.reader import git
 from tellback.rerun import said
@@ -327,3 +328,26 @@ def test_fifty_long_names_fit_in_one_press(served: Callable[[], Server]) -> None
     line.request("POST", "/run", json.dumps({"measure": True, "run": names}), own)
     assert line.getresponse().status == http.HTTPStatus.ACCEPTED
     page.hear("done")
+
+
+@pytest.mark.parametrize("reads", ["tellback.live.Story", "tellback.serve.overview"])
+def test_tel2_a_file_that_goes_away_while_it_is_read_does_not_end_the_watching(
+    shop: Path, served: Callable[[], Server], monkeypatch: pytest.MonkeyPatch, reads: str
+) -> None:
+    server = served()
+    page, gone = Page(server), [True]
+    whole = live.Story if reads.endswith("Story") else serve.overview
+
+    def read(*given: Any) -> object:
+        if gone:
+            gone.clear()
+            raise FileNotFoundError("shop.py")
+        return whole(*given)
+
+    monkeypatch.setattr(reads, read)
+    heard = threading.Thread(target=page.hear, args=("done",), daemon=True)
+    heard.start()
+    (shop / "prices.json").write_text('{"tea": 3}', "utf-8")
+    heard.join(SOON / 4)
+    assert not gone
+    assert not heard.is_alive()
