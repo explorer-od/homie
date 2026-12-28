@@ -57,6 +57,15 @@ class Owners:
         saved = json.dumps({"personal": wanted.personal, "people": named})
         self._records.put_kv(home_id, OWNERS, patch_id, saved)
 
+    def release(self, home_id: str, person: str, patch_ids: Sequence[str]) -> None:
+        """Take a person's name off these patches; a personal one is then nobody's."""
+        for patch_id in patch_ids:
+            owner = self.ownership(home_id, patch_id)
+            if person in owner.people:
+                left = [p for p in owner.people if p != person]
+                saved = json.dumps({"personal": owner.personal, "people": left})
+                self._records.put_kv(home_id, OWNERS, patch_id, saved)
+
     def forget(self, home_id: str, patch_id: str) -> None:
         """A removed patch is nobody's."""
         self._records.delete_kv(home_id, OWNERS, patch_id)

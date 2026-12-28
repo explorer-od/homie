@@ -68,6 +68,8 @@
 - **Merge receipt:**
 - **Rule:** HAR-3 (from R2, R10, R11). Wiring only: the server holds no rule
 - **Folder:** harness/app
+- **Note:** decided by the owner on 2026-12-28: a personal patch with nobody on it is inaccessible until the admin
+  assigns it. The wiring must show nothing private there.
 - **Needs:** T05, T06
 
 ## T08 · The page's client

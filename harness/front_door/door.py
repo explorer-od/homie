@@ -201,6 +201,9 @@ class FrontDoor:
     def _save_patch(self, patch_id: str, entry: _CodeEntry, payload: str, index_val: str) -> None:
         home_id = entry.home_id
         digest = str(json.loads(index_val)["digest"])
+        # A name can only be left over from before: a new phone must not inherit it.
+        if entry.person:
+            self._release_if_no_phone(home_id, entry.person)
         self._records.put_kv(home_id, PATCHES, patch_id, payload)
         try:
             with self._keys_lock:
@@ -269,6 +272,10 @@ class FrontDoor:
         if raw is None:
             return False
         digest = str(json.loads(raw)["digest"])
+        person = self._whose(json.loads(raw))[1]
+        # Before the key goes: if this can't be saved, the phone stays and can be removed again.
+        if person:
+            self._release_if_no_phone(home_id, person, leaving=patch_id)
         self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
         self._drop_home_key(home_id, digest)
         self._owners.forget(home_id, patch_id)
@@ -283,15 +290,29 @@ class FrontDoor:
 
         Read from the keys themselves, so it can't disagree with who can sign in.
         """
-        found: set[str] = set()
+        return tuple(sorted({person for _, person in self._paired(home_id)} - {""}))
+
+    def _paired(self, home_id: str) -> list[tuple[str, str]]:
+        """Each patch or phone that can sign in, with whose it is ("" for a patch)."""
+        found: list[tuple[str, str]] = []
         for digest in self._home_keys(home_id):
             index = self._records.get_kv(SYSTEM_HOME, KEY_LIST, digest)
             if index is None:
                 continue
-            raw = self._records.get_kv(home_id, PATCHES, str(json.loads(index)["patch_id"]))
+            patch_id = str(json.loads(index)["patch_id"])
+            raw = self._records.get_kv(home_id, PATCHES, patch_id)
             if raw is not None:
-                found.add(self._whose(json.loads(raw))[1])
-        return tuple(sorted(found - {""}))
+                found.append((patch_id, self._whose(json.loads(raw))[1]))
+        return found
+
+    def _release_if_no_phone(self, home_id: str, person: str, *, leaving: str = "") -> None:
+        """Take a person off every patch, unless a phone of theirs other than `leaving` remains.
+
+        Their own patches then belong to nobody until the admin assigns them again (R3).
+        """
+        paired = self._paired(home_id)
+        if not any(whose == person and patch_id != leaving for patch_id, whose in paired):
+            self._owners.release(home_id, person, [patch_id for patch_id, _ in paired])
 
     @staticmethod
     def _whose(saved: dict[str, object]) -> tuple[str, str]:

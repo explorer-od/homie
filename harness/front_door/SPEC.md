@@ -48,6 +48,8 @@ approve. Each patch is one person's or shared by named people, as the admin sets
 shared by nobody. The front door records this and decides nothing with it.
 Somebody is a person of the home while a phone of theirs that finished pairing is still paired; the admin of a home
 from an earlier release counts. The front door reads this from the keys themselves and keeps no second list.
+When a person's last phone is removed, their name comes off every patch. A patch of their own then belongs to nobody
+until the admin assigns it again, and a new phone under the same name gets nothing back.
 
 ## When things go wrong
 
