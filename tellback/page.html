@@ -130,7 +130,7 @@ aside h2 { font-size: 1.35em; font-weight: 650; margin-top: 4px } aside h3 { fon
 .agree .cells { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 26px } .agree { border: 1px solid var(--line); border-radius: 12px; background: var(--page); padding: 11px 18px; margin: 0 0 12px } .agree h3 { font-size: .87em; font-weight: 600; color: var(--soft) } .agree p { overflow-wrap: anywhere } .agree.wrong { border-color: var(--bad) } .agree .verdict { color: var(--bad); font-weight: 600; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px } .room .agree { margin: 10px 0 6px }
 @media (max-width: 900px) { .page { display: block } nav { position: static; height: auto; border: 0 } .three { grid-template-columns: 1fr } .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } main { padding: 16px; overflow-wrap: anywhere } main .code { white-space: pre-wrap } header { height: auto; flex-wrap: wrap; padding: 8px 14px } header .crumbs { display: none } .head { flex-direction: column } .chip { max-width: 100% } .agree .cells { grid-template-columns: 1fr } .ask summary { flex-wrap: wrap } .player { flex-wrap: wrap } .track { overflow-x: auto; flex: 1 0 100% } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
-/* review diagram */
+/* the repository map */
 .repoTree{margin:12px 0 20px;overflow-wrap:anywhere}
 .treeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:14px;padding-top:18px}
 .treeArea{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--wash);min-width:0}
@@ -140,52 +140,13 @@ aside h2 { font-size: 1.35em; font-weight: 650; margin-top: 4px } aside h3 { fon
 .treePart[data-state=failed]{color:var(--bad);background:var(--bad-wash);border-color:currentColor;font-weight:600}
 .treePart:hover{border-color:var(--main)}
 @media(max-width:600px){.treeGrid{grid-template-columns:1fr 1fr;gap:8px}.treeArea{padding:6px}.treePart{padding:6px}.repoTree{padding:10px}}
-.prmap{overflow-wrap:anywhere}
-.metricsx,.nodesx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:16px 0}
-.mx,.branchx,.panelx,.alertx{border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
-.mx{background:var(--wash)}
-.mx strong{display:block;font-size:1.45em;letter-spacing:-.04em}
-.alertx,.tagx.fail{background:var(--bad-wash);color:var(--bad)}
-.alertx{margin-bottom:14px;border-color:currentColor}
-.rootx{background:var(--main);color:white;padding:12px;border-radius:10px;text-align:center;font-weight:600}
-.nodesx{margin-top:0;padding-top:22px;background:linear-gradient(var(--edge),var(--edge)) center top/1px 22px no-repeat}
-.branchx{position:relative;display:grid;gap:7px;align-content:start;background:var(--box);overflow-wrap:anywhere}
-.branchx:before{content:"";position:absolute;top:-23px;left:50%;height:22px;border-left:1px solid var(--edge)}
-.branchx:hover,.branchx[aria-pressed=true]{border-color:var(--main);background:var(--main-wash);box-shadow:inset 0 0 0 1px var(--main)}
-.topx,.barsx{display:flex;align-items:center;gap:8px}
-.topx{color:var(--main);font-size:1.1em}
-.barsx{border-radius:6px;overflow:hidden;gap:0;margin:5px 0}
-.barsx span{height:6px;background:var(--main)}
-.barsx .tests{background:var(--good)}
-.barsx .words{background:var(--warn)}
-.tagx{display:inline-block;width:fit-content;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600}
-.tagx.pass{background:var(--good-wash);color:var(--good)}
-.tagx.neutral{background:var(--wash);color:var(--soft)}
-.caseRow,.caseGroup{padding:5px 0}
-.panelx{border-top:3px solid var(--main)}
-@media(max-width:560px){.metricsx{grid-template-columns:1fr 1fr}.mx,.panelx,.branchx{padding:10px}.mx strong{font-size:1.1em}.nodesx{background:none;padding:10px 0 0 12px;border-left:1px solid var(--edge)}.branchx:before{left:-13px;top:50%;width:12px;height:1px;background:var(--edge)}}
 .treePart[hidden],.treeArea[hidden]{display:none}
 .roleButtons{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
 .roleButtons button{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:.9em}
 .roleButtons button[aria-pressed=true]{background:var(--main);color:white}
-.boundaryCard{padding:16px;margin:12px 0;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
-.exchange{display:grid;grid-template-columns:1fr 1fr 2fr;align-items:center;gap:10px;padding:14px;background:var(--wash);border-radius:10px;margin:10px 0}
-.peer{margin:3px;padding:5px 9px;border:1px solid var(--edge);background:var(--box);border-radius:8px}
-.peer[data-edited]{color:var(--main);border-color:currentColor;background:var(--main-wash)}
-@media(max-width:660px){.exchange{grid-template-columns:1fr}}
- .dashTop,.dashTabs,.dashLine{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.dashTop{justify-content:space-between;overflow-wrap:anywhere}
-.dashTabs{gap:4px;margin:16px 0;border-bottom:1px solid var(--line)}
-.dashTabs button{padding:9px 11px;border-bottom:3px solid transparent}
-.dashTabs button[aria-pressed=true]{border-color:var(--main);color:var(--main);font-weight:650}
-.dashStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
-.dashTile{display:grid;gap:5px;border-radius:12px;border:1px solid var(--line);padding:14px;background:var(--box)}
-.dashTile strong{font-size:1.36em;letter-spacing:-.04em}
-.dashLine{padding:12px 0;width:100%;border-bottom:1px solid var(--line)}
-.dashLine b{flex:1;overflow-wrap:anywhere;min-width:90px}
-.dashLine:hover,.dashTile:hover{color:var(--main);background:var(--main-wash)}
-.dashBody{overflow-wrap:anywhere}
-@media(max-width:760px){.dashStats{grid-template-columns:1fr 1fr}.dashTile{padding:9px}.dashTabs button{padding:6px}.dashTile strong{font-size:1.1em}}
+.topx{display:flex;align-items:center;gap:8px;color:var(--main);font-size:1.1em}
+.rootx{background:var(--main);color:white;padding:12px;border-radius:10px;text-align:center;font-weight:600}
+/*MORE*/
 </style>
 <header></header>
 <div class="page"><nav aria-label="Scenarios and parts"></nav><main></main></div>
@@ -269,7 +230,8 @@ function header() {
   }
   if (at.view === "health" || at.view === "part") crumbs.push("›", el("button", { on: () => goHealth() }, "Health"), ...(at.view === "part" ? ["›", el("span.here", {}, D.stations[at.part]?.name)] : []));
   fill($("header"), el("b", {}, "Tellback"), el("div.crumbs", {}, crumbs), el(`div.live${D.live ? (busy ? ".busy" : ".on") : ""}`, { role: "status" }, el("i"), el("span", {}, busy || D.state)),
-    at.view === "play" && D.live ? el("button.main", { disabled: !!busy, on: () => ask(r ? { test: r.test } : { scenario: s.file }) }, r ? "Run it again" : "Run it") : "");
+    at.view === "play" && D.live ? el("button.main", { disabled: !!busy, on: () => ask(r ? { test: r.test } : { scenario: s.file }) }, r ? "Run it again" : "Run it") : "",
+    el("button.findButton", { on: () => find2(), title: "Find anything (⌘K or /)" }, "Search", el("kbd", {}, "/")));
 }
 function side() {
   const open = at.part && D.stations[at.part]?.area;
@@ -322,13 +284,14 @@ function typing() {
 // ---- the whole map
 
 function home() {
-  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), first(), stands(), el("div.head", { style: "margin-top:26px" }, el("div", {}, el("h1", {}, D.says), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas, held up by ${D.tests} tests.`))),
+  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), nowPanel(), first(), stands(), el("div.head", { style: "margin-top:26px" }, el("div", {}, el("h1", {}, D.says), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas, held up by ${D.tests} tests.`))),
     typing(), el("h2.sect", {}, "Follow one request"),
     el("div.grid", {}, D.scenarios.map((s, i) => el("div.card", {}, el("h3", {}, icon("person"), cap(s.title)),
       s.routes.length ? [el("button.main", { style: "margin:4px 12px 8px 0", on: () => { go({ view: "play", scenario: i, route: 0, step: 0 }); play(); } }, "Play it"), s.routes.map((r, j) => (j && sameAs(s, r) === j ? el("button.part", { on: () => go({ view: "play", scenario: i, route: j, step: 0 }) }, r.title) : ""))] : el("button.more", { on: () => go({ view: "play", scenario: i, step: 0 }) }, "Run its tests and watch")))),
     el("h2.sect", {}, "What the parts are for"),
     el("div.grid", {}, Object.entries(D.areas).map(([id, a]) => el("div.card", {}, el("h3", {}, icon(id), a.name),
-      Object.values(D.stations).filter((x) => x.area === id && x.job).map((p) => el(`button.part${p.built ? "" : ".no"}`, { title: p.built ? p.job : `Not built yet. ${p.job}`, on: () => part(p.id) }, p.name, healthOf(p.id) ? el(`span.${colour(healthOf(p.id))}`, { title: count(healthOf(p.id)) }, " ●") : "")))))];
+      Object.values(D.stations).filter((x) => x.area === id && x.job).map((p) => el(`button.part${p.built ? "" : ".no"}`, { title: p.built ? p.job : `Not built yet. ${p.job}`, on: () => part(p.id) }, p.name, healthOf(p.id) ? el(`span.${colour(healthOf(p.id))}`, { title: count(healthOf(p.id)) }, " ●") : ""))))),
+    el("details", { style: "margin-top:22px" }, el("summary", {}, `Repository map · ${Object.keys(D.stations).length} components`), repositoryOverview())];
 }
 /** How a route stands now: a failed or an old run never looks like a good one. */
 const mark = (r) => (r.old ? el("span.soft", { title: "Ran with older code" }, icon("again")) : r.result !== "passed" ? el("span.bad", { title: `The test ${r.result}` }, icon("close")) : r.differs ? el("span.bad", { title: r.differs }, icon("differs")) : el(`span.${r.kind}`, { title: D.kinds[r.kind]?.means }, icon(r.kind)));
@@ -725,6 +688,8 @@ function part(id) {
 }
 /*HEALTH*/
 /*REVIEW*/
+/*WALKS*/
+/*FIND*/
 // ---- everything on the page
 
 /** The test that plays this way, always in view. */
@@ -789,15 +754,6 @@ function repositoryOverview() {
 }
 
 function show() {
-  renderView();
-  const main=$("main");
-  if(at.view==="review" && D.review?.evidence) return;
-  const map=repositoryOverview();
-  const overview=main.querySelector(".prmap");
-  if (overview) overview.before(map);
-  else main.append(el("details",{},el("summary",{},"Repository map · "+Object.keys(D.stations).length+" components"),map));
-}
-function renderView() {
   side();
   if (at.view === "home") return fill($("main"), home());
   if (at.view !== "play") return fill($("main"), at.view === "review" ? reviewPage() : at.view === "health" ? healthPage() : partPage());

@@ -15,13 +15,13 @@ type Lines = dict[str, set[int]]
 
 NOISE = re.compile(
     r"0x[0-9a-f]+|\b\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z|[+-]\d\d:?\d\d)?"
-    r"|\b(?=[0-9a-f-]*\d)[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b|\b\d{9,}\b"
+    r"|\b\d{9,}(?:\.\d+)?\b|\b(?=[0-9a-f-]*\d)[0-9a-f]{8,}(?:-[0-9a-f]{4,})*\b"
     r"|(?:/private)?(?:/tmp|/var/folders)/[^\s\"']+"
 )
 """Ids, times and temporary folders. They are new in every run, so they say nothing."""
 HELD = ("got", "gave", "returned", "carried", "raised", "checks", "saved", "calls")
 """What two versions of one step are held against."""
-ORDER = ("fails", "differs", "new", "gone", "runs", "varies", "same", "notrun")
+ORDER = ("fails", "differs", "inside", "new", "gone", "runs", "varies", "same", "notrun")
 """How urgently a walkthrough wants a look."""
 SAID = {"ends": "the answer", "result": "how the test ends", "there": "what is there afterwards"}
 LINE = 90
@@ -149,7 +149,9 @@ def status(way: Data, *, before: bool, after: bool, differs: bool, affected: boo
         return "varies"
     if way["now"]["result"] != "passed" and way["was"]["result"] != "passed":
         return "notrun"
-    return "differs" if differs else "runs" if affected else "same"
+    if any(way["was"][k] != way["now"][k] for k in SAID):
+        return "differs"
+    return "inside" if differs else "runs" if affected else "same"
 
 
 def reached(seen: Data, test: str) -> bool:

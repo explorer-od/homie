@@ -97,6 +97,11 @@ def walk_items(told: Data) -> Iterator[Data]:
             yield item("check", f"{name} goes another way now", why, "walks", w["test"])
         if w["status"] == "gone":
             yield item("check", f"{name} is no longer played", why, "walks", w["test"])
+    if inside := [w for w in told["walks"] if w["status"] == "inside"]:
+        many = f"{len(inside)} walkthroughs end the same, but get there"
+        says = many if len(inside) > 1 else "1 walkthrough ends the same, but gets there"
+        why = ", ".join(sorted({x for w in inside for x in w["why"]})[:4])
+        yield item("check", f"{says} another way", why, "walks", inside[0]["test"])
 
 
 def test_items(told: Data) -> Iterator[Data]:
