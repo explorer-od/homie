@@ -60,6 +60,10 @@ Press `?` on the page for the keys, and `/` to search.
   used again while the old code, Tellback and the installed packages are the same.
 - `careful = true` on an area in `.tellback/areas.toml` puts its changed files first.
 
+On the live page (`review BASE [HEAD] --interactive`) a test or a walkthrough has a **Run**
+button. It runs that test again on the old and on the new code and shows how each ended and how
+long it took. What a test prints isn't kept, because it may hold a secret.
+
 A walkthrough that ends the same but gets there another way is told apart from one that
 ends differently. A walkthrough that differs from run to run says nothing about the change.
 Use a clean checkout. This runs each revision's configured suites before borrowing scenarios.

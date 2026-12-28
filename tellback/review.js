@@ -334,22 +334,38 @@ function paired(e) {
   rows.sort((a, b) => failed(b) - failed(a) || changed(b) - changed(a) || relevant(b) - relevant(a) || a.id.localeCompare(b.id));
   return { rows, filters: [["Ran changed code", relevant], ["Failing now", failed], ["Different result", changed], ["Only new", (r) => !r.b], ["Only old", (r) => !r.h], ["Skipped", (r) => r.h?.status === "skipped"], ["All tests", () => true]] };
 }
+// ---- tests run again from the live page
+
+const RUN_MOST = 50;
+let caseQuery = "", caseKind = null;
+function runButton(ids, says) {
+  if (!D.interactiveReview) return "";
+  return el("button.ghost.run", { disabled: !!busy, title: "Runs on the old and on the new code", on: (e) => (e.preventDefault(), e.stopPropagation(), ask({ run: ids })) }, says);
+}
+function ranLine(id) {
+  const r = review().ran?.[id];
+  if (!r) return "";
+  const end = (side) => (r[side] ? `${r[side].status}, ${r[side].seconds} s` : "not run");
+  return el(`p.small.${r.head?.status === "passed" ? "good" : r.head?.status === "failed" ? "bad" : "soft"}`, {}, `Run from this page. Old: ${end("base")} · New: ${end("head")}`);
+}
 function caseRow({ id, b, h }, probe = false) {
   const detail = (name, x) => (!x ? el("p.soft.small", {}, `${name}: not there`) : el("div.small", {}, el("b", {}, `${name}: ${x.status}, ${x.seconds} s`), x.edited ? " · its file changed" : "", x.hits.length ? x.hits.map(([path, lines, child]) => el("div.code", {}, `${path} · lines ${lines}${child ? " (in a program it started)" : ""}`)) : el("div.soft", {}, "Ran no changed line")));
-  return el("details.caseRow", {}, el("summary", {}, pill(h?.status === "failed" ? "bad" : h?.status === "passed" ? "good" : "soft", probe ? h.status : `${b?.status || "—"} → ${h?.status || "—"}`), ` ${caseTitle(id)}`), el("div.code.soft", {}, id), probe ? "" : detail("Old", b), detail("New", h));
+  return el("details.caseRow", { open: !!review().ran?.[id] }, el("summary", {}, pill(h?.status === "failed" ? "bad" : h?.status === "passed" ? "good" : "soft", probe ? h.status : `${b?.status || "—"} → ${h?.status || "—"}`), ` ${caseTitle(id)} `, probe ? "" : runButton([id], "Run")), ranLine(id), el("div.code.soft", {}, id), probe ? "" : detail("Old", b), detail("New", h));
 }
 function caseList(e) {
   const { rows, filters } = paired(e), list = el("div");
   const search = el("input.filter", { type: "search", placeholder: "Find a test or a changed file", "aria-label": "Find a test" });
   const select = el("select", { "aria-label": "Which tests" }, filters.map(([name, test]) => el("option", {}, `${name} (${rows.filter(test).length})`)));
-  if (rows.some(filters[1][1])) select.selectedIndex = 1;
+  search.value = caseQuery;
+  select.selectedIndex = caseKind ?? (rows.some(filters[1][1]) ? 1 : 0);
   function show(most = 15) {
     const q = search.value.toLowerCase().trim();
     const found = rows.filter(filters[select.selectedIndex][1]).filter((r) => [r.id, caseTitle(r.id), ...[r.b, r.h].flatMap((x) => x?.hits.map((hit) => hit[0]) || [])].some((t) => t.toLowerCase().includes(q)));
-    fill(list, el("p.soft.small", {}, `${Math.min(most, found.length)} of ${many(found.length, "test")}`), found.slice(0, most).map((r) => caseRow(r)), found.length > most ? el("button.ghost", { on: () => show(found.length) }, `Show all ${found.length}`) : "");
+    const all = found.length > 1 && found.length <= RUN_MOST ? runButton(found.map((r) => r.id), `Run these ${found.length}`) : "";
+    fill(list, el("div.line", {}, el("p.soft.small", {}, `${Math.min(most, found.length)} of ${many(found.length, "test")}`), el("span.grow"), all), found.slice(0, most).map((r) => caseRow(r)), found.length > most ? el("button.ghost", { on: () => show(found.length) }, `Show all ${found.length}`) : "");
   }
-  search.addEventListener("input", () => show());
-  select.addEventListener("change", () => show());
+  search.addEventListener("input", () => ((caseQuery = search.value), show()));
+  select.addEventListener("change", () => ((caseKind = select.selectedIndex), show()));
   show();
   return { controls: [select, search], list };
 }

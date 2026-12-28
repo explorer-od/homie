@@ -104,3 +104,5 @@ details.file[open] > summary { border-bottom: 1px solid var(--line) } details.fi
 @media (max-width: 1100px) { .cols { grid-template-columns: minmax(0, 1fr) } }
 @media (max-width: 900px) { .split { display: block } .walkList { position: static; max-height: 240px; margin-bottom: 14px; padding: 10px } .seg { top: 0; position: static } .hero { padding: 16px } .hero h1 { font-size: 1.35em } }
 @media (max-width: 640px) { .stepRow, .stepHead { grid-template-columns: minmax(0, 1fr) } .cell.none { display: none } .todoBody { grid-template-columns: minmax(0, 1fr) } .outcomes th:first-child { width: 5.5em } .hit { grid-template-columns: minmax(0, 1fr) } .findButton kbd { display: none } }
+.caseRow button.run { padding: 1px 10px; margin-left: 6px; font-size: 12px }
+.walkDetail button.run { margin-right: 10px }

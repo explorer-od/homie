@@ -9,6 +9,7 @@ import pytest
 from tellback import __main__ as command
 from tellback.data import Data
 from tellback.reader import git
+from tellback.rerun import rerun
 from tellback.review import Review, told, worst
 from tellback.serve import Server
 from tellback.test_support import change
@@ -327,3 +328,14 @@ def test_the_live_review_runs_once_before_it_is_opened(
     words = ("HEAD", "--interactive", "--quick", "--no-browser", "--port", "0")
     assert review(shop, monkeypatch, *words) == 0
     assert capsys.readouterr().out.endswith("\nStopped.\n")
+
+
+def test_a_test_that_only_the_new_code_has_is_run_there_alone(shop: Path) -> None:
+    commit(shop, "A shop")
+    added = 'def test_new():\n    """New."""\n\n\ndef test_two():'
+    change(shop / "test_shop.py", "def test_two():", added)
+    whole = Review(shop, "HEAD", "", lambda _: None)
+    ran, says = rerun(whole, ["test_shop.py::test_new"])
+    whole.close()
+    assert set(ran["test_shop.py::test_new"]) == {"head"}
+    assert says == "Ran 1 test: all passed on the new code."

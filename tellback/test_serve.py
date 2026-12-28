@@ -12,6 +12,7 @@ import pytest
 from tellback import serve
 from tellback.data import Data
 from tellback.reader import git
+from tellback.rerun import said
 from tellback.serve import ADDRESS, Server
 from tellback.test_support import change
 
@@ -229,3 +230,38 @@ def test_tel5_listed_tests_are_run_on_both_versions_with_real_results(
     assert page.hear("done")["says"] == "Ran 1 test: the new code failed 1."
     ran = server.report["review"]["ran"][two]
     assert (ran["base"]["status"], ran["head"]["status"]) == ("passed", "failed")
+
+
+def test_tel5_what_can_not_be_run_is_refused_or_said(
+    served: Callable[[], Server], shop: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git(shop, "add", ".")
+    git(shop, "-c", "user.name=a", "-c", "user.email=a@example.org", "commit", "-qm", "base")
+    server = served()
+    server.comparison = ("HEAD", None)
+    server.refresh_review()
+    page = Page(server)
+    two = "test_shop.py::test_two"
+    for asked in ("test_shop.py", [], [4], [two] * 51):
+        assert page.ask({"run": asked}) == http.HTTPStatus.NOT_FOUND
+
+    def broken(*_: object) -> None:
+        raise RuntimeError("no copy")
+
+    monkeypatch.setattr(serve, "rerun", broken)
+    assert page.ask({"run": [two]}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done")["says"] == "The tests could not be run (RuntimeError)."
+
+
+@pytest.mark.parametrize(
+    ("ends", "says"),
+    [
+        (["passed", "passed"], "Ran 2 tests: all passed on the new code."),
+        (["passed", "skipped"], "Ran 2 tests: 1 did not run to a pass on the new code."),
+    ],
+)
+def test_what_was_run_is_summed_up_without_calling_a_skip_a_pass(
+    ends: list[str], says: str
+) -> None:
+    ran: Data = {str(n): {"head": {"status": end}} for n, end in enumerate(ends)}
+    assert said(ran, list(ran)) == says
