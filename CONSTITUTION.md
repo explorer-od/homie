@@ -26,6 +26,10 @@ Seventeen rules. Only the owner changes them, in a change that does nothing else
 13. **No real home data and no keys in the repo.** Examples only.
 14. **Say only what was shown.** Built, tested, estimated and assumed are different words. "Not run" is never "passed". Only a qualified person can pass a physical safety check.
 15. **Keep it small.** No new layer until two real uses need it. No dependency without a reason and an owner's yes.
+    **Temporary exception for Tellback.** `tellback/` and `.tellback/` may be built inside this repository for Homie alone,
+    until ten Homie pull requests have been reviewed with it or 90 days have passed since spec 012 was approved,
+    whichever comes first. Then the owner decides: it moves to a repository of its own, or it is removed. Nothing in Homie
+    may use or depend on `tellback/`. All other rules hold for it.
 16. **The core is generic.** The core is everything in the harness except adapters. It never holds code, names or
     data fields written for one use, item, household, device or vendor, and is never tuned to make one example pass.
     A new use arrives as an item or an adapter, with no core change. If it can't, specify the missing general

@@ -222,6 +222,10 @@ If a red test is itself wrong, stop. Have an independent reviewer and owner appr
 | Speech | Is it understood over water, a fan or a mixer? | `tests/speech` | When speech changes, and before a release |
 | Bench | Does the real board do it? | `tests/bench` | Nightly, once a bench exists |
 
+**What a test may say about itself.** A test can carry a tag with the rule it tries to break and the kind of trouble it makes, such as
+`@pytest.mark.proves("REC-3", kind="many steps")`. The kinds are "at once", "broken line", "many steps", "another's data", "very much" and
+"again". A tag is a claim and never proof, and no check of Homie reads it. [Spec 014](../specs/014-proven-not-guessed/spec.md) says what makes it proof.
+
 AI models don't give the same answer twice. So normal checks use recorded answers, and the nightly run measures the real model against a fixed list with a pass mark. One lucky answer never counts as a pass.
 
 ## How much proof

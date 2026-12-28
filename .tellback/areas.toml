@@ -1,0 +1,50 @@
+# Groups for the map, in the order a request meets them. Only the names and folders are chosen here. Each part belongs to one area.
+
+[access]
+name = "Access"
+folders = ["harness/front_door", "harness/adapters/web", "contracts"]
+
+[understanding]
+name = "Understanding"
+folders = ["harness/planner"]
+
+[skills]
+name = "Skills"
+folders = ["harness/registry", "items"]
+
+[permissions]
+name = "Permissions"
+folders = ["harness/gate"]
+
+[coordination]
+name = "Coordination"
+folders = ["harness", "harness/app", "harness/clock", "harness/adapters/clock"]
+
+[execution]
+name = "Doing"
+folders = ["harness/runner"]
+
+[storage]
+name = "Storage"
+folders = ["harness/records", "harness/ports", "harness/adapters/sqlcipher"]
+
+[outside]
+name = "Outside services"
+folders = ["harness/adapters", "harness/adapters/adk", "harness/adapters/mcp_client"]
+
+[delivery]
+name = "Answering"
+folders = ["harness/delivery"]
+
+[devices]
+name = "Devices"
+folders = ["patch", "app", "hardware"]
+
+[checks]
+name = "Checks"
+folders = ["tools", "tests", ".github", "tellback"]
+health = false   # what checks the rest is not measured by it
+
+[documents]
+name = "Documents"
+folders = ["docs", "specs", "."]

@@ -211,6 +211,16 @@ def test_con2_a_grant_leaves_nothing_unsaid() -> None:
     assert not [name for name, field in schema["properties"].items() if "default" in field]
 
 
+@pytest.mark.parametrize("left_out", sorted(Grant.model_fields))
+def test_con2_a_grant_without_one_of_its_fields_is_refused(left_out: str) -> None:
+    """The code made from the format refuses it too, and says which field is missing."""
+    grant = json.loads((EXAMPLES / "homie.grant.1" / "valid-always.json").read_text())
+    del grant[left_out]
+    with pytest.raises(ValidationError) as refused:
+        Grant.model_validate(grant)
+    assert [(e["type"], e["loc"]) for e in refused.value.errors()] == [("missing", (left_out,))]
+
+
 def test_con2_the_examples_follow_one_another_pair_hello_request_answer() -> None:
     """The basic examples form one exchange: the answer answers the example request."""
 
