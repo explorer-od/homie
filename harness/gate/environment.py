@@ -72,5 +72,5 @@ def _current(access: Access) -> bool:
     if not access.membership:
         return not (access.personal_job or access.personal_patch)
     if access.personal_patch:
-        return access.assigned == {access.membership}
+        return access.assigned == frozenset({access.membership})
     return access.membership in access.assigned
