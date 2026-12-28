@@ -13,7 +13,7 @@ from tellback import serve
 from tellback.data import Data
 from tellback.reader import git
 from tellback.rerun import said
-from tellback.serve import ADDRESS, Server
+from tellback.serve import ADDRESS, Comparison, Server
 from tellback.test_support import change
 
 SOON = 20.0
@@ -271,3 +271,52 @@ def test_what_was_run_is_summed_up_without_calling_a_skip_a_pass(
 ) -> None:
     ran: Data = {str(n): {"head": {"status": end}} for n, end in enumerate(ends)}
     assert said(ran, list(ran)) == says
+
+
+def test_tel5_a_test_runs_on_the_commits_that_the_page_names(
+    served: Callable[[], Server], shop: Path
+) -> None:
+    who = ("-c", "user.name=a", "-c", "user.email=a@example.org")
+    git(shop, "checkout", "-q", "-b", "main")
+    git(shop, "add", ".")
+    git(shop, *who, "commit", "-qm", "base")
+    git(shop, "checkout", "-q", "-b", "moving")
+    (shop / "notes.md").write_text("one", "utf-8")
+    git(shop, "add", ".")
+    git(shop, *who, "commit", "-qm", "one")
+    server = served()
+    server.comparison = Comparison("main", None, "moving", quick=True)
+    server.refresh_review()
+    change(shop / "shop.py", "MAX_CUPS = 5", "MAX_CUPS = 1")
+    git(shop, *who, "commit", "-qam", "two")
+    page, two = Page(server), "test_shop.py::test_two"
+    assert page.ask({"run": [two], "walk": True}) == http.HTTPStatus.ACCEPTED
+    assert page.finished("Ran ") == "Ran 1 test: all passed on the new code."
+
+
+def test_tel2_a_folder_that_changed_since_the_review_is_named_beside_the_result(
+    served: Callable[[], Server], shop: Path
+) -> None:
+    git(shop, "add", ".")
+    git(shop, "-c", "user.name=a", "-c", "user.email=a@example.org", "commit", "-qm", "base")
+    server = served()
+    server.comparison = Comparison("HEAD", quick=True)
+    server.refresh_review()
+    page, two = Page(server), "test_shop.py::test_two"
+    assert page.ask({"run": [two], "walk": True}) == http.HTTPStatus.ACCEPTED
+    assert page.finished("Ran ")
+    assert not server.report["review"]["ran"][two]["since"]
+    change(shop / "prices.json", "2", "3")
+    assert page.ask({"run": [two], "walk": True}) == http.HTTPStatus.ACCEPTED
+    assert page.finished("Ran ")
+    assert server.report["review"]["ran"][two]["since"]
+
+
+def test_fifty_long_names_fit_in_one_press(served: Callable[[], Server]) -> None:
+    page = Page(served())
+    names = ["test_shop.py::test_" + "a" * 300] * 50
+    line = http.client.HTTPConnection(page.here, timeout=SOON)
+    own = {"Origin": f"http://{page.here}", "X-Tellback": "1"}
+    line.request("POST", "/run", json.dumps({"measure": True, "run": names}), own)
+    assert line.getresponse().status == http.HTTPStatus.ACCEPTED
+    page.hear("done")
