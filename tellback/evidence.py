@@ -47,12 +47,13 @@ def collect(live: Live, extra: Path | None = None) -> Data:
 
 
 def key(parts: list[str]) -> str:
-    """One name for everything that a suite's result depends on."""
+    """One name for all that is known to decide a suite's result, also what the tests inherit."""
     own = sorted(Path(__file__).parent.rglob("*.py"))
     code = [hashlib.sha256(f.read_bytes()).hexdigest() for f in own]
     places = [Path(p) for p in sys.path if p]
     there = sorted({d.name for place in places for d in place.glob("*.dist-info")})
-    whole = "\0".join([*parts, sys.version, *code, *there])
+    around = [f"{name}={value}" for name, value in sorted(os.environ.items())]
+    whole = "\0".join([*parts, sys.version, *code, *there, *around])
     return hashlib.sha256(whole.encode()).hexdigest()[:24]
 
 

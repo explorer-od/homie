@@ -206,10 +206,11 @@ def kept(text: str, told: Data, file: Path | None, *, browser: bool) -> int:
 
 def counted(walks: list[Data]) -> str:
     """How many walkthroughs of each kind, the ones to look at first."""
-    said = {"fails": "fails", "differs": "differs", "inside": "same end another way",
+    said = {"fails": "fails", "broken": "fails on both", "skipped": "skipped now",
+            "differs": "differs", "inside": "same end another way",
             "new": "new", "gone": "gone",
             "runs": "runs changed code", "varies": "varies", "same": "untouched",
-            "notrun": "not run"}  # fmt: skip
+            "unseen": "ran none of the code", "notrun": "not run"}  # fmt: skip
     many = Counter(w["status"] for w in walks)
     return ", ".join(f"{many[k]} {v}" for k, v in said.items() if many[k]) or "none"
 

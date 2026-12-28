@@ -141,3 +141,12 @@ def test_every_way_a_walkthrough_can_end_has_words_everywhere() -> None:
     assert set(re.findall(r"^  (\w+): \[", page, re.MULTILINE)) == set(ORDER)
     style = (here / "review.css").read_text("utf-8")
     assert [x for x in ORDER if f".sq.{x}" not in style] == ["same"]
+
+
+def test_a_walkthrough_that_needs_somebody_to_type_is_not_compared(shop: Path) -> None:
+    change(shop / ".tellback/types.toml", "[kinds.works]", "[kinds.works]\ntyped = true")
+    commit(shop, "A shop")
+    change(shop / "prices.json", "2", "3")
+    two = walk(heard(shop, quick=True)[0], "Two cups")
+    assert two["status"] == "notrun"
+    assert (two["was"]["result"], two["now"]["result"]) == ("not run", "not run")

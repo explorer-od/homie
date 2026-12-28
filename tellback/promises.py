@@ -64,7 +64,7 @@ def look(whole: Data, stations: Data) -> list[Data]:
     bad = [
         f"“{w['title']}” passed with the old code, and fails now"
         for w in ways
-        if w["was"]["result"] == "passed" and w["now"]["result"] != "passed"
+        if w["was"]["result"] == "passed" and w["now"]["result"] == "failed"
     ]
     if change is None and any(w["other"] and w["was"]["result"] != "not run" for w in ways):
         bad.append("Something goes another way now, and no change file says why")
@@ -105,7 +105,14 @@ def walk_items(told: Data) -> Iterator[Data]:
         name = f"“{w['title']}” ({w['scenario']})"
         why = ", ".join(w["why"])
         if w["status"] == "fails":
-            yield item("stop", f"{name} passed before and fails now", why, "walks", w["test"])
+            before = "was skipped" if w["was"]["result"] == "skipped" else "passed"
+            yield item("stop", f"{name} {before} before and fails now", why, "walks", w["test"])
+        if w["status"] == "skipped":
+            says = f"{name} {w['was']['result']} before and is skipped now"
+            yield item("check", says, w["now"]["why"], "walks", w["test"])
+        if w["status"] == "unseen":
+            says = f"{name} passed on both, and ran none of the project's code"
+            yield item("know", says, "So there are no steps to compare", "walks", w["test"])
         if w["status"] == "differs":
             yield item("check", f"{name} goes another way now", why, "walks", w["test"])
         if w["status"] == "gone":
@@ -198,7 +205,9 @@ def ledger(told: Data) -> list[Data]:
     def add(says: str, *, done: bool) -> None:
         out.append({"done": done, "says": says})
 
-    played = sum(bool(w["before"] or w["status"] in ("same", "runs")) for w in told["walks"])
+    played = sum(
+        bool(w["before"] or w["status"] in ("same", "runs", "unseen")) for w in told["walks"]
+    )
     add(f"{played} walkthroughs were played on the old and on the new code", done=bool(played))
     if told["quick"]:
         says = "A quick look: the tests were not run, so nothing says whether they pass"
@@ -223,7 +232,7 @@ def note(told: Data) -> str:
     """A draft of the change note, for a person to correct. Every line says where it is from."""
     code = [f for p in told["parts"] if p["code"] for f in p["files"][:1]]
     same = [w for w in told["walks"] if w["status"] == "same"]
-    other = [w for w in told["walks"] if w["status"] in ("differs", "new", "fails")]
+    other = [w for w in told["walks"] if w["status"] in ("differs", "new", "fails", "skipped")]
     ask = {name: f"- TODO: {question} `assumed`" for name, question in FIELDS.items()}
     touches = [f"- The code around `{f}` `code: {f}`" for f in code]
     ask["Touches"] = "\n".join(touches) or "- Nothing that runs `assumed`"

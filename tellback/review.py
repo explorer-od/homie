@@ -15,7 +15,7 @@ from typing import Any
 
 from tellback.branches import branches
 from tellback.checkout import changed_files, copy, known, state
-from tellback.compare import HELD, walks
+from tellback.compare import HELD, told, walks
 from tellback.compare import routes as walked
 from tellback.data import Data
 from tellback.evidence import edited_cases, hunks, summary, unrun
@@ -27,7 +27,7 @@ from tellback.promises import attention, ledger, look, note, rules
 from tellback.reader import git
 from tellback.roles import boundary, classify
 from tellback.roles import rules as file_rules
-from tellback.steady import doubtful, settle, there, unsure
+from tellback.steady import doubtful, settle, unsure
 from tellback.story import Story
 from tellback.suites import Versions, run_both
 from tellback.traceability import matrix
@@ -76,14 +76,6 @@ def sign(route: Data) -> str:
     codes = [x["code"] for x in route["steps"]]
     log = sorted(shape(route.get("log", [])).elements())
     return repr((route.get("ends"), route["result"], bool(route.get("differs")), codes, log))
-
-
-def told(route: Data | None) -> Data:
-    """The few things about a route that a person compares."""
-    if route is None:
-        return {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
-    return {**{k: route.get(k, "") for k in ("ends", "result", "why", "differs")},
-            "there": there(route)}  # fmt: skip
 
 
 def way(old: Data | None, new: Data) -> Data:

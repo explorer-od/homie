@@ -112,7 +112,9 @@ Press `?` on the page for the keys, and `/` to search.
 
 - `--quick` plays the walkthroughs only. It runs no suite and breaks nothing, and the page says so.
 - `--fresh` runs the old code's tests again. Without it, a finished run with nothing failed is
-  used again while the old code, Tellback and the installed packages are the same.
+  used again while the old code, Tellback, the installed packages and every environment variable
+  are the same. If a test of the new code then ends another way than in that run, the old code's
+  tests run after all, since something else around the code may have changed.
 - `careful = true` on an area in `.tellback/areas.toml` puts its changed files first.
 
 On the live page (`review BASE [HEAD] --interactive`) a test or a walkthrough has a **Run**
@@ -121,7 +123,9 @@ long it took. A walkthrough plays the same test on both. A test from the Tests t
 version has it. What a test prints isn't kept, because it may hold a secret.
 
 A walkthrough that ends the same but gets there another way is told apart from one that
-ends differently. A walkthrough that differs from run to run says nothing about the change.
+ends differently. One that is skipped now says why, and isn't counted as failed. One that passes
+without running any of the project's code is shown with its result, and that there are no steps to
+compare. A walkthrough that differs from run to run says nothing about the change.
 A full review plays a doubtful walkthrough again on each side, three times in all,
 and one that still ends differently up to five times more. A value
 that looks like an id counts when each version repeats its own. A value that the old code varies by

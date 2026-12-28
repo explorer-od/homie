@@ -7,19 +7,21 @@ const many = (n, one, more = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 
 const pill = (tone, says, title) => el(`span.pill.${tone}`, { title }, says);
 /** How a change left a walkthrough. The order is the order of the list. */
 const WALK = {
-  fails: ["bad", "Now fails", "It passed with the old code"],
+  fails: ["bad", "Now fails", "It fails with the new code, and did not with the old"],
   broken: ["bad", "Fails on both", "It fails on the old and on the new code, so it proves nothing about either"],
+  skipped: ["warn", "Now skipped", "The new code skips it, and the old code did not. So nothing says whether it still works"],
   differs: ["warn", "Ends differently", "The answer, what is there afterwards, or how the test ends is different"],
   inside: ["warn", "Same end, another way", "It ends as before, but a step, a value between parts or the log is different"],
   new: ["main", "New", "Only the new code plays it"],
   gone: ["bad", "Gone", "Only the old code played it"],
   runs: ["main", "Same end, changed code", "It runs a changed line or reads a changed file, and ends as before"],
   varies: ["soft", "Differs run to run", "Both versions can end either way, so it says nothing about the change"],
+  unseen: ["soft", "Nothing recorded", "It passed on both, but ran none of the project's code. So there are no steps to compare"],
   notrun: ["soft", "Not compared", "It passed with neither version, or it needs someone to type, so it says nothing about the change"],
   same: ["soft", "Untouched", "It ran no changed line and nothing about it is different"],
 };
-const AFFECTED = ["fails", "broken", "differs", "inside", "new", "gone", "runs"];
-const CHANGED = ["fails", "broken", "differs", "new", "gone"];
+const AFFECTED = ["fails", "broken", "skipped", "differs", "inside", "new", "gone", "runs"];
+const CHANGED = ["fails", "broken", "skipped", "differs", "new", "gone"];
 const review = () => D.review;
 const walksOf = () => review().walks || [];
 
@@ -112,9 +114,9 @@ function verdict() {
 }
 function counts() {
   const all = walksOf(), n = (...s) => all.filter((w) => s.includes(w.status)).length;
-  const changed = n(...CHANGED), alike = all.length - changed - n("notrun", "varies");
+  const changed = n(...CHANGED), alike = all.length - changed - n("notrun", "varies", "unseen");
   const head = changed ? `${changed} of ${many(all.length, "walkthrough")} end differently` : alike === all.length ? `All ${all.length} walkthroughs end as before` : `${alike} of ${all.length} walkthroughs end as before`;
-  return [head, n("inside") ? `${n("inside")} ${n("inside") === 1 ? "gets" : "get"} there another way` : "", n("runs") ? `${n("runs")} ${n("runs") === 1 ? "runs changed code and ends" : "run changed code and end"} the same` : "", n("same") ? `${n("same")} untouched` : "", n("varies") ? `${n("varies")} ${n("varies") === 1 ? "differs" : "differ"} from run to run` : "", n("notrun") ? `${n("notrun")} not compared` : ""].filter(Boolean).join(". ") + ".";
+  return [head, n("inside") ? `${n("inside")} ${n("inside") === 1 ? "gets" : "get"} there another way` : "", n("runs") ? `${n("runs")} ${n("runs") === 1 ? "runs changed code and ends" : "run changed code and end"} the same` : "", n("same") ? `${n("same")} untouched` : "", n("varies") ? `${n("varies")} ${n("varies") === 1 ? "differs" : "differ"} from run to run` : "", n("unseen") ? `${n("unseen")} passed without running the project's code` : "", n("notrun") ? `${n("notrun")} not compared` : ""].filter(Boolean).join(". ") + ".";
 }
 const squares = () => el("div.squares", { "aria-label": "Every walkthrough" }, walksOf().map((w) => el(`button.sq.${w.status}`, { title: `${w.scenario}: ${w.title} · ${WALK[w.status][1]}`, "aria-label": `${w.title}: ${WALK[w.status][1]}`, on: () => openWalk(w.test) })));
 function again() {

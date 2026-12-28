@@ -62,7 +62,7 @@ function outcomes(w) {
   const cell = (label, was, now) => { const [a, b] = words2(was || "", now || ""); return el(`tr${was === now ? "" : ".moved"}`, {}, el("th", {}, label), el("td", {}, was ? a : el("span.soft", {}, "nothing")), el("td", {}, now ? b : el("span.soft", {}, "nothing"))); };
   return el("table.outcomes", {}, el("tr", {}, el("th"), el("th", {}, "Before"), el("th", {}, "Now")),
     cell("Said", w.was.ends, w.now.ends), cell("Really there", w.was.there, w.now.there), cell("Test", w.was.result, w.now.result),
-    w.was.why || w.now.why ? cell("Why it failed", w.was.why, w.now.why) : "",
+    w.was.why || w.now.why ? cell("Why", w.was.why, w.now.why) : "",
     (w.shaky || []).length ? el("tr", {}, el("th", {}, ""), el("td.soft.small", { colspan: 2 }, "The old code already ends in either of these, depending on which comes first. The change did not cause it.")) : "",
     w.added.length || w.gone.length ? el("tr.moved", {}, el("th", {}, "Log"), el("td", {}, w.gone.map((x) => el("div", {}, el("del", {}, x)))), el("td", {}, w.added.map((x) => el("div", {}, el("ins", {}, x))))) : "");
 }
@@ -143,7 +143,7 @@ function walkDetail(w) {
   return el("div.walkDetail", {},
     el("section.card.pad", {}, el("div.line", {}, el("h2", {}, w.title), pill(tone, says, means), el("span.grow"), el("label.small", {}, checkbox(`walk:${w.test}`, "Looked at this walkthrough"), " Looked at")),
       el("p.soft.small", {}, `${cap(w.scenario)} · ${w.why.join(", ") || means}`),
-      w.status === "same" || w.status === "notrun" ? el("p", {}, means) : outcomes(w),
+      w.status === "same" || (w.was.result === "not run" && w.now.result === "not run") ? el("p", {}, means) : outcomes(w),
       ranLine(w.test), runButton([w.test], "Run this test", true),
       i >= 0 ? el("button.more", { on: () => go({ view: "play", scenario: i, route: D.scenarios[i].routes.findIndex((r) => r.test === w.test), step: 0 }) }, "Walk it on the map, as it is now") : ""),
     w.rows.length ? el("section.card.pad", {}, el("div.line", {}, el("h2", {}, "Step by step"), el("span.grow"), el("button.ghost", { title: "Previous difference (p)", on: () => (stopDiff(), nextDiff(-1)) }, "‹"), el("button.ghost", { title: "Next difference (n)", on: () => (stopDiff(), nextDiff(1)) }, "›"), el("button.main.playDiff", { on: playDiff }, "▶ Play the differences")), changedLine(w),

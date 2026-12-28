@@ -9,17 +9,26 @@ from difflib import SequenceMatcher
 from pathlib import PurePosixPath
 
 from tellback.data import Data, is_table
-from tellback.steady import calm, moved, wavers
+from tellback.steady import calm, moved, there, wavers
 
 type Lines = dict[str, set[int]]
 
 HELD = ("got", "gave", "returned", "carried", "raised", "checks", "saved", "calls")
 """What two versions of one step are held against."""
-ORDER = ("fails", "broken", "differs", "inside", "new", "gone", "runs", "varies", "same", "notrun")
+ORDER = ("fails", "broken", "skipped", "differs", "inside", "new", "gone", "runs", "varies",
+         "same", "unseen", "notrun")  # fmt: skip
 """How urgently a walkthrough wants a look."""
 SAID = {"ends": "the answer", "result": "how the test ends", "there": "what is there afterwards"}
 LINE = 90
 EMPTY: Data = {"ends": "", "result": "not run", "why": "", "differs": "", "there": ""}
+
+
+def told(route: Data | None) -> Data:
+    """The few things about a route that a person compares."""
+    if route is None:
+        return EMPTY
+    return {**{k: route.get(k, "") for k in ("ends", "result", "why", "differs")},
+            "there": there(route)}  # fmt: skip
 
 
 def short(value: object) -> str:
@@ -157,14 +166,15 @@ def reasons(way: Data, rows: list[Data], touched: int, reads: list[str]) -> list
 
 def status(way: Data, *, before: bool, after: bool, differs: bool, affected: bool) -> str:
     """One word for what a change did to a walkthrough."""
-    if before and after and way["was"]["result"] == "passed" != way["now"]["result"]:
-        return "fails"
+    was, now = way["was"]["result"], way["now"]["result"]
+    if before and after and was != now and now in ("failed", "skipped"):
+        return "fails" if now == "failed" else "skipped"
     if before != after:
         return "new" if after else "gone"
     if way["varies"]:
         return "varies"
-    if way["now"]["result"] != "passed" and way["was"]["result"] != "passed":
-        return "broken" if "failed" in (way["now"]["result"], way["was"]["result"]) else "notrun"
+    if "passed" not in (was, now) or way.get("unseen"):
+        return "broken" if now == "failed" else "unseen" if now == "passed" else "notrun"
     if any(way["was"][k] != way["now"][k] for k in SAID if k not in way.get("shaky", [])):
         return "differs"
     return "inside" if differs else "runs" if affected else "same"
@@ -177,6 +187,19 @@ def reached(seen: Data, test: str) -> bool:
     )
 
 
+def ran(route: Data | None) -> bool:
+    """Whether a test was played with this very code. It may have run none of the project's own."""
+    return route is not None and (bool(route["steps"]) or not route["old"])
+
+
+def unseen(old: Data | None, new: Data | None) -> Data:
+    """What is known of a test that no route was made of."""
+    if new and new["steps"]:  # it needs somebody to type, so the two aren't held together
+        old = new = None
+    out: Data = {"was": told(old), "now": told(new), "added": [], "gone": [], "varies": False}
+    return {**out, "unseen": True}
+
+
 def walk(test: str, old: Data | None, new: Data | None, way: Data | None, more: Data) -> Data:
     """One walkthrough: the old steps beside the new, and what the change did to it."""
     one: Data = new or old or {}
@@ -187,18 +210,19 @@ def walk(test: str, old: Data | None, new: Data | None, way: Data | None, more: 
     touched = mark(after, added)
     rows = align(before, after, more["again"])
     reads = sorted(more["reads"].get(test, []))
-    facts = way or {"was": EMPTY, "now": EMPTY, "added": [], "gone": [], "varies": False}
+    facts = way or unseen(old, new)
     moved = any(r["is"] != "same" for r in rows)
     other = bool(way and way["other"]) or moved
     affected = bool(touched or reads or any(s["changed"] for s in before) or more["hit"])
-    word = status(facts, before=bool(before), after=bool(after), differs=other, affected=affected)
-    told = {
+    word = status(facts, before=ran(old), after=ran(new), differs=other, affected=affected)
+    quiet = word in ("same", "unseen", "notrun")
+    out = {
         "test": test,
         "title": one["title"],
         "scenario": one["scenario"],
         "kind": one.get("kind", ""),
         "status": word,
-        "why": reasons(facts, rows, touched, reads) if word not in ("same", "notrun") else [],
+        "why": [] if quiet else reasons(facts, rows, touched, reads),
         "was": facts["was"],
         "now": facts["now"],
         "added": facts["added"],
@@ -207,9 +231,8 @@ def walk(test: str, old: Data | None, new: Data | None, way: Data | None, more: 
         "touched": touched,
         "steps": len(after),
     }
-    shown = word not in ("same", "notrun")
-    return {**told, "rows": rows if shown else [], "before": before if shown else [],
-            "after": after if shown else []}  # fmt: skip
+    return {**out, "rows": [] if quiet else rows, "before": [] if quiet else before,
+            "after": [] if quiet else after}  # fmt: skip
 
 
 def walks(

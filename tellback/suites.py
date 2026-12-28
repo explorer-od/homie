@@ -1,6 +1,7 @@
 """Runs both versions' own tests for a review, as fast as that stays honest.
 
-The two run side by side. The old commit doesn't change, so its result is kept and used again.
+The two run side by side. The old commit doesn't change, so its result is kept and used again, as
+long as the new code's tests end as they did then. Anything around the code can change a test too.
 """
 
 from collections.abc import Callable
@@ -35,6 +36,13 @@ def kept(versions: Versions, live: Live) -> Path:
 def failed(batch: Data) -> bool:
     """Whether any test of a run failed."""
     return any(r["result"] == "failed" for r in batch["runs"])
+
+
+def apart(kept: Data, now: Data) -> bool:
+    """Whether a kept result can't stand for today: a test ends another way, or some are missing."""
+    was = {r["test"]: r["result"] for r in kept["runs"]}
+    return not now["complete"] or any(was.get(r["test"], r["result"]) != r["result"]
+                                      for r in now["runs"])  # fmt: skip
 
 
 def side_by_side(versions: Versions, say: Callable[[str], None]) -> Data:
@@ -74,6 +82,9 @@ def run_both(
     if not fresh and (had := recall(file)):
         say(f"Base suite: unchanged since {had['when']}, so it isn't run again")
         out = {"base": had, "head": collect(versions.live(versions.new, "Head suite"))}
+        if apart(had, out["head"]):
+            say("Base suite: Running after all, since a test ends another way than it did then")
+            out["base"] = collect(then)
     else:
         say("Base suite: Running the old code's tests")
         out = side_by_side(versions, say)

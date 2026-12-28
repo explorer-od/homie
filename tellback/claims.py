@@ -6,6 +6,13 @@ from tellback.data import SHORT, Data, leaves
 from tellback.values import find
 
 
+def nothing(run: Data) -> str:
+    """Why there are no steps of a test to show."""
+    if run["result"] == "passed":
+        return f"{run['test']}: passed, and ran none of the project's code"
+    return f"{run['test']}: {run['result']} before it began. {run['why']}"
+
+
 class Claims:
     """What .tellback/types.toml says about answers and changes, held against a run."""
 
