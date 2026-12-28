@@ -338,9 +338,9 @@ function paired(e) {
 
 const RUN_MOST = 50;
 let caseQuery = "", caseKind = null;
-function runButton(ids, says) {
+function runButton(ids, says, walk = false) {
   if (!D.interactiveReview) return "";
-  return el("button.ghost.run", { disabled: !!busy, title: "Runs on the old and on the new code", on: (e) => (e.preventDefault(), e.stopPropagation(), ask({ run: ids })) }, says);
+  return el("button.ghost.run", { disabled: !!busy, title: walk ? "Plays this test on the old and on the new code" : "Runs on the old and on the new code, as each has the test", on: (e) => (e.preventDefault(), e.stopPropagation(), ask({ run: ids, walk })) }, says);
 }
 function ranLine(id) {
   const r = review().ran?.[id];

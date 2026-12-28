@@ -12,11 +12,16 @@ MOST_RUN = 50
 """How many tests one press may start."""
 
 
-def rerun(review: Review, tests: list[str]) -> tuple[Data, str]:
-    """Run these tests on the old code and on the new. A version without one leaves it out."""
+def rerun(review: Review, tests: list[str], *, walk: bool = False) -> tuple[Data, str]:
+    """Run these tests on the old code and on the new. A version without one leaves it out.
+
+    A walkthrough is the same test on both, as the review compared it. Any other test runs as
+    each version has it, as the two suites did.
+    """
     old = copy(review.root, review.base, review.folder / "old")
     review.borrow(old)
-    review.lent(old)
+    if walk:
+        review.lent(old)
     out: Data = {name: {} for name in tests}
     for side, root, says in (("base", old, "Old code"), ("head", review.new, "New code")):
         live = review.live(root, says)

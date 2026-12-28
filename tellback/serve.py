@@ -167,7 +167,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if (had := self.home.comparison) and ("branch" in asked or asked.get("review") is True):
             return self.review_of(whole(had), asked)
         if (had := self.home.comparison) and "run" in asked:
-            return self.tests_of(whole(had), asked["run"])
+            return self.tests_of(whole(had), asked["run"], walk=asked.get("walk") is True)
         if asked.get("measure") is True:
             return live.measure_all
         if (part := str(asked.get("break", ""))) in live.story.stations:
@@ -181,7 +181,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tests = [t for t in live.known() if names & {t, t.split("::")[0]}]
         return (lambda: live.play(tests)) if tests else None
 
-    def tests_of(self, had: Comparison, names: object) -> Callable[[], str] | None:
+    def tests_of(self, had: Comparison, names: object, *, walk: bool) -> Callable[[], str] | None:
         """Tests that the review lists, to be run again on both versions."""
         review: Data = self.home.report.get("review", {})
         cases = [c for side in ("base", "head") for c in review["evidence"][side]["cases"]]
@@ -196,7 +196,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with self.home.review_lock:
                 again = Review(self.home.live.root, had.base, had.head, self.home.say)
                 try:
-                    ran, says = rerun(again, chosen)
+                    ran, says = rerun(again, chosen, walk=walk)
                 except (RuntimeError, ValueError, OSError, KeyError) as exc:
                     return f"The tests could not be run ({type(exc).__name__})."
                 finally:

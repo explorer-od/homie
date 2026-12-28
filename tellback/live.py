@@ -257,8 +257,7 @@ class Live:
                 done += 1
                 self.measure.add(news["reached"])
                 if done % 20 == 0:
-                    so_far = f"{done} of about {many}" if done <= many else f"{done}"
-                    self.tell("run", {"says": f"Ran {so_far} tests"})
+                    self.tell("run", {"says": f"Ran {done} of about {many} tests"})
             elif "started" in news:
                 title = self.title(news["started"])
                 self.tell("run", {"says": f"Running {done + 1} of {many}: {title}"})

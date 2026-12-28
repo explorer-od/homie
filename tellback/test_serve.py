@@ -245,7 +245,7 @@ def test_tel5_what_can_not_be_run_is_refused_or_said(
     for asked in ("test_shop.py", [], [4], [two] * 51):
         assert page.ask({"run": asked}) == http.HTTPStatus.NOT_FOUND
 
-    def broken(*_: object) -> None:
+    def broken(*_: object, **__: object) -> None:
         raise RuntimeError("no copy")
 
     monkeypatch.setattr(serve, "rerun", broken)

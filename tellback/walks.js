@@ -126,7 +126,7 @@ function walkDetail(w) {
     el("section.card.pad", {}, el("div.line", {}, el("h2", {}, w.title), pill(tone, says, means), el("span.grow"), el("label.small", {}, box(`walk:${w.test}`, "Looked at this walkthrough"), " Looked at")),
       el("p.soft.small", {}, `${cap(w.scenario)} · ${w.why.join(", ") || means}`),
       w.status === "same" || w.status === "notrun" ? el("p", {}, means) : outcomes(w),
-      ranLine(w.test), runButton([w.test], "Run this test"),
+      ranLine(w.test), runButton([w.test], "Run this test", true),
       i >= 0 ? el("button.more", { on: () => go({ view: "play", scenario: i, route: D.scenarios[i].routes.findIndex((r) => r.test === w.test), step: 0 }) }, "Walk it on the map, as it is now") : ""),
     w.rows.length ? el("section.card.pad", {}, el("div.line", {}, el("h2", {}, "Step by step"), el("span.grow"), el("button.ghost", { title: "Previous difference (p)", on: () => (stopDiff(), nextDiff(-1)) }, "‹"), el("button.ghost", { title: "Next difference (n)", on: () => (stopDiff(), nextDiff(1)) }, "›"), el("button.main.playDiff", { on: playDiff }, "▶ Play the differences")),
       el("div.stepHead", {}, el("span", {}, `Before · ${w.before.length} steps`), el("span", {}, `Now · ${w.after.length} steps`)), el("div.steps", {}, stepRows(w))) : "");

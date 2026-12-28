@@ -330,7 +330,9 @@ def test_the_live_review_runs_once_before_it_is_opened(
     assert capsys.readouterr().out.endswith("\nStopped.\n")
 
 
-def test_a_test_that_only_the_new_code_has_is_run_there_alone(shop: Path) -> None:
+def test_a_test_runs_as_each_version_has_it_and_a_walkthrough_the_same_on_both(
+    shop: Path,
+) -> None:
     commit(shop, "A shop")
     added = 'def test_new():\n    """New."""\n\n\ndef test_two():'
     change(shop / "test_shop.py", "def test_two():", added)
@@ -339,3 +341,7 @@ def test_a_test_that_only_the_new_code_has_is_run_there_alone(shop: Path) -> Non
     whole.close()
     assert set(ran["test_shop.py::test_new"]) == {"head"}
     assert says == "Ran 1 test: all passed on the new code."
+    whole = Review(shop, "HEAD", "", lambda _: None)
+    ran, _ = rerun(whole, ["test_shop.py::test_new"], walk=True)
+    whole.close()
+    assert set(ran["test_shop.py::test_new"]) == {"base", "head"}
