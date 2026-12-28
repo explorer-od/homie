@@ -211,3 +211,21 @@ def test_a_review_that_can_not_run_keeps_the_page_and_says_why(
     assert server.refresh_review().startswith("Review stopped (")
     with server.review_lock:
         assert server.refresh_review() == "Review already running."
+
+
+def test_tel5_listed_tests_are_run_on_both_versions_with_real_results(
+    served: Callable[[], Server], shop: Path
+) -> None:
+    git(shop, "add", ".")
+    git(shop, "-c", "user.name=a", "-c", "user.email=a@example.org", "commit", "-qm", "base")
+    server = served()
+    server.comparison = ("HEAD", None)
+    server.refresh_review()
+    page = Page(server)
+    two = "test_shop.py::test_two"
+    change(shop / "prices.json", "2", "3")
+    assert page.ask({"run": ["test_shop.py::test_nothing"]}) == http.HTTPStatus.NOT_FOUND
+    assert page.ask({"run": [two]}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done")["says"] == "Ran 1 test: the new code failed 1."
+    ran = server.report["review"]["ran"][two]
+    assert (ran["base"]["status"], ran["head"]["status"]) == ("passed", "failed")
