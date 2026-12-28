@@ -2,38 +2,48 @@
 
 import json
 import re
-import tomllib
 from html import escape
 from pathlib import Path
 
 from tellback.data import Data
+from tellback.kit import drawings, using
 from tellback.look import css, look
 from tellback.pack import pack
 
 HERE = Path(__file__).parent
+STYLES = ("page", "walk", "review", "plan", "kit")
+SCRIPTS = [
+    "values",
+    "map",
+    "line",
+    "walk",
+    "home",
+    "health",
+    "plan",
+    "tests",
+    "review",
+    "walks",
+    "kit",
+    "find",
+]
 
 
-def icons(root: Path) -> dict[str, str]:
-    """The drawings that come with Tellback, and the project's own."""
-    out: dict[str, str] = {}
-    for file in (HERE / "icons.toml", root / ".tellback/icons.toml"):
-        if file.is_file():
-            out |= tomllib.loads(file.read_text(encoding="utf-8"))
-    return out
+def icons(root: Path, kit: Data) -> dict[str, str]:
+    """The drawings that come with Tellback, the toolkit's, and the project's own."""
+    return drawings(root, kit)[0]
 
 
 def page(root: Path, told: Data) -> tuple[str, list[str]]:
     """The finished page, and what is wrong with the project's own look."""
-    whole, bad = look(root / ".tellback/look.toml")
-    small = pack({**told, "icons": icons(root)})
+    kit, _ = using(root)
+    whole, bad = look(root / ".tellback/look.toml", kit)
+    small = pack({**told, "icons": icons(root, kit), "look": whole})
     data = json.dumps(small, ensure_ascii=False, separators=(",", ":"))
     data = data.replace("<", "\\u003c")
-    text = (HERE / "page.html").read_text(encoding="utf-8").replace("/*LOOK*/", css(whole))
-    text = text.replace(
-        "/*MORE*/",
-        "".join((HERE / f"{x}.css").read_text(encoding="utf-8") for x in ("review", "plan")),
-    )
-    for name in ("health", "plan", "tests", "review", "walks", "find"):
+    text = (HERE / "page.html").read_text(encoding="utf-8")
+    style = "".join((HERE / f"{x}.css").read_text(encoding="utf-8") for x in STYLES)
+    text = text.replace("/*STYLE*/", style).replace("/*LOOK*/", css(whole))
+    for name in SCRIPTS:
         own = (HERE / f"{name}.js").read_text(encoding="utf-8")
         text = text.replace(f"/*{name.upper()}*/", own)
     text = re.sub(

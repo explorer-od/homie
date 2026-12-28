@@ -18,7 +18,7 @@ function planPill(p) {
   return p.stage === "merged" && none ? el("span.pill.warn", { title: `Every written task is merged, and ${none} things asked for are named by no task` }, `Merged, ${none} unnamed`) : stagePill(p.stage);
 }
 const tally = (list, of) => list.reduce((n, x) => ((n[of(x)] = (n[of(x)] || 0) + 1), n), {});
-const goPlan = (id = "") => { $("aside")?.remove(); stop(); go({ view: "plan", part: id }); };
+const goPlan = (id = "") => { shut(); stop(); go({ view: "plan", part: id }); };
 /** A bar with one piece for each kind, as wide as its share. The words beside it say the same. */
 function shares(counts, label) {
   const all = Object.entries(counts).filter(([, n]) => n);
@@ -88,7 +88,7 @@ function planPage() {
 function planCard() {
   if (!planned().length) return "";
   const gaps = planGaps();
-  return [el("h2.sect", {}, D.layout.names.plan), el("div.card.pad", { style: "margin-top:10px" }, planned().map((p) => el("button.planLine.slim", { on: () => goPlan(p.id) }, el("b.soft", {}, p.id), el("span", {}, cut(p.title, 70)), shares(p.tasks.length ? tally(p.tasks, (t) => t.stage) : { [p.stage]: 1 }, p.title), planPill(p))),
+  return [el("h2.sect", {}, D.layout.names.plan), el("div.card.pad", { style: "margin-top:10px" }, some(planned().map((p) => el("button.planLine.slim", { on: () => goPlan(p.id) }, el("b.soft", {}, p.id), el("span", {}, cut(p.title, 70)), shares(p.tasks.length ? tally(p.tasks, (t) => t.stage) : { [p.stage]: 1 }, p.title), planPill(p))), 7),
     legend(["merged", "branch", "waiting", "untasked", "draft"]), gaps.length ? el("p", { style: "margin-top:10px" }, el("button.more", { on: () => goPlan() }, `${gaps.reduce((n, [, l]) => n + l.length, 0)} things don't fit yet: ${gaps.map(([s, l]) => `${l.length} ${s.charAt(0).toLowerCase()}${s.slice(1)}`).join(", ")}`)) : "")];
 }
 

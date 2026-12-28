@@ -6,7 +6,7 @@ const WAYS = {
   all: ["All", () => true], loose: ["Named after no rule", (t) => !t.rule], weak: ["Nothing checked", (t) => t.weak], same: ["Same as another", (t) => t.same], helped: ["Checks only in what it calls", (t) => !t.checks && t.helped], failed: ["Didn't pass", (t) => lastOf(t).some((r) => r.result !== "passed")],
 };
 let testsAt = { way: "all", part: "", rule: "", text: "" };
-const goTests = (change = {}) => { testsAt = { way: "all", part: "", rule: "", text: "", ...change }; $("aside")?.remove(); stop(); go({ view: "tests", part: "" }); show(); scrollTo(0, 0); };
+const goTests = (change = {}) => { testsAt = { way: "all", part: "", rule: "", text: "", ...change }; shut(); stop(); go({ view: "tests", part: "" }); show(); scrollTo(0, 0); };
 const lastOf = (t) => (H()?.tests || []).filter((x) => x.id.split("[")[0] === t.id);
 const partName = (id) => D.stations[id]?.name || id;
 function lastRun(t) {

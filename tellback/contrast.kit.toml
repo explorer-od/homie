@@ -1,0 +1,71 @@
+# The strongest contrast, larger words and clear lines, for tired eyes or a projector.
+says = "The strongest contrast and larger words, also for a projector"
+
+[look.text]
+size = 18
+
+[look.shape]
+round = 6
+
+[look.colours.light]
+page = "#ffffff"
+wash = "#ffffff"
+ink = "#000000"
+soft = "#333333"
+line = "#767676"
+edge = "#444444"
+link = "#767676"
+main = "#0033a0"
+main_wash = "#e6edff"
+good = "#005c2b"
+warn = "#6b3f00"
+bad = "#a00000"
+
+# Drawings by the names that projects often give to a folder. A project's own marks.toml comes first.
+[[mark]]
+paths = ["*auth*", "*login*", "*session*", "*front_door*"]
+icon = "door"
+
+[[mark]]
+paths = ["*gate*", "*permission*", "*polic*"]
+icon = "shield"
+
+[[mark]]
+paths = ["*key*", "*secret*", "*vault*"]
+icon = "key"
+
+[[mark]]
+paths = ["*log", "*log.*", "*logs*", "*audit*"]
+icon = "log"
+
+[[mark]]
+paths = ["*db*", "*database*", "*store*", "*storage*", "*record*", "*model*"]
+icon = "database"
+
+[[mark]]
+paths = ["*test*", "*spec*"]
+icon = "flask"
+
+[[mark]]
+paths = ["*doc*"]
+icon = "book"
+
+[[mark]]
+paths = ["*web*", "*ui*", "*page*", "*screen*"]
+icon = "web"
+
+[[mark]]
+paths = ["*api*", "*adapter*", "*client*", "*connection*"]
+icon = "plug"
+
+[[mark]]
+paths = ["*queue*", "*job*", "*task*", "*worker*", "*runner*"]
+icon = "gear"
+
+[[mark]]
+paths = ["*clock*", "*schedul*", "*timer*"]
+icon = "clock"
+
+[[mark]]
+paths = ["*tool*", "*script*"]
+icon = "wrench"

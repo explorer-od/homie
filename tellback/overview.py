@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tellback.catalogue import catalogue
 from tellback.data import Data
+from tellback.kit import dressed
 from tellback.layout import layout
 from tellback.live import Live, version
 from tellback.plans import lists, plans
@@ -26,6 +27,7 @@ def overview(live: Live, project: Path | None = None) -> Data:
     told, root = live.news(), live.root
     found = tests_of(live.story)
     order, wrong = layout(root)
+    drawn, amiss = dressed(root, [*told["areas"], *told["stations"]])
     now = {
         **version(root),
         "branch": git(project or root, "rev-parse", "--abbrev-ref", "HEAD").strip(),
@@ -34,7 +36,8 @@ def overview(live: Live, project: Path | None = None) -> Data:
     }
     return {
         **told,
-        "problems": [*told["problems"], *wrong, *lists(root)[1]],
+        **drawn,
+        "problems": [*told["problems"], *wrong, *amiss, *lists(root)[1]],
         "plans": plans(live.story.reader, {r["id"] for r in found["rules"]}, project or root),
         "catalogue": found,
         "layout": order,

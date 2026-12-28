@@ -207,8 +207,13 @@ function whereChanged() {
   const bar = (p) => { const all = p.code + p.tests + p.words; return el("button.barRow", { title: `${p.code} lines of code, ${p.tests} of tests, ${p.words} other`, on: () => follow({ view: "code", id: p.files[0] }) }, el("span", {}, D.stations[p.id]?.name || p.id), el("span.bars", {}, el("span", { style: `width:${Math.max(4, (100 * all) / most)}%` }, ["code", "tests", "words"].map((k) => el(`i.${k}`, { style: `flex:${p[k]} 1 0` })))), el("span.soft.small", {}, String(all))); };
   return el("section.card.pad", {}, el("h2", {}, "Where it changed"), some(review().parts.map(bar), 8), el("p.soft.small.legend", {}, el("i.code"), "code ", el("i.tests"), "tests ", el("i.words"), "other"));
 }
+/** Where the change touches the system, on the same picture as the first page. */
+function touched() {
+  const marks2 = new Map(review().parts.map((p) => [p.id, many(p.code + p.tests + p.words, "line")]));
+  return [...marks2.keys()].some((id) => D.stations[id]?.job) ? el("section.card.pad", {}, el("h2", {}, "The parts that it touches"), areaMap(marks2)) : "";
+}
 function overviewPage() {
-  return el("div.cols", {}, todoList(), el("div", {},
+  return el("div.cols", {}, el("div", {}, todoList(), touched()), el("div", {},
     el("section.card.pad", {}, el("h2", {}, "What this rests on"), el("ul.ledger", {}, review().ledger.map((x) => el(`li${x.done ? ".done" : ""}`, {}, icon(x.done ? "past" : "open"), el("span", {}, x.says)))), sameReview()),
     whereChanged()));
 }

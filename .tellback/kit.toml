@@ -1,0 +1,2 @@
+# The toolkit that Homie's pages start from. Its own look, drawings and marks come on top of it.
+use = "workshop"

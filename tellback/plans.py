@@ -47,7 +47,7 @@ def wrong(key: str, usual: object, value: object) -> str:
 
 def lists(root: Path) -> tuple[Data, list[str]]:
     """How this project writes its plans, and what is wrong in its own file."""
-    return settings(DEFAULTS, root / ".tellback/plans.toml", wrong)
+    return settings(DEFAULTS, root / ".tellback/plans.toml", wrong, {})
 
 
 def flat(text: str) -> str:

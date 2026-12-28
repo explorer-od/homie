@@ -1,5 +1,4 @@
 /* the review: calm surfaces, one accent for what needs a look, details on demand */
-:root { --lift: 0 1px 2px #1b23300a, 0 6px 22px -14px #1b233033; --mono: var(--code) }
 .line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap } .grow { flex: 1 1 auto; min-width: 0 }
 .tools { margin: 4px 0 10px }
 .pad { padding: 18px 20px; margin: 0 0 14px; box-shadow: var(--lift); min-width: 0 }
@@ -9,16 +8,13 @@
 .pill { display: inline-block; border-radius: 20px; padding: 1px 9px; font-size: .78em; font-weight: 650; white-space: nowrap; vertical-align: 1px }
 .pill.bad { background: var(--bad-wash); color: var(--bad) } .pill.warn { background: var(--warn-wash); color: var(--warn) } .pill.good { background: var(--good-wash); color: var(--good) }
 .pill.main { background: var(--main-wash); color: var(--main); font-weight: 650 } .pill.soft { background: var(--wash); color: var(--soft) }
-.ghost { border: 1px solid var(--line); border-radius: 8px; padding: 6px 13px; background: var(--page); font-weight: 600; white-space: nowrap; transition: border-color .15s, color .15s }
-.ghost:hover { border-color: var(--main); color: var(--main) } .ghost[disabled] { opacity: .5; cursor: default }
-.main { transition: filter .15s, transform .15s } .main:hover { filter: brightness(1.08) } .main:active { transform: translateY(1px) }
 kbd { font: 600 .76em var(--mono); border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--soft); background: var(--page) }
-.findButton { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px 4px 11px; color: var(--soft); flex: none } .findButton:hover { border-color: var(--main); color: var(--main) }
-input.filter, .pad select, .tools select { font: inherit; color: inherit; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--box); min-width: 0; max-width: 100% }
+.findButton { display: flex; gap: 8px; align-items: center; min-height: 40px; border: 1px solid var(--line); border-radius: min(var(--round), 12px); padding: 0 10px 0 12px; color: var(--soft); flex: none } .findButton:hover { border-color: var(--main); color: var(--main) }
+input.filter, .pad select, .tools select, .player select { font: inherit; color: inherit; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--box); min-width: 0; max-width: 100% }
 input.filter { flex: 0 1 260px }
 input.tick { width: 16px; height: 16px; accent-color: var(--good); flex: none; margin: 0; cursor: pointer }
 
-.hero { background: var(--page); border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px 20px; box-shadow: var(--lift); border-top: 4px solid var(--edge) }
+.hero { background: var(--page); border: 1px solid var(--line); border-radius: var(--round); padding: 22px 26px 20px; box-shadow: var(--lift); border-top: 4px solid var(--edge) }
 .hero.good { border-top-color: var(--good) } .hero.warn { border-top-color: var(--warn) } .hero.bad { border-top-color: var(--bad) }
 .hero h1 { display: flex; gap: 12px; align-items: baseline; font-size: 1.75em; line-height: 1.25; font-weight: 700; letter-spacing: -.02em; margin: 6px 0 4px }
 .hero h1 .dot { flex: none; width: .5em; height: .5em; border-radius: 1em; background: var(--edge); transform: translateY(-.1em) }
@@ -32,7 +28,7 @@ button.sq { transition: transform .12s } button.sq:hover { transform: scale(1.3)
 .sq.varies, .sq.notrun { border-style: dashed; border-color: var(--edge) }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center } .actions code { overflow-wrap: anywhere }
 
-.seg { position: sticky; top: 54px; z-index: 4; display: flex; gap: 2px; overflow-x: auto; margin: 16px 0 14px; padding: 6px 0; background: var(--wash) }
+.seg { position: sticky; top: var(--top); z-index: 4; display: flex; gap: 2px; overflow-x: auto; margin: 16px 0 14px; padding: 6px 0; background: var(--wash) }
 .seg button { display: flex; gap: 7px; align-items: center; padding: 7px 15px; border-radius: 20px; font-weight: 600; color: var(--soft); white-space: nowrap; transition: background .15s, color .15s }
 .seg button:hover { color: var(--main) } .seg button[aria-selected=true] { background: var(--page); color: var(--ink); box-shadow: var(--lift); border: 1px solid var(--line); padding: 6px 14px }
 .n { font-size: .78em; font-weight: 700; background: var(--main-wash); color: var(--main); border-radius: 20px; padding: 0 7px; margin-left: 4px }
@@ -51,7 +47,7 @@ button.sq { transition: transform .12s } button.sq:hover { transform: scale(1.3)
 .legend { display: flex; gap: 6px; align-items: center; margin-top: 8px } .legend i { width: 9px; height: 9px; border-radius: 3px; margin-left: 8px }
 
 .split { display: grid; grid-template-columns: minmax(230px, 290px) minmax(0, 1fr); gap: 14px; align-items: start }
-.walkList { position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow: auto; background: var(--page); border: 1px solid var(--line); border-radius: 14px; padding: 10px; height: auto }
+.walkList { position: sticky; top: 112px; max-height: calc(100vh - 128px); overflow: auto; background: var(--page); border: 1px solid var(--line); border-radius: var(--round); padding: 10px; height: auto }
 .walkList h3 { font-size: .83em; font-weight: 650; color: var(--soft); margin: 12px 8px 4px }
 .chips { display: flex; flex-wrap: wrap; gap: 5px } .chips button { border: 1px solid var(--line); border-radius: 20px; padding: 2px 6px 2px 11px; font-size: .86em; font-weight: 600 } .chips button[aria-pressed=true] { border-color: var(--main); color: var(--main); background: var(--main-wash) } .chips .n { background: none }
 .walkList .walkRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: start; width: 100%; padding: 7px 8px; border-radius: 9px; line-height: 1.35 } .walkRow:hover { background: var(--wash) } .walkRow[aria-current] { background: var(--main-wash) } .walkRow .sq { width: 11px; height: 11px; border-radius: 3px; margin-top: 4px } .walkRow > span > span { display: block }
@@ -71,7 +67,7 @@ del { background: var(--bad-wash); color: var(--bad); text-decoration: none; bor
 .stepDetail { border-left: 3px solid var(--main); margin: 0 0 12px; padding: 4px 0 4px 14px; animation: rise .2s ease-out; min-width: 0 }
 .stepDetail pre { max-height: 260px; padding: 8px 0; font-size: .83em } .stepDetail .values { margin-top: 2px; gap: 8px } .stepDetail .values > pre { flex: 1 1 240px; min-width: 0; border-top: 0; padding-top: 8px } .stepDetail pre div { white-space: pre-wrap; width: auto; min-width: 0; overflow-wrap: anywhere }
 
-details.file { background: var(--page); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 8px; overflow: hidden }
+details.file { background: var(--page); border: 1px solid var(--line); border-radius: var(--round); margin: 0 0 8px; overflow: hidden }
 details.file > summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; list-style: none }
 details.file > summary::before { content: "▸"; color: var(--soft); transition: transform .15s } details.file[open] > summary::before { transform: rotate(90deg) }
 details.file[open] > summary { border-bottom: 1px solid var(--line) } details.file:has(> summary .tick:checked) { opacity: .62 }
@@ -90,19 +86,19 @@ details.file[open] > summary { border-bottom: 1px solid var(--line) } details.fi
 .caseRow, .caseGroup { padding: 4px 0; overflow-wrap: anywhere } .caseGroup > .caseRow { padding-left: 16px } .probe { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 12px 0 }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 14px }
-.tile { display: grid; gap: 2px; align-content: start; background: var(--page); border: 1px solid var(--line); border-radius: 14px; padding: 12px 15px } button.tile { box-shadow: var(--lift); transition: border-color .15s, transform .15s } button.tile:hover { border-color: var(--main); transform: translateY(-2px) }
+.tile { display: grid; gap: 2px; align-content: start; background: var(--page); border: 1px solid var(--line); border-radius: var(--round); padding: 12px 15px } button.tile { box-shadow: var(--lift); transition: border-color .15s, transform .15s } button.tile:hover { border-color: var(--main); transform: translateY(-2px) }
 .tile strong { font-size: 1.55em; letter-spacing: -.03em } .tile.good strong { color: var(--good) } .tile.warn strong { color: var(--warn) } .tile.bad strong { color: var(--bad) }
 .branch { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere }
 .copybox { width: 100%; font: 12.5px/1.5 var(--mono); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; background: var(--box); color: inherit }
 
-.finder { position: fixed; inset: 0; z-index: 20; background: #1b233044; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px }
-.sheet { width: min(640px, 100%); max-height: 70vh; display: flex; flex-direction: column; background: var(--page); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 30px 80px -20px #1b233066; overflow: hidden; animation: rise .15s ease-out }
+.finder { position: fixed; inset: 0; z-index: 20; background: color-mix(in srgb, var(--ink) 30%, transparent); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px }
+.sheet { width: min(640px, 100%); max-height: 70vh; display: flex; flex-direction: column; background: var(--page); border: 1px solid var(--line); border-radius: var(--round); box-shadow: 0 30px 80px -20px var(--shade); overflow: hidden; animation: rise .15s ease-out }
 .sheet input { font: inherit; font-size: 1.1em; padding: 16px 20px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; outline: 0 }
 .found { overflow: auto; padding: 6px } .hit { display: grid; grid-template-columns: 44px auto minmax(0, 1fr); gap: 10px; align-items: baseline; width: 100%; padding: 7px 12px; border-radius: 9px } .hit[aria-selected=true], .hit:hover { background: var(--main-wash) }
 .hit .kind { font-size: .76em; font-weight: 650; color: var(--soft) } .hit b { font-weight: 600; overflow-wrap: anywhere } .hit > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 
 @media (max-width: 1100px) { .cols { grid-template-columns: minmax(0, 1fr) } }
-@media (max-width: 900px) { .split { display: block } .walkList { position: static; max-height: 240px; margin-bottom: 14px; padding: 10px } .seg { top: 0; position: static } .hero { padding: 16px } .hero h1 { font-size: 1.35em } }
+@media (max-width: 900px) { .split { display: block } .findButton span, .findButton kbd { display: none } .walkList { position: static; max-height: 240px; margin-bottom: 14px; padding: 10px } .seg { top: 0; position: static } .hero { padding: 16px } .hero h1 { font-size: 1.35em } }
 @media (max-width: 640px) { .stepRow, .stepHead { grid-template-columns: minmax(0, 1fr) } .cell.none { display: none } .todoBody { grid-template-columns: minmax(0, 1fr) } .outcomes th:first-child { width: 5.5em } .hit { grid-template-columns: minmax(0, 1fr) } .findButton kbd { display: none } }
 .caseRow button.run { padding: 1px 10px; margin-left: 6px; font-size: 12px }
 .walkDetail button.run { margin-right: 10px }

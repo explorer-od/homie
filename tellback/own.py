@@ -7,33 +7,45 @@ from pathlib import Path
 from tellback.data import Data, is_table
 
 
-def settings(
-    usual: Path, file: Path, wrong: Callable[[str, object, object], str]
-) -> tuple[Data, list[str]]:
-    """The usual settings with the project's own in their place, and what is wrong in its file."""
-    whole: Data = tomllib.loads(usual.read_text(encoding="utf-8"))
+def read(file: Path) -> tuple[Data, list[str]]:
+    """What a file of settings holds, and why it can't be read. No file is no setting."""
     if not file.is_file():
-        return whole, []
+        return {}, []
     try:
-        own = tomllib.loads(file.read_text(encoding="utf-8"))
+        return tomllib.loads(file.read_text(encoding="utf-8")), []
     except tomllib.TOMLDecodeError as error:
-        return whole, [f"{file.name} can't be read: {error}"]
-    bad: list[str] = []
+        return {}, [f"{file.name} can't be read: {error}"]
 
-    def mix(into: Data, given: Data, before: str) -> None:
-        for name, value in given.items():
-            key = before + name
-            if name not in into:
-                bad.append(f"{file.name}: there is no setting {key}")
-            elif is_table(into[name]):
+
+def layers(file: Path, kit: Data, part: str) -> tuple[list[tuple[str, Data]], list[str]]:
+    """What the chosen toolkit says about this, then what the project itself says."""
+    own, bad = read(file)
+    given = kit.get(part, {})
+    return [(f"{kit.get('name', '')}.kit.toml", given), (file.name, own)], bad
+
+
+def settings(
+    usual: Path, file: Path, wrong: Callable[[str, object, object], str], kit: Data
+) -> tuple[Data, list[str]]:
+    """The usual settings with the toolkit's and the project's own on top, and what is wrong."""
+    whole: Data = tomllib.loads(usual.read_text(encoding="utf-8"))
+    given, bad = layers(file, kit, usual.stem)
+
+    def mix(name: str, into: Data, own: Data, before: str) -> None:
+        for one, value in own.items():
+            key = before + one
+            if one not in into:
+                bad.append(f"{name}: there is no setting {key}")
+            elif is_table(into[one]):
                 if is_table(value):
-                    mix(into[name], value, f"{key}.")
+                    mix(name, into[one], value, f"{key}.")
                 else:
-                    bad.append(f"{file.name}: {key} must be a table")
-            elif why := wrong(key, into[name], value):
-                bad.append(f"{file.name}: {key} {why}")
+                    bad.append(f"{name}: {key} must be a table")
+            elif why := wrong(key, into[one], value):
+                bad.append(f"{name}: {key} {why}")
             else:
-                into[name] = value
+                into[one] = value
 
-    mix(whole, own, "")
+    for name, own in given:
+        mix(name, whole, own, "")
     return whole, bad

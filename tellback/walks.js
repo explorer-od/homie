@@ -101,6 +101,9 @@ function showStep(i) {
   at2.setAttribute("aria-expanded", "true");
   at2.after(stepDetail(w, w.rows[i]));
   at2.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  const all = [...document.querySelectorAll(".belt.free .machine")], here = all.findLast((m) => +m.dataset.n <= i), belt = $(".belt.free");
+  for (const m of all) m.classList.toggle("now", m === here);
+  if (here) belt.scrollTo({ left: here.offsetLeft - (belt.clientWidth - here.offsetWidth) / 2, behavior: calm ? "auto" : "smooth" });
 }
 function stepRow(w, row, i) {
   const was = row.was === null ? null : w.before[row.was], now = row.now === null ? null : w.after[row.now];
@@ -121,6 +124,18 @@ function stepRows(w) {
   }
   return out;
 }
+/** The same line as in a walkthrough, with what is new, gone or different. Long runs of equal steps are one stop. */
+function changedLine(w) {
+  const quiet = (r) => r.is === "same" && !ranChanged(stepOf(w, r)), out = [];
+  for (let i = 0; i < w.rows.length;) {
+    let j = i; while (j < w.rows.length && quiet(w.rows[j])) j++;
+    if (j > i) { const from = i, one = j - i === 1 && stepOf(w, w.rows[i]); out.push({ n: from, state: "same", icon: one ? face(one.station).icon : "past", tone: one ? face(one.station).tone : "var(--edge)", no: one ? one.no : "", name: one ? D.stations[one.station]?.name || one.station : `${j - i} steps`, says: "As before", on: () => showStep(from) }); i = j; continue; }
+    const r = w.rows[i], step = stepOf(w, r), at2 = i, kind = r.is === "same" ? "ran" : r.is, f = face(step.station);
+    out.push({ n: i, id: step.station, state: kind, icon: f.icon, tone: f.tone, no: step.no, name: D.stations[step.station]?.name || step.station, says: step.says || cap(words(step.fn.split(".").at(-1))), on: () => showStep(at2), more: [el(`span.tag2.${DIFF[kind][0]}`, {}, icon("differs"), DIFF[kind][1])] });
+    i++;
+  }
+  return el("div.belt.free", { tabindex: 0, role: "group", "aria-label": "What is different on the way" }, el("div.rail", {}, out.map(machine), el("div.band", { "aria-hidden": "true" })));
+}
 function walkDetail(w) {
   if (!w) return el("div.walkDetail.card.pad", {}, el("p.soft", {}, "No walkthrough of this kind."));
   const i = D.scenarios.findIndex((s) => s.routes.some((r) => r.test === w.test));
@@ -131,7 +146,7 @@ function walkDetail(w) {
       w.status === "same" || w.status === "notrun" ? el("p", {}, means) : outcomes(w),
       ranLine(w.test), runButton([w.test], "Run this test", true),
       i >= 0 ? el("button.more", { on: () => go({ view: "play", scenario: i, route: D.scenarios[i].routes.findIndex((r) => r.test === w.test), step: 0 }) }, "Walk it on the map, as it is now") : ""),
-    w.rows.length ? el("section.card.pad", {}, el("div.line", {}, el("h2", {}, "Step by step"), el("span.grow"), el("button.ghost", { title: "Previous difference (p)", on: () => (stopDiff(), nextDiff(-1)) }, "‹"), el("button.ghost", { title: "Next difference (n)", on: () => (stopDiff(), nextDiff(1)) }, "›"), el("button.main.playDiff", { on: playDiff }, "▶ Play the differences")),
+    w.rows.length ? el("section.card.pad", {}, el("div.line", {}, el("h2", {}, "Step by step"), el("span.grow"), el("button.ghost", { title: "Previous difference (p)", on: () => (stopDiff(), nextDiff(-1)) }, "‹"), el("button.ghost", { title: "Next difference (n)", on: () => (stopDiff(), nextDiff(1)) }, "›"), el("button.main.playDiff", { on: playDiff }, "▶ Play the differences")), changedLine(w),
       el("div.stepHead", {}, el("span", {}, `Before · ${w.before.length} steps`), el("span", {}, `Now · ${w.after.length} steps`)), el("div.steps", {}, stepRows(w))) : "");
 }
 function walksPage() {

@@ -1,0 +1,100 @@
+# Which drawing and tone Homie's areas and parts get. The first mark that fits wins; tone is one of the six in the look.
+# An area without a line takes the next tone in turn, and a part without one looks like its area.
+
+[[mark]]
+paths = ["access"]
+tone = 3
+
+[[mark]]
+paths = ["understanding"]
+icon = "bulb"
+tone = 1
+
+[[mark]]
+paths = ["permissions"]
+tone = 5
+
+[[mark]]
+paths = ["storage"]
+tone = 2
+
+[[mark]]
+paths = ["execution"]
+tone = 4
+
+[[mark]]
+paths = ["delivery"]
+icon = "speaker"
+tone = 6
+
+[[mark]]
+paths = ["harness/app/keys.py", "app/vault"]
+icon = "key"
+
+[[mark]]
+paths = ["harness/app/request_log.py"]
+icon = "log"
+
+[[mark]]
+paths = ["harness/app/runtime.py"]
+icon = "runtime"
+
+[[mark]]
+paths = ["harness/app/undo_notes.py"]
+icon = "undo"
+
+[[mark]]
+paths = ["harness/planner"]
+icon = "bulb"
+
+[[mark]]
+paths = ["harness/registry", "items/packs"]
+icon = "pack"
+
+[[mark]]
+paths = ["harness/adapters"]
+icon = "plug"
+
+[[mark]]
+paths = ["harness/clock"]
+icon = "clock"
+
+[[mark]]
+paths = ["harness/runner*"]
+icon = "bolt"
+
+[[mark]]
+paths = ["harness/delivery"]
+icon = "speaker"
+
+[[mark]]
+paths = ["contracts*"]
+icon = "letter"
+
+[[mark]]
+paths = ["patch*"]
+icon = "patch"
+
+[[mark]]
+paths = ["hardware/kitchen"]
+icon = "kitchen"
+
+[[mark]]
+paths = ["hardware/fridge"]
+icon = "fridge"
+
+[[mark]]
+paths = ["hardware/bathroom"]
+icon = "bath"
+
+[[mark]]
+paths = ["hardware/nightstand"]
+icon = "lamp"
+
+[[mark]]
+paths = ["tests*"]
+icon = "flask"
+
+[[mark]]
+paths = ["docs*", "specs"]
+icon = "book"

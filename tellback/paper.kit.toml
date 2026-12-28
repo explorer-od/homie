@@ -1,0 +1,76 @@
+# Like a printed manual: warm paper, a serif, almost square corners.
+says = "Warm paper and a serif, like a printed manual"
+
+[look.text]
+font = "Iowan Old Style, Palatino, Georgia, serif"
+size = 16
+
+[look.shape]
+round = 4
+
+[look.colours.light]
+page = "#fffdf8"
+wash = "#f6f1e6"
+box = "#fffdf8"
+ink = "#2b2418"
+soft = "#665c4a"
+line = "#e2d9c6"
+edge = "#bfb299"
+link = "#cdc1a8"
+main = "#8a3b12"
+main_wash = "#fbeee2"
+tone_1 = "#8a3b12"
+tone_2 = "#2f6b5e"
+tone_3 = "#5d4a8c"
+tone_4 = "#9a6200"
+tone_5 = "#9c2f4f"
+tone_6 = "#51681c"
+
+# Drawings by the names that projects often give to a folder. A project's own marks.toml comes first.
+[[mark]]
+paths = ["*auth*", "*login*", "*session*", "*front_door*"]
+icon = "door"
+
+[[mark]]
+paths = ["*gate*", "*permission*", "*polic*"]
+icon = "shield"
+
+[[mark]]
+paths = ["*key*", "*secret*", "*vault*"]
+icon = "key"
+
+[[mark]]
+paths = ["*log", "*log.*", "*logs*", "*audit*"]
+icon = "log"
+
+[[mark]]
+paths = ["*db*", "*database*", "*store*", "*storage*", "*record*", "*model*"]
+icon = "database"
+
+[[mark]]
+paths = ["*test*", "*spec*"]
+icon = "flask"
+
+[[mark]]
+paths = ["*doc*"]
+icon = "book"
+
+[[mark]]
+paths = ["*web*", "*ui*", "*page*", "*screen*"]
+icon = "web"
+
+[[mark]]
+paths = ["*api*", "*adapter*", "*client*", "*connection*"]
+icon = "plug"
+
+[[mark]]
+paths = ["*queue*", "*job*", "*task*", "*worker*", "*runner*"]
+icon = "gear"
+
+[[mark]]
+paths = ["*clock*", "*schedul*", "*timer*"]
+icon = "clock"
+
+[[mark]]
+paths = ["*tool*", "*script*"]
+icon = "wrench"

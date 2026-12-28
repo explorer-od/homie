@@ -5,151 +5,11 @@
 <title>Tellback</title>
 <style>
 :root { /*LOOK*/ }
-* { box-sizing: border-box }
-body { margin: 0; font: var(--size)/1.5 var(--font); color: var(--ink); background: var(--wash) }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer }
-button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; border-radius: 6px }
-code, pre { font-family: var(--code); font-size: .9em }
-h1, h2, h3, p { margin: 0 }
-.soft { color: var(--soft) } .bad { color: var(--bad) } .good { color: var(--good) }
-.small { font-size: .87em }
-svg.i { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.25em; flex: none }
-
-header { position: sticky; top: 0; z-index: 5; display: flex; gap: 14px; align-items: center; height: 54px; padding: 0 22px; background: var(--page); border-bottom: 1px solid var(--line) }
-header b { font-weight: 650 }
-.crumbs { display: flex; gap: 8px; align-items: center; min-width: 0; flex: 1; color: var(--soft); white-space: nowrap; overflow: hidden }
-.crumbs button:hover { color: var(--main) } .crumbs .here { color: var(--ink); font-weight: 600 }
-.live { flex: none; white-space: nowrap; display: flex; gap: 8px; align-items: center; color: var(--soft) }
-.live i { width: 9px; height: 9px; border-radius: 9px; background: var(--edge) }
-.live.on i { background: var(--good) } .live.busy i { background: var(--main); animation: beat 1s infinite alternate }
-@keyframes beat { to { opacity: .25 } }
-.main { background: var(--main); color: #fff; border-radius: 8px; padding: 7px 14px; font-weight: 600; white-space: nowrap }
-.main[disabled] { opacity: .5; cursor: default }
-
-.page { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: calc(100vh - 54px) }
-nav { background: var(--page); border-right: 1px solid var(--line); padding: 18px 14px 40px; position: sticky; top: 54px; height: calc(100vh - 54px); overflow: auto }
-nav h2 { font-size: .87em; font-weight: 600; color: var(--soft); margin: 20px 8px 6px }
-nav h2:first-child { margin-top: 0 }
-nav button { display: flex; gap: 9px; align-items: center; width: 100%; padding: 6px 8px; border-radius: 8px; line-height: 1.35 }
-nav button:hover { background: var(--wash) }
-nav .on { background: var(--main-wash); color: var(--main); font-weight: 600 }
-nav .sub { padding-left: 34px }
-main { padding: 22px 28px 60px; min-width: 0; max-width: 1320px }
-
-.head { display: flex; gap: 20px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px }
-.chip { max-width: 46% ; white-space: normal !important } .head h1 { font-size: 1.5em; line-height: 1.3; font-weight: 650 }
-.chip { display: inline-flex; gap: 6px; align-items: center; border-radius: 20px; padding: 2px 11px 2px 8px; font-weight: 600; font-size: .9em; white-space: nowrap }
-.works, .again { color: var(--good) } .refused { color: var(--warn) } .breaks { color: var(--bad) }
-.chip.works, .chip.again { background: var(--good-wash) } .chip.refused { background: var(--warn-wash) } .chip.breaks { background: var(--bad-wash) }
-
-.card { background: var(--page); border: 1px solid var(--line); border-radius: 14px }
-.stage { padding: 10px 14px 0; overflow-x: auto }
-.stage svg.map { display: block; width: 100%; min-width: 900px; height: auto }
-.map text { font-family: var(--font); fill: var(--ink) }
-.map .t { font-size: 14px; font-weight: 600 } .map .s { font-size: 12px; fill: var(--soft) } .map .layer { font-size: 13px; font-weight: 600; fill: var(--soft) }
-.map .band { fill: var(--wash) }
-.map .box rect { fill: var(--page); stroke: var(--edge); stroke-width: 1.2 }
-.map .box { cursor: pointer } .map .box:hover rect { stroke: var(--main) }
-.map .box.idle { opacity: .5 }
-.map .box.been rect { stroke: var(--main) } .map .box.now rect { stroke: var(--main); stroke-width: 2.4; fill: var(--main-wash) }
-.say { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 14px 18px; margin: 18px 0 } .say label { font-weight: 600 } .say input { flex: 1 1 260px; font: inherit; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--box); color: var(--ink) } .say p { flex-basis: 100% }
-.two { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 8px } .two > div { flex: 1 1 260px; border-top: 3px solid var(--line); padding-top: 8px } .two > div:last-child { border-color: var(--main) } .two .off { border-color: var(--bad) !important } .room > h3:not(:first-child) { margin-top: 14px } .src.guess { background: var(--warn-wash); color: var(--warn); border-color: transparent }
-.map .box.asked rect { stroke: var(--main); stroke-dasharray: 4 3 } .map .box.asked { opacity: 1 }
-.map .box.broke rect { stroke: var(--bad); stroke-width: 2.4; fill: var(--bad-wash) }
-.map .box.planned rect { stroke-dasharray: 5 4 }
-.map .way { fill: none; stroke: var(--link); stroke-width: 1.5 } .map .way.been { stroke: var(--main); stroke-width: 1.8 } .map .way.broke { stroke: var(--bad); stroke-width: 2 }
-.map .num circle { fill: var(--main) } .map .num text { fill: #fff; font-size: 11.5px; font-weight: 700; text-anchor: middle } .map .num.wait circle { fill: var(--edge) } .map .num.broke circle { fill: var(--bad) }
-.map .talk rect { fill: var(--page); stroke: var(--line) } .map .talk.new rect { stroke: var(--main); stroke-width: 1.8 } .map .talk.broke rect { stroke: var(--bad) }
-.map .dot circle { fill: var(--main); stroke: #fff; stroke-width: 2 } .map .dot rect { fill: var(--main) } .map .dot text { fill: #fff; font-size: 13px; font-weight: 600 }
-.map .dot.broke circle { fill: var(--bad) }
-.map #card { cursor: pointer } .map #card .back { fill: var(--page); stroke: var(--main); stroke-width: 1.6 } .map #card .head { fill: var(--main) } .map #card .h { fill: #fff; font-size: 12.5px; font-weight: 650 } .map #card .f { font-size: 12.5px } .map #card .k { fill: var(--soft) } .map #card svg.i { color: #fff }
-.map #card.inside .back { stroke: var(--edge); stroke-dasharray: 5 3 } .map #card.inside .head { fill: var(--line) } .map #card.inside .h { fill: var(--ink) } .map #card.inside svg.i { color: var(--soft) } .map #card.broke .back { stroke: var(--bad) } .map #card.broke .head { fill: var(--bad) }
-.map .box.had rect { fill: var(--warn-wash); stroke: var(--warn); stroke-width: 2.4 }
-.map svg.i { color: var(--soft) } .map .now svg.i, .map .been svg.i { color: var(--main) }
-
-.player { display: flex; gap: 14px; align-items: center; padding: 10px 6px 14px; border-top: 1px solid var(--line); margin-top: 8px }
-.player .keys { display: flex; gap: 2px } .player .keys button { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center }
-.player .keys button:hover { background: var(--wash) } .player .keys .play { background: var(--main); color: #fff } .player .keys .play:hover { background: var(--main) }
-.track { flex: 1; display: flex; align-items: center; min-width: 0; position: relative; overflow-x: auto; padding: 6px 4px 14px; scrollbar-width: thin }
-.track button { position: relative; min-width: 27px; height: 27px; padding: 0 6px; border-radius: 20px; border: 1.5px solid var(--edge); background: var(--page); text-align: center; font-size: .84em; font-weight: 600; flex: none }
-.track button.deep { min-width: 11px; width: 11px; height: 11px; padding: 0; font-size: 0 }
-.track .bar { flex: 1; height: 2px; background: var(--line); min-width: 4px } .track .bar.done { background: var(--main) }
-.track button.done { border-color: var(--main); color: var(--main) } .track button.deep.done { background: var(--main) }
-.track button.now { background: var(--main); border-color: var(--main); color: #fff; box-shadow: 0 0 0 4px var(--main-wash) }
-.track button.broke { border-color: var(--bad); color: var(--bad) } .track button.broke.now { background: var(--bad); color: #fff }
-.track button .fork { position: absolute; left: 50%; top: calc(100% + 3px); width: 8px; height: 8px; margin-left: -4px; border-radius: 8px; background: var(--warn) }
-.player select { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 5px; background: var(--page); color: inherit }
-
-.step, .room { margin-top: 16px; padding: 18px 22px }
-.step .top { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap }
-.step h2 { font-size: 1.22em; font-weight: 650 } .step h2 button:hover { color: var(--main) }
-.step .no { color: var(--main); font-weight: 700 }
-.three { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 0; margin-top: 14px; border-top: 1px solid var(--line) }
-.three > div { padding: 12px 20px 6px 0; min-width: 0 } .three > div + div { padding-left: 20px; border-left: 1px solid var(--line) }
-.three h3, .fold h3 { font-size: .94em; font-weight: 650; display: flex; gap: 8px; align-items: center; margin-bottom: 6px }
-.proven { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; margin: -4px 0 12px } .proven .more { margin: 0 }
-.strip { margin-top: 12px; padding: 10px 16px } .strip .top { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; margin-bottom: 4px } .strip h3 { font-size: 1em; font-weight: 650 } .warnt { color: var(--warn); display: flex; gap: 7px; align-items: center }
-.entry { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 3px 8px; border-radius: 7px; font-size: .94em } .entry:hover { background: var(--wash) } .entry.here { background: var(--main-wash) } .entry .ms { width: 74px; white-space: nowrap; flex: none; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums } .entry b { flex: none; font-weight: 600 } .entry .src { flex: none } .entry .soft, .entry .bad { margin-left: auto; text-align: right } .entry.k-call { padding-left: 26px; font-size: .88em }
-.lines { max-height: 520px; overflow: auto }
-.gap { display: flex; gap: 9px; align-items: center; background: var(--warn-wash); color: var(--ink); border-radius: 9px; padding: 8px 12px; margin: 10px 0 0 } .gap svg { color: var(--warn) }
-.views { display: flex; gap: 4px; flex-wrap: wrap; margin: -6px -8px 16px; border-bottom: 1px solid var(--line) } .views button { padding: 8px 13px 10px; border-bottom: 2.5px solid transparent; margin-bottom: -1px; font-weight: 600; color: var(--soft) } .views button:hover { color: var(--main) } .views .on { color: var(--main); border-color: var(--main) }
-.badge { display: inline-flex; gap: 7px; align-items: center; border-radius: 8px; padding: 4px 10px; margin: 0 0 8px; font-size: .92em; max-width: 100% } .badge.message { background: var(--main-wash); color: var(--main); border: 1px solid var(--main) } .badge.broken { background: var(--bad-wash); color: var(--bad); border-color: var(--bad) } .badge.inside { border: 1px dashed var(--edge); color: var(--soft) }
-.four { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 26px } .four p { overflow-wrap: anywhere; margin: 2px 0 } .four .added h3 { color: var(--good) } .four .changed h3 { color: var(--warn) }
-.dim td { opacity: .5 } .matrix th, .matrix td { text-align: center } .matrix th:first-child, .matrix td:first-child { text-align: left }
-pre .act { background: var(--main-wash) } pre .check { background: var(--good-wash) } .key { padding: 1px 8px; border-radius: 6px } .key.act { background: var(--main-wash) } .key.check { background: var(--good-wash) }
-summary { cursor: pointer; padding: 4px 0 }
-.src:hover { border-color: var(--main); color: var(--main) } .src.log { background: var(--good-wash); color: var(--good); border-color: transparent } .src { white-space: nowrap; font-size: .8em; font-weight: 500; color: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 0 8px }
-.big { font-size: 1.12em; font-weight: 600; overflow-wrap: anywhere; margin-bottom: 6px }
-dl { margin: 0; display: grid; grid-template-columns: minmax(70px, max-content) minmax(0, 1fr); gap: 2px 14px } dt { color: var(--soft) } dd { margin: 0; overflow-wrap: anywhere }
-dt[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help }
-.more { color: var(--main); margin-top: 4px } .more:hover { text-decoration: underline }
-ul.checks { list-style: none; margin: 8px 0 0; padding: 0 } .checks li { display: flex; gap: 9px; padding: 3px 0 } .checks li > svg { margin-top: .16em }
-.checks .turn { color: var(--main) } .checks li.turned > svg { color: var(--main) } .checks li > svg { color: var(--good) }
-.forks { margin-top: 12px; padding: 10px 14px; background: var(--warn-wash); border-radius: 10px } .forks button { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-weight: 600 } .forks button:hover { text-decoration: underline }
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
-.tabs button { padding: 5px 13px; border-radius: 20px; border: 1px solid var(--line) } .tabs button:hover { border-color: var(--main) } .tabs .on { background: var(--main-wash); color: var(--main); border-color: var(--main); font-weight: 600 }
-.fold { padding: 14px 2px 2px } .fold li { margin: 3px 0 }
-.fold ul { margin: 0; padding-left: 20px }
-table { border-collapse: collapse; width: 100% } td, th { text-align: left; padding: 6px 14px 6px 0; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere } th { color: var(--soft); font-weight: 600; font-size: .9em }
-pre { margin: 0; background: var(--wash); border-radius: 10px; padding: 12px 0; overflow: auto; line-height: 1.55; max-height: 460px } pre div { padding: 0 14px; white-space: pre; border-left: 3px solid transparent; width: max-content; min-width: 100% } pre .ran { border-color: var(--main); background: var(--main-wash) } pre .ln { display: inline-block; width: 42px; color: var(--soft); user-select: none }
-
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 12px } .grid .card { padding: 15px 17px }
-.grid h3 { font-size: 1.05em; font-weight: 650; display: flex; gap: 9px; align-items: center } .grid .card > p { margin: 3px 0 8px }
-.grid .part { display: inline-block; border: 1px solid var(--edge); border-radius: 7px; padding: 2px 9px; margin: 3px 4px 0 0; font-size: .93em } .grid .part:hover { border-color: var(--main); color: var(--main) } .grid .part.no { border-style: dashed; color: var(--soft) }
-.sect { font-size: 1.15em; font-weight: 650; margin: 26px 0 0 }
-aside { position: fixed; z-index: 9; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--page); border-left: 1px solid var(--line); box-shadow: -10px 0 40px #1b233018; padding: 20px 26px 50px; overflow: auto }
-aside h2 { font-size: 1.35em; font-weight: 650; margin-top: 4px } aside h3 { font-size: 1em; font-weight: 650; margin: 20px 0 4px } aside ul { margin: 0; padding-left: 20px } aside .x { position: absolute; right: 18px; top: 16px; padding: 6px }
-.toast { position: fixed; z-index: 12; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--ink); color: var(--page); padding: 10px 18px; border-radius: 10px; max-width: 90vw }
-.warn { background: var(--warn-wash); border-radius: 10px; padding: 9px 14px; margin-bottom: 14px }
-.heat th { padding: 4px 6px; vertical-align: bottom } .heat th span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap } .heat td { padding: 5px 7px; vertical-align: middle } .heat td:first-child, .heat td:nth-child(2) { white-space: nowrap; padding-right: 16px } .heat td .more { margin: 0 }
-.key2 { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: .9em } .warnt2 { color: var(--warn) } span.main, b.main { background: none; padding: 0; color: var(--main); font-weight: inherit }
-.ask { border-bottom: 1px solid var(--line) } .ask:last-child { border: 0 } .ask summary { display: flex; gap: 12px; align-items: baseline; padding: 11px 0; list-style: none } .ask summary b { width: 160px; flex: none } .ask .state { margin-left: auto; white-space: nowrap } .ask .inner { padding: 0 0 16px 32px } .ask h3 { font-size: .94em; margin: 12px 0 4px }
-.place { padding: 7px 0; border-top: 1px solid var(--wash) } .place > div { display: flex; gap: 8px; align-items: baseline } .place > p { margin-left: 27px } .place .more { display: inline }
-.tag { background: var(--warn-wash); color: var(--warn) } .tag { border-radius: 20px; padding: 0 9px; font-size: .8em; font-weight: 600; white-space: nowrap }
-
-.agree .cells { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 26px } .agree { border: 1px solid var(--line); border-radius: 12px; background: var(--page); padding: 11px 18px; margin: 0 0 12px } .agree h3 { font-size: .87em; font-weight: 600; color: var(--soft) } .agree p { overflow-wrap: anywhere } .agree.wrong { border-color: var(--bad) } .agree .verdict { color: var(--bad); font-weight: 600; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px } .room .agree { margin: 10px 0 6px }
-@media (max-width: 900px) { .page { display: block } nav { position: static; height: auto; border: 0 } .three { grid-template-columns: 1fr } .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } main { padding: 16px; overflow-wrap: anywhere } main .code { white-space: pre-wrap } header { height: auto; flex-wrap: wrap; padding: 8px 14px } header .crumbs { display: none } .head { flex-direction: column } .chip { max-width: 100% } .agree .cells { grid-template-columns: 1fr } .ask summary { flex-wrap: wrap } .player { flex-wrap: wrap } .track { overflow-x: auto; flex: 1 0 100% } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important } }
-/* the repository map */
-.repoTree{margin:12px 0 20px;overflow-wrap:anywhere}
-.treeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:14px;padding-top:18px}
-.treeArea{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--wash);min-width:0}
-.treeArea::before{content:"";position:absolute;left:50%;top:-19px;height:18px;border-left:1px solid var(--edge)}
-.treePart{display:block;width:100%;margin-top:7px;background:var(--box);border:1px solid var(--line);padding:7px 10px;border-radius:7px;font-size:.91em}
-.treePart[data-state=changed]{color:var(--main);background:var(--main-wash);border-color:currentColor;font-weight:600}
-.treePart[data-state=failed]{color:var(--bad);background:var(--bad-wash);border-color:currentColor;font-weight:600}
-.treePart:hover{border-color:var(--main)}
-@media(max-width:600px){.treeGrid{grid-template-columns:1fr 1fr;gap:8px}.treeArea{padding:6px}.treePart{padding:6px}.repoTree{padding:10px}}
-.treePart[hidden],.treeArea[hidden]{display:none}
-.roleButtons{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
-.roleButtons button{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:.9em}
-.roleButtons button[aria-pressed=true]{background:var(--main);color:white}
-.topx{display:flex;align-items:center;gap:8px;color:var(--main);font-size:1.1em}
-.rootx{background:var(--main);color:white;padding:12px;border-radius:10px;text-align:center;font-weight:600}
-/*MORE*/
+/*STYLE*/
 </style>
+<a class="skip" href="#main" onclick="document.querySelector('main').focus(); return false">Skip to the content</a>
 <header></header>
-<div class="page"><nav aria-label="Scenarios and parts"></nav><main></main></div>
+<div class="page"><nav aria-label="Pages, walkthroughs and parts"></nav><main tabindex="-1"></main></div>
 <script type="application/json" id="data">/*DATA*/</script>
 <script>
 "use strict";
@@ -192,13 +52,22 @@ const fill = (box, ...inside) => box.replaceChildren(...inside.flat(9).filter((x
 const words = (name) => name.replace(/^_+/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ").toLowerCase();
 const cut = (text, most) => (text.length > most ? text.slice(0, most - 1) + "…" : text);
 
+/** The drawing and the tone of a part or an area: its own mark, then its area's, then the next tone in turn. */
+const toned = (n) => `var(${"--tone"}-${n})`;
+function face(id) {
+  const area = D.stations[id]?.area ?? id, own = D.marks?.[id] || {}, its = D.marks?.[area] || {}, turn = Math.max(0, Object.keys(D.areas).indexOf(area)) % 6;
+  return { icon: own.icon || its.icon || area, tone: toned(own.tone || its.tone || turn + 1) };
+}
+const glyph = (id) => { const f = face(id); return el("span.glyph", { style: `--tone:${f.tone}`, "aria-hidden": "true" }, icon(f.icon)); };
+
 // ---- where you are: scenario, route, step. It is all in the address, so a link brings you back to it.
 
-const at = { view: "start", scenario: 0, route: 0, step: 0, tab: "change", view2: "step", value: 0, part: "" };
+const at = { view: "start", scenario: 0, route: 0, step: 0, picture: "", every: null, value: 0, part: "" };
 const scenario = () => D.scenarios[at.scenario], route = () => scenario()?.routes[at.route];
 const last = () => route().steps.length + 1;
+const PAGES_AT = { home: "map", review: "change" };
 function read() {
-  const [, page, where] = location.hash.match(/^#(health|part|map|change|plan|tests)=?(.*)$/) || [];
+  const [, page, where] = location.hash.match(/^#(health|part|map|change|plan|tests|kit)=?(.*)$/) || [];
   if (page) return Object.assign(at, { view: { map: "home", change: "review" }[page] || page, part: decodeURIComponent(where) });
   const [, id, r, s] = location.hash.match(/^#([\w-]+)-(\d+)-(\d+)$/) || [];
   const found = D.scenarios.findIndex((x) => x.id === id);
@@ -208,578 +77,117 @@ function read() {
   at.step = route() ? Math.min(+s, last()) : 0;
 }
 function write() {
-  const hash = at.view === "home" ? "#map" : at.view === "review" ? "#change" : at.view === "health" ? "#health" : at.view === "tests" ? "#tests" : at.view === "plan" ? `#plan${at.part ? `=${encodeURIComponent(at.part)}` : ""}` : at.view === "part" ? `#part=${at.part}` : `#${scenario().id}-${at.route + 1}-${at.step}`;
+  const hash = at.view === "play" ? `#${scenario().id}-${at.route + 1}-${at.step}` : `#${PAGES_AT[at.view] || at.view}${["part", "plan"].includes(at.view) && at.part ? `=${encodeURIComponent(at.part)}` : ""}`;
   try { if (location.hash !== hash) history.replaceState(null, "", hash); } catch { /* a page shown inside another page may not change its address */ }
 }
 function go(change, move) {
   const before = { ...at };
   Object.assign(at, change);
-  if (before.scenario !== at.scenario || before.route !== at.route || before.view !== at.view || (["part", "plan"].includes(at.view) && before.part !== at.part)) { at.value = 0; show(); move = false; at.view !== "play" && scrollTo(0, 0); }
-  write(); header(); step(); track(); strip();
-  move && at.step === before.step + 1 ? travel() : settle();
+  document.body.classList.remove("menu");
+  if (before.scenario !== at.scenario || before.route !== at.route || before.view !== at.view || (["part", "plan"].includes(at.view) && before.part !== at.part)) {
+    if (before.view !== at.view) shut();
+    at.value = 0; show(); move = false; scrollTo(0, 0);
+  }
+  write(); header(); now();
+  move && at.step > before.step ? travel() : settle();
 }
 
 // ---- header and navigation
 
 function header() {
-  const s = scenario(), r = route(), x = at.view === "play" && r && r.steps[at.step - 1];
-  const crumbs = [el("button", { on: () => (stop(), go({ view: "home" })) }, D.name)];
+  const s = scenario(), r = route(), x = at.view === "play" && r && r.steps[at.step - 1], v = D.source;
+  const crumbs = [el("button", { on: () => (stop(), go({ view: "home" })) }, D.name)], here = (says) => crumbs.push(el("span.sep", {}, "›"), el("span.here", {}, says)), link = (says, on) => crumbs.push(el("span.sep", {}, "›"), el("button", { on, title: says }, says));
   if (at.view === "play") {
-    crumbs.push("›", el("button", { on: () => go({ route: 0, step: 0 }) }, cap(s.title)));
-    if (r) crumbs.push("›", el("button", { on: () => go({ step: 0 }) }, r.title), "›", el("span.here", {}, x ? `${x.no} ${D.stations[x.station].name}` : at.step ? "The answer" : "The start"));
-  }
-  if (at.view === "health" || at.view === "part") crumbs.push("›", el("button", { on: () => goHealth() }, "Health"), ...(at.view === "part" ? ["›", el("span.here", {}, D.stations[at.part]?.name)] : []));
-  if (at.view === "tests") crumbs.push("›", el("span.here", {}, D.layout.names.tests));
-  if (at.view === "plan") crumbs.push("›", el("button", { on: () => goPlan() }, D.layout.names.plan), ...(at.part ? ["›", el("span.here", {}, at.part)] : []));
-  fill($("header"), el("b", {}, "Tellback"), el("div.crumbs", {}, crumbs), el(`div.live${D.live ? (busy ? ".busy" : ".on") : ""}`, { role: "status" }, el("i"), el("span", {}, busy || D.state)),
-    at.view === "play" && D.live ? el("button.main", { disabled: !!busy, on: () => ask(r ? { test: r.test } : { scenario: s.file }) }, r ? "Run it again" : "Run it") : "",
-    el("button.findButton", { on: () => find2(), title: "Find anything (⌘K or /)" }, "Search", el("kbd", {}, "/")));
+    link(cap(s.title), () => (stop(), go({ route: 0, step: 0 })));
+    if (r) { link(r.title, () => (stop(), go({ step: 0 }))); here(x ? `${x.no} ${D.stations[x.station].name}` : at.step ? "The answer" : "The start"); }
+  } else if (at.view === "part") { link(D.layout.names.health, () => goHealth()); here(D.stations[at.part]?.name || at.part); }
+  else if (at.view === "plan" && at.part) { link(D.layout.names.plan, () => goPlan()); here(at.part); }
+  else if (at.view === "review") here(D.review.name || "This change");
+  else if (at.view !== "home") here(D.layout.names[at.view]);
+  fill($("header"), el("button.icon.menuKey", { "aria-label": "Menu", title: "Menu", on: () => document.body.classList.toggle("menu") }, icon("menu")),
+    el("button.brand", { title: D.layout.names.home, on: () => (stop(), go({ view: "home" })) }, el("i.logo", {}, icon("play")), el("b", {}, "Tellback")),
+    v ? el("span.commit", { title: `Read ${v.when}` }, v.commit, v.changed ? " · changed" : "") : "",
+    el("div.crumbs", { role: "navigation", "aria-label": "Where you are" }, crumbs), el(`div.live${D.live ? (busy ? ".busy" : ".on") : ""}`, { role: "status", title: busy || D.state }, el("i"), el("span", {}, busy || D.state)),
+    at.view === "play" && D.live ? el("button.ghost", { disabled: !!busy, on: () => ask(r ? { test: r.test } : { scenario: s.file }) }, icon("again"), r ? "Run it again" : "Run it") : "",
+    el("button.findButton", { on: () => find2(), title: "Find anything (⌘K or /)" }, icon("search"), el("span", {}, "Search"), el("kbd", {}, "/")));
 }
-const PLACES = { home: ["map", () => (stop(), go({ view: "home" }))], plan: ["letter", () => goPlan()], tests: ["past", () => goTests()], health: ["works", () => goHealth()] };
+const PLACES = { home: ["map", () => (stop(), go({ view: "home" }))], plan: ["list", () => goPlan()], tests: ["check", () => goTests()], health: ["shield", () => goHealth()], kit: ["kit", () => (stop(), go({ view: "kit" }))] };
+const playAt = (i, j = 0) => (stop(), go({ view: "play", scenario: i, route: j, step: 0 }));
 function side() {
-  const open = at.part && D.stations[at.part]?.area;
-  fill($("nav"), 
-    D.review ? el("button", { class: at.view === "review" ? "on" : "", on: () => (stop(), go({ view: "review" })) }, icon("differs"), D.review.name || "This change") : "",
-    D.layout.views.filter((v) => v !== "plan" || planned().length).map((v) => el("button", { class: at.view === v ? "on" : "", "aria-current": at.view === v ? "page" : false, on: PLACES[v][1] }, icon(PLACES[v][0]), D.layout.names[v])),
-    el("h2", {}, "Requests"), D.scenarios.map((s, i) => [el("button", { class: at.view === "play" && at.scenario === i ? "open" : "", on: () => (stop(), go({ view: "play", scenario: i, route: 0, step: 0 })) }, s.routes.length ? mark(worst(s)) : icon("play"), el("b", {}, cap(s.title))), at.view === "play" && at.scenario === i ? s.routes.map((r, j) => sameAs(s, r) < j ? "" : el("button", { class: at.view === "play" && at.scenario === i && scenario().routes[at.route]?.title === r.title ? "on sub" : "sub", on: () => (stop(), go({ view: "play", scenario: i, route: j, step: 0 })) },
-      mark(r), r.title)) : "",
-      s.waiting ? el("button", { on: () => go({ view: "play", scenario: i, route: 0, step: 0 }) }, icon("play"), `${s.waiting} not run yet`) : ""]),
-    el("h2", {}, "Parts"),
-    Object.entries(D.areas).map(([id, a]) => {
+  const open = at.view === "part" && D.stations[at.part]?.area;
+  const item = (more, sign, says, n, on) => el(`button.item${more}`, { "aria-current": more.includes(".on") ? "page" : false, title: says, on }, sign, el("span.name", {}, says), n ? el("span.count", {}, n) : "");
+  fill($("nav"), D.review ? item(at.view === "review" ? ".on" : "", icon("differs"), D.review.name || "This change", "", () => (stop(), go({ view: "review" }))) : "",
+    D.layout.views.filter((v) => v !== "plan" || planned().length).map((v) => item(at.view === v ? ".on" : "", icon(PLACES[v][0]), D.layout.names[v], "", PLACES[v][1])),
+    D.scenarios.length ? el("h2", {}, "Walkthroughs") : "", D.scenarios.map((s, i) => {
+      const here = at.view === "play" && at.scenario === i, ways2 = s.routes.filter((r, j) => sameAs(s, r) === j);
+      return [item(here && ways2.length < 2 ? ".on" : here ? ".open" : "", s.routes.length ? mark(worst(s)) : icon("play"), cap(s.title), s.waiting ? "not run" : ways2.length > 1 ? String(ways2.length) : "", () => playAt(i)),
+        here && ways2.length > 1 ? el("div.subs", {}, ways2.map((r) => item(route()?.title === r.title ? ".on" : "", mark(r), r.title, "", () => playAt(i, s.routes.indexOf(r))))) : ""];
+    }),
+    Object.values(D.stations).some((x) => x.job) ? el("h2", {}, "Parts") : "", Object.entries(D.areas).map(([id, a]) => {
       const parts = Object.values(D.stations).filter((x) => x.area === id && x.job);
-      return parts.length ? el("details", { open: open === id }, el("summary", { style: "list-style:none;cursor:pointer;padding:6px 8px;display:flex;gap:9px;align-items:center" }, icon(id), a.name),
-        parts.map((p) => el("button.sub", { on: () => part(p.id) }, p.name))) : "";
+      return parts.length ? el("details", { open: open === id }, el("summary.item", {}, glyph(id), el("span.name", {}, a.name), el("span.count", {}, String(parts.length))),
+        el("div.subs", {}, parts.map((p) => item(at.view === "part" && at.part === p.id ? ".on" : "", icon(face(p.id).icon), p.name, "", () => part(p.id))))) : "";
     }));
 }
 
-// ---- what to look at first
+/*VALUES*/
+/*MAP*/
+/*LINE*/
+/*WALK*/
+/*HOME*/
 
-/** Asked, said, and really there: side by side, and red where they don't agree. */
-function agree(r) {
-  const wrong = r.differs || r.result !== "passed";
-  return el(`div.agree${wrong ? ".wrong" : ""}`, {}, el("div.cells", {}, el("div", {}, el("h3", {}, "Asked"), el("p", {}, r.starts || "Nothing arrived")), el("div", {}, el("h3", {}, "Said"), el("p", {}, r.ends)),
-    el("div", {}, el("h3", {}, "Really there afterwards"), el("p", {}, r.looks.length ? r.looks.map((x) => (x.returned && x.returned !== "nothing" ? `“${x.returned}”` : "Nothing")).join(", ") : "The test didn't look"))),
-    wrong ? el("p.verdict", {}, icon("breaks"), " ", r.result !== "passed" ? `The test ${r.result}. ${r.why}` : r.differs) : "");
-}
-function first() {
-  const all = D.scenarios.flatMap((s) => s.routes), old = all.filter((r) => r.old).length, passed = all.filter((r) => !r.old && r.result === "passed").length, waiting = D.scenarios.reduce((n, s) => n + s.waiting, 0);
-  const says = [`${passed} of ${all.length} tests passed`, old ? `${old} ran with older code, so they don't count` : "", waiting ? `${waiting} haven't run yet` : ""].filter(Boolean).join(", ");
-  if (!all.length) return "";
-  const apart = D.findings.length + D.problems.length;
-  return el("div", { style: "margin-bottom:26px" }, el("h1", {}, apart ? `${apart} ${apart > 1 ? "things don't" : "thing doesn't"} agree` : old || waiting ? "Nothing disagrees in what ran with this code" : "Nothing disagrees"), el("p.soft", {}, `${says}. In ${all.filter((r) => r.looks?.length).length} of them, the test also looked at what is really there afterwards.`),
-    D.findings.map((f) => { const s = D.scenarios[f.scenario], r = s.routes[f.route]; return el("div.card.room", {}, el("h3", {}, `${s.title}: ${r.title.charAt(0).toLowerCase() + r.title.slice(1)}`), r.steps.length ? agree(r) : el("p.bad", {}, f.says), el("button.more", { on: () => go({ view: "play", scenario: f.scenario, route: f.route, step: 0 }) }, "Walk through it")); }),
-    D.problems.length ? el("div.card.room", {}, el("h3", {}, "Notes that don't fit the code or the run"), el("ul", { style: "margin:6px 0 0;padding-left:18px" }, D.problems.map((p) => el("li", {}, p)))) : "");
-}
+// ---- the panel at the side: one thing on its own, and a way back to what was there before
 
-/** A box for your own words. A real test sends them through the project's real code. */
-function typing() {
-  const s = D.scenarios.find((x) => x.typed);
-  if (!s) return "";
-  const send = (e) => { e.preventDefault(); const said = e.target.elements.said.value.trim(); if (said) ask({ test: s.typed, say: said }); };
-  const form = el("form.card.say", {}, el("label", { for: "said" }, icon("person"), " Say something yourself"),
-    el("input", { id: "said", name: "said", maxlength: 200, autocomplete: "off", disabled: !D.live || !!busy, placeholder: D.live ? s.routes[0]?.starts || "" : "Works in the live page on your own computer" }), D.live ? el("button.main", { type: "submit", disabled: !!busy }, "Send it") : "",
-    el("p.soft.small", {}, `A test sends your words through ${D.name}'s real code.`));
-  form.addEventListener("submit", send);
-  return form;
+let under = [], dock = "", opener = null;
+function shut() {
+  const had = $("aside");
+  had?.remove(); under = []; dock = "";
+  document.body.classList.remove("docked", "wide", "reading");
+  if (had) { opener?.isConnected && opener.focus({ preventScroll: true }); $(".tools2") && route() && fill($(".tools2"), tools()); }
 }
-
-// ---- the whole map
-
-/** What the first page can show. A project chooses the order in .tellback/page.toml. */
-const HOME = {
-  agree: () => first(),
-  plan: () => planCard(),
-  stands: () => stands(),
-  requests: () => [typing(), el("h2.sect", {}, "Follow one request"),
-    el("div.grid", {}, D.scenarios.map((s, i) => el("div.card", {}, el("h3", {}, icon("person"), cap(s.title)),
-      s.routes.length ? [el("button.main", { style: "margin:4px 12px 8px 0", on: () => { go({ view: "play", scenario: i, route: 0, step: 0 }); play(); } }, "Play it"), s.routes.map((r, j) => (j && sameAs(s, r) === j ? el("button.part", { on: () => go({ view: "play", scenario: i, route: j, step: 0 }) }, r.title) : ""))] : el("button.more", { on: () => go({ view: "play", scenario: i, step: 0 }) }, "Run its tests and watch"))))],
-  parts: () => [el("h2.sect", {}, "What the parts are for"),
-    el("div.grid", {}, Object.entries(D.areas).map(([id, a]) => el("div.card", {}, el("h3", {}, icon(id), a.name),
-      Object.values(D.stations).filter((x) => x.area === id && x.job).map((p) => el(`button.part${p.built ? "" : ".no"}`, { title: p.built ? p.job : `Not built yet. ${p.job}`, on: () => part(p.id) }, p.name, healthOf(p.id) ? el(`span.${colour(healthOf(p.id))}`, { title: count(healthOf(p.id)) }, " ●") : "")))))],
-  files: () => el("details", { style: "margin-top:22px" }, el("summary", {}, `Repository map · ${Object.keys(D.stations).length} components`), repositoryOverview()),
-};
-function home() {
-  const rules = D.catalogue.rules.filter((r) => D.stations[r.part]?.built), all = D.scenarios.flatMap((s) => s.routes), good = all.filter((r) => !r.old && r.result === "passed" && !r.differs).length, tasks = tasksOf(), named = Object.values(D.stations).filter((x) => x.job);
-  const parts = Object.entries(H()?.parts || {}).filter(([id]) => !/\.\w+$/.test(id)).map(([, h]) => h), sum = (f) => parts.reduce((n, h) => n + f(h), 0);
-  return [D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about),
-    el("div.hero", {}, D.says ? el("p.eyebrow", {}, D.name) : "", el("h1", {}, D.says || D.name), el("p.soft", {}, `${Object.values(D.stations).filter((x) => x.job).length} parts in ${Object.keys(D.areas).length} areas. Press a number to see what is behind it.`)),
-    el("div.tiles", { style: "margin-top:14px" }, tile(all.length && good === all.length ? "good" : good < all.length ? "bad" : "", all.length ? `${good} of ${all.length}` : "–", all.length ? "walkthroughs passed with this code" : "no walkthrough has run yet", all.length ? () => document.getElementById("requests")?.scrollIntoView() : null),
-      tile("", D.tests, "tests in the code", () => goTests()), rules.length ? tile("", `${rules.filter((r) => r.tests).length} of ${rules.length}`, "rules of built parts have a test named after them", () => goTests()) : "", tile("", measured() ? `${sum((h) => h.proven)} of ${sum((h) => h.of)}` : "–", measured() ? "questions about the parts are proven" : "the parts were not measured yet", () => goHealth()),
-      named.length ? tile("", `${named.filter((p) => p.built).length} of ${named.length}`, "parts are built, the rest are designed", () => $(".repoTree")?.scrollIntoView()) : "", all.length && D.unseen.length ? tile("warn", D.unseen.length, "files with code that no walkthrough reaches", () => panel(el("h2", {}, "Files that no walkthrough goes through"), D.unseen.map((f) => el("p.code", {}, f)))) : "",
-      tasks.length ? tile("", `${tasks.filter((t) => t.stage === "merged").length} of ${tasks.length}`, "written tasks have a merge", () => goPlan()) : ""),
-    branchCard(), D.layout.home.map((k) => el("div", { id: k }, HOME[k]())), yourself()];
-}
-/** How a route stands now: a failed or an old run never looks like a good one. */
-const mark = (r) => (r.old ? el("span.soft", { title: "Ran with older code" }, icon("again")) : r.result !== "passed" ? el("span.bad", { title: `The test ${r.result}` }, icon("close")) : r.differs ? el("span.bad", { title: r.differs }, icon("differs")) : el(`span.${r.kind}`, { title: D.kinds[r.kind]?.means }, icon(r.kind)));
-/** The route of a scenario that needs a look first, or its first one. */
-const worst = (s) => s.routes.find((r) => r.old || r.result !== "passed") || s.routes.find((r) => r.differs) || s.routes[0];
-/** The first route with the same title: one way can be played with several values. */
-const sameAs = (s, r) => s.routes.findIndex((q) => q.title === r.title);
-const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
-
-// ---- the stage: who asks, what they touch, and the parts inside
-
-const WIDE = 1180, LEFT = 118, ROW = { bar: 218, b: 300, c: 418 }, TALL = { bar: 34, b: 54, c: 50 };
-let place = {}, ways = {}, stack = [];
-
-function layout(r) {
-  const legs = [], deep = [];
-  const keeper = r.steps.find((x) => x.keeper)?.station;
-  for (const x of r.steps) if (x.station !== keeper && !x.depth && !legs.includes(x.station)) legs.push(x.station);
-  const met = [...r.steps.map((x) => x.station), ...r.steps.flatMap((x) => x.asked.map((a) => a.station))];
-  for (const id of met) if (id !== keeper && !legs.includes(id) && !deep.includes(id)) deep.push(id);
-  place = {};
-  const pitch = Math.min(150, (WIDE - LEFT) / Math.max(legs.length, 6)), w = Math.min(pitch - 12, 124);
-  legs.forEach((id, i) => (place[id] = { x: LEFT + pitch * (i + 0.5), y: ROW.b, w, h: TALL.b, row: "b" }));
-  const wide = Math.min(180, (WIDE - LEFT) / Math.max(deep.length, 1));
-  deep.forEach((id, i) => (place[id] = { x: LEFT + (WIDE - LEFT - wide * deep.length) / 2 + wide * (i + 0.5), y: ROW.c, w: 132, h: TALL.c, row: "c", lane: i }));
-  const before = keeper ? legs.indexOf(r.steps[r.steps.findIndex((x) => x.station === keeper) - 1]?.station) : -1;
-  if (keeper) {
-    const from = LEFT + pitch * (before + 1) + 6;
-    place[keeper] = { x: 0, from, to: LEFT + pitch * legs.length - 6, y: ROW.bar, h: TALL.bar, row: "bar" };
-  }
-  place["@"] = { x: LEFT + 6, w: pitch * 2 - 12, y: 116, h: 54, row: "touch" };
-  return { legs, deep, keeper };
-}
-/** The points of the line from one part to another. Lines run in the gaps between the rows, never behind a box. */
-function line(from, to) {
-  const a = place[from], b = place[to];
-  if (!a || !b) return [];
-  if (a.row === "touch") return b.row === "bar" ? [[b.from + 20, a.y + a.h], [b.from + 20, b.y]] : [[b.x - 14, a.y + a.h], [b.x - 14, b.y]];
-  if (a.row === "bar") return b.row === "b" ? [[b.x, a.y + a.h], [b.x, b.y]] : [[a.to + 3, a.y + a.h / 2], [a.to + 3, 366 + 6 * b.lane], [b.x, 366 + 6 * b.lane], [b.x, b.y]];
-  if (b.row === "bar") return [[a.x + 14, a.y], [a.x + 14, b.y + b.h / 2], [b.from, b.y + b.h / 2]];
-  if (a.row === "c" && b.row === "c" && Math.abs(a.lane - b.lane) === 1) { const d = Math.sign(b.x - a.x); return [[a.x + d * a.w / 2, a.y + a.h / 2], [b.x - d * b.w / 2, b.y + b.h / 2]]; }
-  const lane = 366 + 6 * (b.row === "c" ? b.lane : a.lane ?? 0), dx = a.row === "b" ? 10 : -10;
-  return [[a.x + dx, a.row === "b" ? a.y + a.h : a.y], [a.x + dx, lane], [b.x, lane], [b.x, b.row === "b" ? b.y + b.h : b.y]];
-}
-const path = (points) => points.map((p, i) => (i ? "L" : "M") + p.join(" ")).join("");
-const middle = (id) => { const p = place[id]; return p.row === "bar" ? [p.from + 20, p.y + p.h / 2] : p.row === "touch" ? [p.x + 40, p.y + p.h / 2] : [p.x, p.y]; };
-
-function box(id, x, y, w, h, title, under, glyph, more = "") {
-  return draw("g", { class: `box ${more}`, "data-id": id, tabindex: 0, role: "button", "aria-label": title }, draw("title", {}, D.stations[id]?.job || title), draw("rect", { x, y, width: w, height: h, rx: 9 }),
-    icon(glyph, { x: x + 9, y: y + (under ? 8 : h / 2 - 8), width: 16, height: 16 }),
-    draw("text", { class: under ? "s" : "t", x: x + 30, y: y + (under ? 21 : h / 2 + 5) }, under || title), under ? draw("text", { class: "t", x: x + 10, y: y + h - 12 }, title) : "", healthOf(id) ? draw("circle", { class: `state ${colour(healthOf(id))}`, cx: x + 2, cy: y + 2, r: 5 }, draw("title", {}, count(healthOf(id)))) : "");
-}
-function talk(x, y, w, text, id) {
-  return draw("g", { class: "talk", id }, draw("rect", { x, y, width: w, height: 40, rx: 12 }), draw("text", { class: "t", x: x + 14, y: y + 25 }, cut(text, Math.floor((w - 24) / 7.4))));
-}
-function stage(r) {
-  const { legs, deep, keeper } = layout(r), all = draw("svg", { class: "map", viewBox: `0 0 ${WIDE} 486`, role: "group", "aria-label": "The way of the request" });
-  const band = (y, h, n, name, means) => [draw("rect", { class: "band", x: 0, y, width: WIDE, height: h, rx: 12 }), draw("text", { class: "layer", x: 14, y: y + 26 }, `${n}  ${name}`), draw("text", { class: "s", x: 14, y: y + 45 }, means)];
-  all.append(...[band(8, 88, 1, "Outside", "asked, answered"), band(104, 78, 2, "Who", "as found out"), band(190, 290, 3, `In ${D.name}`, "what happens")].flat());
-  all.append(icon("person", { x: LEFT + 8, y: 30, width: 34, height: 34 }), talk(LEFT + 54, 26, 290, r.starts || "Nothing arrived", "said"), talk(LEFT + 366, 26, 420, r.ends, "heard"));
-  const t = place["@"];
-  all.append(box("@", t.x, t.y, t.w, t.h, r.who || "Nobody it knows", "", "person"));
-  ways = {};
-  const paths = draw("g");
-  for (const x of r.steps) {
-    const from = x.by?.station || "@", key = `${from}>${x.station}`;
-    if (!ways[key]) paths.append((ways[key] = draw("path", { class: "way", d: path(line(from, x.station)) })));
-  }
-  all.append(paths);
-  if (keeper) {
-    const k = place[keeper], st = D.stations[keeper];
-    all.append(draw("g", { class: "box", "data-id": keeper, tabindex: 0, role: "button" }, draw("title", {}, st.job), draw("rect", { x: k.from, y: k.y, width: k.to - k.from, height: k.h, rx: 9 }), icon(st.area, { x: k.from + 34, y: k.y + 9, width: 16, height: 16 }), draw("text", { class: "t", x: k.from + 58, y: k.y + 22 }, st.name), draw("text", { class: "s", x: k.from + 58 + st.name.length * 8 + 10, y: k.y + 22 }, "keeps the order: it asks each part below in turn")));
-  }
-  for (const id of [...legs, ...deep]) { const p = place[id], st = D.stations[id]; all.append(box(id, p.x - p.w / 2, p.y, p.w, p.h, st.name, D.areas[st.area]?.name, st.area)); }
-  all.append(draw("g", { id: "nums" }), draw("g", { class: "dot", id: "dot" }, draw("circle", { r: 7 })), draw("g", { id: "card", role: "button", tabindex: 0 }));
-  held = undefined;
-  all.querySelector("#card").addEventListener("click", open);
-  for (const b of all.querySelectorAll(".box")) { b.addEventListener("click", () => part(b.dataset.id)); b.addEventListener("keydown", (e) => e.key === "Enter" && part(b.dataset.id)); }
-  return all;
-}
-/** Colours the map for the step you are at: where the request has been, where it is, who was asked. */
-function paint() {
-  const r = route(), x = r.steps[at.step - 1], been = new Set(r.steps.slice(0, at.step).map((y) => y.station)), asked = new Set((x?.asked || []).map((a) => a.station));
-  const broke = new Set(r.steps.slice(0, at.step).filter((y) => y.raised).map((y) => y.station));
-  for (const b of document.querySelectorAll(".map .box")) {
-    const id = b.dataset.id;
-    b.classList.toggle("been", been.has(id)); b.classList.toggle("now", x?.station === id); b.classList.toggle("asked", asked.has(id) && x?.station !== id);
-    b.classList.toggle("broke", broke.has(id) && (x?.station === id || at.step === last() || !r.steps.slice(0, at.step).some((y) => y.station === id && !y.raised)));
-  }
-  for (const w of Object.values(ways)) w.setAttribute("class", "way");
-  r.steps.slice(0, at.step).forEach((y) => ways[`${y.by?.station || "@"}>${y.station}`]?.setAttribute("class", `way been${y.raised ? " broke" : ""}`));
-  const nums = {};
-  for (const y of r.steps) if (place[y.station]) (nums[y.station] ??= []).push(y);
-  // Only the few numbers around this step fit on a box. The others are counted.
-  for (const [id, list] of Object.entries(nums)) if (list.length > 4) {
-    const i = Math.min(Math.max(0, list.findLastIndex((y) => y.n <= at.step) - 1), list.length - 3);
-    nums[id] = [...list.slice(i, i + 3), { n: list.at(-1).n, no: `+${list.length - 3}` }];
-  }
-  $("#nums").replaceChildren(...Object.entries(nums).flatMap(([id, list]) => list.map((y, i) => {
-    const p = place[id], cx = p.row === "bar" ? p.from + 18 : p.x + p.w / 2 - 12 - 25 * (list.length - 1 - i), cy = p.row === "bar" ? p.y + 17 : p.y - 5, wide = y.no.length > 2;
-    return draw("g", { class: `num ${y.n > at.step ? "wait" : y.raised ? "broke" : ""}` }, draw("circle", { cx, cy, r: wide ? 12 : 10 }), draw("text", { x: cx, y: cy + 4 }, y.no));
-  })));
-  $("#said").setAttribute("class", `talk${at.step === 0 ? " new" : ""}`);
-  $("#heard").setAttribute("class", `talk${at.step === last() ? (r.caught.length ? " broke" : " new") : ""}`);
-  $("#heard").style.opacity = at.step === last() ? 1 : 0;
-}
-/** The way there from the step before: first back with what was found, then on with what is passed. */
-function legsTo(n) {
-  const r = route(), x = r.steps[n - 1], out = [];
-  const open = [];
-  r.steps.slice(0, n - 1).forEach((y) => { while (open.length && open.at(-1).station !== (y.by?.station || "@")) open.pop(); open.push(y); });
-  const target = x ? x.by?.station || "@" : "@";
-  while (open.length && open.at(-1).station !== target) { const y = open.pop(); out.push({ points: line(y.by?.station || "@", y.station).slice().reverse(), parcel: y.raised ? { broke: y.raised } : y.out }); }
-  if (x) out.push({ points: line(target, x.station), parcel: x.in });
-  return out;
-}
-let moving = 0, held = null;
-/** What travels, drawn as a card: its contract if it has one, and its main values. Press it to open it. */
-function load(parcel) {
-  if (parcel === held) return;
-  held = parcel;
-  const card = $("#card"), broke = parcel?.broke, rows = broke ? [["", broke.says]] : parcel?.fields || [];
-  const title = broke ? words(broke.$type) : (parcel?.contract || (parcel?.type ? `inside: ${words(parcel.type)}` : rows.length ? "plain values" : ""));
-  card.style.display = title ? "" : "none";
-  card.setAttribute("class", broke ? "broke" : parcel?.contract ? "message" : "inside");
-  const wide = Math.min(280, Math.max(title.length * 7.2 + 44, ...rows.map(([k, v]) => (words(k).length + cut(v, 26).length) * 6.7 + 34)));
-  card.replaceChildren(draw("rect", { class: "back", width: wide, height: 27 + rows.length * 18 + (rows.length ? 6 : 0), rx: 9 }), draw("rect", { class: "head", width: wide, height: 24, rx: 9 }), icon(broke ? "breaks" : parcel?.contract ? "letter" : "part", { x: 8, y: 5, width: 14, height: 14 }), draw("text", { class: "h", x: 28, y: 16.5 }, title),
-    ...rows.map(([k, v], i) => draw("text", { class: "f", x: 10, y: 41 + i * 18 }, draw("tspan", { class: "k" }, k ? `${words(k)}  ` : ""), draw("tspan", {}, cut(v, 26)))));
-  card.dataset.wide = wide; card.dataset.tall = 27 + rows.length * 18 + 6;
-}
-function put([x, y], parcel) {
-  load(parcel);
-  const card = $("#card"), wide = +card.dataset.wide, tall = +card.dataset.tall, left = Math.min(Math.max(x + 14, LEFT), WIDE - wide - 4), top = Math.max(6, y - tall - 12);
-  $("#dot").setAttribute("transform", `translate(${x} ${y})`); $("#dot").setAttribute("class", `dot${parcel?.broke ? " broke" : ""}`);
-  card.setAttribute("transform", `translate(${left} ${top})`);
-}
-function settle() {
-  cancelAnimationFrame(moving); moving = 0;
-  if (at.view !== "play" || !route()) return;
-  const r = route(), x = r.steps[at.step - 1];
-  paint();
-  $("#dot").style.display = at.step === last() ? "none" : ""; if (at.step === last()) load(null);
-  if (x) { const end = line(x.by?.station || "@", x.station).at(-1) || middle(x.station); put(end, x.raised ? { broke: x.raised } : x.in); } else if (!at.step) put([place["@"].x + 40, place["@"].y + 27], null);
-}
-function travel(then) {
-  cancelAnimationFrame(moving);
-  const legs = legsTo(at.step).filter((l) => l.points.length), r = route();
-  if (calm || !legs.length) { settle(); return then?.(); }
-  $("#dot").style.display = "";
-  const pieces = legs.flatMap((l) => l.points.slice(1).map((p, i) => ({ a: l.points[i], b: p, l, d: Math.hypot(p[0] - l.points[i][0], p[1] - l.points[i][1]) })));
-  const whole = pieces.reduce((n, p) => n + p.d, 0), time = Math.min(2600, 500 + whole * 1.7) / speed, start = performance.now();
-  $("#dot").dataset.busy = "1";
-  (function tick(now) {
-    let gone = Math.min(1, (now - start) / time) * whole;
-    const done = gone >= whole;
-    const p = pieces.find((q) => (gone <= q.d ? true : ((gone -= q.d), false))) || pieces.at(-1), part = p.d ? Math.min(1, gone / p.d) : 1;
-    put([p.a[0] + (p.b[0] - p.a[0]) * part, p.a[1] + (p.b[1] - p.a[1]) * part], p.l.parcel);
-    if (done) { settle(); then?.(); } else moving = requestAnimationFrame(tick);
-  })(start);
-}
-
-/** Opens what is on the line now. */
-function open() {
-  const p = held;
-  if (!p) return;
-  stop();
-  if (p.broke) return panel(el("p.soft", {}, "An error travels back"), el("h2", {}, words(p.broke.$type)), el("p.big.bad", {}, p.broke.says));
-  if (p.contract) return message(D.contracts[p.contract], p.held);
-  return p.type ? kindOf(p.type) : panel(el("p.soft", {}, "Plain values, no contract"), el("h2", {}, "What it got"), value(Object.fromEntries(p.fields)));
-}
-
-// ---- the player
-
-let playing = 0, speed = 1, on = false;
-function stop() { on = false; clearTimeout(playing); track(); }
-function play() {
-  if (at.step >= last()) go({ step: 0 });
-  on = true; next();
-}
-function next() {
-  if (!on) return track();
-  if (at.step >= last()) return stop();
-  at.step += 1; write(); header(); step(); track(); strip();
-  travel(() => { if (on) playing = setTimeout(next, (900 + 26 * (route().steps[at.step - 1]?.says.length || 30)) / speed); });
-}
-function track() {
-  const box = $(".player");
-  if (!box) return;
-  const r = route(), forks = leaving();
-  const mark = (n, label, title, more = "") => el("button", { class: `${more} ${n < at.step ? "done" : n === at.step ? "now" : ""}`, title, "aria-label": title, "aria-current": n === at.step ? "step" : undefined, on: () => (stop(), go({ step: n })) }, label, forks[n] ? el("span.fork") : "");
-  const line = [mark(0, "▸", "The start")];
-  for (const x of r.steps) line.push(el(`span.bar${x.n <= at.step ? ".done" : ""}`), mark(x.n, x.no, `${x.no} ${D.stations[x.station].name}: ${x.says}`, `${x.depth ? "deep" : ""} ${x.raised ? "broke" : ""}`));
-  line.push(el(`span.bar${at.step === last() ? ".done" : ""}`), mark(last(), "✓", "The answer"));
-  const key = (name, says, f, more = "") => el("button", { class: more, title: says, "aria-label": says, on: f }, icon(name));
-  const pick = el("select", { "aria-label": "Speed" }, [0.5, 1, 2, 4].map((v) => el("option", { value: v, selected: v === speed }, `${v}×`)));
-  pick.addEventListener("change", () => (speed = +pick.value));
-  fill(box, el("div.keys", {}, key("back", "One step back (←)", () => (stop(), go({ step: Math.max(0, at.step - 1) }))), key(on ? "pause" : "play", on ? "Pause (space)" : "Play (space)", () => (on ? stop() : play()), "play"),
-    key("next", "One step on (→)", () => (stop(), at.step < last() && go({ step: at.step + 1 }, true)))), el("div.track", {}, line), pick);
-  const now = box.querySelector(".now"), all = box.querySelector(".track");
-  if (now) all.scrollLeft = now.offsetLeft - all.clientWidth / 2;
-}
-/** Where other routes leave this one: they share every step before it. */
-function leaving() {
-  const out = {}, all = scenario().routes, mine = route();
-  all.forEach((r, j) => {
-    if (r === mine) return;
-    const n = r.base === all.indexOf(mine) ? r.leaves : mine.base === j ? mine.leaves : -1;
-    if (n >= 0) (out[n + 1] ??= []).push(j);
-  });
-  return out;
-}
-
-// ---- where words and values come from
-
-const FROM = { run: ["from the run", "Seen while the test ran"], code: ["from the code", "Read from the code by a program"], person: ["project text", "Words that stand in the project, next to the code. Tellback can't tell who approved them"], log: ["from the log", "Written by the program itself while it ran"] };
-/** A mark that tells where something comes from. Press it to see the exact place. */
-const src = (kind, file, line, code) => el(`button.src.${kind}`, { title: FROM[kind][1], on: () => panel(el("p.soft", {}, "Where this comes from"), el("h2", {}, cap(FROM[kind][0])), el("p", {}, `${FROM[kind][1]}.`), el("p.big", { style: "margin-top:14px" }, file ? `${file}${line ? `, line ${line}` : ""}` : `${route().test}, recorded ${route().when || "just now"}`), code ? listing(D.code[code].text, D.code[code].start, new Set([line])) : "") }, FROM[kind][0]);
-const listing = (text, start, marked, kinds = {}) => el("pre", {}, text.split("\n").map((t, i) => el(`div${marked.has(start + i) ? ".ran" : ""}${kinds[start + i] ? `.${kinds[start + i]}` : ""}`, {}, el("span.ln", {}, String(start + i)), t || " ")));
-const row = (...cells) => el("tr", {}, cells.map((c) => (c instanceof Element && c.tagName === "TD" ? c : el("td", {}, c))));
-const heads = (...names) => el("tr", {}, names.map((n) => el("th", {}, n)));
-const plain = (v) => (v === true ? "yes" : v === false ? "no" : v === null || v === undefined || v === "" ? "empty" : typeof v === "object" ? (Array.isArray(v) ? (v.length ? v.map(plain).join(", ") : "none") : words(v.$type || "a value")) : String(v));
-
-// ---- data: a value, the format it has, and what a part made of it
-
-const nothing = (v) => v === null || v === undefined || v === "" || (typeof v === "object" && !Object.keys(v).filter((k) => k !== "$type").length);
-/** Any value, as names and values. */
-function value(v, most = 5) {
-  if (v === null || v === undefined) return el("span.soft", {}, "nothing");
-  if (typeof v !== "object") return plain(v);
-  if (Array.isArray(v)) return !v.length ? el("span.soft", {}, "none") : v.every((x) => typeof x !== "object" || x === null) ? v.map(plain).join(", ") : el("div", {}, v.map((x) => value(x, 4)));
-  const rows = Object.entries(v).filter(([k]) => k !== "$type"), full = rows.filter(([, x]) => !nothing(x)), bare = rows.filter(([, x]) => nothing(x));
-  if (!rows.length) return el("span.soft", {}, v.$type ? words(v.$type) : "nothing");
-  const means = Object.fromEntries(Object.entries(D.contracts[v.format]?.properties || {}).map(([k, f]) => [k, f.description]));
-  const list = el("dl"), one = ([k, x]) => [el("dt", { title: means[k] }, words(k)), el("dd", {}, value(x, 3))];
-  list.append(...full.slice(0, most).flatMap(one));
-  const rest = [...full.slice(most), ...bare];
-  return el("div", {}, list, rest.length ? el("button.more.small", { on: (e) => { list.append(...rest.flatMap(one)); e.target.remove(); } }, `${rest.length} more`) : "");
-}
-/** Which format a value has. A value without one never looks like a message. */
-function badge(p) {
-  if (!p.type && !p.contract) return el("p.badge.inside", {}, "Plain values, no contract");
-  if (!p.contract) return el("button.badge.inside", { title: "Used only between parts. No format is written down for it.", on: () => kindOf(p.type) }, `Inside only, no contract: ${words(p.type)}`);
-  const bad = p.held.filter((h) => h.bad);
-  return el(`button.badge.message${bad.length ? ".broken" : ""}`, { on: () => message(D.contracts[p.contract], p.held) }, icon(bad.length ? "breaks" : "letter"), el("b", {}, p.contract), bad.length ? `${bad.length} fields don't fit` : `all ${p.held.length} fields fit`);
-}
-/** A message next to its contract: what each field is for, what it may be, what it is, and whether it fits. */
-const fields = (held) => el("table", {}, heads("Field", "What it is for", "May be", "Is", ""), held.map((h) => row(el("td", { style: "white-space:nowrap" }, words(h.name)), h.says, el("td.soft", {}, h.type, h.limit ? `, ${h.limit}` : ""), el("td", {}, el("b", {}, h.given ? cut(plain(h.value), 90) : "left out")), h.bad ? el("span.bad", {}, cap(h.bad)) : el("span.good", { title: "It fits" }, icon("past")))));
-function message(c, held) {
-  const good = c.examples.filter((x) => !/invalid|bad/.test(x.file)), bad = c.examples.filter((x) => !good.includes(x)), show = (x) => el("details", {}, el("summary", {}, x.file.split("/").at(-1)), el("pre", {}, el("div", {}, x.text)));
-  panel(el("p.soft", {}, "Contract"), el("h2", {}, c.format), el("p", {}, c.says), src("person", c.file), el("h3", {}, held ? "What it held here" : "Its fields"),
-    held ? fields(held) : el("table", {}, heads("Field", "What it is for"), Object.entries(c.properties).map(([k, f]) => row(words(k), f.description || ""))),
-    good.length ? [el("h3", {}, "Examples that must be accepted"), good.map(show)] : "", bad.length ? [el("h3", {}, "Examples that must be refused"), bad.map(show)] : "");
-}
-function kindOf(name) {
-  const t = D.types[name];
-  panel(el("p.soft", {}, "Inside only, no contract"), el("h2", {}, words(name)), el("p", {}, t?.says || ""), t ? [src("code", t.file, t.line), el("h3", {}, "What it can hold"), el("table", {}, heads("Name", "Kind"), Object.entries(t.fields).map(([k, f]) => row(words(k), el("code", {}, f))))] : "");
-}
-/** What a part added, changed, kept and left out, compared with what it got. */
-function changed(x) {
-  const c = x.change, no = el("p.soft", {}, x.raised ? "It failed, so nothing was passed on." : "It passed nothing on, so there is nothing to compare.");
-  if (x.raised || !c.added || nothing(x.gave)) return no;
-  const list = (what, name, items, one) => (items.length ? el(`div.${what}`, {}, el("h3", {}, `${name} (${items.length})`), some(items.map(one), 6)) : "");
-  return el("div.four", {}, list("added", "New", c.added, ([n, v, from]) => el("p", {}, el("span.soft", {}, `${words(n)} `), el("b", {}, cut(plain(v), 60)), from ? el("span.soft", {}, ` (${words(from)})`) : "")),
-    list("changed", "Changed", c.changed, ([n, was, now]) => el("p", {}, el("span.soft", {}, `${words(n)} `), el("s", {}, cut(plain(was), 40)), " → ", el("b", {}, cut(plain(now), 40)))),
-    list("kept", "Passed on as it was", c.kept, ([n, v]) => el("p", {}, el("span.soft", {}, `${words(n)} `), cut(plain(v), 60))), list("left", "Not passed on", c.left, ([n, v]) => el("p", {}, el("span.soft", {}, `${words(n)} `), cut(plain(v), 60))));
-}
-/** A list that shows its first lines, and the rest on demand. */
-function some(items, most) {
-  const box = el("div", {}, items.slice(0, most));
-  if (items.length > most) box.append(el("button.more.small", { on: (e) => e.target.replaceWith(...items.slice(most)) }, `${items.length - most} more`));
-  return box;
-}
-
-// ---- the log: only what the program itself wrote
-
-const entry = (l, here) => el(`button.entry${l.step === here ? ".here" : ""}`, { on: () => l.step && (stop(), go({ step: l.step })) }, el("span.ms", {}, `${l.at.toFixed(1)} ms`), el("span.soft", { style: "white-space:nowrap" }, l.step ? `step ${route().steps[l.step - 1].no}` : "outside a step"), el("span", { style: "overflow-wrap:anywhere;min-width:0" }, l.what), l.private ? el("span.bad", {}, "holds a private value") : "");
-const noLog = () => el("p.gap", {}, icon("breaks"), `No log exists: ${D.name} wrote no line on this route. After release, nobody could follow it.`);
-/** The lines around the step you are at. */
-function strip() {
-  const box = $(".strip");
-  if (!box) return;
-  const all = route().log, i = all.findLastIndex((l) => l.step && l.step <= at.step), from = Math.max(0, Math.min(i - 1, all.length - 4));
-  fill(box, el("div.top", {}, el("h3", {}, `${D.name}'s log`), all.length ? el("button.more", { style: "margin:0 0 0 auto", on: () => view("log") }, `All ${all.length} lines`) : ""), all.length ? all.slice(from, from + 4).map((l) => entry(l, at.step)) : noLog());
-}
-
-// ---- the views under the map
-
-const VIEWS = { step: "This step", test: "The test", routes: "All routes", follow: "Follow a value", log: "Log" };
-function view(name) { at.view2 = name; stop(); step(); strip(); if ($(".step").getBoundingClientRect().top > innerHeight * 0.7) $(".step").scrollIntoView({ block: "center" }); }
-function step() {
-  const room = $(".step"), r = route();
-  if (!room || !r) return;
-  fill(room, el("div.views", { role: "tablist" }, Object.entries(VIEWS).map(([k, says]) => el("button", { class: at.view2 === k ? "on" : "", role: "tab", "aria-selected": String(at.view2 === k), on: () => view(k) }, says))), SHOW[at.view2](r));
-  marks();
-}
-const SHOW = {
-  step(r) { const x = r.steps[at.step - 1]; return !at.step ? begin(r) : x ? middleStep(r, x) : answer(r); },
-  test: proof,
-  routes: allWays,
-  follow(r) {
-    if (!r.follow.length) return el("p.soft", {}, "No value travels through three steps or more.");
-    const f = r.follow[Math.min(at.value, r.follow.length - 1)], cell = (names) => (names.length ? names.map((n) => words(n) || "value").join(", ") : el("span.soft", {}, "no"));
-    return [el("p", {}, "Pick a value to see where it goes. The parts that had it are marked on the map."), el("div.tabs", { style: "border:0;padding:0;margin:10px 0" }, r.follow.map((g, i) => el("button", { class: g === f ? "on" : "", on: () => { at.value = i; step(); } }, cut(g.value, 34)))),
-      el("table", {}, heads("Step", "Part", "It came in as", "It went out as"), r.steps.map((x) => { const seen = f.steps[x.n]; return el("tr", { class: seen ? "" : "dim" }, el("td", {}, el("button.more", { on: () => go({ step: x.n }) }, x.no)), el("td", {}, D.stations[x.station].name), el("td", {}, seen ? cell(seen.got) : el("span.soft", {}, "not here")), el("td", {}, seen ? cell(seen.gave) : "")); }))];
-  },
-  log: (r) => (r.log.length ? el("div.lines", {}, r.log.map((l) => entry(l, at.step))) : noLog()),
-};
-/** Marks on the map the parts that had the value you follow. */
-function marks() {
-  const f = at.view2 === "follow" && route()?.follow[at.value], had = new Set(f ? route().steps.filter((x) => f.steps[x.n]).map((x) => x.station) : []);
-  for (const b of document.querySelectorAll(".map .box")) b.classList.toggle("had", had.has(b.dataset.id));
-}
-
-function begin(r) {
-  return [el("div.top", {}, el("h2", {}, r.starts || "Nothing arrived")), el("div.three", {},
-    el("div", {}, el("h3", {}, "Who asks", src("run")), el("p.big", {}, r.who ? cap(r.who) : "The code never found out")),
-    el("div", {}, el("h3", {}, "What is so before", src("person", r.proof.file, r.proof.setup[0]?.line)), el("ul", { style: "margin:0;padding-left:18px" }, r.proof.setup.map((b) => el("li", {}, b.says)))),
-    el("div", {}, el("h3", {}, "What is sent", src("run")), parcels(r.steps.find((x) => x.in.contract)?.in)))];
-}
-const parcels = (p) => (p ? [badge(p), el("dl", {}, p.fields.flatMap(([k, v]) => [el("dt", {}, words(k)), el("dd", {}, v)]))] : el("p.soft", {}, "Nothing with a contract."));
-function answer(r) {
-  return [el("div.top", {}, el("h2", {}, r.ends)), el("div.three", {},
-    el("div", {}, el("h3", {}, "The answer", src("run")), r.answer.raised ? el("p.big.bad", {}, r.answer.raised.says) : parcels([...r.steps].reverse().find((x) => x.out.contract)?.out)),
-    el("div", {}, el("h3", {}, "How we know", src("run")), el("p", {}, el(`b.${r.result === "passed" ? "good" : "bad"}`, {}, r.result === "passed" ? "The test passed" : "The test failed"), ` in ${r.took} ms, with ${r.proof.checks.length} checks. `, el("button.more", { on: () => view("test") }, "See them")), r.why ? el("pre", {}, el("div", {}, r.why)) : ""),
-    el("div", {}, el("h3", {}, "What went wrong on the way", src("run")), r.caught.length ? el("ul", { style: "margin:0;padding-left:18px" }, r.caught.map((c) => el("li.bad", {}, c))) : el("p.soft", {}, "Nothing."))),
-    el("div.tabs", {}, el("span.soft", { style: "padding:5px 0" }, "What if"), scenario().routes.map((q, i) => (!q.steps.length || q.title === r.title ? "" : el("button", { on: () => go({ route: i, step: 0 }) }, el(`span.${q.kind}`, {}, icon(q.kind)), " ", q.title))))];
-}
-function check(c, all, x) {
-  return el(`li${c.yes ? ".turned" : ""}`, {}, icon(c.yes ? "turn" : "past"), el("div", {}, c.why || cap(c.says), c.yes ? el("div.turn", {}, c.then ? `Turned here. ${c.then}` : "Turned here.") : "",
-    all || c.yes ? el("div.soft.small", {}, `Checked: ${c.says}. `, Object.entries(c.saw).slice(0, 3).map(([k, v]) => `${k} was ${plain(v)}`).join("; "), " ", src("code", x.file, c.line, x.code)) : ""));
-}
-function middleStep(r, x) {
-  const st = D.stations[x.station], own = [x, ...x.inner], all = own.flatMap((c) => c.checks.map((k) => [k, c])).sort((a, b) => a[0].order - b[0].order), said = all.filter(([c]) => c.why), told = said.length ? said : all.filter(([c]) => c.yes), forks = leaving()[at.step] || [];
-  const list = el("ul.checks", {}, told.map(([c, o]) => check(c, false, o))), asked = x.asked.filter((a) => !["", "nothing"].includes(a.returned)), lines = r.log.filter((l) => l.step === x.n), start = D.code[x.code].start;
-  return [el("div.top", {}, el("h2", {}, el("span.no", {}, x.no + " "), el("button", { on: () => part(x.station) }, st.name)), el("span", {}, x.says), src("person", x.file, start, x.code), el("span.soft", { style: "margin-left:auto" }, x.by ? `for ${D.stations[x.by.station].name}` : "")),
-    el("div.three", {},
-      el("div", {}, el("h3", {}, "Got", src("run")), badge(x.in), x.carried ? el("p.big", {}, x.carried) : "", value(x.got, x.carried ? 2 : 4)),
-      el("div", {}, el("h3", {}, "Did", src("code", x.file, start, x.code)), x.keeps ? el("p.big", {}, x.raised ? "Tried to save, and failed" : (x.state.length ? `${cap(x.keeps)} it` : `Asked to ${x.keeps.slice(0, -1)} it. What changed wasn't seen here`), ...x.state.slice(0, 2).map((q) => el("span.soft", { style: "font-weight:400" }, `, ${words(q.name)} ${q.was} → ${q.now}`))) : "", list,
-        asked.length ? el("ul.checks", {}, asked.map((a) => el("li", {}, icon("ask"), el("div", {}, `Asked ${D.stations[a.station].name}${a.times > 1 ? ` ${a.times} times` : ""}. `, el("span.soft", {}, a.says || cap(words(a.fn.split(".").at(-1)))), " ", el("b", {}, cut(a.returned, 40)))))) : "",
-        all.length > told.length ? el("button.more.small", { on: (e) => { fill(list, all.map(([c, o]) => check(c, true, o))); e.target.remove(); } }, `All ${all.length} checks, with what they saw`) : "", !all.length && !asked.length && !x.keeps ? el("p.soft", {}, "No choices here: it only passes things on.") : "",
-        x.gaps.map((g) => el("p.gap", {}, icon("breaks"), `It started another program (${g}). What that did wasn't seen.`))),
-      el("div", {}, el("h3", {}, x.raised ? "Failed" : "Passed on", src("run")), x.raised ? [el("p.big.bad", {}, x.raised.says), el("p.soft", {}, `${words(x.raised.$type)}, back to ${x.by ? D.stations[x.by.station].name : "the caller"}`)] : nothing(x.gave) ? el("p.soft", {}, "Nothing to tell: it is done.") : [badge(x.out), x.returned ? el("p.big", {}, x.returned) : "", typeof x.gave === "object" ? value(x.gave, 3) : ""])),
-    el("div.said", {}, lines.map((l) => entry(l)), x.unlogged ? el("p.gap", {}, icon("breaks"), x.unlogged === "failed" ? "It fails here, and no log line says so." : `It ${x.unlogged} something here, and no log line says so.`) : ""),
-    forks.length ? el("div.forks", {}, el("p", {}, "From here it can also go another way:"), forks.map((j) => other(j))) : "",
-    el("div.tabs", { role: "tablist" }, Object.entries({ change: "What changed", contract: "Contracts", inside: `Inside (${x.inner.length})`, rules: `Rules (${st.rules.length})`, wrong: "How it copes", code: "Code", time: "Timing" }).map(([k, says]) => el("button", { class: at.tab === k ? "on" : "", role: "tab", "aria-selected": String(at.tab === k), on: () => { at.tab = at.tab === k ? "" : k; step(); } }, says))),
-    at.tab ? el("div.fold", {}, FOLD[at.tab](x, st)) : ""];
-}
-const other = (j) => el(`button.${scenario().routes[j].kind}`, { on: () => { const n = at.step; stop(); go({ route: j, step: Math.min(n, scenario().routes[j].steps.length) }); } }, icon(scenario().routes[j].kind), scenario().routes[j].title);
-const FOLD = {
-  change: changed,
-  contract: (x) => [["Came in", x.in], ["Went out", x.out]].map(([says, p]) => el("div", { style: "margin-bottom:14px" }, el("h3", {}, says), badge(p), p.contract ? fields(p.held) : el("p.soft", {}, p.type ? "Only parts inside use this. No format is written down for it, so nothing checks it here." : "Nothing with a format of its own."))),
-  inside: (x) => (x.inner.length ? el("table", {}, heads("What it does", "Got", "Gave"), x.inner.map((c) => el("tr", {}, el("td", { style: "width:46%" }, c.says || cap(words(c.fn.split(".").at(-1))), " ", src("code", c.file, D.code[c.code].start, c.code)), el("td", {}, value(Object.fromEntries(Object.entries(c.got).filter(([, v]) => !nothing(v))), 2)), el("td", {}, c.raised ? el("span.bad", {}, c.raised.says) : value(c.gave, 2))))) : el("p.soft", {}, "It does this in one go, with no inner steps.")),
-  rules: (x, st) => [st.never.length ? [el("h3", {}, "It must never", src("person", st.doc, st.lines.never)), el("ul", {}, st.never.map((n) => el("li", {}, n)))] : "", el("h3", { style: "margin-top:12px" }, "Its rules"), st.rules.length ? el("table", {}, st.rules.map((q) => row(q.id, q.says, src("person", q.file, q.line), q.tests ? el("span.good", {}, `${q.tests} test${q.tests > 1 ? "s" : ""}`) : el("span.bad", {}, "no test")))) : el("p.soft", {}, "This part has no rules of its own.")],
-  wrong: (x, st) => [healthOf(st.id) ? [el("p", {}, el(`b.${colour(healthOf(st.id))}`, {}, count(healthOf(st.id))), " ", el("button.more", { on: () => goHealth(st.id) }, `Everything about ${st.name}`)), el("div", { style: "margin:6px 0 14px" }, healthOf(st.id).asks.map((a) => askRow(st.id, a)))] : el("p.soft", {}, "Its health isn't measured yet."), st.wrong.length ? [src("person", st.doc, st.lines.wrong), el("table", {}, heads("If", "Then"), st.wrong.map((w) => row(w.if, w.then)))] : el("p.soft", {}, "Nobody wrote down what this part does when something fails.")],
-  code: (x) => [el("p.soft.small", { style: "margin-bottom:8px" }, `${x.file}, line ${D.code[x.code].start}. The marked lines ran.`), listing(D.code[x.code].text, D.code[x.code].start, new Set(x.ran))],
-  time: (x) => el("p", {}, `It began ${x.at} ms into the run and took ${x.took} ms, with the recorder watching.`),
-};
-/** The test itself: what it sets up, does and checks, and which step each check shows. */
-function proof(r) {
-  const p = r.proof, seen = measured() && H().tests.find((t) => t.id === r.test), show = (n) => el("button.more", { on: () => { at.view2 = "step"; go({ step: n }); } }, n === last() ? "The answer" : `Step ${r.steps[n - 1].no}, ${D.stations[r.steps[n - 1].station].name}`);
-  return [el("div.top", {}, el("h2", {}, r.title), el(`b.${r.result === "passed" ? "good" : "bad"}`, {}, cap(r.result)), el("span.soft", {}, `${p.file}, line ${p.line}`), seen ? el("button.more", { on: () => testPanel(seen) }, "Every part it goes through") : ""),
-    el("h3", { style: "margin:14px 0 6px" }, "What it checked", src("run")), p.checks.length ? el("table", {}, heads("Line", "Checked", "Expected", "Was", "Shows"), p.checks.map((c) => row(String(c.line), el("code", {}, c.what), c.expected || "true", el("b.good", {}, c.actual), c.steps.length ? c.steps.map(show) : c.answer ? show(last()) : "That nothing was kept"))) : el("p.soft", {}, r.why || "It checked nothing."),
-    el("h3", { style: "margin:18px 0 6px" }, "The test", src("code", p.file, p.line)), el("p.soft.small", {}, "Marked: ", el("span.key.act", {}, "what it does"), " ", el("span.key.check", {}, "what it checks")), listing(p.text, p.start, new Set(), p.kinds),
-    el("h3", { style: "margin:18px 0 6px" }, "What it sets up first"), p.setup.map((s) => el("details", {}, el("summary", {}, s.says), listing(s.text, s.start, new Set())))];
-}
-/** Every way this scenario can go, the test that plays it, and what no test here shows. */
-function allWays() {
-  const s = scenario(), t = s.table, mark = { ran: ["past", "good", "went through"], broke: ["close", "bad", "failed here"] }, bare = t.rules.filter((q) => !q.tests), named = [...new Set(s.routes.map((r) => r.rule).filter(Boolean))], calm = t.parts.filter((p) => !p.routes.includes("broke"));
-  return [el("table", {}, heads("", "Route", "Test", "Rule", "Result", "Ends"), s.routes.map((r, i) => row(el(`span.${r.kind}`, { title: D.kinds[r.kind]?.means }, icon(r.kind)), el("span", {}, el("button.more", { on: () => go({ route: i }) }, r.title)), el("span", {}, el("span.small", {}, r.test.split("::")[1]), el("span.soft.small", {}, `, line ${r.line}`)), el("td", { style: "white-space:nowrap" }, r.rule || "none"), el(`b.${r.result === "passed" ? "good" : "bad"}`, {}, `${cap(r.result)}, ${r.took} ms`), r.ends))),
-    el("h3", { style: "margin:22px 0 6px" }, "How far each route comes"), el("table.matrix", {}, heads("Part", ...s.routes.map((r) => r.title)), t.parts.map((p) => row(D.stations[p.station].name, ...p.routes.map((w) => (w ? el(`span.${mark[w][1]}`, { title: mark[w][2] }, icon(mark[w][0])) : el("span.soft", { title: "not reached" }, "–")))))),
-    el("h3", { style: "margin:22px 0 6px" }, "What these tests don't show"), el("ul", { style: "margin:0;padding-left:18px" },
-      el("li", {}, `No test here makes these parts fail: ${calm.map((p) => D.stations[p.station].name).join(", ")}.`),
-      el("li", {}, `These tests name ${named.length ? `rule ${named.join(", ")}` : "no rule"}. The parts have ${t.rules.filter((q) => !q.here).length} other rules, and ${bare.length ? `${bare.length} of all have no test anywhere: ` : "each has a test somewhere else."}`, bare.map((q) => el("div.bad", {}, `${q.id}: ${q.says}`)))),
-    D.warnings.length ? [el("h3", { style: "margin:22px 0 6px" }, `What the log leaves out (${D.warnings.length})`), el("ul", { style: "margin:0;padding-left:18px" }, D.warnings.map((w) => el("li", {}, w)))] : ""];
-}
-
-// ---- a part, or a message, on its own
-
 function panel(...inside) {
-  $("aside")?.remove();
-  const shut = () => { $("aside")?.remove(); at.part = ""; };
-  document.body.append(el("aside", { role: "dialog", "aria-label": "Details" }, el("button.x", { "aria-label": "Close", on: shut }, icon("close")), inside));
-  $("aside .x").focus();
+  const body = el("div.body", {}, inside);
+  let box = $("aside");
+  if (box) { const was = box.querySelector(".body"); under.push([was, was.scrollTop]); was.replaceWith(body); } else {
+    opener = document.activeElement;
+    box = el("aside", { role: "dialog", "aria-label": "Details" }, el("div.bar", {}, el("button.ghost.backKey", { on: backOut }, icon("back"), "Back"), el("span.grow"),
+      el("button.icon", { "aria-label": "Wider or narrower", title: "Wider or narrower", on: () => (document.body.classList.toggle("wide")) }, icon("wider")), el("button.icon.x", { "aria-label": "Close", title: "Close (Esc)", on: shut }, icon("close"))), body);
+    document.body.append(box); document.body.classList.add("docked");
+    box.querySelector(".x").focus({ preventScroll: true });
+  }
+  box.querySelector(".backKey").hidden = !under.length;
+}
+function backOut() {
+  const [was, top] = under.pop() || [], box = $("aside");
+  if (!was) return shut();
+  box.querySelector(".body").replaceWith(was); was.scrollTop = top;
+  box.querySelector(".backKey").hidden = !under.length;
+  dock && !under.length && docked();
 }
 function part(id) {
   const p = D.stations[id], r = at.view === "play" && route(), here = r ? r.steps.filter((x) => x.station === id) : [];
   if (!p) return;
-  at.part = id;
-  panel(el("p.soft", {}, icon(p.area), " ", D.areas[p.area]?.name), el("h2", {}, p.name), el("p", {}, p.job), healthOf(id) ? el("p", { style: "margin-top:8px" }, el(`b.${colour(healthOf(id))}`, {}, count(healthOf(id))), ", ", el("button.more", { on: () => goHealth(id) }, `${healthOf(id).tests.length} tests, and how it copes`)) : "", p.built ? "" : el("p.warn", { style: "margin-top:10px" }, "Designed, not built yet."),
-    here.length ? [el("h3", {}, "In this route"), here.map((x) => el("button.more", { style: "display:block", on: () => { $("aside").remove(); stop(); go({ step: x.n }); } }, `${x.no} ${x.says}`))] : "",
-    requirements(D.review,id),
+  panel(el("div.line", {}, glyph(id), el("div", {}, el("p.soft.small", {}, D.areas[p.area]?.name), el("h2", {}, p.name))), el("p", {}, p.job), healthOf(id) ? el("p", { style: "margin-top:8px" }, el(`b.${colour(healthOf(id))}`, {}, count(healthOf(id))), ", ", el("button.more", { on: () => goHealth(id) }, `${healthOf(id).tests.length} tests, and how it copes`)) : "", p.built ? "" : el("p.warn", { style: "margin-top:10px" }, "Designed, not built yet."),
+    here.length ? [el("h3", {}, "In this route"), here.map((x) => el("button.more", { style: "display:block", on: () => { shut(); stop(); go({ step: x.n }); } }, `${x.no} ${x.says}`))] : "",
+    requirements(D.review, id),
     p.never.length ? [el("h3", {}, "It must never"), el("ul", {}, p.never.map((n) => el("li", {}, n)))] : "", p.rules.length ? [el("h3", {}, `Its ${p.rules.length} rules`), el("ul", {}, p.rules.map((q) => el("li", {}, q.says, " ", el(`span.small.${q.tests ? "good" : "bad"}`, {}, q.tests ? `${q.tests} tests` : "no test"))))] : "",
     p.wrong.length ? [el("h3", {}, "When things go wrong"), FOLD.wrong(null, p)] : "", p.files.length ? [el("h3", {}, "Files"), el("p.soft.small", {}, p.files.join(", "))] : "");
 }
+
 /*HEALTH*/
 /*PLAN*/
 /*TESTS*/
 /*REVIEW*/
 /*WALKS*/
+/*KIT*/
 /*FIND*/
 // ---- everything on the page
 
-/** The test that plays this way, always in view. */
-const proven = (r) => el("div.proven", {}, el(`b.${r.result === "passed" ? "good" : "bad"}`, {}, icon(r.result === "passed" ? "works" : "breaks"), ` Test ${r.result}`), el("button.more", { on: () => view("test") }, `${r.proof.file.split("/").at(-1)}, line ${r.line}`), el("span.soft", {}, `${r.rule ? `for rule ${r.rule}, ` : ""}${r.proof.checks.length} checks, ${r.took} ms`), el("button.more", { style: "margin-left:auto", on: () => view("routes") }, `${new Set(scenario().routes.map((q) => q.title)).size} routes, ${scenario().routes.length} tests`));
-const sources = (r) => el("p.soft.small", { style: "margin-top:14px" }, `This route shows ${r.counts.values.toLocaleString("en")} values from ${r.counts.calls} recorded calls, ${r.counts.functions} functions and ${r.counts.checks} checks read from the code, and ${r.counts.sentences} sentences that stand in the project's code and documents. The titles of routes are the titles of their tests. Press any mark to see its file and line.`);
-function repositoryOverview() {
-  const stations = Object.values(D.stations);
-  const changed = new Set(D.review?.parts.map(p=>p.id) || []);
-  const failed = new Set();
-  for (const t of D.review?.evidence?.probe?.cases || []) {
-    if (t.status === "failed") {
-      for (const part of D.review.parts) {
-        if (t.hits.some(([path])=>part.files.includes(path))) failed.add(part.id);
-      }
-    }
-  }
-  const areas = new Map(Object.entries(D.areas).map(([id,a])=>[id,{name:a.name,items:[]}]));
-  for (const station of stations) {
-    if (!areas.has(station.area)) areas.set(station.area,{name:station.area||"Other",items:[]});
-    areas.get(station.area).items.push(station);
-  }
-  const groups = Array.from(areas).filter(([,a])=>a.items.length);
-  const files=D.inventory||[];
-  const labels={runtime:"Runtime",helper:"Helpers",contract:"Contracts",interface:"Interfaces",fixture:"Test support",migration:"Migrations",tests:"Tests",docs:"Docs",tools:"Tools",generated:"Generated",config:"Config",archive:"Archive",other:"Other"};
-  const controls=el("div.roleButtons",{});
-  const ledger=el("details",{},el("summary",{},"Inspect file assignments"));
-  const box = el("section.card.room.repoTree",{"aria-label":"Repository map"},
-    el("div.topx",{},icon("part"),el("h2",{},"Repository map")),
-    el("p.soft.small",{},groups.length+" areas · "+stations.length+" components · Select a component for its responsibilities, rules and files."),
-    D.review?el("p.small",{},el("b",{style:"color:var(--main)"},"◆ Changed"),"　",el("b.bad",{},"! Failed check reached edits"),"　◇ Planned"):"",
-    controls,ledger,el("div.rootx",{style:"margin-top:14px"},D.name),
-    el("div.treeGrid",{},groups.map(([id,area])=>el("div.treeArea",{},
-      el("div.topx",{},icon(id),el("b",{},area.name)),
-      area.items.map(st=>{
-        const mark=failed.has(st.id)?"! ":changed.has(st.id)?"◆ ":"";
-        return el("button.treePart",{title:st.job||st.id,"data-station":st.id,on:()=>part(st.id),
-          "data-state":failed.has(st.id)?"failed":changed.has(st.id)?"changed":"normal"},
-          mark,st.built?"":"◇ ",st.name||st.id);
-      })))),
-    stations.length?"":el("p.soft",{},"No components discovered in this snapshot."));
-  if (files.length) {
-    const options={all:"All files",...labels};
-    const listing=el("div",{style:"max-height:260px;overflow:auto"});
-    ledger.append(listing);
-    function selectRole(role) {
-      const selected=files.filter(f=>role==="all"||f[2]===role);
-      const ids=new Set(selected.map(f=>f[1]));
-      for(const button of controls.children) button.setAttribute("aria-pressed",String(button.dataset.role===role));
-      for(const item of box.querySelectorAll(".treePart")) item.hidden=role!=="all"&&!ids.has(item.dataset.station);
-      for(const area of box.querySelectorAll(".treeArea")) area.hidden=!area.querySelector(".treePart:not([hidden])");
-      box.querySelector(".rootx").textContent=D.name+" · "+selected.length+" "+options[role].toLowerCase();
-      listing.replaceChildren(...selected.map(([path,id,kind,reason])=>el("div.small",{style:"padding:6px;border-bottom:1px solid var(--line)"},
-        el("b",{},labels[kind]+" · "),path,el("div.soft",{},D.stations[id]?.name||id," · ",reason))));
-    }
-    for(const [role,label] of Object.entries(options)){
-      const size=role==="all"?files.length:files.filter(f=>f[2]===role).length;
-      controls.append(el("button",{"data-role":role,on:()=>selectRole(role)},label+" "+size));
-    }
-    selectRole("all");
-  }
-  return box;
-}
-
+const SHOWN = { home: () => home(), review: () => reviewPage(), health: () => healthPage(), plan: () => planPage(), tests: () => testsPage(), part: () => partPage(), kit: () => kitPage(), play: () => playPage() };
 function show() {
-  side();
-  if (at.view === "home") return fill($("main"), home());
-  if (at.view !== "play") return fill($("main"), at.view === "review" ? reviewPage() : at.view === "health" ? healthPage() : at.view === "plan" ? planPage() : at.view === "tests" ? testsPage() : partPage());
-  const s = scenario(), r = route();
-  if (!r) return fill($("main"), el("div.head", {}, el("div", {}, el("h1", {}, cap(s.title)))), el("div.card.step", {}, el("p.big", {}, "Nothing has run yet"), el("p", {}, `This scenario has ${s.waiting} tests. Press Run it to play them with the code in this folder, and watch what happens.`), el("p.soft.small", { style: "margin-top:8px" }, "They run on this computer, with this folder's code. After that, they run again by themselves when the code changes, until you change branch.")));
-  if (!r.steps.length) return fill($("main"), el("div.head", {}, el("h1", {}, r.title)), el("div.card.room", {}, r.old ? [el("p.big", {}, "This ran with older code"), el("p", {}, `The test ${r.result} ${r.when}, at commit ${r.commit}. Something that it used has changed since, so what it showed may not be true any more.`)] : [el("p.big.bad", {}, `The test ${r.result} before it began`), el("p", {}, r.why)], D.live ? el("button.main", { style: "margin-top:12px", disabled: !!busy, on: () => ask({ scenario: s.file }) }, "Run it now") : ""));
-  fill($("main"), D.live ? "" : el("p.soft.small", { style: "margin-bottom:10px" }, D.about), D.problems.length ? el("details.warn", {}, el("summary", {}, `${D.problems.length} notes don't fit the code or the run`), el("ul", {}, D.problems.map((p) => el("li", {}, p)))) : "",
-    el("div.head", {}, el("div", {}, el("h1", {}, r.title), el("p.soft", {}, r.when ? `Recorded ${r.when}, at commit ${r.commit}${r.changed ? " with changes that aren't committed" : ""}.` : "")), el(`span.chip.${r.result === "passed" ? r.kind : "breaks"}`, {}, mark(r), r.result === "passed" ? D.kinds[r.kind]?.means : `Test ${r.result}`)), r.test === s.typed ? typing() : "", proven(r), agree(r), el("div.card.stage", {}, stage(r), el("div.player")), el("section.card.strip"), el("section.card.step", { "aria-live": "polite" }), sources(r));
+  if (at.view === "review" && !D.review) at.view = "home";
+  document.body.classList.toggle("play", at.view === "play" && !!route()?.steps.length);
+  side(); fill($("main"), SHOWN[at.view]()); now();
 }
 function toast(text) { $(".toast")?.remove(); const t = el("div.toast", { role: "status" }, text); document.body.append(t); setTimeout(() => t.remove(), 6000); }
 
@@ -792,8 +200,8 @@ async function ask(what) {
   if (!answer?.ok) { busy = ""; header(); at.view === "play" || show(); toast(answer ? await answer.text() : "The program has stopped. Start it again in the terminal."); }
 }
 const HEAR = {
-  story(news) { const where = { ...at }, y = scrollY; D = { ...D, ...news }; read(); Object.assign(at, { tab: where.tab, view2: where.view2, value: where.value }); $("aside") || ["part", "plan"].includes(at.view) || (at.part = ""); show(); header(); step(); track(); strip(); settle(); scrollTo(0, y); },
-  run(news) { busy = news.says; header(); for (const b of document.querySelectorAll(".map .box")) b.classList.toggle("asked", b.dataset.id === news.station); },
+  story(news) { const where = { ...at }, y = scrollY; D = { ...D, ...news }; read(); Object.assign(at, { value: where.value }); show(); header(); settle(); scrollTo(0, y); },
+  run(news) { busy = news.says; header(); for (const b of document.querySelectorAll(".map .box, .machine")) b.classList.toggle("asked", b.dataset.id === news.station); },
   done(news) { busy = ""; header(); at.view === "play" || show(); if (news.says) toast(news.says);
     if (wanted) { const i = D.scenarios.findIndex((s) => s.file === wanted || s.routes.some((r) => r.test === wanted)); wanted && i >= 0 && go({ view: "play", scenario: i, route: Math.max(0, D.scenarios[i].routes.findIndex((r) => r.test === wanted)), step: 0 }); wanted = ""; play(); } },
 };
@@ -803,14 +211,17 @@ if (D.live) {
   line.onerror = () => { busy = ""; D.state = "The program has stopped. What you see still works."; D.live = line.readyState !== 2 && D.live; header(); };
   line.onopen = () => { D.live = true; };
 }
-addEventListener("hashchange", () => { read(); show(); header(); step(); track(); strip(); settle(); });
+addEventListener("hashchange", () => { const was = at.view; read(); if (was !== at.view) shut(); show(); header(); settle(); scrollTo(0, 0); });
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { $("aside")?.remove(); at.part = ""; }
-  if (at.view !== "play" || !route() || e.target.matches("input, select, textarea, .box") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape") return document.body.classList.contains("menu") ? document.body.classList.remove("menu") : shut();
+  if (at.view !== "play" || !route()?.steps.length || e.target.matches("input, select, textarea, .box") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === " " && !e.target.matches("button, summary")) { e.preventDefault(); on ? stop() : play(); }
-  if (e.key === "ArrowRight" && at.step < last()) { stop(); go({ step: at.step + 1 }, true); }
-  if (e.key === "ArrowLeft" && at.step) { stop(); go({ step: at.step - 1 }); }
+  if (e.key === "ArrowRight") { stop(); forth(); }
+  if (e.key === "ArrowLeft") { stop(); back(); }
+  if (e.key === "ArrowDown" && innerOf(at.step).length) { e.preventDefault(); stop(); go({ step: innerOf(at.step)[0].n }); }
+  if (e.key === "ArrowUp" && groupOf(at.step)) { e.preventDefault(); stop(); go({ step: headOf(at.step).n }); }
+  if (e.key === "d") dock === "step" ? shut() : view("step");
 });
-read(); show(); header(); step(); track(); strip(); settle();
+read(); show(); header(); settle();
 </script>
 </html>

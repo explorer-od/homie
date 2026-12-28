@@ -13,6 +13,7 @@ function everything() {
   add("go", D.layout.names.home, "where the project stands", () => go({ view: "home" }));
   add("go", D.layout.names.health, "", () => goHealth());
   add("go", D.layout.names.tests, "", () => goTests());
+  add("go", D.layout.names.kit, "colours, drawings and settings", () => PLACES.kit[1]());
   for (const p of planned()) {
     add("plan", `${p.id} ${p.title}`, STAGE[p.stage][1], () => goPlan(p.id));
     for (const t of p.tasks) add("task", `${p.id}/${t.id} ${t.title}`, STAGE[t.stage][1], () => goPlan(p.id));
@@ -51,7 +52,7 @@ function find2(start = "") {
   search();
   input.focus();
 }
-const KEYS = [["⌘K or /", "Find anything"], ["1 to 5", "Overview, walkthroughs, code, rules, tests"], ["j and k", "Next and previous walkthrough"], ["n and p", "Next and previous difference"], ["space", "Play or pause"], ["← →", "One step, on the map"], ["?", "These keys"], ["Esc", "Close"]];
+const KEYS = [["⌘K or /", "Find anything"], ["1 to 5", "On a change: overview, walkthroughs, code, rules, tests"], ["j and k", "Next and previous walkthrough"], ["n and p", "Next and previous difference"], ["space", "Play or pause"], ["← →", "One step back or on"], ["↓ ↑", "Look inside a step, and back out"], ["d", "The details of a step"], ["?", "These keys"], ["Esc", "Close"]];
 const keys = () => panel(el("h2", {}, "Keys"), el("dl", {}, KEYS.flatMap(([k, says]) => [el("dt", {}, el("kbd", {}, k)), el("dd", {}, says)])));
 
 addEventListener("keydown", (e) => {
