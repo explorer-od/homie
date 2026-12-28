@@ -146,3 +146,50 @@ def test_it_runs_as_a_program_too(
         del sys.modules[name]
     assert end.value.code == 0
     assert "2 tests collected" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("says", "why"),
+    [
+        ('proves("MISSING", rule="TEA-2", kind="again")', "multiple values for argument 'rule'"),
+        ('proves("TEA-2", "again", kind="again")', "multiple values for argument 'kind'"),
+        ('proves("TEA-2", "again", "at once")', "too many positional arguments"),
+        ('proves("TEA-2", kind="again", twice=True)', "unexpected keyword argument 'twice'"),
+        ('still_works("TEA-9", rule="TEA-2")', "multiple values for argument 'rule'"),
+        ('still_works("TEA-2", "again")', "too many positional arguments"),
+        ('still_works("TEA-2", kind="agian")', "unexpected keyword argument 'kind'"),
+    ],
+)
+def test_a_tag_that_says_two_things_is_wrong_and_credits_no_rule(
+    ruled: Path, says: str, why: str
+) -> None:
+    tag(ruled, says)
+    told, wrong = claims(ruled)
+    assert [x for x in wrong if x.startswith("test_shop.py::test_two: ") and why in x] == wrong
+    assert len(wrong) == 1
+    assert told[0] == ".: 1 of 12 questions claimed, 11 not tested"
+
+
+@pytest.mark.parametrize("languages", ["", None, "[python]\nfiles = ['.py']\ntags = 'python'\n"])
+def test_what_could_not_be_collected_is_never_told_as_not_tested(
+    ruled: Path, languages: str | None
+) -> None:
+    file = ruled / ".tellback/languages.toml"
+    file.unlink() if languages is None else file.write_text(languages, "utf-8")
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert ".tellback/languages.toml" in wrong
+    assert "No claim could be collected" in wrong
+    done = tellback("claims", at=ruled)
+    assert done.returncode == 1
+    assert "not tested" not in done.stdout
+
+
+def test_a_part_whose_tests_nobody_looks_at_is_wrong(ruled: Path) -> None:
+    (ruled / "more").mkdir()
+    (ruled / "more/test_more.py").write_text("def test_more():\n    pass\n", "utf-8")
+    change(ruled / ".tellback/languages.toml", 'suite = ["test_shop.py"]', 'suite = ["more"]')
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "No claim could be collected" in wrong
+    assert "test_shop.py" in wrong
