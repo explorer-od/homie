@@ -115,7 +115,7 @@ class Review:
     """What a change does, seen in runs of the same tests on both versions."""
 
     def __init__(self, root: Path, base: str, head: str, say: Callable[[str], None]) -> None:
-        self.root, self.say, self.against = root, say, base
+        self.root, self.say = root, say
         if head:
             head = git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip()
         self.folder = Path(tempfile.mkdtemp(prefix="tellback-review-"))
@@ -284,7 +284,7 @@ class Review:
                 then.story.stations, stations, rows, None if told["quick"] else cases, edited
             ),
             "unrun": {} if told["quick"] else unrun(self.new, lines[1], head),
-            "branches": branches(self.root, self.against, part),
+            "branches": branches(self.root, base_of(self.root), part),
         }
         whole = {**told, **out}
         return {**out, "attention": attention(whole), "ledger": ledger(whole), "note": note(whole)}
