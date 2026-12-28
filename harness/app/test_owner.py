@@ -7,6 +7,7 @@ import pytest
 
 from contracts.generated.homie_request_1 import Request
 from harness.app import runtime as runtime_mod
+from harness.app.keys import ConfigError
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import load_settings
 from harness.front_door.door import VerifiedCaller
@@ -123,3 +124,24 @@ def test_app1_start_issues_one_pairing_code_per_issue_code_option(
         "PAIRING_CODE home=home-b",
     ]
     assert len({line.split(" code=")[1] for line in lines}) == len(lines)
+
+
+@pytest.mark.parametrize("how", ["command", "startup"])
+def test_reg1_an_item_with_two_abilities_of_one_id_is_refused_by_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    manifest = json.loads(LISTS_MANIFEST.read_text(encoding="utf-8"))
+    manifest["abilities"] *= 2
+    twice = tmp_path / "twice.json"
+    twice.write_text(json.dumps(manifest), encoding="utf-8")
+    env = _env(tmp_path)
+    if how == "command":
+        code, served = _run(["--home", "home-a", "--install", str(twice)], env)
+        assert code != 0
+        assert served == []
+        assert "two abilities with one ID" in capsys.readouterr().err
+    else:
+        boot = env | {"HOMIE_BOOTSTRAP_HOME": "home-a", "HOMIE_SWITCH_ON": str(twice)}
+        with pytest.raises(ConfigError, match="two abilities with one ID"):
+            _run([], boot)
+    assert HomieRuntime(load_settings(env)).registry.find("home-a", LISTS_ID) is None

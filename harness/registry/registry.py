@@ -4,11 +4,11 @@ import hashlib
 import json
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import cast
 
-from contracts.generated.homie_item_1 import Item
+from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.ports.errors import StorageError
 from harness.records.service import RecordsService
 
@@ -31,6 +31,40 @@ class RegistryBusyError(StorageError):
     """Other registries kept changing the home's list of items, so this change was not made."""
 
 
+class AmbiguousItemError(ValueError):
+    """An item that gives two abilities one ID, so nobody can tell which one is meant."""
+
+
+def _names_two_alike(item: Item) -> bool:
+    return len({a.id for a in item.abilities}) != len(item.abilities)
+
+
+def ability_of(item: Item, ability_id: str) -> ItemAbilitiesItem | None:
+    """The one ability an ID names, the same for everybody who asks.
+
+    None for an ID the item doesn't have, and for any ID of an item that gives two abilities
+    one ID: it can't be installed now, but an earlier version may have stored it (REG-3).
+    """
+    if _names_two_alike(item):
+        return None
+    return next((a for a in item.abilities if a.id == ability_id), None)
+
+
+def runs_if_chosen(ability: ItemAbilitiesItem) -> bool:
+    """The only change the admin may let run unasked: at home, and one that can be undone.
+
+    Anything that leaves the home, or doesn't say, needs a yes from a person (R11).
+    """
+    return (
+        ability.action == "tool.call"
+        and ability.about == "home"
+        and ability.effect == "changes"
+        and ability.undo == "yes"
+        and ability.leaves == "no"
+        and not ability.receiver
+    )
+
+
 @dataclass
 class _Entry:
     item: Item
@@ -40,13 +74,18 @@ class _Entry:
     enabled: bool
     ask_each_time: bool
     install_id: str
+    listing: str
 
 
 @dataclass(frozen=True)
 class _Index:
-    """The items a home lists, and the stored value a change must write over."""
+    """The items a home lists, and the stored value a change must write over.
 
-    listed: frozenset[str]
+    Each has the ID of its listing, new each time the item comes to the list. It is empty for one
+    that an earlier version listed. A choice counts only for the listing it was made in (REG-3).
+    """
+
+    listed: Mapping[str, str]
     raw: str | None
 
 
@@ -78,13 +117,15 @@ class Registry:
         raw = self._records.get_kv(home_id, *_INDEX)
         stored: object = None if raw is None else json.loads(raw)
         if isinstance(stored, dict):
-            items = cast("dict[str, list[str]]", stored)["items"]
-            return _Index(frozenset(str(i) for i in items), raw)
+            index = cast("dict[str, object]", stored)
+            ids = cast("dict[str, str]", index.get("listings", {}))
+            items = cast("list[str]", index["items"])
+            return _Index({str(i): str(ids.get(i, "")) for i in items}, raw)
         if isinstance(stored, list):
             # The collection version deleted a plain index before any removal, so one still
             # here lists exactly what is installed.
-            return _Index(frozenset(str(i) for i in cast("list[str]", stored)), raw)
-        return _Index(self._old_members(home_id), None)
+            return _Index({str(i): "" for i in cast("list[str]", stored)}, raw)
+        return _Index(dict.fromkeys(self._old_members(home_id), ""), None)
 
     def _old_members(self, home_id: str) -> frozenset[str]:
         """The items the collection version listed, if its log shows it listed any."""
@@ -99,25 +140,25 @@ class Registry:
         return frozenset(item_id for item_id, found in values.items() if item_id in found)
 
     def _change_index(
-        self, home_id: str, change: Callable[[frozenset[str]], frozenset[str]]
-    ) -> frozenset[str]:
+        self, home_id: str, change: Callable[[Mapping[str, str]], dict[str, str]]
+    ) -> Mapping[str, str]:
         """Apply change to the stored index, again over each newer value; return what it read."""
         for _ in range(_TRIES):
             index = self._index(home_id)
             listed = change(index.listed)
             if listed == index.listed:
                 return index.listed
-            value = json.dumps({"format": _INDEX_FORMAT, "items": sorted(listed)})
+            stored = {"format": _INDEX_FORMAT, "items": sorted(listed), "listings": listed}
+            value = json.dumps(stored, sort_keys=True)
             if self._records.put_kv_if(home_id, *_INDEX, index.raw, value):
                 return index.listed
         raise RegistryBusyError(f"the item list kept changing; {_TRIES} tries, nothing changed")
 
     def _entry(self, home_id: str, item_id: str) -> _Entry | None:
-        if item_id not in self._index(home_id).listed:
-            return None
-        return self._load(home_id, item_id)
+        listed = self._index(home_id).listed
+        return self._load(home_id, item_id, listed[item_id]) if item_id in listed else None
 
-    def _load(self, home_id: str, item_id: str) -> _Entry | None:
+    def _load(self, home_id: str, item_id: str, listing: str) -> _Entry | None:
         raw = self._records.get_kv(home_id, _RECORDS, item_id)
         if raw is None:
             return None
@@ -141,6 +182,7 @@ class Registry:
             # Taken from the kind, which the digest covers, never from a stored flag (REG-3).
             ask_each_time=item.kind == "mcp",
             install_id=install_id,
+            listing=listing,
         )
 
     def install(self, home_id: str, item: Item) -> str:
@@ -148,19 +190,60 @@ class Registry:
 
         The item's record is written first under a new install id, so no earlier switch
         applies to it; an item not yet listed becomes visible only when the index lists it.
+        An item with two abilities of one ID is refused and nothing changes (REG-3).
         """
+        if _names_two_alike(item):
+            raise AmbiguousItemError(f"{item.id} gives two abilities one ID")
         digest = self._digest(item)
-        record = {
+        record: dict[str, object] = {
             "item": item.model_dump(),
             "digest": digest,
             "enabled": False,
             "ask_each_time": item.kind == "mcp",
             "install_id": uuid.uuid4().hex,
         }
+        new = uuid.uuid4().hex
         with _CHANGES:
-            self._records.put_kv(home_id, _RECORDS, item.id, json.dumps(record))
-            self._change_index(home_id, lambda listed: listed | {item.id})
+            self._write_record(home_id, record | {"listing": new}, item.id)
+            self._change_index(
+                home_id, lambda listed: {**listed, item.id: listed.get(item.id, new)}
+            )
         return digest
+
+    def _write_record(self, home_id: str, record: dict[str, object], item_id: str) -> None:
+        """Write an item's record, carrying the admin's choice over only for the same bytes.
+
+        The record names the listing it was written under, or the one it is about to get.
+
+        One write: a save that fails leaves the old record and its choice. A changed item, or
+        one coming back after removal, is asked about again (REG-3).
+        """
+        for _ in range(_TRIES):
+            before = self._records.get_kv(home_id, _RECORDS, item_id)
+            listing = self._index(home_id).listed.get(item_id, "")
+            if listing:
+                record["listing"] = listing
+            choice = self._chosen(before, str(record["digest"]), listing)
+            if not choice:
+                self._records.put_kv(home_id, _RECORDS, item_id, json.dumps(record))
+                return
+            kept = {"digest": record["digest"], "abilities": sorted(choice)}
+            value = json.dumps(record | {"unasked": kept})
+            # Written only over what was read, so a choice taken back meanwhile stays taken back.
+            if self._records.put_kv_if(home_id, _RECORDS, item_id, before, value):
+                return
+        raise RegistryBusyError(f"the item kept changing; {_TRIES} tries, nothing changed")
+
+    @staticmethod
+    def _chosen(raw: str | None, digest: str, listing: str) -> set[str]:
+        """The abilities a record says were chosen for this very digest, in this very listing."""
+        if raw is None:
+            return set()
+        record = cast("dict[str, object]", json.loads(raw))
+        stored = cast("dict[str, object]", record.get("unasked") or {})
+        if not listing or (stored.get("digest"), record.get("listing")) != (digest, listing):
+            return set()
+        return {str(a) for a in cast("list[str]", stored["abilities"])}
 
     def _switch(self, home_id: str, item_id: str, *, enabled: bool) -> bool:
         with _CHANGES:
@@ -192,13 +275,73 @@ class Registry:
     def remove(self, home_id: str, item_id: str) -> bool:
         """Take the item out of the home; return False if it was not installed."""
         with _CHANGES:
-            # One index write commits the removal; the record stays and is replaced on reinstall.
-            return item_id in self._change_index(home_id, lambda listed: listed - {item_id})
+            # One index write commits the removal, and ends the listing that any choice was made
+            # in. The record stays, and is replaced on reinstall.
+            return item_id in self._change_index(
+                home_id, lambda listed: {i: at for i, at in listed.items() if i != item_id}
+            )
 
     def is_enabled(self, home_id: str, item_id: str) -> bool:
         """Return True only if the item is installed and switched on for the home."""
         entry = self._entry(home_id, item_id)
         return entry is not None and entry.enabled and self._intact(home_id, item_id, entry)
+
+    def choice_digest(self, home_id: str, item_id: str) -> str:
+        """Identify both the content and the uninterrupted listing shown to the admin."""
+        with _CHANGES:
+            entry = self._entry(home_id, item_id)
+            if entry is not None and not entry.listing:
+                self._give_listing(home_id, item_id)
+                entry = self._entry(home_id, item_id)
+            return "" if entry is None else self._raw_digest([entry.listing, entry.digest])
+
+    def set_unasked(
+        self, home_id: str, item_id: str, ability_id: str, *, digest: str, unasked: bool
+    ) -> bool:
+        """Keep the admin's choice for an outside tool's change, or take it back.
+
+        `digest` is the `choice_digest` the admin was shown. False if the item was changed or
+        installed again since, or if the ability is not one that may ever run unasked.
+        """
+        with _CHANGES:
+            for _ in range(_TRIES):
+                entry = self._entry(home_id, item_id)
+                if entry is None or entry.item.kind != "mcp":
+                    return False
+                if digest != self._raw_digest([entry.listing, entry.digest]):
+                    return False
+                if entry.digest != self._digest(entry.item):
+                    return False
+                ability = ability_of(entry.item, ability_id)
+                if unasked and (ability is None or not runs_if_chosen(ability)):
+                    return False
+                chosen = self._chosen(entry.raw_record, entry.digest, entry.listing)
+                chosen = chosen | {ability_id} if unasked else chosen - {ability_id}
+                record = json.loads(entry.raw_record)
+                record["listing"] = entry.listing
+                record["unasked"] = {"digest": entry.digest, "abilities": sorted(chosen)}
+                # Written only over the record that was checked: a replacement wins.
+                value = json.dumps(record)
+                if self._records.put_kv_if(home_id, _RECORDS, item_id, entry.raw_record, value):
+                    return True
+        raise RegistryBusyError(f"the choice kept changing; {_TRIES} tries, nothing changed")
+
+    def _give_listing(self, home_id: str, item_id: str) -> None:
+        """Give an item that an earlier version listed the ID of a listing, if it is still there."""
+        new = uuid.uuid4().hex
+        self._change_index(
+            home_id,
+            lambda listed: {i: at or (new if i == item_id else "") for i, at in listed.items()},
+        )
+
+    def runs_unasked(self, home_id: str, item_id: str, ability_id: str) -> bool:
+        """Return True if the admin chose to let this change run without asking (REG-3)."""
+        entry = self._entry(home_id, item_id)
+        if entry is None or not entry.enabled or not self._intact(home_id, item_id, entry):
+            return False
+        ability = ability_of(entry.item, ability_id)
+        chosen = self._chosen(entry.raw_record, entry.digest, entry.listing)
+        return ability is not None and ability_id in chosen and runs_if_chosen(ability)
 
     def requires_ask(self, home_id: str, item_id: str) -> bool:
         """Return True if each use of the item needs the person's approval."""
@@ -242,10 +385,10 @@ class Registry:
     def offered_on(self, home_id: str, working_parts: tuple[str, ...]) -> list[Item]:
         """Return the switched-on items whose needed parts the patch has working."""
         parts = set(working_parts)
-        listed = sorted(self._index(home_id).listed)
+        listed = sorted(self._index(home_id).listed.items())
         return [
             entry.item
-            for item_id, entry in ((i, self._load(home_id, i)) for i in listed)
+            for item_id, entry in ((i, self._load(home_id, i, at)) for i, at in listed)
             if entry is not None
             and entry.enabled
             and self._intact(home_id, item_id, entry)

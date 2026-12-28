@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
@@ -25,12 +26,13 @@ CLASSES: dict[str, Any] = {
     "Answer": Answer,
     "Item": Item,
     "Approval": Approval,
+    "Grant": Grant,
 }
 
 
 def test_gen1_generated_models_match_schemas() -> None:
     schema_files = sorted(SCHEMAS.glob("*.schema.json"))
-    assert len(schema_files) == len(CLASSES), "expected six contract schemas"
+    assert len(schema_files) == len(CLASSES), "expected seven contract schemas"
     for schema_path in schema_files:
         schema = json.loads(schema_path.read_text())
         stem = schema_path.name.removesuffix(".schema.json").replace(".", "_")
