@@ -322,3 +322,33 @@ def test_reg3_a_removal_while_the_same_item_is_installed_still_asks_again(
     registry.install(HOME, _item())
     registry.switch_on(HOME, TOOL)
     assert not registry.runs_unasked(HOME, TOOL, ADD)
+
+
+class _NoCleanUp(FakeStore):
+    """A store that, once told to, takes no new version of an item's record."""
+
+    full = False
+    beaten = False
+
+    def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+        if request.namespace == "registry" and self.full:
+            raise StorageFullError("full")
+        if request.namespace == "registry" and self.beaten:
+            return False
+        return super().put_kv_if(home_id, request, deadline_s=deadline_s)
+
+
+@pytest.mark.parametrize("trouble", ["full", "beaten"])
+def test_reg3_a_removal_stands_even_if_the_choice_cannot_be_cleared(trouble: str) -> None:
+    store = _NoCleanUp()
+    registry = Registry(RecordsService(store, FakeClock(100.0)))
+    registry.install(HOME, _item())
+    registry.switch_on(HOME, TOOL)
+    registry.set_unasked(HOME, TOOL, ADD, digest=_shown(registry), unasked=True)
+    setattr(store, trouble, True)
+    assert registry.remove(HOME, TOOL)
+    assert registry.find(HOME, TOOL) is None
+    setattr(store, trouble, False)
+    registry.install(HOME, _item())
+    registry.switch_on(HOME, TOOL)
+    assert not registry.runs_unasked(HOME, TOOL, ADD)
