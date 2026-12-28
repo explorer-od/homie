@@ -108,6 +108,10 @@ real command, `python -m harness.app`. No name was used.
 A tag was put on a test of Records on a copy without any Tellback. With the line in `pyproject.toml`, all ten tests of Records pass, also when pytest is set to
 refuse unknown markers. Without that line pytest only warns.
 
+Then Tellback was taken out of a copy of pull request 75. Only deleting its two folders fails Homie's `boundaries` check, because the boundary list still names
+it. With that row, one line in `pyproject.toml` and one test in `tools/tests` gone too, the fast checks and the boundary tests pass. The full check was not run
+on that copy.
+
 ## A gap in Homie today: REC-3
 REC-3 asks for "random sequences of change and undo". No test does that. This is so whatever happens to this spec.
 

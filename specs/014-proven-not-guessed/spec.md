@@ -62,8 +62,9 @@ the name of another rule. *(asked, measured)*
 **Homie stays free of it**
 - **R14** "The check" in this spec is always Tellback's own command, in a CI job of its own. It isn't part of Homie's `./check`, and
   Homie's checks don't wait for it. Whether a red one stops a merge is a setting on GitHub that only the owner changes. *(review. Rule 15)*
-- **R15** If Tellback is removed, its folder, `.tellback/`, its CI job and its row in the boundary list go. The tags may stay. They load nothing from
-  Tellback, change nothing in a run, and still tell a reader which rule a test is about. One line in `pyproject.toml` explains them to pytest. *(review, measured)*
+- **R15** Tellback can be removed in one pull request: its folder, `.tellback/`, its CI job, and the three places in Homie's own tools that name it (a row in the
+  boundary list, a line in `pyproject.toml`, one test). The tags may stay. They load nothing from Tellback, change nothing in a run, and still
+  tell a reader which rule a test is about. A line in `pyproject.toml` explains them to pytest, and stays with them. *(review, measured)*
 - **R16** Until this is built, the page says over its health view that the tests were picked by words in their names. *(assumed)*
 
 ## What this changes in spec 012
@@ -108,7 +109,7 @@ All six are *asked*. How each is shown is *assumed*, and what was tried is in [m
 | Refused | A tag "at once" on a test that does one thing after the other | The check runs | It fails: "nothing ran at the same time" |
 | Refused | A break that raises an error at the top of the function | The check runs | It fails: "this break stops everything, not only the rule" |
 | Breaks | Someone makes the store give every home the same key | The page opens | REC-6 is out of date at once, in Records, though the change is in another folder. Played again, it fails |
-| Breaks | Tellback is deleted | `./check all` runs | Everything passes as before |
+| Breaks | Tellback is removed as R15 says | `./check all` runs | Everything passes as before |
 
 ## Failure
 If a run or a measurement can't finish, the page says "not measured" and why. It keeps no older answer as if it were new.
@@ -140,4 +141,4 @@ Approving this spec also says yes to these. Change any of them before approving.
 
 ## How we'll know
 The REC-6 test in memory reads "claimed" at most, and the right one reads "proven". Take the lock out of the store, or let every home
-share one key: the page turns that rule from proven to failing, and names it. Delete Tellback: Homie's own checks still pass.
+share one key: the page turns that rule from proven to failing, and names it. Remove Tellback as R15 says: Homie's own checks still pass.
