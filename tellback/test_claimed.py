@@ -355,3 +355,30 @@ class TestTakes(Lent):
 def test_a_hidden_test_outside_the_folders_asked_for_stops_nothing(ruled: Path, play: Play) -> None:
     another(ruled)
     assert [x["tag"]["test"] for x in play(tags, "test_shop.py")] == ["test_shop.py::test_too_many"]
+
+
+def test_a_misspelled_marker_stops_the_count(ruled: Path) -> None:
+    change(ruled / "test_shop.py", "pytest.mark.proves(", "pytest.mark.prove(")
+    told, (wrong,) = claims(ruled)
+    assert not told
+    assert "prove" in wrong
+
+
+def test_an_unrelated_name_cannot_stand_in_for_an_inherited_test(ruled: Path) -> None:
+    with (ruled / "test_shop.py").open("a", encoding="utf-8") as file:
+        file.write("""
+class Base:
+    @pytest.mark.proves("TEA-2", kind="very much")
+    def test_two(self):
+        pass
+
+class TestChild(Base):
+    pass
+""")
+    told, wrong = claims(ruled)
+    assert not wrong
+    assert "2 of 12" in told[0]
+    (ruled / "pytest.ini").write_text(MARKERS.lstrip() + "python_classes = Check*\n", "utf-8")
+    told, (error,) = claims(ruled)
+    assert not told
+    assert "test_shop.py::Base::test_two" in error

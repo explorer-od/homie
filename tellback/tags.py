@@ -10,7 +10,7 @@ import ast
 import re
 import sys
 from collections.abc import Iterator
-from inspect import Parameter, Signature
+from inspect import Parameter, Signature, getsourcefile, unwrap
 from pathlib import Path
 
 import pytest
@@ -63,6 +63,7 @@ class Tags:
         self.asked = {self.root / a for a in asked}
         self.seen: list[pytest.Item] = []
         self.whole = True
+        self.failure = ""
 
     def pytest_itemcollected(self, item: pytest.Item) -> None:
         """A test was found. A plugin can still take it away."""
@@ -77,19 +78,30 @@ class Tags:
         kept = {id(item) for item in items}
         yield from (item.nodeid for item in self.seen if id(item) not in kept)
         found = {place(item) for item in self.seen}
-        ends = {test[-1] for test in found}
+        # Inherited tests have the collecting subclass in their node ID. Match the
+        # original method by its defining file and qualified name as well.
+        for item in self.seen:
+            if isinstance(item, pytest.Function) and item.cls is not None:
+                method = unwrap(item.function)
+                if source := getsourcefile(method):
+                    found.add((str(Path(source).resolve()), *method.__qualname__.split(".")))
         for name in names(self.root):
             file = self.root / name
             if not self.asked & {file, *file.parents} or not NAMED.search(name):
                 continue
             for test in written(ast.parse(file.read_bytes()).body):
-                # A class that isn't called Test... may lend its tests to one in another file.
-                lent = len(test) > 1 and not test[-2].startswith("Test") and test[-1] in ends
-                if (str(file), *test) not in found and not lent:
+                if (str(file), *test) not in found:
                     yield "::".join((name, *test))
+
+    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+        """Keep the cause of a failed import or marker error in the CLI output."""
+        if report.failed:
+            self.failure = report.longreprtext.splitlines()[-1]
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         """Send every tag of every test that was found, or none when some were left out."""
+        if self.failure:
+            pytest.exit(self.failure, returncode=2)
         if not self.whole:
             pytest.exit("Incomplete collection: tests were deselected", returncode=2)
         if out := [*self.left_out(session.items)]:
@@ -109,7 +121,7 @@ def main(words: list[str]) -> int:
     """Look for the tests, and send their tags."""
     path = [*sys.path]
     sys.path.insert(0, str(Path(words[0]).resolve()))
-    own = ["-q", "--collect-only", "-p", "no:cacheprovider"]
+    own = ["-q", "--strict-markers", "--collect-only", "-p", "no:cacheprovider"]
     try:
         return int(pytest.main([*own, *words[1:]], plugins=[Tags(Path(words[0]), words[1:])]))
     finally:
