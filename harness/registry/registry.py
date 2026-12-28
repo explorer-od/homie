@@ -36,6 +36,21 @@ class AmbiguousItemError(ValueError):
     """An item that gives two abilities one ID, so nobody can tell which one is meant."""
 
 
+def _names_two_alike(item: Item) -> bool:
+    return len({a.id for a in item.abilities}) != len(item.abilities)
+
+
+def ability_of(item: Item, ability_id: str) -> ItemAbilitiesItem | None:
+    """The one ability an ID names, the same for everybody who asks.
+
+    None for an ID the item doesn't have, and for any ID of an item that gives two abilities
+    one ID: it can't be installed now, but an earlier version may have stored it (REG-3).
+    """
+    if _names_two_alike(item):
+        return None
+    return next((a for a in item.abilities if a.id == ability_id), None)
+
+
 def runs_if_chosen(ability: ItemAbilitiesItem) -> bool:
     """The only change the admin may let run unasked: at home, and one that can be undone.
 
@@ -168,7 +183,10 @@ class Registry:
 
         The item's record is written first under a new install id, so no earlier switch
         applies to it; an item not yet listed becomes visible only when the index lists it.
+        An item with two abilities of one ID is refused and nothing changes (REG-3).
         """
+        if _names_two_alike(item):
+            raise AmbiguousItemError(f"{item.id} gives two abilities one ID")
         digest = self._digest(item)
         record: dict[str, object] = {
             "item": item.model_dump(),
@@ -280,10 +298,8 @@ class Registry:
                     return False
                 if not digest == entry.digest == self._digest(entry.item):
                     return False
-                abilities = {a.id: a for a in entry.item.abilities}
-                if unasked and not (
-                    ability_id in abilities and runs_if_chosen(abilities[ability_id])
-                ):
+                ability = ability_of(entry.item, ability_id)
+                if unasked and (ability is None or not runs_if_chosen(ability)):
                     return False
                 chosen = self._chosen(entry.raw_record, digest)
                 chosen = chosen | {ability_id} if unasked else chosen - {ability_id}
@@ -300,11 +316,9 @@ class Registry:
         entry = self._entry(home_id, item_id)
         if entry is None or not entry.enabled or not self._intact(home_id, item_id, entry):
             return False
+        ability = ability_of(entry.item, ability_id)
         chosen = self._chosen(entry.raw_record, entry.digest)
-        return any(
-            a.id == ability_id and a.id in chosen and runs_if_chosen(a)
-            for a in entry.item.abilities
-        )
+        return ability is not None and ability_id in chosen and runs_if_chosen(ability)
 
     def requires_ask(self, home_id: str, item_id: str) -> bool:
         """Return True if each use of the item needs the person's approval."""
