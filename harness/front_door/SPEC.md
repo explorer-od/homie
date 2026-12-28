@@ -46,6 +46,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 A pairing code says what it makes: a patch, a named member's phone, or the admin's phone. Only the admin's phone may
 approve. Each patch is one person's or shared by named people, as the admin sets it; a patch nobody has set up is
 shared by nobody. The front door records this and decides nothing with it.
+Somebody is a person of the home while a phone of theirs that finished pairing is still paired; the admin of a home
+from an earlier release counts. The front door reads this from the keys themselves and keeps no second list.
 
 ## When things go wrong
 
