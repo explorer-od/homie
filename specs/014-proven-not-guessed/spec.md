@@ -1,8 +1,8 @@
 ---
 id: 014
 title: Tested and proven, with nothing guessed from names
-status: draft
-owner_approved:
+status: approved
+owner_approved: 2026-12-28
 folders: [tellback, .tellback, .github, harness, tests, items, tools, docs, specs, pyproject.toml, uv.lock]
 contracts: none in Homie. Tellback's own format gets the tags, the breaks and the reviews
 risk: Critical
