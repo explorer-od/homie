@@ -3,11 +3,11 @@
 One pull request each, in this order. After **T07** you can start the server and talk to it from a stand-in.
 
 ## T01 · Checks cover server code
-- **State:** done
+- **State:** merged
 - **Holder:** Claude (builder)
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #8 (e481d14, 2026-12-25), #9 (0e62fe5, 2026-12-25)
 - **Rule:** TOL-2 (from R6, R13)
 - **Folder:** tools, pyproject.toml, uv.lock, tests/standins
 - **Needs:** the owner's approval
@@ -16,11 +16,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T02 · Message formats and samples
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:** Answered 25 December 2026: schema files are the source.
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #10 (b3bdf89, 2026-12-26), #11 (4b0c6d5, 2026-12-26), #23 (7ae77c7, 2026-12-26), #34 (2ac06c6, 2026-12-27)
 - **Rule:** CON-2, SCH-1, SCH-2, EXA-1, GEN-1 (from R2, R7)
 - **Folder:** contracts
 - **Needs:** T01
@@ -29,11 +29,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T03 · Ports and their fakes
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #12 (6efb887, 2026-12-26)
 - **Rule:** PRT-1, PRT-2 (from R6)
 - **Folder:** harness/ports
 - **Needs:** T02
@@ -42,11 +42,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T04 · Encrypted store for each home
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #13 (cc4169a, 2026-12-27), #80 (69832f0, 2026-12-28)
 - **Rule:** REC-1, REC-2, REC-3, REC-5, REC-6 (from R3, R5, R9, R12)
 - **Folder:** harness/records, harness/adapters
 - **Needs:** T03
@@ -55,11 +55,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T05 · Pairing and keys
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #14 (a7907a8, 2026-12-27)
 - **Rule:** DOR-1, DOR-2, DOR-4, DOR-5 (from R2, R3)
 - **Folder:** harness/front_door
 - **Needs:** T04
@@ -68,11 +68,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T06 · Server answers a stand-in
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #15 (6210ded, 2026-12-27)
 - **Rule:** APP-1, APP-2, HAR-3 (from R1, R6)
 - **Folder:** harness/app, harness/adapters, Dockerfile
 - **Needs:** T05
@@ -81,11 +81,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T07 · Four stand-in patches
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #16 (3750271, 2026-12-27)
 - **Rule:** PAT-2 (from R10)
 - **Folder:** tests/standins
 - **Needs:** T06
@@ -94,11 +94,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T08 · Item list and the gate
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #17 (b5b7da1, 2026-12-27)
 - **Rule:** REG-1, REG-5, GATE-1, GATE-2, GATE-7 (from R8)
 - **Folder:** harness/registry, harness/gate
 - **Needs:** T07
@@ -107,11 +107,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T09 · Run one ability
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #18 (c734139, 2026-12-27)
 - **Rule:** RUN-1, RUN-2 (from R6, R8)
 - **Folder:** harness/runner
 - **Needs:** T08
@@ -120,11 +120,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T10 · The shopping list skill
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #19 (bf1aca8, 2026-12-27)
 - **Rule:** SKL-1, ITM-2, PLA-1, PLA-2 (from R4, R5)
 - **Folder:** items/skills, harness/planner
 - **Needs:** T09
@@ -133,11 +133,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T11 · Fit the answer to the patch
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #20 (cf23f61, 2026-12-27)
 - **Rule:** DEL-2, DEL-3, REG-5 (from R7)
 - **Folder:** harness/delivery
 - **Needs:** T10
@@ -146,11 +146,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T12 · The whole shampoo journey
-- **State:** planned
+- **State:** merged
 - **Holder:**
 - **Owner question:**
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #21 (e5dec6c, 2026-12-27)
 - **Rule:** JOU-2, TST-1, HAR-2 (from R1 to R13)
 - **Folder:** tests/journeys, docs, README.md
 - **Needs:** T11
@@ -159,11 +159,11 @@ One pull request each, in this order. After **T07** you can start the server and
 - [ ] Least code that passes, `./check` passes, folder SPEC.md updated
 
 ## T14 · Say so when nobody knows whether it was saved
-- **State:** review
+- **State:** merged
 - **Holder:** builder
 - **Owner question:** Is this the wording you want?
 - **Blocker:**
-- **Merge receipt:**
+- **Merge receipt:** #79 (26529d5, 2026-12-28)
 - **Rule:** HAR-3 (from R6). A save whose reply comes too late may have been made, so "I couldn't save that" can be wrong.
 - **Folder:** harness/app
 - **Needs:** T06
