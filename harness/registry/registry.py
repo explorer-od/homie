@@ -290,22 +290,18 @@ class Registry:
         """Identify both the content and the uninterrupted listing shown to the admin."""
         with _CHANGES:
             entry = self._entry(home_id, item_id)
-            if entry is None:
-                return ""
-            if not entry.listing:
+            if entry is not None and not entry.listing:
                 self._give_listing(home_id, item_id)
                 entry = self._entry(home_id, item_id)
-                if entry is None:
-                    return ""
-            return self._raw_digest([entry.listing, entry.digest])
+            return "" if entry is None else self._raw_digest([entry.listing, entry.digest])
 
     def set_unasked(
         self, home_id: str, item_id: str, ability_id: str, *, digest: str, unasked: bool
     ) -> bool:
         """Keep the admin's choice for an outside tool's change, or take it back.
 
-        `digest` is the version the admin was shown. False if another is installed now, or if
-        the ability is not one that may ever run unasked.
+        `digest` is the `choice_digest` the admin was shown. False if the item was changed or
+        installed again since, or if the ability is not one that may ever run unasked.
         """
         with _CHANGES:
             for _ in range(_TRIES):

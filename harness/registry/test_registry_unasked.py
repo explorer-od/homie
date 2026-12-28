@@ -360,3 +360,10 @@ def test_reg3_an_old_screen_cannot_choose_for_a_reinstalled_copy() -> None:
     assert registry.remove(HOME, TOOL)
     registry.install(HOME, _item())
     assert not registry.set_unasked(HOME, TOOL, ADD, digest=shown, unasked=True)
+
+
+def test_reg3_there_is_nothing_to_choose_for_an_item_that_is_not_installed() -> None:
+    registry = _installed(_item())
+    assert registry.remove(HOME, TOOL)
+    assert registry.choice_digest(HOME, TOOL) == ""
+    assert not registry.set_unasked(HOME, TOOL, ADD, digest="", unasked=True)
