@@ -1,7 +1,8 @@
 # The order and the names of what a page shows. Copy only the lines you want to change to .tellback/page.toml.
 # What doesn't agree, what the page rests on and the health of the parts can be moved and renamed, but never left out.
 views = ["home", "plan", "tests", "health", "kit"]
-home = ["agree", "requests", "parts", "plan", "stands", "files"]
+home = ["agree", "parts", "requests", "plan", "stands", "files"]
+lenses = ["uses", "built", "rules", "proven", "ran", "changed"]   # what the picture can be coloured by; the first one opens
 
 [names]
 home = "The whole map"

@@ -13,9 +13,14 @@ const H = () => D.health, STATE = {
 };
 const CLOSE = { noticed: "Noticed when this part was broken", asked: "Asks this part itself", ran: "Goes through this part", named: "Only named after its rule, it never came here" };
 const measured = () => H()?.tests.length, healthOf = (id) => H()?.parts[id];
-const stateMark = (s) => el(`span.${STATE[s][1]}`, { title: `${STATE[s][2]}. ${STATE[s][3]}` }, icon(STATE[s][0]));
-const colour = (h) => (h.attention.length ? "bad" : h.proven === h.of ? "good" : "warnt");
-const count = (h) => `${h.proven} of ${h.of} proven`;
+/** Tests that ran with older code say nothing now. So nobody knows, and that is no "none". */
+const outdated = () => !!H()?.measured?.gone?.length, PAST = ["again", "soft", "Out of date", "Tests ran with older code, and may have reached it. Run them again to know."];
+const stateOf = (s) => (s === "untested" && outdated() ? PAST : STATE[s]);
+const unsure = (h) => !h.tests.length && outdated();
+const stateMark = (s) => { const [draws, tone, name, means] = stateOf(s); return el(`span.${tone}`, { title: `${name}. ${means}` }, icon(draws)); };
+const colour = (h) => (unsure(h) ? "soft" : h.attention.length ? "bad" : h.proven === h.of ? "good" : "warnt");
+const count = (h) => (unsure(h) ? "Measured with older code" : `${h.proven} of ${h.of} proven`);
+const reached = (h) => (unsure(h) ? "run its tests again to know how it copes" : `${many(h.tests.length, "test")}, and how it copes`);
 const goHealth = (part) => (stop(), shut(), go({ view: part ? "part" : "health", part: part || "" }));
 
 /** The whole project in a few lines: what is proven, what is open and what isn't built. */
@@ -26,8 +31,8 @@ function stands() {
   return [el("h2.sect", {}, "Where it stands"), el("div.card.stands", {},
     !all.length ? "" : row("good", "works", `${good.length} of ${all.length} routes passed, and what was said is what was there, where the test looked`),
     good.length < all.length ? row("bad", "breaks", `${all.length - good.length} ${all.length - good.length > 1 ? "routes don't" : "route doesn't"}: see above`) : "",
-    parts.length && measured() ? [row("good", "past", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
-      row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${x[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
+    parts.length && measured() ? [row(sum((h) => h.proven) ? "good" : "soft", sum((h) => h.proven) ? "past" : "open", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
+      row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${(stateOf(s) || x)[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
     D.warnings.length ? row("bad", "open", [`${D.warnings.length} times something is saved or fails, and the program's own log doesn't tell of it: `, el("span.small", {}, D.warnings.map((w) => w.split(": ")[0]).join(", "))]) : "",
     !all.length ? row("soft", "open", "No walkthrough has run yet, so nobody knows which files they go through") : D.unseen.length ? row("bad", "open", el("details", {}, el("summary", {}, `No walkthrough that ran goes through ${many(D.unseen.length, "file")} with code, so nothing is shown of them`), el("p.small", { style: "margin-top:6px" }, D.unseen.join(", ")))) : "",
     unbuilt.length ? row("soft", "open", `Not built yet: ${unbuilt.map((x) => x.name).join(", ")}`) : "")];
@@ -45,10 +50,10 @@ function healthPage() {
   const press = (what, says) => (D.live ? el("button.main", { disabled: !!busy, on: () => ask(what) }, says) : "");
   if (!measured()) return [el("h1", {}, D.layout.names.health), claimed(), el("p", { style: "margin:8px 0 14px" }, "Not measured yet, so there is nothing to show. Measuring runs all tests once and notes where each of them goes."), press({ measure: true }, "Run all tests")];
   const bad = parts.filter(([, h]) => h.attention.length);
-  return [el("div.head", {}, el("div", {}, el("h1", {}, `${bad.length} of ${parts.length} parts need attention`), basis()), el("div", { style: "display:flex;gap:8px" }, press({ measure: true }, "Run all tests again"))),
+  return [el("div.head", {}, el("div", {}, el("h1", {}, outdated() && parts.some(([, h]) => unsure(h)) ? `${parts.filter(([, h]) => unsure(h)).length} of ${parts.length} parts have to be measured again` : `${bad.length} of ${parts.length} parts need attention`), basis()), el("div", { style: "display:flex;gap:8px" }, press({ measure: true }, "Run all tests again"))),
     claimed(), el("div.card", { style: "padding:14px 18px;overflow-x:auto" }, el("table.heat", {}, el("tr", {}, el("th", {}, "Part"), el("th", {}, "Proven"), asks.map(([, a]) => el("th", { title: a.asks }, el("span", {}, a.name)))),
       parts.map(([id, h]) => el("tr", {}, el("td", {}, el("button.more", { on: () => goHealth(id) }, D.stations[id].name)), el("td", {}, el(`b.${colour(h)}`, {}, `${h.proven} of ${h.of}`)),
-        asks.map(([q]) => { const a = h.asks.find((x) => x.id === q); return el(`td${a ? `.${STATE[a.state][1]}` : ""}`, {}, a ? el("button", { "aria-label": `${D.stations[id].name}, ${H().asks[q].name}: ${STATE[a.state][2]}`, on: () => { at.ask = q; goHealth(id); } }, stateMark(a.state)) : ""); })))),
+        asks.map(([q]) => { const a = h.asks.find((x) => x.id === q); return el(`td${a ? `.${stateOf(a.state)[1]}` : ""}`, {}, a ? el("button", { "aria-label": `${D.stations[id].name}, ${H().asks[q].name}: ${stateOf(a.state)[2]}`, on: () => { at.ask = q; goHealth(id); } }, stateMark(a.state)) : ""); })))),
       el("div.key2", {}, Object.entries(STATE).map(([k, s]) => el("span", { title: s[3] }, stateMark(k), ` ${s[2]}`)), el("span.soft", {}, "Empty: this kind of part doesn't have to answer it")))];
 }
 
@@ -75,7 +80,7 @@ function testPanel(t) {
     el("h3", {}, "Its code"), listing(H().files[t.file].split("\n").slice(t.span[0] - 1, t.span[1]).join("\n"), t.span[0], new Set()));
 }
 function askRow(id, a) {
-  const q = H().asks[a.id], h = healthOf(id), s = STATE[a.state];
+  const q = H().asks[a.id], h = healthOf(id), s = stateOf(a.state);
   return el("details.ask", { open: at.ask === a.id }, el("summary", {}, stateMark(a.state), el("b", {}, q.name), el("span", {}, q.asks), el(`span.${s[1]}.state`, {}, s[2])),
     el("div.inner", {}, el("p.soft.small", {}, a.why ? `The project says why: ${a.why}` : s[3]),
       a.promises.length ? [el("h3", {}, "What the document says"), a.promises.map((p) => el("p", {}, p.says, " ", src("person", p.file, p.line), p.rule ? el("span.soft.small", {}, ` Rule ${p.rule}, `, p.tests.length ? el("button.more.small", { style: "margin:0", on: () => tests(`Tests of rule ${p.rule}`, p.tests) }, `${p.tests.length} tests are named after it`) : el("span.bad", {}, "no test is named after it")) : ""))] : "",
@@ -89,8 +94,8 @@ function partPage() {
   return [el("div.head", {}, el("div", {}, el("p.soft", {}, D.areas[p.area]?.name), el("h1", {}, glyph(id), p.name), el("p", {}, p.job), h?.does.length ? el("p.soft", {}, h.does.map((d) => H().does[d].means).join(" ")) : ""),
       D.live && h?.left ? el("button.main", { disabled: !!busy, on: () => ask({ break: id }) }, `Break ${h.left} places, and see`) : ""),
     !h ? el("div.card.room", {}, measured() ? "Nothing to measure here: this part has no code of its own." : ["Not measured yet. ", el("button.more", { on: () => goHealth() }, "Go to Health")]) : [
-      el("div.card.room", {}, el("p.big", {}, el(`span.${colour(h)}`, {}, count(h))), h.attention.length ? el("p", {}, el("b.bad", {}, "Needs attention: "), `${h.attention.map((q) => H().asks[q].name.toLowerCase()).join(", ")}. Without a proven answer, data or trust can be lost.`) : el("p.soft", {}, "Every question about data and trust has a proven answer.")),
+      el("div.card.room", {}, el("p.big", {}, el(`span.${colour(h)}`, {}, count(h))), unsure(h) ? el("p.soft", {}, "The code changed since its tests were measured. Run all tests again to know.") : h.attention.length ? el("p", {}, el("b.bad", {}, "Needs attention: "), `${h.attention.map((q) => H().asks[q].name.toLowerCase()).join(", ")}. Without a proven answer, data or trust can be lost.`) : el("p.soft", {}, "Every question about data and trust has a proven answer.")),
       el("h2.sect", {}, "How it copes"), el("div.card", { style: "margin-top:10px;padding:4px 18px" }, h.asks.map((a) => askRow(id, a))),
-      el("h2.sect", {}, `All ${h.tests.length} tests of this part, by level`), levels.map(([, l, t]) => el("div.card.room", {}, el("h3", {}, `${l.name} (${t.length})`), el("p.soft.small", {}, l.means), some(t.sort((a, b) => ranks.indexOf(a[1]) - ranks.indexOf(b[1])).map(([i, how]) => testRow(H().tests[i], how)), 6))),
+      el("h2.sect", {}, unsure(h) ? "No test of this part ran with the code as it is now" : `All ${h.tests.length} tests of this part, by level`), levels.map(([, l, t]) => el("div.card.room", {}, el("h3", {}, `${l.name} (${t.length})`), el("p.soft.small", {}, l.means), some(t.sort((a, b) => ranks.indexOf(a[1]) - ranks.indexOf(b[1])).map(([i, how]) => testRow(H().tests[i], how)), 6))),
       p.rules.some((q) => !q.tests) ? [el("h2.sect", {}, "Rules without a test"), el("div.card.room", {}, p.rules.filter((q) => !q.tests).map((q) => el("p", {}, el("b", {}, `${q.id} `), q.says, " ", src("person", q.file, q.line))))] : ""]];
 }

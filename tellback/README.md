@@ -41,9 +41,33 @@ Everything else has a usual value in [plans.toml](plans.toml): how a task, a req
 
 **The tests** lists every test with the rule in its name, how many checks it makes, how it ended and the command that runs it again. It points out a test in which no check was found, one whose only check is always true, one that does the same as another, and one that is named after no rule. A name is what the author claims. It isn't a proof, and the page says so.
 
+## The first page
+
+One picture holds every part once. A part stands above the parts it uses, and each line is an import that stands in the code. Choose a part to see both sides, each with its file and line. Groups that never touch are drawn apart, and parts that use each other in a circle are named.
+
+The numbers above it are lenses. Each colours the same picture by one question: who uses whom, what is built, which written rules have a test, what is proven, what a walkthrough went through, and in a review what the change touches.
+
+**Is everything here?** adds up every file of the project once, and says so in red if the sum doesn't fit. Below it stands what the page can't know: code in a language whose imports aren't read yet, code that chooses what it loads while it runs, imports of a file that is gone, parts that nobody described, and tests that belong to no rule. Only Python's imports are read today. What goes over a network, through a file or by starting a program is no import, so it has no line.
+
+A result that was measured with older code is called out of date. It is never shown as "no test".
+
 ## Your own page
 
-`.tellback/page.toml` changes the order and the names of what a page shows, and the commands that it gives. The usual ones are in [page.toml](page.toml). What doesn't agree, where the project stands and the health of the parts can be moved and renamed, but not left out. A wrong line is named on the page and changes nothing.
+`.tellback/page.toml` changes the order and the names of what a page shows, the lenses (`lenses`), how a walkthrough is played (`[walk]`), and the commands that it gives. The usual ones are in [page.toml](page.toml). What doesn't agree, what the page rests on, the health of the parts, what is proven and the log can be moved, but not left out. A line that is wrong is named on the page, and the usual value is used.
+
+### Toolkits
+
+A toolkit is one file with colours, corners, words, drawings and marks. **The toolkit** page shows every one, lets you try it without saving anything, warns about colours that are hard to read, and gives you the lines to copy.
+
+| File | What it holds |
+|---|---|
+| `.tellback/kit.toml` | `use = "workshop"`: which toolkit. Shipped: workshop, night, paper, contrast |
+| `.tellback/NAME.kit.toml` | A toolkit of your own, to share between projects |
+| `.tellback/look.toml` | Colours, six tones, font, size and `round`. Wins over the toolkit |
+| `.tellback/icons.toml` | Your own drawings, as lines on a 24 by 24 field |
+| `.tellback/marks.toml` | Which drawing and tone an area or a part gets. The first line that fits wins |
+
+In a walkthrough, the arrow keys go forth and back, down goes inside a step and up comes out, space plays, and `d` opens the details.
 
 ## What it checks
 

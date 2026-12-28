@@ -19,7 +19,7 @@ function everything() {
     for (const t of p.tasks) add("task", `${p.id}/${t.id} ${t.title}`, STAGE[t.stage][1], () => goPlan(p.id));
   }
   for (const t of D.catalogue.tests) add("test", cap(t.says), t.id, () => goTests({ text: t.id }));
-  for (const p of Object.values(D.stations).filter((x) => x.job)) {
+  for (const p of Object.values(D.stations)) {
     add("part", p.name, p.job, () => part(p.id));
     for (const q of p.rules) add("rule", q.id, q.says, () => part(p.id));
   }

@@ -11,12 +11,13 @@ from tellback.look import css, look
 from tellback.pack import pack
 
 HERE = Path(__file__).parent
-STYLES = ("page", "walk", "review", "plan", "kit")
+STYLES = ("page", "picture", "walk", "review", "plan", "kit")
 SCRIPTS = [
     "values",
     "map",
     "line",
     "walk",
+    "picture",
     "home",
     "health",
     "plan",

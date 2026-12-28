@@ -12,7 +12,12 @@ from tellback.kit import using
 from tellback.own import settings
 
 DEFAULTS = Path(__file__).with_name("page.toml")
-STAY = {"home": ("agree", "stands"), "views": ("home", "health"), "walk.details": ("log",)}
+STAY = {
+    "home": ("agree", "stands"),
+    "views": ("home", "health"),
+    "lenses": ("proven",),
+    "walk.details": ("log",),
+}
 CHOICES = {"walk.steps": ("main", "every")}
 MOST = 20
 

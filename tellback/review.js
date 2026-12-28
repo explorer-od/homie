@@ -208,10 +208,7 @@ function whereChanged() {
   return el("section.card.pad", {}, el("h2", {}, "Where it changed"), some(review().parts.map(bar), 8), el("p.soft.small.legend", {}, el("i.code"), "code ", el("i.tests"), "tests ", el("i.words"), "other"));
 }
 /** Where the change touches the system, on the same picture as the first page. */
-function touched() {
-  const marks2 = new Map(review().parts.map((p) => [p.id, many(p.code + p.tests + p.words, "line")]));
-  return [...marks2.keys()].some((id) => D.stations[id]?.job) ? el("section.card.pad", {}, el("h2", {}, "The parts that it touches"), areaMap(marks2)) : "";
-}
+const touched = () => (review().parts.some((p) => D.stations[home2(p.id)]) ? [el("h2.sect", {}, "Where it touches the system"), wholePicture("changed")] : "");
 function overviewPage() {
   return el("div.cols", {}, el("div", {}, todoList(), touched()), el("div", {},
     el("section.card.pad", {}, el("h2", {}, "What this rests on"), el("ul.ledger", {}, review().ledger.map((x) => el(`li${x.done ? ".done" : ""}`, {}, icon(x.done ? "past" : "open"), el("span", {}, x.says)))), sameReview()),

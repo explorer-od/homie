@@ -18,6 +18,7 @@ from typing import Any
 from tellback.data import Data
 from tellback.faults import Faults
 from tellback.health import Health
+from tellback.links import connections
 from tellback.measure import Measure
 from tellback.programs import git, start
 from tellback.reader import FUNCTIONS, names
@@ -100,8 +101,17 @@ class Live:
             {**r, "old": self.old(r)}
             for r in sorted(self.runs.values(), key=lambda r: order[r["test"].split("[")[0]])
         ]
-        told = {**self.story.tell(runs), "name": self.name, "state": "Live, watching this folder"}
-        return {**told, "health": Health(self.story.parts).tell(self.measure.true())}
+        told: Data = {
+            **self.story.tell(runs),
+            "name": self.name,
+            "state": "Live, watching this folder",
+        }
+        links = connections(self.story.parts, told["inventory"])
+        return {
+            **told,
+            "links": links,
+            "health": Health(self.story.parts).tell(self.measure.true()),
+        }
 
     def print_of(self, files: Iterable[str]) -> str:
         """A fingerprint of what these files do. New comments and new texts change nothing."""

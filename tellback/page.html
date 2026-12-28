@@ -116,6 +116,7 @@ const playAt = (i, j = 0) => (stop(), go({ view: "play", scenario: i, route: j, 
 function side() {
   const open = at.view === "part" && D.stations[at.part]?.area;
   const item = (more, sign, says, n, on) => el(`button.item${more}`, { "aria-current": more.includes(".on") ? "page" : false, title: says, on }, sign, el("span.name", {}, says), n ? el("span.count", {}, n) : "");
+  const entry = (p) => item(at.view === "part" && at.part === p.id ? ".on" : "", icon(face(p.id).icon), p.id === "." ? D.name : p.name, "", () => part(p.id));
   fill($("nav"), D.review ? item(at.view === "review" ? ".on" : "", icon("differs"), D.review.name || "This change", "", () => (stop(), go({ view: "review" }))) : "",
     D.layout.views.filter((v) => v !== "plan" || planned().length).map((v) => item(at.view === v ? ".on" : "", icon(PLACES[v][0]), D.layout.names[v], "", PLACES[v][1])),
     D.scenarios.length ? el("h2", {}, "Walkthroughs") : "", D.scenarios.map((s, i) => {
@@ -123,23 +124,25 @@ function side() {
       return [item(here && ways2.length < 2 ? ".on" : here ? ".open" : "", s.routes.length ? mark(worst(s)) : icon("play"), cap(s.title), s.waiting ? "not run" : ways2.length > 1 ? String(ways2.length) : "", () => playAt(i)),
         here && ways2.length > 1 ? el("div.subs", {}, ways2.map((r) => item(route()?.title === r.title ? ".on" : "", mark(r), r.title, "", () => playAt(i, s.routes.indexOf(r))))) : ""];
     }),
-    Object.values(D.stations).some((x) => x.job) ? el("h2", {}, "Parts") : "", Object.entries(D.areas).map(([id, a]) => {
-      const parts = Object.values(D.stations).filter((x) => x.area === id && x.job);
+    Object.keys(D.stations).length ? el("h2", {}, "Parts") : "", Object.entries(D.areas).map(([id, a]) => {
+      const parts = Object.values(D.stations).filter((x) => x.area === id);
       return parts.length ? el("details", { open: open === id }, el("summary.item", {}, glyph(id), el("span.name", {}, a.name), el("span.count", {}, String(parts.length))),
-        el("div.subs", {}, parts.map((p) => item(at.view === "part" && at.part === p.id ? ".on" : "", icon(face(p.id).icon), p.name, "", () => part(p.id))))) : "";
-    }));
+        el("div.subs", {}, parts.map(entry))) : "";
+    }), Object.values(D.stations).filter((x) => !D.areas[x.area]).map(entry));
 }
 
 /*VALUES*/
 /*MAP*/
 /*LINE*/
 /*WALK*/
+/*PICTURE*/
 /*HOME*/
 
 // ---- the panel at the side: one thing on its own, and a way back to what was there before
 
 let under = [], dock = "", opener = null;
 function shut() {
+  chosen("");
   const had = $("aside");
   had?.remove(); under = []; dock = "";
   document.body.classList.remove("docked", "wide", "reading");
@@ -167,10 +170,11 @@ function backOut() {
 function part(id) {
   const p = D.stations[id], r = at.view === "play" && route(), here = r ? r.steps.filter((x) => x.station === id) : [];
   if (!p) return;
-  panel(el("div.line", {}, glyph(id), el("div", {}, el("p.soft.small", {}, D.areas[p.area]?.name), el("h2", {}, p.name))), el("p", {}, p.job), healthOf(id) ? el("p", { style: "margin-top:8px" }, el(`b.${colour(healthOf(id))}`, {}, count(healthOf(id))), ", ", el("button.more", { on: () => goHealth(id) }, `${healthOf(id).tests.length} tests, and how it copes`)) : "", p.built ? "" : el("p.warn", { style: "margin-top:10px" }, "Designed, not built yet."),
+  chosen(id);
+  panel(el("div.line", {}, glyph(id), el("div", {}, el("p.soft.small", {}, D.areas[p.area]?.name), el("h2", {}, p.name))), el("p", {}, purposeOf(p)), healthOf(id) ? el("p", { style: "margin-top:8px" }, el(`b.${colour(healthOf(id))}`, {}, count(healthOf(id))), ", ", el("button.more", { on: () => goHealth(id) }, reached(healthOf(id)))) : "", p.built ? "" : el("p.warn", { style: "margin-top:10px" }, "Designed, not built yet."),
     here.length ? [el("h3", {}, "In this route"), here.map((x) => el("button.more", { style: "display:block", on: () => { shut(); stop(); go({ step: x.n }); } }, `${x.no} ${x.says}`))] : "",
     requirements(D.review, id),
-    p.never.length ? [el("h3", {}, "It must never"), el("ul", {}, p.never.map((n) => el("li", {}, n)))] : "", p.rules.length ? [el("h3", {}, `Its ${p.rules.length} rules`), el("ul", {}, p.rules.map((q) => el("li", {}, q.says, " ", el(`span.small.${q.tests ? "good" : "bad"}`, {}, q.tests ? `${q.tests} tests` : "no test"))))] : "",
+    wiring(id), p.never.length ? [el("h3", {}, "It must never"), el("ul", {}, p.never.map((n) => el("li", {}, n)))] : "", p.rules.length ? [el("h3", {}, `Its ${p.rules.length} rules`), el("ul", {}, p.rules.map((q) => el("li", {}, q.says, " ", el(`span.small.${q.tests ? "good" : "bad"}`, {}, q.tests ? `${q.tests} tests` : "no test"))))] : "",
     p.wrong.length ? [el("h3", {}, "When things go wrong"), FOLD.wrong(null, p)] : "", p.files.length ? [el("h3", {}, "Files"), el("p.soft.small", {}, p.files.join(", "))] : "");
 }
 
