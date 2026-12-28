@@ -24,6 +24,27 @@ Only what a program can't know. Who asked, what they said, what came back and wh
 
 A scenario runs the real thing. One that puts a fake in the place of a real part is refused, by the names that such code uses.
 
+## The plan
+
+**The plan** shows what was asked for and what git shows was built: each plan with its approval, its tasks, the merge or branch of each task, and each thing asked for with the tasks that name it. It lists what doesn't fit: records that git doesn't agree with, plans with no tasks, and things that no task names. "Merged" says that a change under that task's name went into the main branch. It never says that what was asked for is true.
+
+Name the files in `.tellback/plans.toml`, or no plan is shown:
+
+```toml
+asks = "specs/*/spec.md"     # the files that say what should be built
+main = "origin/main"         # where finished work lands, as last fetched
+```
+
+Everything else has a usual value in [plans.toml](plans.toml): how a task, a requirement, a branch and a merge are written, and which words mean approved or done. Copy a line to change it.
+
+## The tests
+
+**The tests** lists every test with the rule in its name, how many checks it makes, how it ended and the command that runs it again. It points out a test in which no check was found, one whose only check is always true, one that does the same as another, and one that is named after no rule. A name is what the author claims. It isn't a proof, and the page says so.
+
+## Your own page
+
+`.tellback/page.toml` changes the order and the names of what a page shows, and the commands that it gives. The usual ones are in [page.toml](page.toml). What doesn't agree, where the project stands and the health of the parts can be moved and renamed, but not left out. A wrong line is named on the page and changes nothing.
+
 ## What it checks
 
 `check` fails when a test fails, when a label doesn't fit the run, when an answer doesn't agree with what is really there, and when the page holds a value that its own run never saw. It warns when something is saved or fails and no line of the program's own log tells of it, and when a log line holds a private value. The page shows the lines that the program itself wrote, and no others.
@@ -36,7 +57,7 @@ Each part answers the questions that its kind of work asks for: wrong input, not
 
 ## How it works
 
-`reader` and `parts` read the checkout. `record` plays the tests and writes what happens as lines, so that another language can have its own recorder. `way`, `source`, `values`, `data`, `proof`, `logs` and `story` turn a recording into steps. `live` and `serve` keep the page up to date.
+`reader` and `parts` read the checkout. `record` plays the tests and writes what happens as lines, so that another language can have its own recorder. `plans` and `catalogue` read the plan and the tests, `layout` the project's own order, and `overview` puts them beside the rest. `way`, `source`, `values`, `data`, `proof`, `logs` and `story` turn a recording into steps. `live` and `serve` keep the page up to date.
 
 ## Must never
 
@@ -67,6 +88,9 @@ version has it. What a test prints isn't kept, because it may hold a secret.
 
 A walkthrough that ends the same but gets there another way is told apart from one that
 ends differently. A walkthrough that differs from run to run says nothing about the change.
+A full review plays a doubtful walkthrough twice on each side: a value that looks like an id
+or a time counts as a difference when each version repeats its own. `--quick` doesn't do this,
+and the page says so. A name that git doesn't know is refused.
 Use a clean checkout. This runs each revision's configured suites before borrowing scenarios.
 Configure `suite`, `files` and `reach` in `.tellback/languages.toml`. A historical checkout
 without metadata can borrow today's configuration. Full suites can take several minutes.

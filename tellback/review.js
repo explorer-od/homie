@@ -404,14 +404,3 @@ function branchCard() {
   const waiting = review()?.branches || [];
   return waiting.length ? el("section.card.pad", {}, el("h2", {}, "Waiting on branches"), el("p.soft.small", {}, `Branches on this computer with changes that aren't in the base. ${D.interactiveReview ? "Reviewing one runs its code here, so read it first if it isn't yours." : "To review one, run the command that it gives you."}`), some(waiting.map(branchRow), 6)) : "";
 }
-function nowPanel() {
-  const routes2 = D.scenarios.flatMap((s) => s.routes), good = routes2.filter((r) => !r.old && r.result === "passed" && !r.differs).length;
-  const parts = Object.values(D.stations).filter((x) => x.job), rules = parts.flatMap((p) => p.rules), named = rules.filter((q) => q.tests).length;
-  const tile = (label, value, hint, tone, then) => el(`button.tile.${tone}`, { on: then }, el("span.small.soft", {}, label), el("strong", {}, value), el("span.small.soft", {}, hint));
-  return el("div.now", {}, el("div.tiles", {},
-    tile("Walkthroughs that agree", `${good}/${routes2.length}`, "what was said is what is there", good === routes2.length ? "good" : "bad", () => find2("walk")),
-    tile("Rules with a test", `${named}/${rules.length}`, "a test is named after the rule", named === rules.length ? "good" : "warn", () => find2("rule")),
-    tile("Parts built", `${parts.filter((p) => p.built).length}/${parts.length}`, "the rest are designed only", "", () => $(".repoTree")?.scrollIntoView()),
-    tile("Code no walkthrough reaches", String(D.unseen.length), D.unseen.length === 1 ? "file" : "files", D.unseen.length ? "warn" : "good", () => panel(el("h2", {}, "Files that no walkthrough goes through"), D.unseen.map((f) => el("p.code", {}, f))))),
-    branchCard());
-}

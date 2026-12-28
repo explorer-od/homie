@@ -24,12 +24,12 @@ function stands() {
   const parts = Object.entries(H()?.parts || {}).filter(([id]) => !/\.\w+$/.test(id)).map(([, h]) => h), sum = (f) => parts.reduce((n, h) => n + f(h), 0), of = (s) => sum((h) => h.asks.filter((a) => a.state === s).length);
   const row = (kind, sign, says, open) => el("div.card", { style: "display:flex;gap:10px;align-items:baseline;padding:10px 16px;margin:0 0 6px" }, el(`span.${kind}`, {}, icon(sign)), el("span", { style: "flex:1" }, says), open || "");
   return [el("h2.sect", {}, "Where it stands"),
-    row("good", "works", `${good.length} of ${all.length} routes passed, and what was said is what was there, where the test looked`),
+    !all.length ? "" : row("good", "works", `${good.length} of ${all.length} routes passed, and what was said is what was there, where the test looked`),
     good.length < all.length ? row("bad", "breaks", `${all.length - good.length} ${all.length - good.length > 1 ? "routes don't" : "route doesn't"}: see above`) : "",
     parts.length && measured() ? [row("good", "past", `${sum((h) => h.proven)} of ${sum((h) => h.of)} questions about the parts are proven, by breaking the code on purpose`, el("button.more", { on: () => goHealth() }, "See each part")),
       row("bad", "open", `${sum((h) => h.of - h.proven)} are open: ${Object.entries(STATE).filter(([s]) => !["proven", "skipped"].includes(s) && of(s)).map(([s, x]) => `${of(s)} ${x[2].toLowerCase()}`).join(", ")}`)] : row("soft", "open", "The parts were not measured yet", el("button.more", { on: () => goHealth() }, "Measure")),
     D.warnings.length ? row("bad", "open", [`${D.warnings.length} times something is saved or fails, and the program's own log doesn't tell of it: `, el("span.small", {}, D.warnings.map((w) => w.split(": ")[0]).join(", "))]) : "",
-    D.unseen.length ? row("bad", "open", [`No scenario goes through ${D.unseen.length} files with code, so nothing is shown of them: `, el("span.small", {}, D.unseen.join(", "))]) : "",
+    !all.length ? row("soft", "open", "No walkthrough has run yet, so nobody knows which files they go through") : D.unseen.length ? row("bad", "open", el("details", {}, el("summary", {}, `No walkthrough that ran goes through ${many(D.unseen.length, "file")} with code, so nothing is shown of them`), el("p.small", { style: "margin-top:6px" }, D.unseen.join(", ")))) : "",
     unbuilt.length ? row("soft", "open", `Not built yet: ${unbuilt.map((x) => x.name).join(", ")}`) : ""];
 }
 /** When and with what this was measured, and what it can't tell. */
@@ -43,10 +43,10 @@ function basis() {
 function healthPage() {
   const asks = Object.entries(H()?.asks || {}), parts = Object.entries(H()?.parts || {}).filter(([id]) => !/\.\w+$/.test(id)).sort(([, a], [, b]) => b.attention.length - a.attention.length || a.proven / a.of - b.proven / b.of);
   const press = (what, says) => (D.live ? el("button.main", { disabled: !!busy, on: () => ask(what) }, says) : "");
-  if (!measured()) return [el("h1", {}, "Health"), el("p", { style: "margin:8px 0 14px" }, "Not measured yet, so there is nothing to show. Measuring runs all tests once and notes where each of them goes."), press({ measure: true }, "Run all tests")];
+  if (!measured()) return [el("h1", {}, D.layout.names.health), claimed(), el("p", { style: "margin:8px 0 14px" }, "Not measured yet, so there is nothing to show. Measuring runs all tests once and notes where each of them goes."), press({ measure: true }, "Run all tests")];
   const bad = parts.filter(([, h]) => h.attention.length);
   return [el("div.head", {}, el("div", {}, el("h1", {}, `${bad.length} of ${parts.length} parts need attention`), basis()), el("div", { style: "display:flex;gap:8px" }, press({ measure: true }, "Run all tests again"))),
-    el("div.card", { style: "padding:14px 18px;overflow-x:auto" }, el("table.heat", {}, el("tr", {}, el("th", {}, "Part"), el("th", {}, "Proven"), asks.map(([, a]) => el("th", { title: a.asks }, el("span", {}, a.name)))),
+    claimed(), el("div.card", { style: "padding:14px 18px;overflow-x:auto" }, el("table.heat", {}, el("tr", {}, el("th", {}, "Part"), el("th", {}, "Proven"), asks.map(([, a]) => el("th", { title: a.asks }, el("span", {}, a.name)))),
       parts.map(([id, h]) => el("tr", {}, el("td", {}, el("button.more", { on: () => goHealth(id) }, D.stations[id].name)), el("td", {}, el(`b.${colour(h)}`, {}, `${h.proven} of ${h.of}`)),
         asks.map(([q]) => { const a = h.asks.find((x) => x.id === q); return el("td", {}, a ? el("button", { "aria-label": `${D.stations[id].name}, ${H().asks[q].name}: ${STATE[a.state][2]}`, on: () => { at.ask = q; goHealth(id); } }, stateMark(a.state)) : ""); })))),
       el("div.key2", {}, Object.entries(STATE).map(([k, s]) => el("span", { title: s[3] }, stateMark(k), ` ${s[2]}`)), el("span.soft", {}, "Empty: this kind of part doesn't have to answer it")))];

@@ -198,3 +198,15 @@ def test_a_pushed_branch_that_is_ahead_of_the_one_here_is_listed_too(shop: Path)
     git(shop, "branch", "-qD", "later")
     got = {b["name"]: b["commits"] for b in branches(shop, "main", str)}
     assert got == {"dearer": 1, "origin/dearer": 2}
+
+
+def test_tel2_a_kept_run_of_the_old_code_is_not_used_for_another_commit(shop: Path) -> None:
+    with_gate(shop)
+    first, _ = heard(shop)
+    (shop / "test_gate.py").write_text(GATE.replace("test_gate", "test_wall"), "utf-8")
+    commit(shop, "Another old code")
+    second, _ = heard(shop)
+    names = [{c["id"] for c in told["evidence"]["base"]["cases"]} for told in (first, second)]
+    assert "test_gate.py::test_gate" in names[0]
+    assert "test_gate.py::test_gate" not in names[1]
+    assert "test_gate.py::test_wall" in names[1]

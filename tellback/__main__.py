@@ -19,6 +19,7 @@ from pathlib import Path
 from tellback.checkout import known
 from tellback.data import Data
 from tellback.live import Live
+from tellback.overview import overview
 from tellback.page import page
 from tellback.review import Review, base_of
 from tellback.serve import ADDRESS, Comparison, Server
@@ -107,7 +108,7 @@ def record(root: Path, name: str, file: Path | None) -> int:
     live = Live(root, follow, name=name)
     wrong = live.play(live.known())
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
-    told: Data = {**live.news(), "live": False, "state": "A recording", "about": about}
+    told: Data = {**overview(live), "live": False, "state": "A recording", "about": about}
     text, bad = page(root, told)
     known = live.story.parts.table(".tellback/skips.toml").get("findings", {})
     found: list[str] = []
@@ -166,7 +167,13 @@ def reviewed(ask: argparse.ArgumentParser, root: Path, said: argparse.Namespace)
 def saved(root: Path, now: Live, told: Data) -> str:
     """The page of one review, with its recordings in it."""
     about = ABOUT.format(time.strftime("%d %b %Y, %H:%M"))
-    news = {**now.news(), "live": False, "state": "A review", "about": about, "review": told}
+    news = {
+        **overview(now, root),
+        "live": False,
+        "state": "A review",
+        "about": about,
+        "review": told,
+    }
     return page(root, news)[0]
 
 

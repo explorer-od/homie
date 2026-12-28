@@ -13,6 +13,7 @@ from tellback.branches import branches
 from tellback.checkout import state
 from tellback.data import Data, is_list
 from tellback.live import Live
+from tellback.overview import overview
 from tellback.pack import pack
 from tellback.page import page
 from tellback.rerun import MOST_RUN, rerun
@@ -97,14 +98,14 @@ class Server(http.server.ThreadingHTTPServer):
             if self.live.playing.locked() or self.review_lock.locked():
                 continue
             if (says := self.live.again()) is not None:
-                self.tell("story", pack({**self.live.news(), **self.report}))
+                self.tell("story", pack({**overview(self.live), **self.report}))
                 self.tell("done", {"says": says})
 
     def do(self, work: Callable[[], str]) -> None:
         """Run something because the page asked, and send what came out."""
         self.live.allowed = True
         says = work()
-        self.tell("story", pack({**self.live.news(), **self.report}))
+        self.tell("story", pack({**overview(self.live), **self.report}))
         self.tell("done", {"says": says})
 
 
@@ -130,7 +131,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(
                 200,
                 page(
-                    self.home.live.root, {**self.home.live.news(), **self.home.report, "live": True}
+                    self.home.live.root,
+                    {**overview(self.home.live), **self.home.report, "live": True},
                 )[0],
                 "text/html",
             )

@@ -13,6 +13,7 @@ Shows a person what the code of this repository does, from the code itself and f
 
 - The map, the scenarios, the health view and the review page
 - The program that watches a test run, and the one that breaks copies of the code on purpose
+- The view of the plan, and the list of tests with what each rests on
 - What a project may say about itself in `.tellback/`
 
 ## Must never
@@ -48,6 +49,9 @@ files of the repository and starts its tests as programs of their own, but never
 | A test can’t be played | Say why, and never show it as passed |
 | Something can’t be read | List it as a gap, and show the rest |
 | Files change during a run | Throw the result away |
+| New tests stop early, or a walkthrough fails on both versions | Say it first. Never show it as fine |
+| Git doesn't know the main branch | Say that nobody knows what was built |
+| A line in `.tellback/` is wrong | Name it, and use the usual value |
 
 ## Testing
 

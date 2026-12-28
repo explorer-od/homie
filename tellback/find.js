@@ -10,8 +10,14 @@ function everything() {
     for (const r of D.review.rules) add("rule", r.key, `${r.is} · ${r.now || r.was}`, () => follow({ view: "rules", id: `${r.component}/${r.key}` }));
     for (const f of D.review.files) add("file", f.file, "changed", () => follow({ view: "code", id: f.file }));
   } else D.scenarios.forEach((s, i) => s.routes.forEach((r, j) => add("walk", r.title, s.title, () => go({ view: "play", scenario: i, route: j, step: 0 }))));
-  add("go", "The whole map", "where the project stands", () => go({ view: "home" }));
-  add("go", "Health of the parts", "", () => goHealth());
+  add("go", D.layout.names.home, "where the project stands", () => go({ view: "home" }));
+  add("go", D.layout.names.health, "", () => goHealth());
+  add("go", D.layout.names.tests, "", () => goTests());
+  for (const p of planned()) {
+    add("plan", `${p.id} ${p.title}`, STAGE[p.stage][1], () => goPlan(p.id));
+    for (const t of p.tasks) add("task", `${p.id}/${t.id} ${t.title}`, STAGE[t.stage][1], () => goPlan(p.id));
+  }
+  for (const t of D.catalogue.tests) add("test", cap(t.says), t.id, () => goTests({ text: t.id }));
   for (const p of Object.values(D.stations).filter((x) => x.job)) {
     add("part", p.name, p.job, () => part(p.id));
     for (const q of p.rules) add("rule", q.id, q.says, () => part(p.id));
@@ -26,7 +32,7 @@ function matches(all, typed) {
 }
 function find2(start = "") {
   $(".finder")?.remove();
-  const all = everything(), input = el("input", { type: "text", placeholder: "Find a walkthrough, file, rule or part", "aria-label": "Find anything", autocomplete: "off" }), list = el("div.found", { role: "listbox" });
+  const all = everything(), input = el("input", { type: "text", placeholder: "Find a walkthrough, plan, test, rule or part", "aria-label": "Find anything", autocomplete: "off" }), list = el("div.found", { role: "listbox" });
   let found = [], at2 = 0;
   const shut = () => $(".finder")?.remove();
   const pick = (x) => { shut(); x && (stop(), x.open()); };

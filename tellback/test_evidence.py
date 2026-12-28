@@ -4,8 +4,18 @@ import ast
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from tellback.data import Data
-from tellback.evidence import collect, edited_cases, inside_functions, summary
+from tellback.evidence import (
+    collect,
+    edited_cases,
+    inside_functions,
+    key,
+    recall,
+    remember,
+    summary,
+)
 from tellback.live import Live
 from tellback.sentences import holds
 from tellback.traceability import matrix
@@ -89,3 +99,24 @@ def test_only_cases_that_can_be_read_are_matched(tmp_path: Path) -> None:
     assert edited_cases(old, new, files) == ["test_a.py::TestA::test_b"]
     (tmp_path / "c.py").write_text("class A:\n    x = 1\n", "utf-8")
     assert inside_functions(compile((tmp_path / "c.py").read_bytes(), "c.py", "exec")) == set()
+
+
+@pytest.mark.parametrize(
+    ("result", "complete", "kept"),
+    [
+        pytest.param("passed", True, True, id="a_good_run"),
+        pytest.param("failed", True, False, id="a_failed_test"),
+        pytest.param("passed", False, False, id="a_run_that_stopped"),
+    ],
+)
+def test_tel2_only_a_finished_run_with_nothing_failed_is_used_again(
+    tmp_path: Path, result: str, *, complete: bool, kept: bool
+) -> None:
+    file = tmp_path / "kept/run.json"
+    remember(file, {"complete": complete, "runs": [{"result": result}]})
+    assert (recall(file) is not None) is kept
+
+
+def test_tel2_a_kept_run_belongs_to_everything_that_it_depends_on() -> None:
+    assert key(["one commit", "a command"]) == key(["one commit", "a command"])
+    assert key(["one commit", "a command"]) != key(["another commit", "a command"])
