@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
-from harness.registry.registry import Registry
+from harness.registry.registry import Registry, ability_of
 
 Verdict = Literal["yes", "no", "ask"]
 ToolEffect = Literal["looks", "changes", "forbidden"]
@@ -176,7 +176,7 @@ class Gate:
             return "no", "missing_fact"
         if item is None or not self._registry.is_enabled(request.home_id, request.item_id):
             return "no", "not_allowed"
-        ability = next((a for a in item.abilities if a.id == request.ability_id), None)
+        ability = ability_of(item, request.ability_id)
         if ability is None:
             return "no", "unknown_ability"
         classified, blocked = self._classify_tool(ability)

@@ -31,3 +31,20 @@ class Approval(BaseModel):
     decision: Literal["pending", "yes", "no"] = Field(
         default="pending", description="The person's answer."
     )
+    offers: list[Literal["once", "until", "always"]] = Field(
+        default=["once"],
+        description="Which durations this person may choose for a yes.",
+        max_length=3,
+    )
+    lasts: Literal["once", "until", "always"] = Field(
+        default="once", description="How long the person's yes lasts."
+    )
+    until: int = Field(
+        default=0,
+        description="Second when a timed wider yes ends; zero when not timed.",
+        le=4102444800,
+        ge=0,
+    )
+    claim: bool = Field(
+        default=False, description="Whether the person claims this shared-patch job to their phone."
+    )

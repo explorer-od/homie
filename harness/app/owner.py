@@ -8,7 +8,7 @@ from pathlib import Path
 
 from contracts.generated.homie_item_1 import Item
 from harness.app.keys import ConfigError, create_key_file
-from harness.registry.registry import Registry
+from harness.registry.registry import AmbiguousItemError, Registry
 
 
 def set_up(env: Mapping[str, str]) -> None:
@@ -45,7 +45,10 @@ def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
             raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
         previous = registry.digest(home_id, item.id)
         was_enabled = registry.is_enabled(home_id, item.id)
-        current = registry.install(home_id, item)
+        try:
+            current = registry.install(home_id, item)
+        except AmbiguousItemError:
+            raise ConfigError(f"HOMIE_SWITCH_ON: {path} has two abilities with one ID") from None
         if not previous:
             _say_facts(item)
             registry.switch_on(home_id, item.id)
@@ -78,7 +81,10 @@ def owner_change(
         parser.error("--home is needed for --install and --switch-on (or HOMIE_BOOTSTRAP_HOME)")
     if args.install:
         item = _read_item(parser, args.install)
-        registry.install(home_id, item)
+        try:
+            registry.install(home_id, item)
+        except AmbiguousItemError:
+            parser.error(f"--install: two abilities with one ID in {args.install}")
         sys.stdout.write(f"INSTALLED home={home_id} item={item.id} state=off\n")
     if args.switch_on:
         found = registry.find(home_id, args.switch_on)
