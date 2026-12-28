@@ -10,7 +10,7 @@ import ast
 import re
 import sys
 from collections.abc import Iterator
-from inspect import Parameter, Signature, getsourcefile, unwrap
+from inspect import Parameter, Signature, getsourcefile
 from pathlib import Path
 
 import pytest
@@ -78,13 +78,13 @@ class Tags:
         kept = {id(item) for item in items}
         yield from (item.nodeid for item in self.seen if id(item) not in kept)
         found = {place(item) for item in self.seen}
-        # Inherited tests have the collecting subclass in their node ID. Match the
-        # original method by its defining file and qualified name as well.
+        # A test that a class was lent is written in another class, maybe in another file.
         for item in self.seen:
-            if isinstance(item, pytest.Function) and item.cls is not None:
-                method = unwrap(item.function)
-                if source := getsourcefile(method):
-                    found.add((str(Path(source).resolve()), *method.__qualname__.split(".")))
+            if isinstance(item, pytest.Function) and item.cls:
+                name = item.originalname
+                owner = next(c for c in item.cls.__mro__ if name in vars(c))
+                file = Path(getsourcefile(owner) or "").resolve()
+                found.add((str(file), *owner.__qualname__.split("."), name))
         for name in names(self.root):
             file = self.root / name
             if not self.asked & {file, *file.parents} or not NAMED.search(name):
