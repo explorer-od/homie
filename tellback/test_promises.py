@@ -5,7 +5,8 @@ from pathlib import Path
 from tellback.data import Data
 from tellback.evidence import unrun
 from tellback.fields import read
-from tellback.promises import note
+from tellback.promises import note, rule_items, walk_items
+from tellback.promises import test_items as suite_items
 from tellback.test_review import commit, heard
 from tellback.test_support import change
 
@@ -110,3 +111,24 @@ def test_what_the_walkthroughs_call_now_and_did_not_before_is_named(shop: Path) 
     told, _ = heard(shop)
     item = next(x for x in told["attention"] if "another way" in x["says"])
     assert item["why"].startswith("1 now also calls price")
+
+
+def test_what_is_gone_or_fails_a_check_of_the_reviewer_is_on_the_list() -> None:
+    old = {"complete": True, "cases": [{"id": "t.py::test_a", "status": "passed"}]}
+    new: Data = {"complete": True, "cases": []}
+    probe: Data = {"cases": [{"id": "p.py::test_b", "status": "failed"}]}
+    probe["cases"].append({"id": "p.py::test_c", "status": "passed"})
+    told: Data = {"evidence": {"base": old, "head": new, "probe": probe}}
+    assert [x["says"] for x in suite_items(told)] == [
+        "A reviewer's check fails: p.py::test_b",
+        "The test test_a is gone",
+    ]
+    walk_gone = {"status": "gone", "title": "Tea", "scenario": "Shop", "why": [], "test": "t"}
+    assert [x["says"] for x in walk_items({"walks": [walk_gone]})] == [
+        "“Tea” (Shop) is no longer played"
+    ]
+
+
+def test_a_reworded_rule_whose_test_changed_asks_for_nothing() -> None:
+    rule = {"component": ".", "key": "A-1", "is": "changed", "tests": ["t"], "test_changed": True}
+    assert list(rule_items({"rules": [rule], "unrun": {}})) == []

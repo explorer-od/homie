@@ -195,3 +195,19 @@ def test_tel5_only_a_listed_branch_can_be_reviewed(
     assert page.hear("done")["says"] == "Review updated."
     assert server.report["review"]["name"] == "dearer"
     assert server.report["review"]["walks"]
+
+
+def test_a_review_that_can_not_run_keeps_the_page_and_says_why(
+    served: Callable[[], Server], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = served()
+    assert server.refresh_review() == "No comparison selected."
+
+    def broken(_: object) -> None:
+        raise ValueError("no such base")
+
+    monkeypatch.setattr(server, "compare", broken)
+    server.comparison = ("HEAD", None)
+    assert server.refresh_review().startswith("Review stopped (")
+    with server.review_lock:
+        assert server.refresh_review() == "Review already running."

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from tellback.compare import align, outline
+from tellback.compare import EMPTY, align, outline, reasons, short, status
 from tellback.data import Data
 from tellback.test_review import commit, heard
 from tellback.test_support import change
@@ -158,3 +158,21 @@ def test_a_random_code_in_capitals_is_new_in_every_run() -> None:
     was = step("pair", carried="the code PAIR-C8728E87 from a new lamp")
     now = step("pair", carried="the code PAIR-6EFAD74C from a new lamp")
     assert [r["is"] for r in align([was], [now])] == ["same"]
+
+
+def test_a_value_without_words_is_still_said_in_one_line() -> None:
+    assert (short(None), short(""), short({"$type": "Door"})) == ("", "", "Door")
+    assert short({"cups": 2}) == '{"cups": 2}'
+
+
+def test_new_log_lines_are_a_reason_to_look() -> None:
+    way = {"was": EMPTY, "now": EMPTY, "added": ["sold"], "gone": []}
+    assert reasons(way, [], 0, []) == ["log lines"]
+
+
+def test_a_walkthrough_on_one_side_only_or_passing_on_neither() -> None:
+    way = {"was": EMPTY, "now": EMPTY, "varies": False}
+    facts = {"differs": False, "affected": False}
+    assert status(way, before=False, after=True, **facts) == "new"
+    assert status(way, before=True, after=False, **facts) == "gone"
+    assert status(way, before=True, after=True, **facts) == "notrun"

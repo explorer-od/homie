@@ -35,3 +35,12 @@ def test_each_branch_with_changes_says_what_it_touches(shop: Path) -> None:
 def test_a_base_that_is_not_there_gives_no_branches(shop: Path) -> None:
     commit(shop, "A shop")
     assert branches(shop, "nowhere", str) == []
+
+
+def test_a_branch_that_is_both_here_and_far_is_listed_once(shop: Path) -> None:
+    git(shop, "checkout", "-q", "-b", "main")
+    commit(shop, "A shop")
+    start(shop, "dearer", "prices.json", '{"tea": 3}')
+    git(shop, "update-ref", "refs/remotes/origin/dearer", "dearer")
+    git(shop, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/dearer")
+    assert [b["name"] for b in branches(shop, "main", str)] == ["dearer"]

@@ -2,8 +2,11 @@
 
 import ast
 from pathlib import Path
+from typing import cast
 
-from tellback.evidence import summary
+from tellback.data import Data
+from tellback.evidence import collect, edited_cases, inside_functions, summary
+from tellback.live import Live
 from tellback.sentences import holds
 from tellback.traceability import matrix
 
@@ -60,3 +63,29 @@ cases=["suite.cancel*"]
     rows = matrix(tmp_path, parts, [{"id": "suite.cancel[guest]", "tags": ["buyer"]}])
     assert rows[0]["matches"] == []
     assert rows[1]["matches"] == [[0, ["Access", "Cancellation"]]]
+
+
+def test_a_language_that_can_not_be_measured_is_never_a_complete_run(tmp_path: Path) -> None:
+    class Unmeasured:
+        def languages(self) -> Data:
+            return {".py": {"files": [".py"]}, ".rs": {"files": [".rs"]}}
+
+    live = cast("Live", Unmeasured())
+    assert collect(live) == {"suite": [], "complete": False, "runs": []} | {
+        "complete": False,
+        "runs": [],
+    }
+    assert collect(live, tmp_path / "test_x.go") == {"suite": [], "complete": False, "runs": []}
+
+
+def test_only_cases_that_can_be_read_are_matched(tmp_path: Path) -> None:
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    (old / "test_a.py").write_text("class TestA:\n    def test_b(self): pass\n", "utf-8")
+    (new / "test_a.py").write_text("class TestA:\n    def test_b(self): return 1\n", "utf-8")
+    (new / "test_bad.py").write_text("def (", "utf-8")
+    files = [{"file": "test_a.py"}, {"file": "test_bad.py"}]
+    assert edited_cases(old, new, files) == ["test_a.py::TestA::test_b"]
+    (tmp_path / "c.py").write_text("class A:\n    x = 1\n", "utf-8")
+    assert inside_functions(compile((tmp_path / "c.py").read_bytes(), "c.py", "exec")) == set()
