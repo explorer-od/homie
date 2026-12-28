@@ -9,6 +9,9 @@ from tools.checks import repo
 from tools.checks.result import Context, Finding, Result
 
 RULE = "CON-11"
+# Every way a script in a page has to load or build other code. The words are refused wherever they
+# stand, also in a text or a comment: refusing too much is safe, and missing one is not.
+LOADS = re.compile(r"\b(import|export|require|importScripts|eval|Function|\w*Worker|script)\b")
 ADD = "change both SPEC.md files and the map in an approved spec, or remove the use"
 
 
@@ -54,6 +57,17 @@ def _imports(policy: repo.Policy, root: Path, path: str, owner: str) -> list[Fin
     return found
 
 
+def _script(root: Path, path: str) -> list[Finding]:
+    """A script stands alone, so it needs no list of what it may use."""
+    fix = "put what it needs in the file itself, or use another word"
+    lines = enumerate((root / path).read_text().splitlines(), 1)
+    return [
+        _finding(f"{path}:{number}", f"“{word[0]}” can load other code", fix)
+        for number, line in lines
+        if (word := LOADS.search(line))
+    ]
+
+
 def _source_files(policy: repo.Policy, root: Path) -> list[Finding]:
     found: list[Finding] = []
     for path in repo.files(root):
@@ -63,6 +77,8 @@ def _source_files(policy: repo.Policy, root: Path) -> list[Finding]:
         owner = policy.owner(path)
         if owner is None:
             found.append(_finding(path, "belongs to no mapped folder", "move it into one"))
+        elif suffix == ".js":
+            found += _script(root, path)
         elif suffix != ".py":
             fix = "add a checker for this language in tools/ first"
             found.append(_finding(path, f"there is no boundary checker for {suffix}", fix))

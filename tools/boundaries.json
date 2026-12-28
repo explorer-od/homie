@@ -566,6 +566,19 @@
     "BEN-2"
    ]
   },
+  "tellback": {
+   "level": "Critical",
+   "may_use": [],
+   "owner_approves": true,
+   "rules": [
+    "TEL-1",
+    "TEL-2",
+    "TEL-3",
+    "TEL-4",
+    "TEL-5",
+    "TEL-6"
+   ]
+  },
   "tools": {
    "level": "Critical",
    "may_use": [],
