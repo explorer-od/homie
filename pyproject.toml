@@ -57,6 +57,7 @@ ban-relative-imports = "all"
 "tools/checks/repo.py" = ["S603", "S607"]
 "tools/tests/helpers.py" = ["S603"]
 "tools/tests/test_formats.py" = ["S102"]
+"tellback/programs.py" = ["S603"]
 # One broken check must be reported, never crash the run or look like a pass.
 "tools/checks/runner.py" = ["BLE001"]
 
