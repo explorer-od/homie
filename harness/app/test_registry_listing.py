@@ -60,7 +60,7 @@ def _opened(folder: Path) -> tuple[_Disk, Registry]:
 
 
 def _choose(registry: Registry, home: str = HOME, *, unasked: bool = True) -> None:
-    digest = registry.digest(home, TOOL)
+    digest = registry.choice_digest(home, TOOL)
     assert registry.set_unasked(home, TOOL, ADD, digest=digest, unasked=unasked)
 
 
@@ -141,3 +141,22 @@ def test_reg3_a_choice_taken_back_during_a_later_install_stays_taken_back(
     registry.install(HOME, _item())
     registry.switch_on(HOME, TOOL)
     assert not _opened(tmp_path)[1].runs_unasked(HOME, TOOL, ADD)
+
+
+def test_reg3_a_yes_never_reaches_the_same_item_installed_again_while_it_is_saved(
+    chosen: tuple[_Disk, Registry], tmp_path: Path
+) -> None:
+    disk, registry = chosen
+    shown = registry.choice_digest(HOME, TOOL)
+    other = _opened(tmp_path)[1]
+
+    def reinstall() -> None:
+        assert other.remove(HOME, TOOL)
+        other.install(HOME, _item())
+        other.switch_on(HOME, TOOL)
+
+    disk.meanwhile = reinstall
+    assert not registry.set_unasked(HOME, TOOL, ADD, digest=shown, unasked=True)
+    again = _opened(tmp_path)[1]
+    assert again.is_enabled(HOME, TOOL)
+    assert not again.runs_unasked(HOME, TOOL, ADD)

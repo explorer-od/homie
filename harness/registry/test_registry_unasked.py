@@ -44,7 +44,7 @@ def _item(kind: str = "mcp", version: str = "1.0.0") -> Item:
 
 def _shown(registry: Registry, home: str = HOME) -> str:
     """The digest of the version a set-up screen would show."""
-    return registry.digest(home, TOOL)
+    return registry.choice_digest(home, TOOL)
 
 
 def _installed(item: Item) -> Registry:
@@ -352,3 +352,18 @@ def test_reg3_a_removal_stands_even_if_the_choice_cannot_be_cleared(trouble: str
     registry.install(HOME, _item())
     registry.switch_on(HOME, TOOL)
     assert not registry.runs_unasked(HOME, TOOL, ADD)
+
+
+def test_reg3_an_old_screen_cannot_choose_for_a_reinstalled_copy() -> None:
+    registry = _installed(_item())
+    shown = _shown(registry)
+    assert registry.remove(HOME, TOOL)
+    registry.install(HOME, _item())
+    assert not registry.set_unasked(HOME, TOOL, ADD, digest=shown, unasked=True)
+
+
+def test_reg3_there_is_nothing_to_choose_for_an_item_that_is_not_installed() -> None:
+    registry = _installed(_item())
+    assert registry.remove(HOME, TOOL)
+    assert registry.choice_digest(HOME, TOOL) == ""
+    assert not registry.set_unasked(HOME, TOOL, ADD, digest="", unasked=True)

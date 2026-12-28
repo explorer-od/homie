@@ -286,32 +286,40 @@ class Registry:
         entry = self._entry(home_id, item_id)
         return entry is not None and entry.enabled and self._intact(home_id, item_id, entry)
 
+    def choice_digest(self, home_id: str, item_id: str) -> str:
+        """Identify both the content and the uninterrupted listing shown to the admin."""
+        with _CHANGES:
+            entry = self._entry(home_id, item_id)
+            if entry is not None and not entry.listing:
+                self._give_listing(home_id, item_id)
+                entry = self._entry(home_id, item_id)
+            return "" if entry is None else self._raw_digest([entry.listing, entry.digest])
+
     def set_unasked(
         self, home_id: str, item_id: str, ability_id: str, *, digest: str, unasked: bool
     ) -> bool:
         """Keep the admin's choice for an outside tool's change, or take it back.
 
-        `digest` is the version the admin was shown. False if another is installed now, or if
-        the ability is not one that may ever run unasked.
+        `digest` is the `choice_digest` the admin was shown. False if the item was changed or
+        installed again since, or if the ability is not one that may ever run unasked.
         """
         with _CHANGES:
             for _ in range(_TRIES):
                 entry = self._entry(home_id, item_id)
                 if entry is None or entry.item.kind != "mcp":
                     return False
-                if not digest == entry.digest == self._digest(entry.item):
+                if digest != self._raw_digest([entry.listing, entry.digest]):
+                    return False
+                if entry.digest != self._digest(entry.item):
                     return False
                 ability = ability_of(entry.item, ability_id)
                 if unasked and (ability is None or not runs_if_chosen(ability)):
                     return False
-                if not entry.listing:
-                    self._give_listing(home_id, item_id)
-                    continue
-                chosen = self._chosen(entry.raw_record, digest, entry.listing)
+                chosen = self._chosen(entry.raw_record, entry.digest, entry.listing)
                 chosen = chosen | {ability_id} if unasked else chosen - {ability_id}
                 record = json.loads(entry.raw_record)
                 record["listing"] = entry.listing
-                record["unasked"] = {"digest": digest, "abilities": sorted(chosen)}
+                record["unasked"] = {"digest": entry.digest, "abilities": sorted(chosen)}
                 # Written only over the record that was checked: a replacement wins.
                 value = json.dumps(record)
                 if self._records.put_kv_if(home_id, _RECORDS, item_id, entry.raw_record, value):

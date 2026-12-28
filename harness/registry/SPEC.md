@@ -27,7 +27,7 @@ The rules of [harness](../SPEC.md) apply here too.
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md)
 - **Used by:** [harness/gate](../gate/SPEC.md), [harness/runner](../runner/SPEC.md), [harness/planner](../planner/SPEC.md), [harness/delivery](../delivery/SPEC.md), [harness/app](../app/SPEC.md)
-- **What others see:** check, switch_on, switch_off, find, digest, offered_on, set_unasked, runs_unasked
+- **What others see:** check, switch_on, switch_off, find, digest, offered_on, choice_digest, set_unasked, runs_unasked
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
@@ -37,7 +37,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 |---|---|---|
 | REG-1 | A new item is always off until the owner switches it on. | Install each kind and check it is off |
 | REG-2 | If any file of an approved item changes, it switches off. | Change one byte |
-| REG-3 | An MCP server’s tools start as “ask me each time”, whatever the server claims. Only the admin may choose that one ability runs without asking: a change that stays home and can be undone, of the exact version the admin was shown. A changed or removed item is asked about again: a choice counts only for the listing it was made in, and a removal ends that. An ability ID names one ability: an item with two alike is refused, and one stored earlier resolves none. | A server that calls its tools read-only; change the item and change it back, replace it while the choice is saved, fail the install, remove it, remove it while it is installed again, also with a full disk or a crash, something that leaves home, two abilities with one ID in either order, another home |
+| REG-3 | An MCP server’s tools start as “ask me each time”, whatever the server claims. Only the admin may choose that one ability runs without asking: a change that stays home and can be undone, of the exact version, in the very listing, the admin was shown. A changed or removed item is asked about again: a choice counts only for the listing it was made in, and a removal ends that. An ability ID names one ability: an item with two alike is refused, and one stored earlier resolves none. | A server that calls its tools read-only; change the item and change it back, replace it, or remove and install the same one, while the choice is saved, fail the install, remove it, remove it while it is installed again, also with a full disk or a crash, something that leaves home, two abilities with one ID in either order, another home |
 | REG-4 | Removing an item keeps the person’s data. | Remove, reinstall, compare |
 | REG-5 | An ability is offered on a patch only if the patch has the working parts it needs. | Remove or fail each part in turn |
 
