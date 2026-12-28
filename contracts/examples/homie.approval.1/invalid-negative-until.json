@@ -1,0 +1,19 @@
+{
+  "format": "homie.approval/1",
+  "approval_id": "apr-2",
+  "job_id": "job-2",
+  "title": "Check soap price at the demo shop",
+  "receiver": "demo shop",
+  "details": "Search demo shop for soap price",
+  "undoable": true,
+  "expires_at": 1798342800,
+  "decision": "yes",
+  "offers": [
+    "once",
+    "until",
+    "always"
+  ],
+  "lasts": "until",
+  "until": -1,
+  "claim": true
+}

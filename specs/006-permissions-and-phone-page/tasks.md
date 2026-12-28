@@ -1,7 +1,7 @@
 # Tasks for 006 · Permissions and the phone page
 
 ## T01 · Formats: how long a yes lasts, and grants
-- **State:** planned
+- **State:** review
 - **Holder:**
 - **Owner question:**
 - **Blocker:**

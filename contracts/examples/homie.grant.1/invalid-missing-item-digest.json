@@ -1,0 +1,13 @@
+{
+  "receiver": "demoshop",
+  "ends_at": 0,
+  "stopped": false,
+  "format": "homie.grant/1",
+  "grant_id": "grt-3",
+  "patch_id": "patch-kitchen",
+  "item_id": "demo.shop",
+  "target_digest": "9b20476a3f5c8e1d9b20476a3f5c8e1d9b20476a3f5c8e1d9b20476a3f5c8e1d",
+  "ability_id": "demo.shop.price",
+  "granted_by": "person-admin",
+  "granted_at": 1798342200
+}

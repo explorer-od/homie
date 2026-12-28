@@ -68,6 +68,45 @@
         "no"
       ],
       "default": "pending"
+    },
+    "offers": {
+      "type": "array",
+      "description": "Which durations this person may choose for a yes.",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "description": "One offered approval duration.",
+        "enum": [
+          "once",
+          "until",
+          "always"
+        ]
+      },
+      "default": [
+        "once"
+      ]
+    },
+    "lasts": {
+      "type": "string",
+      "description": "How long the person's yes lasts.",
+      "enum": [
+        "once",
+        "until",
+        "always"
+      ],
+      "default": "once"
+    },
+    "until": {
+      "type": "integer",
+      "description": "Second when a timed wider yes ends; zero when not timed.",
+      "minimum": 0,
+      "maximum": 4102444800,
+      "default": 0
+    },
+    "claim": {
+      "type": "boolean",
+      "description": "Whether the person claims this shared-patch job to their phone.",
+      "default": false
     }
   }
 }

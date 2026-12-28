@@ -7,7 +7,7 @@ The formats themselves, as JSON Schema files.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (six formats) |
+| State | Built (seven formats) |
 
 The rules of [contracts](../SPEC.md) apply here too.
 
@@ -16,7 +16,8 @@ The rules of [contracts](../SPEC.md) apply here too.
 - One schema file for each format, such as homie.item/1
 
 - An ability's facts (whose information, whether it changes something, whether anything leaves the home and to whom, whether it can be undone). A fact left unstated is treated as unknown
-- homie.approval/1: one action a person is asked to approve, with the exact details and their answer
+- homie.approval/1: one action a person is asked to approve, with the exact details, their answer, and optional duration/claim fields (`offers`, `lasts`, `until`, `claim`)
+- homie.grant/1: one wider yes bound to a patch, installed item digest, resolved target digest, ability, receiver, giver, timestamps, and stop flag
 
 ## Must never
 

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
@@ -26,6 +27,7 @@ MODELS: dict[str, Any] = {
     "homie.answer.1": Answer,
     "homie.item.1": Item,
     "homie.approval.1": Approval,
+    "homie.grant.1": Grant,
 }
 
 INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1")
@@ -62,6 +64,15 @@ EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
     "invalid-missing-id": ("id", "missing"),
     "invalid-bad-kind": ("kind", "literal_error"),
     "invalid-bad-version": ("version", "string_too_short"),
+    "invalid-missing-item-digest": ("item_digest", "missing"),
+    "invalid-negative-ends-at": ("ends_at", "greater_than_equal"),
+    "invalid-wrong-grant-format": ("format", "literal_error"),
+    "invalid-missing-receiver": ("receiver", "missing"),
+    "invalid-missing-ends-at": ("ends_at", "missing"),
+    "invalid-missing-stopped": ("stopped", "missing"),
+    "invalid-bad-lasts": ("lasts", "literal_error"),
+    "invalid-negative-until": ("until", "greater_than_equal"),
+    "invalid-bad-offer": ("offers", "literal_error"),
 }
 
 
@@ -174,6 +185,40 @@ def test_con1_an_answer_is_not_waiting_unless_it_says_so() -> None:
 def test_con2_an_approval_has_a_format_of_its_own() -> None:
     assert (SCHEMAS / "homie.approval.1.schema.json").is_file()
     assert len(list((EXAMPLES / "homie.approval.1").glob("invalid-*.json"))) >= MIN_INVALID
+
+
+def test_con1_approval_duration_and_claim_are_optional_with_safe_defaults() -> None:
+    sample = (EXAMPLES / "homie.approval.1" / "valid-pending.json").read_text()
+    approval = Approval.model_validate_json(sample).model_dump()
+    assert approval.get("offers") == ["once"]
+    assert approval.get("lasts") == "once"
+    assert approval.get("until") == 0
+    assert approval.get("claim") is False
+
+
+def test_con2_a_grant_has_a_format_of_its_own() -> None:
+    schema_path = SCHEMAS / "homie.grant.1.schema.json"
+    assert schema_path.is_file()
+    assert len(list((EXAMPLES / "homie.grant.1").glob("invalid-*.json"))) >= MIN_INVALID
+    props = json.loads(schema_path.read_text())["properties"]
+    assert {"item_digest", "target_digest", "stopped", "ends_at"} <= set(props)
+
+
+def test_con2_a_grant_leaves_nothing_unsaid() -> None:
+    """A grant that leaves out who receives, when it ends or whether it is stopped is no grant."""
+    schema = json.loads((SCHEMAS / "homie.grant.1.schema.json").read_text())
+    assert set(schema["required"]) == set(schema["properties"])
+    assert not [name for name, field in schema["properties"].items() if "default" in field]
+
+
+@pytest.mark.parametrize("left_out", sorted(Grant.model_fields))
+def test_con2_a_grant_without_one_of_its_fields_is_refused(left_out: str) -> None:
+    """The code made from the format refuses it too, and says which field is missing."""
+    grant = json.loads((EXAMPLES / "homie.grant.1" / "valid-always.json").read_text())
+    del grant[left_out]
+    with pytest.raises(ValidationError) as refused:
+        Grant.model_validate(grant)
+    assert [(e["type"], e["loc"]) for e in refused.value.errors()] == [("missing", (left_out,))]
 
 
 def test_con2_the_examples_follow_one_another_pair_hello_request_answer() -> None:
