@@ -12,7 +12,7 @@ def matrix(root: Path, stations: Data, cases: list[Data]) -> list[Data]:
     """Keep every requirement, including requirements with no matching execution."""
     path = root / ".tellback/specs.toml"
     meta = tomllib.loads(path.read_text(encoding="utf8")) if path.is_file() else {}
-    rows = {}
+    rows: dict[tuple[str, str], Data] = {}
     for component, station in stations.items():
         for rule in station["rules"]:
             rows[component, rule["id"]] = {
@@ -23,8 +23,9 @@ def matrix(root: Path, stations: Data, cases: list[Data]) -> list[Data]:
                 "source": rule["file"],
                 "matches": [],
             }
-    for entry in meta.get("requirement", []):
-        key = entry["component"], entry["id"]
+    declared: list[Data] = meta.get("requirement", [])
+    for entry in declared:
+        key: tuple[str, str] = (entry["component"], entry["id"])
         if key[0] not in stations or key in rows:
             raise ValueError(f"Unknown component or duplicate requirement {key}")
         rows[key] = {
@@ -35,7 +36,7 @@ def matrix(root: Path, stations: Data, cases: list[Data]) -> list[Data]:
             "source": ".tellback/specs.toml",
             "matches": [],
         }
-    groups = meta.get("group", [])
+    groups: list[Data] = meta.get("group", [])
     validate_groups(rows, groups)
     for index, case in enumerate(cases):
         for key, labels in links(rows, groups, case).items():

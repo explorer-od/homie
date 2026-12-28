@@ -4,7 +4,7 @@ import re
 import tomllib
 from pathlib import Path, PurePosixPath
 
-from tellback.data import Data
+from tellback.data import Data, is_list, is_table
 from tellback.reader import CODE
 
 ROLES = (
@@ -30,25 +30,28 @@ def rules(root: Path) -> list[Data]:
     if not path.is_file():
         return []
     table = tomllib.loads(path.read_text(encoding="utf-8"))
-    entries = table.get("rule", [])
-    if set(table) - {"rule"} or not isinstance(entries, list):
+    entries: object = table.get("rule", [])
+    if set(table) - {"rule"} or not is_list(entries):
         raise ValueError("Use [[rule]] in .tellback/files.toml")
-    for entry in entries:
-        if (
-            not isinstance(entry, dict)
-            or entry.get("role") not in ROLES
-            or not isinstance(entry.get("paths"), list)
-            or not entry["paths"]
-            or not all(isinstance(p, str) and p for p in entry["paths"])
-        ):
-            raise ValueError("Each [[rule]] needs paths and a valid role in .tellback/files.toml")
-        for field in ("consumers", "provides"):
-            values = entry.get(field, [])
-            if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
-                raise ValueError(f"{field} must list component IDs in .tellback/files.toml")
-        if "provider" in entry and not isinstance(entry["provider"], str):
-            raise ValueError("provider must be a component ID")
-    return entries
+    return [checked(entry) for entry in entries]
+
+
+def texts(value: object) -> bool:
+    """Whether this is a list of texts that all say something."""
+    return is_list(value) and all(isinstance(v, str) and v for v in value)
+
+
+def checked(entry: object) -> Data:
+    """One rule, or why it can't be used."""
+    paths: object = entry.get("paths") if is_table(entry) else None
+    if not is_table(entry) or entry.get("role") not in ROLES or not paths or not texts(paths):
+        raise ValueError("Each [[rule]] needs paths and a valid role in .tellback/files.toml")
+    for field in ("consumers", "provides"):
+        if not texts(entry.get(field, [])):
+            raise ValueError(f"{field} must list component IDs in .tellback/files.toml")
+    if not isinstance(entry.get("provider", ""), str):
+        raise ValueError("provider must be a component ID")
+    return entry
 
 
 def classify(name: str, overrides: list[Data], *, test: bool) -> tuple[str, str]:
@@ -134,7 +137,7 @@ def boundary(root: Path, name: str, component: str, overrides: list[Data]) -> Da
 
 def relationships(root: Path, inventory: list[list[str]], overrides: list[Data]) -> Data:
     """Include declared connections and unresolved contract owners."""
-    links = {}
+    links: Data = {}
     for name, component, role, _ in inventory:
         link = boundary(root, name, component, overrides)
         if link["source"] or role in {"interface", "contract"}:

@@ -1,6 +1,7 @@
 """Regression cases for the change review."""
 
 import ast
+from pathlib import Path
 
 from tellback.evidence import summary
 from tellback.sentences import holds
@@ -36,8 +37,7 @@ def test_chained_equality_is_never_a_range() -> None:
     assert "all three values are equal" in holds(ast.parse("a == b == c", mode="eval").body)
 
 
-def test_a_boundary_matches_multiple_groups_once_and_keeps_missing_rules(tmp_path):
-
+def test_a_boundary_matches_multiple_groups_once_and_keeps_missing_rules(tmp_path: Path) -> None:
     (tmp_path / ".tellback").mkdir()
     (tmp_path / ".tellback/specs.toml").write_text("""
 [[requirement]]

@@ -217,10 +217,16 @@ class Live:
         with self.playing:
             self.measure.begin(version(self.root))
             self.reach_error = self.run(
-                self.command("reach", tests, suffix=suffix), len(self.story.tests)
+                self.command("reach", tests, suffix=suffix), self.expected(tests)
             )
             runs, self.measure = self.measure.all["runs"], kept
         return runs
+
+    def expected(self, paths: list[str]) -> int:
+        """About how many tests are in these files and folders, for the progress line."""
+        under = tuple(f"{p.rstrip('/')}/" for p in paths) + tuple(f"{p}::" for p in paths)
+        many = sum(t["id"].startswith(under) for t in self.story.tests)
+        return many or len(self.story.tests)
 
     def probe(self, places: list[Data]) -> None:
         """Break each of these places in a copy, and note for it which test noticed."""

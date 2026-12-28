@@ -11,8 +11,8 @@ from tellback.reader import git
 
 def collect(live: Live, extra: Path | None = None) -> Data:
     """Use each configured runner once. Never treat a partial run as a clean suite."""
-    groups = []
-    seen = set()
+    groups: list[Data] = []
+    seen: set[int] = set()
     for suffix, lang in live.languages().items():
         if id(lang) in seen or (extra and extra.suffix not in lang["files"]):
             continue
@@ -71,9 +71,9 @@ def compact(numbers: list[int]) -> str:
 
 def summary(batch: Data, changed: Data) -> Data:
     """Only publish identifiers, results, times and line references. Keep repeats."""
-    cases = []
+    cases: list[Data] = []
     for run in batch["runs"]:
-        hits = []
+        hits: list[list[object]] = []
         for source in ("ran", "elsewhere"):
             for path, ranges in run.get(source, {}).items():
                 if path not in changed:
@@ -110,7 +110,7 @@ def edited_cases(old: Path, new: Path, files: list[Data]) -> list[str]:
             tree = ast.parse(path.read_bytes())
         except (SyntaxError, ValueError):
             return {}
-        found = {}
+        found: dict[str, str] = {}
 
         def visit(scope: ast.Module | ast.ClassDef, prefix: str) -> None:
             for node in scope.body:
@@ -122,7 +122,7 @@ def edited_cases(old: Path, new: Path, files: list[Data]) -> list[str]:
         visit(tree, "")
         return found
 
-    changed = []
+    changed: list[str] = []
     for entry in files:
         name = entry["file"]
         if name.endswith(".py"):
