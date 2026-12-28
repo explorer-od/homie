@@ -202,3 +202,11 @@ def test_a_part_whose_tests_nobody_looks_at_is_wrong(ruled: Path) -> None:
     assert not told
     assert "No claim could be collected" in wrong
     assert "test_shop.py" in wrong
+
+
+def test_filtered_collection_reports_no_totals(ruled: Path) -> None:
+    with (ruled / "pytest.ini").open("a") as config:
+        config.write("addopts = -k test_two\n")
+    told, errors = claims(ruled)
+    assert not told
+    assert errors

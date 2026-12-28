@@ -35,6 +35,11 @@ def said(mark: pytest.Mark) -> Data:
 class Tags:
     """Listens while pytest looks for tests."""
 
+    def pytest_deselected(self, items: list[pytest.Item]) -> None:
+        """A filtered collection cannot establish the full claim count."""
+        if items:
+            pytest.exit("Incomplete collection: tests were deselected", returncode=2)
+
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         """Send every tag of every test that was found."""
         for item in session.items:
