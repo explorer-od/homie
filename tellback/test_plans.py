@@ -196,3 +196,23 @@ status = "Decision"
     one = told(shop)["plans"][0]
     assert (one["id"], one["title"], one["stage"]) == ("tea", "tea", "untasked")
     assert [w["says"] for w in one["wants"]] == ["Tea is hot"]
+
+
+def test_tel1_a_receipt_counts_only_when_its_commit_is_in_the_main_branch(planned: Path) -> None:
+    file = planned / "plans/001-tea/tasks.md"
+    here = git(planned, "rev-parse", "--short", "main").strip()
+    text = file.read_text("utf-8")
+    text = text.replace(
+        "- **State:** planned", f"- **State:** merged\n- **Merge receipt:** {here}", 1
+    )
+    file.write_text(
+        text.replace(
+            "- **State:** planned", "- **State:** merged\n- **Merge receipt:** abcdef123456"
+        ),
+        "utf-8",
+    )
+    first, second = told(planned)["plans"][0]["tasks"]
+    assert (first["stage"], first["apart"]) == ("merged", "")
+    assert first["merged"][0]["commit"] == here
+    assert second["stage"] == "waiting"
+    assert second["apart"] == "Its record says “merged”, but no merge of it was found"
