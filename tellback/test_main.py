@@ -56,6 +56,13 @@ def test_check_fails_when_what_is_said_is_not_there(
     assert "A person knows: The pot leaks" in capsys.readouterr().out
 
 
+def test_claims_says_what_it_needs_to_read_them(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run("claims") == 1
+    assert "[python] has no command “tags”" in capsys.readouterr().out
+
+
 def test_export_saves_a_page_that_holds_the_runs(run: Run, tmp_path: Path) -> None:
     file = tmp_path / "shop.html"
     assert run("export", str(file), "--name", "Teahouse") == 0

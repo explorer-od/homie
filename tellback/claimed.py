@@ -86,7 +86,9 @@ class Claimed:
 def claims(root: Path) -> tuple[list[str], list[str]]:
     """What is claimed in this project, and what is wrong with it."""
     parts, tags = Parts(root), list[Data]()
-    for language in parts.table(".tellback/languages.toml").values():
+    for name, language in parts.table(".tellback/languages.toml").items():
+        if "tags" not in language:
+            return [], [f".tellback/languages.toml: [{name}] has no command “tags” to read them"]
         words = shlex.split(language["tags"])
         words[0] = sys.executable if words[0] == "python" else words[0]
         words = [x for w in words for x in (language["suite"] if w == "{tests}" else [w])]
