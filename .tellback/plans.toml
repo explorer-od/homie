@@ -1,0 +1,3 @@
+# Where Homie writes down what it plans. The patterns that Tellback comes with already fit.
+asks = "specs/[0-9]*/spec.md"
+main = "origin/main"

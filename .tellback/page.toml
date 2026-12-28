@@ -1,0 +1,5 @@
+# What a person types in Homie to run the same thing again.
+[commands]
+test = "uv run python -m pytest {test}"
+all = "./check"
+health = "uv run python -m tellback health"

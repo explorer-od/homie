@@ -1,0 +1,15 @@
+# The order and the names of what a page shows. Copy only the lines you want to change to .tellback/page.toml.
+# What doesn't agree, what the page rests on and the health of the parts can be moved and renamed, but never left out.
+views = ["home", "plan", "tests", "health"]
+home = ["agree", "plan", "stands", "requests", "parts", "files"]
+
+[names]
+home = "The whole map"
+plan = "The plan"
+tests = "The tests"
+health = "Health of the parts"
+
+[commands]                   # what a person types to run the same thing again; {test} becomes the test
+test = ""                    # empty: the command in .tellback/languages.toml
+all = "python -m tellback check"
+health = "python -m tellback health"
