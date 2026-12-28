@@ -173,6 +173,19 @@ aside h2 { font-size: 1.35em; font-weight: 650; margin-top: 4px } aside h3 { fon
 .peer{margin:3px;padding:5px 9px;border:1px solid var(--edge);background:var(--box);border-radius:8px}
 .peer[data-edited]{color:var(--main);border-color:currentColor;background:var(--main-wash)}
 @media(max-width:660px){.exchange{grid-template-columns:1fr}}
+ .dashTop,.dashTabs,.dashLine{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dashTop{justify-content:space-between;overflow-wrap:anywhere}
+.dashTabs{gap:4px;margin:16px 0;border-bottom:1px solid var(--line)}
+.dashTabs button{padding:9px 11px;border-bottom:3px solid transparent}
+.dashTabs button[aria-pressed=true]{border-color:var(--main);color:var(--main);font-weight:650}
+.dashStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.dashTile{display:grid;gap:5px;border-radius:12px;border:1px solid var(--line);padding:14px;background:var(--box)}
+.dashTile strong{font-size:1.36em;letter-spacing:-.04em}
+.dashLine{padding:12px 0;width:100%;border-bottom:1px solid var(--line)}
+.dashLine b{flex:1;overflow-wrap:anywhere;min-width:90px}
+.dashLine:hover,.dashTile:hover{color:var(--main);background:var(--main-wash)}
+.dashBody{overflow-wrap:anywhere}
+@media(max-width:760px){.dashStats{grid-template-columns:1fr 1fr}.dashTile{padding:9px}.dashTabs button{padding:6px}.dashTile strong{font-size:1.1em}}
 </style>
 <header></header>
 <div class="page"><nav aria-label="Scenarios and parts"></nav><main></main></div>
@@ -778,10 +791,11 @@ function repositoryOverview() {
 function show() {
   renderView();
   const main=$("main");
+  if(at.view==="review" && D.review?.evidence) return;
   const map=repositoryOverview();
   const overview=main.querySelector(".prmap");
   if (overview) overview.before(map);
-  else main.prepend(map);
+  else main.append(el("details",{},el("summary",{},"Repository map · "+Object.keys(D.stations).length+" components"),map));
 }
 function renderView() {
   side();

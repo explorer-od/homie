@@ -22,7 +22,7 @@ function sixFields(c) {
     c.examples.length ? [el("h3", {}, "Examples"), el("table", {}, heads("", "Given", "When", "Then", "Shown by"), c.examples.map((x) => el("tr", {}, el("td", {}, icon(x.kind)), el("td", {}, x.given), el("td", {}, x.when), el("td", {}, bare(x.then), " ", sourced(x)), el("td", {}, proofs(x)))))] : "",
     rows.map(([name, lines]) => [el("h3", {}, name), assumedFirst(lines).map((x) => el("p", {}, bare(x.says), " ", sourced(x), " ", proofs(x)))]))];
 }
-function reviewPage() {
+function reviewDetails() {
   const v = D.review, c = v.change, other = v.ways.filter((w) => w.other), shaky = v.ways.filter((w) => w.varies), same = v.ways.filter((w) => !w.other && !w.varies), all = v.files.reduce((n, f) => n + f.more + f.less, 0);
   const place = (a) => { const f = a.fault; return el("p", {}, stateMark(a.is === "gone" ? "open" : !a.tests.length ? "untested" : f?.by ? "proven" : "weak"), " ", a.is === "gone" ? "Gone: " : "New: ", el("b", {}, a.fn), el("span.code", {}, " · "+a.file+":"+a.line), ` · ${a.says}. `, el("span.soft", {}, a.asks.map((q) => H().asks[q]?.name.toLowerCase() || q).join(", "), a.is === "gone" ? "" : !a.tests.length ? ". No test goes here" : f?.by ? `. Test failed on a deliberate edit: ${f.by.split("::").at(-1)}` : `. No failing test recorded for this edit`)); };
   const list = (ways) => el("ul", {}, ways.map((w) => el("li", {}, walk(w, wayName(w)))));
@@ -34,9 +34,6 @@ function reviewPage() {
       D.interactiveReview?el("button.main",{style:"margin:8px",disabled:!!busy,on:()=>ask({review:true})},busy||"Run all review tests"):
         el("div",{},el("p.soft",{},"Saved snapshot · Start a live review in the project to rerun both suites. Include the same trusted reviewer file with --extra-tests."),
           el("code",{},"python -m tellback review "+v.base+" --interactive"))),
-    requirements(v),
-    v.patches ? changeMap(v) : "",
-    v.evidence ? testDelta(v.evidence) : "",
     v.look.length ? el("div.card.room", {}, el("h3", {}, "Look at this first"), v.look.map((x) => el("p", {}, el(`span.${x.kind === "bad" ? "bad" : "warnt2"}`, {}, icon("breaks")), " ", x.says))) : "",
     el("h2.sect", {}, !v.ways.length ? "No scenario routes compared" : shaky.length ? `Routes · ${shaky.length} unstable` : other.length ? `What goes another way now (${other.length} of ${v.ways.length} routes)` : `All ${v.ways.length} routes go the same way as before`), other.map(versions),
     same.length && other.length ? el("details.card.room", {}, el("summary", {}, `${same.length} routes go the same way as before`), list(same)) : "",
@@ -224,18 +221,11 @@ function changeMap(v) {
     return node;
   });
   nodes[0]?.click();
-  const metric=(label,side)=>el("div.mx",{},el("div.soft.small",{},label),
-    el("strong",{},side.cases.filter(t=>t.status==="passed").length+" / "+side.cases.length),
-    el("div",{},side.complete?"cases passed":"passed · partial run"));
   return el("section.card.room.prmap",{},
-    el("h2",{},"Review overview"),
-    el("div.metricsx",{},metric("Base suite",e.base),metric("Head suite",e.head),
-      e.probe?metric("Reviewer checks",e.probe):"",
-      el("div.mx",{},el("div.soft.small",{},"Test cases"),el("strong",{},"+"+added.length+"  ·  "+modified.length+" edited"),removed.length+" base only")),
-    failures.length?el("div.alertx",{},el("b",{},"⚠  "+failures.length+" independent checks failed"),failures.map(row)):"",
+    el("h2",{},"Changed areas"),
     el("details",{},el("summary",{},"Compare test definitions"),group("Head only",added),group("Modified Python definitions",modified),group("Base only",removed)),
     rules,
-    boundaryDiagram(v),
+
     el("div.rootx",{},v.files.length+" files changed   ·   +"+v.files.reduce((n,f)=>n+f.more,0)+"   −"+v.files.reduce((n,f)=>n+f.less,0)),
     el("div.nodesx",{},branches),
     el("p.soft.small",{},"Edited lines by type  ·  Blue code  ·  Green tests  ·  Amber documentation and other files"),
@@ -323,4 +313,60 @@ function requirements(view, component) {
     el("p",{},records.length+" requirements · "+count(records,"Passed")+" passed · "+count(records,"Failed")+" failed · "+count(records,"Incomplete")+" incomplete · "+count(records,"No result")+" without results"),
     el("p.soft.small",{},"Head suite only. A linked pass shows the case passed. Inspect its assertions for each condition in the rule."),
     filter,list);
+}
+
+let reviewSection = "Overview";
+
+function reviewPage() {
+  const v=D.review, e=v.evidence;
+  if (!e) return reviewDetails();
+  const checks=e.probe?.cases||[];
+  const failures=checks.filter(t=>t.status==="failed");
+  const passed=e.head.cases.filter(t=>t.status==="passed").length;
+  const rules=v.requirements||[];
+  const missing=rules.filter(r=>!r.matches.length);
+  const body=el("div.dashBody");
+  const tabs=el("div.dashTabs",{"aria-label":"Review sections"});
+  const openSection=name=>{
+    reviewSection=name;
+    for(const b of tabs.children) b.setAttribute("aria-pressed",String(b.textContent===name));
+    body.replaceChildren(...[views[name]()].flat(9).filter(Boolean));
+  };
+  const tile=(title,value,hint,target,tone)=>el("button.dashTile",{on:()=>openSection(target)},
+    el("span.soft.small",{},title+" ↗"),el("strong."+tone,{},value),el("span.small",{},hint));
+
+  const overview=()=>[
+    el("div.dashStats",{},
+      tile("Scope",v.files.length+" files","+"+v.files.reduce((a,f)=>a+f.more,0)+"  −"+v.files.reduce((a,f)=>a+f.less,0)+" lines","Changes",""),
+      tile("Head tests",passed+" / "+e.head.cases.length,e.head.complete?"passed · "+e.base.cases.length+" base cases":"Partial results","Tests",e.head.complete&&passed===e.head.cases.length?"good":"warn"),
+      tile("Reviewer checks",checks.length?failures.length+" failed":"No run",checks.length+" reported","Tests",failures.length?"bad":"soft"),
+      tile("Spec gaps",missing.length+" no result",rules.length+" requirements","Specs","")),
+    (!e.head.complete||!e.base.complete||(e.probe&&!e.probe.complete))?el("p.warn",{},"Partial run · some results are missing"):"",
+    failures.length?el("div.alertx",{},el("b",{},"Failed reviewer checks"),failures.map(t=>el("div",{},caseTitle(t.id))),
+      el("button.more",{on:()=>openSection("Tests")},"Inspect results →")):"",
+    el("div.card.room",{},el("h2",{},"Affected areas"),
+      v.parts.map(p=>el("button.dashLine",{on:()=>{openSection("Changes");body.querySelectorAll(".branchx")[v.parts.indexOf(p)]?.click();}},
+        icon(D.stations[p.id]?.area||"part"),el("b",{},D.stations[p.id]?.name||p.id),
+        el("span.soft.small",{},p.code+" code · "+p.tests+" test · "+p.words+" other lines"),"›")),
+      el("p.soft.small",{},v.ways.length+" routes compared · "+v.look.length+" findings"),
+      el("button.more",{on:()=>goHealth()},"Explore project health →")),
+    el("details.card.room",{},el("summary",{},"Repository map · "+Object.keys(D.stations).length+" components"),repositoryOverview())
+  ];
+  const views={
+    Overview:overview,
+    Map:()=>repositoryOverview(),
+    Changes:()=>changeMap(v),
+    Contracts:()=>boundaryDiagram(v)||el("p",{},"No declared boundary found in changed files."),
+    Tests:()=>testDelta(e),
+    Specs:()=>requirements(v)||el("p",{},"No requirements recorded."),
+    Findings:()=>reviewDetails()
+  };
+  for(const name of Object.keys(views)) tabs.append(el("button",{on:()=>openSection(name)},name));
+  openSection(reviewSection);
+  return [el("div.dashTop",{},el("div",{},el("h1",{},v.change?.title||"Review · "+D.name),
+    el("div.soft.small",{},v.base+" → "+v.head+" · "+v.when)),
+    D.interactiveReview?el("button.main",{disabled:!!busy,on:()=>ask({review:true})},busy||"Run all review tests"):
+      el("details",{},el("summary",{},"Rerun locally"),el("code",{},"python -m tellback review "+v.base+" --interactive"),
+        el("p",{},"Include the trusted reviewer file with --extra-tests."))),
+    tabs,body];
 }
