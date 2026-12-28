@@ -1,8 +1,4 @@
-"""Four paired patches use two family lists on a real server.
-
-Scenario: family-patches
-Order: 30
-"""
+"""Four paired patches use two family lists on a real CLI server (015 R7)."""
 
 import asyncio
 import os
