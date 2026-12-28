@@ -24,6 +24,7 @@ GROUPS = {
     "rule": (),
     "branch": ("plan", "task"),
     "merge": ("number", "plan", "task"),
+    "commit": (),
 }
 """The settings that are patterns, and the named groups that each needs."""
 
@@ -61,17 +62,21 @@ class Built:
         self.merged: dict[tuple[str, str], list[Data]] = defaultdict(list)
         self.waiting: dict[tuple[str, str], list[str]] = defaultdict(list)
         self.main: Data = {}
+        self.commits: dict[str, Data] = {}
+        self.named = re.compile(how["commit"])
         main = how["main"]
         now = git(root, "log", "-1", "--format=%h%x09%cs", f"{main}^{{commit}}", "--").strip()
         if not now:
             return
         commit, when = now.split("\t")
         self.main = {"name": main, "commit": commit, "when": when}
-        told = git(root, "log", "--format=%h%x09%cs%x09%s", main, "--")
+        told = git(root, "log", "--format=%H%x09%h%x09%cs%x09%s", main, "--")
         for row in told.splitlines():
-            commit, when, says = row.split("\t", 2)
-            if at := re.search(how["merge"], says):
-                one = {"number": at["number"], "commit": commit, "when": when}
+            whole, commit, when, says = row.split("\t", 3)
+            at = re.search(how["merge"], says)
+            one = {"number": at["number"] if at else "", "commit": commit, "when": when}
+            self.commits[whole] = one
+            if at:
                 self.merged[at["plan"], at["task"]].append(one)
         rows = git(root, "for-each-ref", f"--no-merged={main}", "--format=%(refname)",
                    "refs/heads", "refs/remotes").splitlines()  # fmt: skip
@@ -81,11 +86,19 @@ class Built:
             if at and name not in self.waiting[at["plan"], at["task"]]:
                 self.waiting[at["plan"], at["task"]].append(name)
 
-    def stage(self, key: tuple[str, str]) -> str:
+    def merges(self, key: tuple[str, str], receipt: str) -> list[Data]:
+        """The merges under a task's name, and those of its receipt that really are there."""
+        out = list(self.merged.get(key, []))
+        for name in self.named.findall(receipt):
+            found = [one for whole, one in self.commits.items() if whole.startswith(name)]
+            out += [one for one in found if one not in out]
+        return out
+
+    def stage(self, key: tuple[str, str], merges: list[Data]) -> str:
         """How far a task got, as far as git can tell."""
         if not self.main:
             return "unknown"
-        if self.merged.get(key):
+        if merges:
             return "merged"
         return "branch" if self.waiting.get(key) else "waiting"
 
@@ -133,6 +146,7 @@ class Plan:
             facts = {r["key"]: flat(r["value"]) for r in rows}
             names = facts.get(self.says["names"], "")
             found = list(dict.fromkeys(re.findall(self.how["rule"], names)))
+            merges = built.merges((self.id, m["id"]), facts.get(self.says["receipt"], ""))
             key, state = (self.id, m["id"]), facts.get(self.says["state"], "")
             one = {"id": m["id"], "title": flat(m["says"]), "state": state, "names": names,
                    "line": self.work.count("\n", 0, m.start()) + 1,
@@ -140,8 +154,8 @@ class Plan:
                    "unwritten": [r for r in found if r not in rules],
                    "open": [[k, facts[k]] for k in self.says["open"] if facts.get(k)],
                    "facts": {k: v for k, v in facts.items() if v},
-                   "merged": built.merged.get(key, []), "branches": built.waiting.get(key, []),
-                   "stage": built.stage(key)}  # fmt: skip
+                   "merged": merges, "branches": built.waiting.get(key, []),
+                   "stage": built.stage(key, merges)}  # fmt: skip
             yield {**one, "apart": self.apart(one)}
 
     def apart(self, task: Data) -> str:
@@ -149,7 +163,9 @@ class Plan:
         words, said = self.how["words"], task["state"]
         done, waits = said.lower() in words["done"], said.lower() in words["waiting"]
         if task["stage"] == "merged" and not done:
-            return f"Merged in #{task['merged'][0]['number']}, but its record says “{said}”"
+            last = task["merged"][0]
+            by = f"#{last['number']}" if last["number"] else last["commit"]
+            return f"Merged in {by}, but its record says “{said}”"
         if task["stage"] == "branch" and waits:
             return f"It has a branch, but its record says “{said}”"
         if task["stage"] in ("branch", "waiting") and done:

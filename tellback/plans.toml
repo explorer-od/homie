@@ -11,12 +11,15 @@ rule = '\b[A-Z]{2,}-\d+\b'                                                      
 branch = '(?P<plan>\d+)/(?P<task>[A-Z]+\d+)(?!\d)'                                 # which task a branch is for
 merge = '#(?P<number>\d+) from \S+?/(?P<plan>\d+)/(?P<task>[A-Z]+\d+)(?!\d)'       # which task a merge finished
 
+commit = '\b[0-9a-f]{7,40}\b'                                                      # a commit that a receipt names
+
 [says]                       # what each fact is called above the text, and at a task
 id = "id"
 title = "title"
 status = "status"
 state = "State"
 names = "Rule"
+receipt = "Merge receipt"    # it counts only when git finds its commit in the main branch
 open = ["Blocker", "Owner question"]
 
 [words]                      # what is written there, in small letters
