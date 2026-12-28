@@ -34,8 +34,8 @@
 - **Test:** add schemas and generate types, reject extra identity fields and accept old requests
 
 ## T04 · Save settings by scope
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** Codex generation 4
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -45,10 +45,10 @@
 - **Test:** race revision edits, fail a write, reopen and erase one home
 
 ## T05 · Phone login, claim and edit
-- **State:** planned
+- **State:** blocked
 - **Holder:**
 - **Owner question:**
-- **Blocker:**
+- **Blocker:** Needs 006 T04 through T07 for verified phone claims and routing.
 - **Merge receipt:**
 - **Rule:** R1, R2, R5
 - **Folder:** harness/app

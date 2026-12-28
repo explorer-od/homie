@@ -43,6 +43,15 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | REC-5 | Logs contain no private words. | Plant a marker word in private data and search every log |
 | REC-6 | Every home and person file has its own key, and no key is stored beside the files. | Open each file with another file’s key; search the data folder and backups for keys |
 
+## Preference records (REC-1, REC-2)
+
+`SettingsRecord` reads a server-selected home and membership reference. Only an
+explicit family scope uses the family key. An untouched scope reads revision zero.
+A save replaces the entire expected revision using the store's atomic comparison.
+A reset writes the next revision with no overrides. Conflicting writers re-read.
+Unreadable settings and ambiguous edits fail closed. A storage fault propagates to
+the caller. No settings API, policy decision or sign-in is provided by this layer.
+
 ## When things go wrong
 
 | If | Then |
