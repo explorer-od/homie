@@ -210,3 +210,23 @@ def test_filtered_collection_reports_no_totals(ruled: Path) -> None:
     told, errors = claims(ruled)
     assert not told
     assert errors
+
+
+@pytest.mark.parametrize(
+    "again",
+    ['proves("TEA-1", kind="very much")', 'proves("TEA-1", "very much")'],
+)
+@pytest.mark.parametrize("cases", [False, True])
+def test_the_same_tag_twice_on_one_test_is_wrong_and_told_once(
+    ruled: Path, again: str, *, cases: bool
+) -> None:
+    many = "@pytest.mark.parametrize('cups', [7, 8])\ndef test_too_many(cups"
+    if cases:
+        change(ruled / "test_shop.py", "def test_too_many(", many)
+    change(
+        ruled / "test_shop.py", "@pytest.mark.proves", f"@pytest.mark.{again}\n@pytest.mark.proves"
+    )
+    told, (wrong,) = claims(ruled)
+    assert wrong.startswith("test_shop.py::test_too_many: ")
+    assert "the same tag twice" in wrong
+    assert told[0] == ".: 1 of 12 questions claimed, 11 not tested"
