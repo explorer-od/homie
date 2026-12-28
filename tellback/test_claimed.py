@@ -210,3 +210,22 @@ def test_filtered_collection_reports_no_totals(ruled: Path) -> None:
     told, errors = claims(ruled)
     assert not told
     assert errors
+
+
+def test_a_filter_ends_the_search_and_says_why(
+    play: Play, capsys: pytest.CaptureFixture[str]
+) -> None:
+    play(tags, "test_shop.py", "-k", "test_two")
+    assert "Incomplete collection: tests were deselected" in capsys.readouterr().out
+
+
+def test_a_plugin_that_leaves_out_nothing_ends_no_search(
+    ruled: Path, play: Play, capsys: pytest.CaptureFixture[str]
+) -> None:
+    says = (
+        "def pytest_collection_modifyitems(config):\n    config.hook.pytest_deselected(items=[])\n"
+    )
+    (ruled / "conftest.py").write_text(says)
+    (found,) = play(tags, "test_shop.py")
+    assert found["tag"]["test"] == "test_shop.py::test_too_many"
+    assert "Incomplete collection" not in capsys.readouterr().out
