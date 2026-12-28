@@ -342,7 +342,7 @@ class Live:
             self.waiting |= changed
             try:
                 self.story, self.unread = Story(self.root), ""
-            except (SyntaxError, StopIteration, KeyError, ValueError) as error:
+            except (SyntaxError, StopIteration, KeyError, ValueError, OSError) as error:
                 self.unread = f"{shorter(changed)} changed, but it can't be read yet: {error}"
             return self.unread or f"{shorter(changed)} changed."
         if not self.waiting or self.unread:

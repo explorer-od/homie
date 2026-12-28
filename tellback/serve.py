@@ -6,6 +6,7 @@ import queue
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple, cast, override
 
@@ -93,13 +94,19 @@ class Server(http.server.ThreadingHTTPServer):
 
     def watch(self) -> None:
         """Look for changed files, again and again."""
+        untold: str | None = None
         while True:
             time.sleep(EVERY)
             if self.live.playing.locked() or self.review_lock.locked():
                 continue
-            if (says := self.live.again()) is not None:
-                self.tell("story", pack({**overview(self.live), **self.report}))
-                self.tell("done", {"says": says})
+            # A file can go away while it is read. Then the same news is told at the next look.
+            with suppress(OSError):
+                if (says := self.live.again()) is not None:
+                    untold = says
+                if untold is not None:
+                    self.tell("story", pack({**overview(self.live), **self.report}))
+                    self.tell("done", {"says": untold})
+                    untold = None
 
     def do(self, work: Callable[[], str]) -> None:
         """Run something because the page asked, and send what came out."""
