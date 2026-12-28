@@ -1,0 +1,44 @@
+# How the pages look. Copy only the lines you want to change to .tellback/look.toml in your project.
+base = "light"            # light or dark. It sets the colours that you don't choose yourself
+
+[text]
+font = "system-ui, -apple-system, Segoe UI, sans-serif"   # fonts on the reader's own computer
+code = "ui-monospace, SFMono-Regular, Menlo, monospace"
+size = 15
+
+
+[colours.light]
+page = "#ffffff"
+wash = "#f6f7f9"
+box = "#ffffff"
+ink = "#1b2330"
+soft = "#5b6678"
+line = "#dde2ea"
+edge = "#b9c3d2"
+link = "#c3cbd8"
+main = "#2456c9"
+main_wash = "#eaf0fd"
+good = "#1d7a46"
+good_wash = "#e6f5ec"
+warn = "#8f5600"
+warn_wash = "#fdf2dc"
+bad = "#b3261e"
+bad_wash = "#fbe9e7"
+
+[colours.dark]
+page = "#12161d"
+wash = "#1a2029"
+box = "#1a2029"
+ink = "#e8ecf2"
+soft = "#a3adbd"
+line = "#2c3440"
+edge = "#465163"
+link = "#4a5567"
+main = "#8fb4ff"
+main_wash = "#1f2f52"
+good = "#7fd3a2"
+good_wash = "#173526"
+warn = "#f0bf6a"
+warn_wash = "#3a2c10"
+bad = "#ff9d94"
+bad_wash = "#46201d"

@@ -1,0 +1,149 @@
+"""The live page: who may open it, what it can start, and how news reaches it."""
+
+import http.client
+import json
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+
+from tellback import serve
+from tellback.data import Data
+from tellback.serve import ADDRESS, Server
+from tellback.test_support import change
+
+SOON = 20.0
+
+
+class Page:
+    """An open page in a browser: it hears news, and asks for things."""
+
+    def __init__(self, server: Server) -> None:
+        self.here = f"{ADDRESS}:{server.server_port}"
+        self.line = http.client.HTTPConnection(self.here, timeout=SOON)
+        self.line.request("GET", "/events")
+        self.news = self.line.getresponse()
+
+    def ask(self, asked: Data) -> int:
+        """What the page's own buttons send."""
+        line = http.client.HTTPConnection(self.here, timeout=SOON)
+        own = {"Origin": f"http://{self.here}", "X-Tellback": "1"}
+        line.request("POST", "/run", json.dumps(asked), own)
+        return line.getresponse().status
+
+    def hear(self, wanted: str) -> Data:
+        """The next news of this kind."""
+        while True:
+            line = self.news.readline().decode()
+            if line == f"event: {wanted}\n":
+                told: Data = json.loads(self.news.readline().decode().removeprefix("data: "))
+                return told
+
+
+@pytest.fixture
+def served(shop: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[], Server]]:
+    """Starts the live page of the shop, and stops it at the end."""
+    monkeypatch.setattr(serve, "EVERY", 0.05)
+    running: list[Server] = []
+
+    def given() -> Server:
+        server = Server(shop, 0, "")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        running.append(server)
+        return server
+
+    yield given
+    for one in running:
+        one.shutdown()
+        one.server_close()
+
+
+def test_a_button_runs_the_tests_and_the_page_hears_how_they_went(
+    served: Callable[[], Server],
+) -> None:
+    page = Page(served())
+    assert page.ask({"scenario": "test_shop.py"}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("run")["says"] == "Running 1 of 2: More than the pot holds"
+    assert "scenarios" in json.dumps(page.hear("story"))
+    assert page.hear("done") == {"says": ""}
+
+
+def test_each_button_does_what_it_says(shop: Path, served: Callable[[], Server]) -> None:
+    server = served()
+    page = Page(server)
+    assert page.ask({"measure": True}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done") == {"says": ""}
+    assert page.ask({"break": "."}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("run")["says"].startswith("Broke place 1 of ")
+    assert page.hear("done") == {"says": ""}
+    assert page.ask({"test": "test_shop.py::test_two", "say": "tea"}) == http.HTTPStatus.NOT_FOUND
+    assert page.ask({"test": "test_shop.py::test_two"}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done") == {"says": ""}
+    assert list(server.live.runs) == ["test_shop.py::test_two"]
+    assert (shop / "shop.py").is_file()
+
+
+def test_somebodys_own_words_are_played(shop: Path, served: Callable[[], Server]) -> None:
+    kind = "[kinds.typed]\ntyped = true\nmeans = 'x'\n[kinds.works]"
+    change(shop / ".tellback/types.toml", "[kinds.works]", kind)
+    change(shop / "test_shop.py", "    Kind: works", "    Kind: typed")
+    server = served()
+    page = Page(server)
+    test = "test_shop.py::test_two"
+    assert page.ask({"test": test, "say": " "}) == http.HTTPStatus.NOT_FOUND
+    assert page.ask({"test": test, "say": "tea\n\x07"}) == http.HTTPStatus.NOT_FOUND
+    assert page.ask({"test": test, "say": "tea"}) == http.HTTPStatus.ACCEPTED
+    assert page.hear("done") == {"says": ""}
+
+
+def test_only_one_run_at_a_time(served: Callable[[], Server]) -> None:
+    server = served()
+    page = Page(server)
+    with server.live.playing:
+        assert page.ask({"scenario": "test_shop.py"}) == http.HTTPStatus.CONFLICT
+        time.sleep(3 * serve.EVERY)  # meanwhile nobody looks for changed files
+
+
+def test_a_name_that_is_not_there_is_said_so(served: Callable[[], Server]) -> None:
+    line = http.client.HTTPConnection(Page(served()).here, timeout=SOON)
+    line.request("GET", "/secrets")
+    assert line.getresponse().status == http.HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(("path", "size"), [("/walk", "2"), ("/run", "two"), ("/run", "99999")])
+def test_tel5_a_request_that_the_page_never_sends_is_refused(
+    served: Callable[[], Server], path: str, size: str
+) -> None:
+    here = Page(served()).here
+    line = http.client.HTTPConnection(here, timeout=SOON)
+    own = {"Origin": f"http://{here}", "X-Tellback": "1", "Content-Length": size}
+    line.request("POST", path, headers=own)
+    assert line.getresponse().status == http.HTTPStatus.NOT_FOUND
+
+
+def test_a_changed_file_is_news_for_every_open_page(
+    shop: Path, served: Callable[[], Server]
+) -> None:
+    server = served()
+    pages = [Page(server), Page(server)]
+    (shop / "prices.json").write_text('{"tea": 3}', "utf-8")
+    for page in pages:
+        assert page.hear("done") == {"says": "prices.json changed."}
+
+
+def test_a_page_that_closed_gets_no_more_news(
+    served: Callable[[], Server], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(serve, "QUIET", 0.05)
+    server = served()
+    page = Page(server)
+    assert page.news.readline() == b": still here\n"
+    page.news.close()
+    page.line.close()
+    until = time.monotonic() + SOON
+    while server.listening and time.monotonic() < until:
+        server.tell("run", {"says": "x" * 100_000})
+        time.sleep(0.05)
+    assert not server.listening

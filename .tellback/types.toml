@@ -1,0 +1,88 @@
+# Which calls change something for good, and what each kind of scenario must show in its recorded run.
+
+[saves]
+means = "Something is kept for later."
+files = ["harness/ports/storage.py", "harness/adapters/sqlcipher/store.py"]
+names = ["append_entry", "edit_entry", "undo_request", "put_kv", "put_kv_if", "delete_kv", "log_event", "erase_home"]
+removes = ["undo_request", "delete_kv", "erase_home"]
+
+[sends]
+means = "Something leaves the home."
+files = ["harness/ports/tools.py", "harness/adapters/mcp_client/client.py"]
+names = ["call"]
+
+[logs]
+means = "What Homie writes to its log while it runs. Only these lines are shown."
+files = "*/logs/homie-*.jsonl"
+written_by = "FileLog.write"
+needed = ["saves", "sends", "failed"]
+private = ["text", "value", "spoken", "shown", "lines"]
+
+[kinds.works]
+means = "It goes the way it should."
+status = ["done"]
+
+[kinds.refused]
+means = "Homie says no, on purpose."
+
+status = ["refused", "unsupported", "ask"]
+error = true
+
+[kinds.denied]
+means = "Homie doesn't do it, and calls that a failure."
+icon = "refused"
+status = ["failed"]
+
+[kinds.breaks]
+means = "Something fails on the way."
+
+caught = true
+
+[kinds.again]
+means = "The same thing arrives a second time."
+status = ["done", "failed"]
+
+# The page asks for words, and gives them to the test as TELLBACK_SAY. Any answer is a right one.
+[kinds.typed]
+means = "Your own words."
+icon = "person"
+typed = true
+
+# What an answer claims about what is kept, by its status. "value" is the name of what was to be kept.
+# Tellback compares that with what the test finds there afterwards.
+[claims]
+made_by = ["append_entry", "edit_entry"]
+value = "value"
+changed = ["done"]
+unchanged = ["failed", "refused", "unsupported"]
+
+# How to say a value in one line, by the name of its type, or what goes into a function, by the function's name.
+# The names in braces are fields, found anywhere inside.
+[says]
+Request = "“{text}”"
+VerifiedCaller = "the {label} patch"
+PlanOutcome = "{kind} {ability_id} {value}"
+GateRequest = "may {ability_id} run?"
+GateDecision = "{verdict}, {reason}"
+RunInput = "{value}"
+RunResult = "{status}, {reason}"
+AppendRequest = "{value} on {collection}"
+WriteOutcome = "entry {entry_id}"
+StoredEntry = "{value}"
+Item = "the skill {title}"
+Pair = "the code {code} from a new {label}"
+Answer = ["“{spoken}”", "“{shown}”", "{lines}"]
+DeliveryResult = "“{spoken}”"
+verify = "key {token}"
+_dispatch_text = "“{text}”"
+put_kv = "a note: {namespace}"
+add = "{value} on {collection}"
+
+# Where a change says what was asked and what it does, in six fields. "base" is what it is compared with.
+[changes]
+files = "specs/*/changes/*.md"
+base = "origin/main"
+
+# The type of the value that says who is asking.
+[stage]
+who = "VerifiedCaller"

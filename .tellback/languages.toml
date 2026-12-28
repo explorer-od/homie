@@ -1,0 +1,8 @@
+# How to play the tests of each language. The programs write what happens as lines; tellback/record.py says which.
+# {tests} becomes the tests to play. "python" is the Python that runs Tellback.
+[python]
+files = [".py"]
+record = "python -m tellback.record . {tests}"                  # a few tests, with every value
+reach = "python -m tellback.reach . {tests}"                    # all tests, only where they went
+test = "python -m pytest -x -q -p no:cacheprovider --tb=no {tests}"   # tests in a copy that was broken on purpose
+suite = ["harness", "tests", "patch", "items", "contracts"]   # where the tests of the project's parts are
