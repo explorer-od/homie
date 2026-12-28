@@ -130,10 +130,10 @@ def suite_items(told: Data) -> Iterator[Data]:
         return
     for batch, says in sides:
         if not batch["complete"]:
-            many = len(batch["cases"])
+            many = f"only {len(batch['cases'])}" if batch["cases"] else "none"
             level = "stop" if says == "new" else "check"
             why = "What did not come back may fail"
-            text = f"The {says} code's tests stopped early: only {many} came back"
+            text = f"The {says} code's tests stopped early: {many} came back"
             yield item(level, text, why, "tests")
         for name in batch.get("unsteady", []):
             once = f"The test {name.split('::')[-1]} failed once, and passed when it ran again"

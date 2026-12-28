@@ -3,3 +3,4 @@
 test = "uv run python -m pytest {test}"
 all = "./check"
 health = "uv run python -m tellback health"
+review = "uv run python -m tellback review {base} {head} --interactive"

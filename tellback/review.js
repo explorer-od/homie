@@ -143,6 +143,12 @@ function copy(text, said = "Copied") {
 }
 const copySummary = () => copy(summaryText(), "Summary copied");
 
+/** What to type to get this same review again. */
+function sameReview() {
+  const at2 = review().commits, line = D.layout.commands.review.replace("{base}", at2.base.slice(0, 12)).replace("{head}", at2.head.slice(0, 12)).replace("  ", " ");
+  return el("details", { style: "margin-top:10px" }, el("summary", {}, "Run this same review yourself"), at2.head ? "" : el("p.soft.small", {}, "It compares the files in the folder as they are, so it only stays the same while they do."), typed(line));
+}
+
 // ---- the tabs
 
 let tab = "overview", ruleAt = "", fileAt = "";
@@ -203,7 +209,7 @@ function whereChanged() {
 }
 function overviewPage() {
   return el("div.cols", {}, todoList(), el("div", {},
-    el("section.card.pad", {}, el("h2", {}, "What this rests on"), el("ul.ledger", {}, review().ledger.map((x) => el(`li${x.done ? ".done" : ""}`, {}, icon(x.done ? "past" : "open"), el("span", {}, x.says))))),
+    el("section.card.pad", {}, el("h2", {}, "What this rests on"), el("ul.ledger", {}, review().ledger.map((x) => el(`li${x.done ? ".done" : ""}`, {}, icon(x.done ? "past" : "open"), el("span", {}, x.says)))), sameReview()),
     whereChanged()));
 }
 

@@ -13,3 +13,4 @@ health = "Health of the parts"
 test = ""                    # empty: the command in .tellback/languages.toml
 all = "python -m tellback check"
 health = "python -m tellback health"
+review = "python -m tellback review {base} {head} --interactive"
