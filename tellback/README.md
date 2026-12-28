@@ -34,6 +34,16 @@ A result counts only as long as every file that its run used is the same. What i
 
 Each part answers the questions that its kind of work asks for: wrong input, not allowed, something breaks, too slow, trying again, and more, in `tellback/questions.toml`. A question is proven when every place in the code that deals with it was reached by a test, and that test failed when the place was broken, with nothing in the place of a real part. It is a count with the open ones named, never a grade. A project adds or changes questions in `.tellback/questions.toml`, and a person can write in `.tellback/skips.toml` why one doesn't apply.
 
+## Claims
+
+`claims` lists the rules of each part that is named in `.tellback/started.toml`, and asks every rule for the six kinds of trouble in `tellback/kinds.toml`. A test says which question it tries to answer with a tag that its author puts on it, and nothing is read from its name:
+
+```python
+@pytest.mark.proves("ABC-1", kind="many steps")
+```
+
+A test tagged `still_works("ABC-1")` shows that what the rule allows goes on working. A tag for a rule or a kind that doesn't exist fails. A question that no test claims is only told, and a part that isn't started is counted. A claim is never proof. What makes it proof is in [spec 014](../specs/014-proven-not-guessed/spec.md) and isn't built yet, so the health view still picks tests by their names.
+
 ## How it works
 
 `reader` and `parts` read the checkout. `record` plays the tests and writes what happens as lines, so that another language can have its own recorder. `way`, `source`, `values`, `data`, `proof`, `logs` and `story` turn a recording into steps. `live` and `serve` keep the page up to date.
