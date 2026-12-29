@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import cast
 
 from aiohttp import web
 from aiohttp.typedefs import Middleware
@@ -51,12 +52,25 @@ def extract_ws_auth(request: web.Request) -> tuple[str, tuple[str, ...]]:
     return "", ()
 
 
+def _listening_hosts(request: web.Request) -> frozenset[str]:
+    """Derive allowed Host values from the listening socket when none were configured."""
+    raw: object = (
+        request.transport.get_extra_info("sockname") if request.transport is not None else None
+    )
+    if not isinstance(raw, tuple):
+        return frozenset()
+    sock = cast("tuple[object, ...]", raw)
+    ip, port = str(sock[0]), int(str(sock[1]))
+    return frozenset({f"{ip}:{port}", f"localhost:{port}", f"127.0.0.1:{port}", f"[::1]:{port}"})
+
+
 def origin_middleware(allowed_hosts: frozenset[str]) -> Middleware:
-    """Refuse foreign Host or Origin headers while allowing devices that send no Origin."""
+    """Refuse foreign Host or Origin headers while allowing devices on allowed hosts."""
 
     @web.middleware
     async def guard(request: web.Request, handler: Handler) -> web.StreamResponse:
-        if allowed_hosts and request.host not in allowed_hosts:
+        effective = allowed_hosts or _listening_hosts(request)
+        if request.host not in effective:
             return web.json_response({"error": "forbidden_host"}, status=HTTP_FORBIDDEN)
         origin = request.headers.get("Origin", "")
         if origin and origin != f"{request.scheme}://{request.host}":

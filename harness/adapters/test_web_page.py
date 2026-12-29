@@ -5,7 +5,8 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_request_1 import Request
@@ -15,6 +16,7 @@ from harness.adapters.web.http_server import (
     WebCallbacks,
     build_web_app,
 )
+from harness.adapters.web.page_files import origin_middleware
 
 EXPECTED_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -181,5 +183,46 @@ def test_adp2_ws_subprotocol_reads_token_and_answers_homie_v1_only(tmp_path: Pat
             )
             assert foreign.status == HTTPStatus.FORBIDDEN
             assert SAMPLE_AUTH not in await foreign.text()
+
+    asyncio.run(run())
+
+
+def test_adp2_default_hosts_reject_matching_foreign_origin(tmp_path: Path) -> None:
+    """Default build_web_app rejects foreign Host with matching Origin or no Origin."""
+    app = build_web_app(_callbacks([]), page_dir=_page_dir(tmp_path))
+
+    async def run() -> None:
+        async with TestClient(TestServer(app)) as client:
+            matching_foreign = await client.get(
+                "/health",
+                headers={"Host": "other.invalid", "Origin": "http://other.invalid"},
+            )
+            assert matching_foreign.status == HTTPStatus.FORBIDDEN
+            no_origin_foreign = await client.get("/health", headers={"Host": "other.invalid"})
+            assert no_origin_foreign.status == HTTPStatus.FORBIDDEN
+            allowed_device = await client.get("/health")
+            assert allowed_device.status == HTTPStatus.OK
+            allowed_origin = await client.get(
+                "/health", headers={"Origin": f"http://127.0.0.1:{client.port}"}
+            )
+            assert allowed_origin.status == HTTPStatus.OK
+        # Isolated default middleware with no listening socket also refuses foreign Host + Origin.
+        isolated = origin_middleware(frozenset())
+
+        class _NoSocket:
+            def get_extra_info(self, _name: str) -> None:
+                return None
+
+        req = make_mocked_request(
+            "GET",
+            "/health",
+            headers={"Host": "other.invalid", "Origin": "http://other.invalid"},
+            transport=_NoSocket(),
+        )
+
+        async def ok_handler(_r: web.Request) -> web.StreamResponse:
+            return web.Response(text="ok")
+
+        assert (await isolated(req, ok_handler)).status == HTTPStatus.FORBIDDEN
 
     asyncio.run(run())
