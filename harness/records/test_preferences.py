@@ -82,3 +82,23 @@ def test_rec2_corrupt_settings_do_not_silently_become_shared_defaults() -> None:
         records.put_kv(home, "preferences", "family", "broken")
         with pytest.raises(StorageError, match="unreadable"):
             SettingsRecord(records, home, None).read()
+
+
+@pytest.mark.proves("REC-2", kind="again")
+def test_rec2_future_fields_survive_read_and_invalid_stale_edits_are_refused() -> None:
+    records = RecordsService(FakeStore(), FakeClock())
+    for home in ("a", "b"):
+        target = SettingsRecord(records, home, None)
+        saved = '{"format":"homie.preferences/1","revision":1,"future_field":"keep_me"}'
+        records.put_kv(home, "preferences", "family", saved)
+        assert target.read().model_extra == {"future_field": "keep_me"}
+        with pytest.raises(InvalidPreferencesError):
+            target.save(edit("en").model_copy(update={"role": "admin"}))
+        assert records.get_kv(home, "preferences", "family") == saved
+
+
+def test_rec1_padded_home_and_membership_are_refused() -> None:
+    records = RecordsService(FakeStore(), FakeClock())
+    for home, member in (("a ", None), ("b", " m1 ")):
+        with pytest.raises(InvalidPreferencesError):
+            SettingsRecord(records, home, member).read()
