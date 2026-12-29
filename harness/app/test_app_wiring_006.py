@@ -241,3 +241,65 @@ def test_har3_setup_question_for_outside_tool_undo_defaults_to_ask_and_records_y
     # Answering "yes" records the choice against the shown choice_digest.
     owner_change(parser, args_on, runtime.registry, HOME, ask=lambda _q: "yes")
     assert runtime.registry.runs_unasked(HOME, "demo.mcp", "demo.mcp.add") is True
+
+
+def test_har3_reassignment_drops_held_answer(tmp_path: Path) -> None:
+    """Reassigning a personal patch discards prior held answers and filters member grants."""
+    runtime, engine = _engine_runtime(tmp_path)
+    admin = _pair(runtime, approver=True, label="admin", parts=["screen"])
+    asha = _pair(runtime, member="asha", label="asha", parts=["screen"])
+    ravi = _pair(runtime, member="ravi", label="ravi", parts=["screen"])
+    bedside = _pair(runtime, label="bedside", parts=["mic", "screen"])
+    kitchen = _pair(runtime, label="kitchen", parts=["mic", "screen"])
+    runtime.front_door.set_ownership(HOME, bedside.patch_id, ("asha",), personal=True)
+    runtime.front_door.set_ownership(HOME, kitchen.patch_id, ("asha",), personal=False)
+
+    # Approve a held FIND on Asha's personal patch with a private marker.
+    engine.script = [[(FIND, "shampoo")], "ASHA_PRIVATE_MARKER_771"]
+    assert (
+        runtime.handle_request(
+            bedside, Request(format="homie.request/1", request_id="r-priv", text="price", held=True)
+        ).status
+        == "ask"
+    )
+    prompt = runtime.waiting_approvals(asha)[0]
+    yes_once = Approval.model_validate(prompt.model_dump() | {"decision": "yes"})
+    assert runtime.handle_approval(asha, yes_once).status == "done"
+
+    # Remove Asha's last phone, check unassigned gets [], then reassign bedside to Ravi -> still []!
+    runtime.front_door.remove(HOME, asha.patch_id)
+    assert runtime.held_answers(bedside, consume=False) == []
+    runtime.front_door.set_ownership(HOME, bedside.patch_id, ("ravi",), personal=True)
+    assert runtime.held_answers(bedside, consume=False) == []
+
+    # Admin creates a grant on kitchen (where Ravi is NOT a member); Ravi must not see it.
+    engine.script = [[(FIND, "soap")], "Rs 60"]
+    assert (
+        runtime.handle_request(
+            kitchen, Request(format="homie.request/1", request_id="r-kit", text="soap", held=True)
+        ).status
+        == "ask"
+    )
+    k_prompt = runtime.waiting_approvals(admin)[0]
+    always = Approval.model_validate(k_prompt.model_dump() | {"decision": "yes", "lasts": "always"})
+    assert runtime.handle_approval(admin, always).status == "done"
+    assert len(runtime.desk.grants(admin)) == 1
+    assert runtime.desk.grants(ravi) == []
+
+
+def test_har3_cli_serves_bundled_phone(tmp_path: Path) -> None:
+    """Default runtime.web_app() serves the bundled phone page with strict CSP and host guard."""
+    (tmp_path / "data").mkdir()
+    runtime = HomieRuntime(_settings(tmp_path), store=FakeStore(), clock=FakeClock(1000.0))
+
+    async def run() -> None:
+        async with TestClient(TestServer(runtime.web_app())) as client:
+            ok = await client.get("/")
+            assert ok.status == HTTPStatus.OK
+            assert "Content-Security-Policy" in ok.headers
+            bad = await client.get(
+                "/", headers={"Host": "evil.invalid", "Origin": "http://evil.invalid"}
+            )
+            assert bad.status == HTTPStatus.FORBIDDEN
+
+    asyncio.run(run())
