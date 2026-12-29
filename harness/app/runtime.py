@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import replace
+from pathlib import Path
 from typing import cast
 
 from aiohttp import web
@@ -16,14 +17,16 @@ from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.file_log.file_log import FileLog
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.adapters.web.http_server import (
-    WebCallbacks,
-    build_web_app,
-    name_of_approval,
-)
+from harness.adapters.web.http_server import WebCallbacks, build_web_app, name_of_approval
 from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.arguments import make_parser
-from harness.app.desk import ONLY_APPROVES, Desk, NoEngine
+from harness.app.desk import (
+    Desk,
+    NoEngine,
+    is_unassigned_personal,
+    patch_owners_of,
+    refused_caller_reason,
+)
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
@@ -34,11 +37,7 @@ from harness.app.undo_notes import UndoNotes
 from harness.app.web_door import WebDoor
 from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.delivery import DeliveryTarget, deliver
-from harness.front_door.door import (
-    SYSTEM_HOME,
-    FrontDoor,
-    VerifiedCaller,
-)
+from harness.front_door.door import SYSTEM_HOME, FrontDoor, VerifiedCaller
 from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
 from harness.planner.planner import Planner, PlanOutcome
 from harness.ports.clock import ClockPort
@@ -131,6 +130,7 @@ class HomieRuntime:
             clock=self._clock,
             log=self._told.job,
             patch_present=self.front_door.has,
+            patch_owners=lambda h, p: patch_owners_of(self.front_door, h, p),
         )
         self.desk = Desk(Jobs(parts, settings.engine.config))
         self.front_door.on_erase.append(self.desk.forget_home)
@@ -152,8 +152,11 @@ class HomieRuntime:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
         if not set(caller.parts) & OUTPUT_PARTS:
             return []
+        queued = self.desk.held(caller, consume=consume)
+        if not queued or is_unassigned_personal(self.front_door, caller):
+            return []
         target = DeliveryTarget(working_parts=caller.parts)
-        return [deliver(a, target).patch_answer for a in self.desk.held(caller, consume=consume)]
+        return [deliver(a, target).patch_answer for a in queued]
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
@@ -219,9 +222,11 @@ class HomieRuntime:
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
-        if caller.approver:
-            trail.say("request.refused", reason="only_approves")
-            return plain(request.request_id, request.language, "refused", ONLY_APPROVES)
+        refused_reason, refused_text = refused_caller_reason(self.front_door, caller)
+        if refused_reason:
+            trail.say("request.refused", reason=refused_reason)
+            raw = plain(request.request_id, request.language, "refused", refused_text)
+            return deliver(raw, target).patch_answer if caller.role == "patch" else raw
         plan = self.planner.plan(caller.home_id, caller.parts, request)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
@@ -319,8 +324,10 @@ class HomieRuntime:
         known = cast("VerifiedCaller", caller)
         return [*self.held_answers(known, consume=False), *self.waiting_approvals(known)]
 
-    def web_app(self) -> web.Application:
-        """Build the web application that serves pairing, health and the patch socket."""
+    def web_app(
+        self, *, page_dir: Path | None = None, allowed_hosts: frozenset[str] = frozenset()
+    ) -> web.Application:
+        """Build the web application that serves pairing, health, the phone page and socket."""
         if self._engine_on and not self.is_trial():
             raise ConfigError("an online HOMIE_ENGINE serves only a trial home")
         return build_web_app(
@@ -335,7 +342,9 @@ class HomieRuntime:
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
-            )
+            ),
+            page_dir=page_dir,
+            allowed_hosts=allowed_hosts,
         )
 
 

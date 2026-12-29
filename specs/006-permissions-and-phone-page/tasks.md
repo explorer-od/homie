@@ -61,8 +61,8 @@
 - **Needs:** T01
 
 ## T07 · Wire the caller, the gate, the set-up question and the page
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
