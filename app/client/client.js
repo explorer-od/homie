@@ -14,6 +14,7 @@
     let shouldReconnect = false;
     let reconnectTimer = null;
     let consecutiveFailures = 0;
+    let pairGeneration = 0;
     const sentApprovals = new Set();
     const activeGrants = new Map();
 
@@ -53,26 +54,43 @@
     }
 
     async function pair(code, label = "Phone") {
-      const resp = await fetch(`${baseUrl}/pair`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          format: "homie.pair/1",
-          code: String(code || "").trim(),
-          label: String(label || "Phone"),
-          parts: ["screen"],
-        }),
-      });
+      pairGeneration += 1;
+      const attempt = pairGeneration;
+      // Invalidate any previous phone session before attempting a new pairing (R10).
+      token = "";
+      sentApprovals.clear();
+      consecutiveFailures = 0;
+      disconnect();
+      let resp;
+      try {
+        resp = await fetch(`${baseUrl}/pair`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            format: "homie.pair/1",
+            code: String(code || "").trim(),
+            label: String(label || "Phone"),
+            parts: ["screen"],
+          }),
+        });
+      } catch {
+        if (attempt === pairGeneration) {
+          emit({ kind: "error", detail: "pair_network_error" });
+        }
+        return false;
+      }
+      if (attempt !== pairGeneration) {
+        return false;
+      }
       if (!resp.ok) {
         emit({ kind: "error", detail: `pair_failed_${resp.status}` });
         return false;
       }
       const data = await resp.json();
-      const nextToken = String(data.token || "");
-      if (nextToken !== token) {
-        sentApprovals.clear();
-        activeGrants.clear();
+      if (attempt !== pairGeneration) {
+        return false;
       }
+      const nextToken = String(data.token || "");
       token = nextToken;
       consecutiveFailures = 0;
       return Boolean(token);

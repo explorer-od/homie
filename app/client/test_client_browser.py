@@ -329,3 +329,34 @@ def test_cli1_last_pair_attempt_wins() -> None:
     assert result["resB"] is True
     assert result["resA"] is False
     assert "homie.token.tok-B" in cast("list[str]", result["proto"])
+
+
+def test_cli2_revoked_then_pair_shows_only_new_grants() -> None:
+    """After revocation and re-pair, only the new phone's grants remain active."""
+    result = run_client_js(
+        """
+        let callNo = 0;
+        global.fetch = async () => {
+          callNo += 1;
+          return { ok: true, status: 200, json: async () => ({ token: `tok-${callNo}` }) };
+        };
+        const client = window.HomieClient.createHomieClient({ baseUrl: "http://127.0.0.1:8080" });
+        await client.pair("111-111", "A");
+        client.connect();
+        sockets[0]._emit("open");
+        sockets[0]._emit("message", {
+          data: JSON.stringify({ format: "homie.grant/1", grant_id: "g-old", stopped: false }),
+        });
+        sockets[0]._emit("close", { code: 1008 });
+        await client.pair("222-222", "B");
+        client.connect();
+        sockets[1]._emit("open");
+        sockets[1]._emit("message", {
+          data: JSON.stringify({ format: "homie.grant/1", grant_id: "g-new", stopped: false }),
+        });
+        const stopOld = client.stopGrant("g-old");
+        const stopNew = client.stopGrant("g-new");
+        console.log(JSON.stringify({ stopOld, stopNew }));
+        """
+    )
+    assert result == {"stopOld": False, "stopNew": True}
