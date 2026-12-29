@@ -12,6 +12,14 @@ from tellback.reader import Reader
 from tellback.values import first
 
 
+def declared_unbuilt(state: str) -> bool:
+    """Read the leading status, leaving descriptions of unfinished features alone."""
+    return (
+        re.match(r"^(?:(?:designed|planned),\s*)?not built\b", state.strip(), re.IGNORECASE)
+        is not None
+    )
+
+
 class Parts:
     """The parts of a project, each with what its own document says about it."""
 
@@ -95,7 +103,7 @@ class Parts:
                 "name": name,
                 "area": self.area(folder),
                 "job": self.reader.purpose(folder),
-                "built": bool(files) or "not built" not in told["state"],
+                "built": bool(files) or not declared_unbuilt(told["state"]),
                 "rules": [r for r in rules if r["part"] == folder],
                 "files": files,
             }

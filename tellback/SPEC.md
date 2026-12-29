@@ -63,3 +63,9 @@ A small shop that has nothing to do with Homie, played for real, and Homie’s o
 ## Changing this file
 
 Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.
+
+### Reading a component's state (TEL-1)
+
+The map and run comparison read the leading status in the State row. “Not built”
+and “Designed, not built” conflict with recorded execution. A sentence about
+unfinished features after “Built” does not change the status of the whole component.
