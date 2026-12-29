@@ -15,7 +15,7 @@ from tellback.data import Data, change, follow, is_list, is_table, leaves
 from tellback.fork import fork
 from tellback.labels import Labels
 from tellback.logs import Logs
-from tellback.parts import Parts
+from tellback.parts import Parts, declared_unbuilt
 from tellback.proof import Proof, table
 from tellback.reader import FUNCTIONS
 from tellback.roles import classify, relationships
@@ -363,7 +363,7 @@ class Story:
         ran = {x["station"] for s in scenarios for r in s["routes"] for x in r["steps"]}
         met = {c["file"] for run in recorded for c in run["calls"]}
         for one in sorted(ran):
-            if "not built" in self.stations[one].get("state", ""):
+            if declared_unbuilt(self.stations[one].get("state", "")):
                 self.problems.append(
                     f"{self.reader.header(one)} says that this part isn't built, but it ran"
                 )

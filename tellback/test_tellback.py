@@ -285,3 +285,10 @@ def test_tel1_only_a_parts_own_unbuilt_status_conflicts_with_a_real_run(
     (shop / "SPEC.md").write_text(f"| State | {state} |\n", encoding="utf-8")
     expected = ["SPEC.md says that this part isn't built, but it ran"] if conflict else []
     assert played(shop).news()["problems"] == expected
+
+
+def test_tel1_an_unbuilt_part_that_actually_ran_still_reports_its_document(shop: Path) -> None:
+    (shop / "SPEC.md").write_text("| State | Designed, not built |\n", encoding="utf-8")
+    assert played(shop).news()["problems"] == [
+        "SPEC.md says that this part isn't built, but it ran"
+    ]
