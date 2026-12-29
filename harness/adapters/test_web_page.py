@@ -289,3 +289,22 @@ def test_adp2_live_push_skips_revoked_peer() -> None:
                 assert reply.status == "done"
 
     asyncio.run(run())
+
+
+def test_adp2_serves_sibling_client_js(tmp_path: Path) -> None:
+    """When root lacks client.js, serve_page_file falls back to sibling client/client.js."""
+    screens = tmp_path / "screens"
+    client_dir = tmp_path / "client"
+    screens.mkdir()
+    client_dir.mkdir()
+    (screens / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    (client_dir / "client.js").write_text("// sibling client", encoding="utf-8")
+    app = build_web_app(_callbacks([]), page_dir=screens)
+
+    async def run() -> None:
+        async with TestClient(TestServer(app)) as client:
+            res = await client.get("/client.js")
+            assert res.status == HTTPStatus.OK
+            assert "sibling client" in await res.text()
+
+    asyncio.run(run())
