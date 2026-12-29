@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.preferences/1",
+  "title": "Preferences",
+  "description": "One settings revision. Scope comes from the verified request.",
+  "type": "object",
+  "required": [
+    "format",
+    "revision"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.preferences/1"
+    },
+    "revision": {
+      "type": "integer",
+      "description": "Expected saved version. Zero for first use.",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "language": {
+      "type": "string",
+      "description": "Preferred language or empty to inherit.",
+      "maxLength": 8,
+      "pattern": "^([a-z]{2,3}(-[A-Za-z0-9]{2,4})?)?$",
+      "default": ""
+    },
+    "bindings": {
+      "type": "array",
+      "description": "Ordered choices by slot. An absent slot inherits.",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "description": "One preferred reference. Never itself a grant.",
+        "required": [
+          "slot",
+          "reference"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "description": "Generic preference key.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.-]+$"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Opaque resource reference without credentials.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_.-]+$"
+          }
+        }
+      },
+      "default": []
+    },
+    "outputs": {
+      "type": "array",
+      "description": "Preferred working outputs, in order.",
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "description": "An output for this interaction.",
+        "enum": [
+          "speaker",
+          "screen"
+        ]
+      },
+      "default": []
+    },
+    "session_seconds": {
+      "type": "integer",
+      "description": "Requested conversation limit. Zero means one job.",
+      "minimum": 0,
+      "maximum": 3600,
+      "default": 0
+    }
+  }
+}

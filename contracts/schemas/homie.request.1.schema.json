@@ -4,7 +4,12 @@
   "title": "Request",
   "description": "Words sent by a paired patch while its talk control is held.",
   "type": "object",
-  "required": ["format", "request_id", "text", "held"],
+  "required": [
+    "format",
+    "request_id",
+    "text",
+    "held"
+  ],
   "properties": {
     "format": {
       "type": "string",
@@ -35,6 +40,20 @@
       "maxLength": 8,
       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
       "default": "en"
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Opaque conversation reference. It grants no access.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": ""
+    },
+    "question_id": {
+      "type": "string",
+      "description": "Question being asked or answered. Empty for ordinary turns.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": ""
     }
   }
 }

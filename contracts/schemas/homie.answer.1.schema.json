@@ -84,6 +84,20 @@
       "type": "boolean",
       "description": "True while a person's yes is still awaited.",
       "default": false
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Opaque conversation reference. It grants no access.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": ""
+    },
+    "question_id": {
+      "type": "string",
+      "description": "Question being asked or answered. Empty for ordinary turns.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": ""
     }
   }
 }
