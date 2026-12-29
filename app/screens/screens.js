@@ -103,6 +103,7 @@
   const UNTIL_OPTIONS = [900, 3600, 14400];
   let lang = "en";
   let isOnline = false;
+  let switching = false;
   const pending = new Map();
   const sending = new Set();
   const grants = new Map();
@@ -152,23 +153,20 @@
   }
 
   function applyStaticLabels() {
-    const langLabel = document.getElementById("lang-label");
-    const langSelect = document.getElementById("lang-select");
-    const pairLabel = document.getElementById("pair-label");
-    const pairCode = document.getElementById("pair-code");
-    const pairBtn = document.getElementById("pair-btn");
-    const approvals = document.getElementById("approvals-list");
-    const grantsHeading = document.getElementById("grants-heading");
-    if (langLabel) langLabel.textContent = t("language");
-    if (langSelect) langSelect.setAttribute("aria-label", t("language"));
-    if (pairLabel) pairLabel.textContent = t("pair_code");
-    if (pairCode) pairCode.setAttribute("aria-label", t("pair_code"));
-    if (pairBtn) {
-      pairBtn.textContent = t("pair_btn");
-      pairBtn.setAttribute("aria-label", t("pair_aria"));
-    }
-    if (approvals) approvals.setAttribute("aria-label", t("waiting_aria"));
-    if (grantsHeading) grantsHeading.textContent = t("grants_heading");
+    const byId = (id) => document.getElementById(id);
+    const set = (id, key, aria) => {
+      const el = byId(id);
+      if (!el) return;
+      if (key) el.textContent = t(key);
+      if (aria) el.setAttribute("aria-label", t(aria));
+    };
+    set("lang-label", "language");
+    set("lang-select", "", "language");
+    set("pair-label", "pair_code");
+    set("pair-code", "", "pair_code");
+    set("pair-btn", "pair_btn", "pair_aria");
+    set("approvals-list", "", "waiting_aria");
+    set("grants-heading", "grants_heading");
   }
 
   function renderGrants(client) {
@@ -336,6 +334,7 @@
       onEvent(evt) {
         if (evt.kind === "state") {
           isOnline = evt.state === "online";
+          if (isOnline) switching = false;
           if (evt.state === "offline") clearPrivateState(client);
           else renderGrants(client);
           if (status) {
@@ -343,6 +342,7 @@
               evt.state === "online" ? "" : t(evt.state === "connecting" ? "loading" : "offline");
           }
         } else if (evt.kind === "approval" && evt.approval) {
+          if (switching) return;
           pending.set(evt.approval.approval_id, evt.approval);
           renderApprovals(client);
         } else if (evt.kind === "answer" && evt.answer) {
@@ -357,10 +357,12 @@
           renderApprovals(client);
           if (status) status.textContent = String(evt.answer.shown || evt.answer.spoken || "");
         } else if (evt.kind === "grant" && evt.grant) {
+          if (switching) return;
           if (evt.grant.stopped) grants.delete(evt.grant.grant_id);
           else grants.set(evt.grant.grant_id, evt.grant);
           renderGrants(client);
         } else if (evt.kind === "grants" && Array.isArray(evt.grants)) {
+          if (switching) return;
           grants.clear();
           for (const g of evt.grants) grants.set(g.grant_id, g);
           renderGrants(client);
@@ -382,8 +384,17 @@
     }
     if (pairBtn && pairCode) {
       pairBtn.addEventListener("click", async () => {
+        switching = true;
+        isOnline = false;
+        if (typeof client.disconnect === "function") client.disconnect();
         clearPrivateState(client);
-        if (await client.pair(pairCode.value)) client.connect();
+        try {
+          if (await client.pair(pairCode.value)) client.connect();
+          else if (status) status.textContent = t("offline");
+        } catch {
+          clearPrivateState(client);
+          if (status) status.textContent = t("offline");
+        }
       });
     }
     applyStaticLabels();
