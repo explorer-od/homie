@@ -243,3 +243,62 @@ def test_run3_edge_cases_for_grants_offers_and_personal_patch_claims() -> None:
     assert p_done is not None
     gid = personal.jobs.grants("home-a")[0].grant_id
     assert personal.jobs.stop_grant("home-a", gid) is True
+
+
+def test_run3_revoked_claimant_cannot_answer() -> None:
+    """A former claimant who lost eligibility sees no prompt, cannot answer, and runs zero tools."""
+    world = _owned_world(SHARED)
+    world.engine.script = [[(FIND, "shampoo")], "Rs 120"]
+    asked = world.ask("req-revoked-claim")
+    assert asked.status == "waiting"
+    assert world.jobs.claim("home-a", asked.job_id, person="asha") == "claimed"
+
+    # Asha is removed from this shared patch; only ravi and admin remain.
+    reduced = PatchOwners(personal=False, people=("ravi",), admin="admin")
+    _rebuild_with_owners(world, reduced)
+
+    assert world.jobs.pending("home-a", person="asha") == []
+    assert world.jobs.pending("home-a", person="ravi") == []
+    assert (
+        world.jobs.answer("home-a", asked.approval_id, yes=True, reply=ReplyOptions(person="asha"))
+        is None
+    )
+    assert world.jobs.deliverable_to("home-a", asked.job_id, "patch-home-a", person="asha") is False
+    assert world.tools.calls == []
+
+
+def test_run3_reused_name_after_restart() -> None:
+    """A new member reusing the same display name after restart cannot inherit a prior claim."""
+    world = _owned_world(SHARED)
+    world.engine.script = [[(FIND, "shampoo")], "Rs 120"]
+    asked = world.ask("req-reused-name")
+    assert asked.status == "waiting"
+    assert world.jobs.claim("home-a", asked.job_id, person="asha", membership="mem-asha-1") == (
+        "claimed"
+    )
+
+    # Restart: a second phone with the same display name 'asha' has membership 'mem-asha-2'.
+    _rebuild_with_owners(world, SHARED)
+    assert world.jobs.pending("home-a", person="asha", membership="mem-asha-2") == []
+    assert (
+        world.jobs.answer(
+            "home-a",
+            asked.approval_id,
+            yes=True,
+            reply=ReplyOptions(person="asha", membership="mem-asha-2"),
+        )
+        is None
+    )
+    assert (
+        world.jobs.deliverable_to(
+            "home-a", asked.job_id, "patch-home-a", person="asha", membership="mem-asha-2"
+        )
+        is False
+    )
+    assert world.tools.calls == []
+
+    # Original membership can still see and deliver cleanly, and a second home is unaffected.
+    assert [
+        a.approval_id for a in world.jobs.pending("home-a", person="asha", membership="mem-asha-1")
+    ] == [asked.approval_id]
+    assert world.jobs.pending("home-b", person="asha", membership="mem-asha-1") == []
