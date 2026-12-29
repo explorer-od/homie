@@ -42,7 +42,7 @@ def select_binding(
 ) -> Selection:
     """Select one candidate without trying another account on denial."""
     member = access.membership
-    if not access.home or not _current(access):
+    if not access.home.strip() or not _current(access):
         return Selection("deny")
     if explicit is not None:
         chosen = Selection("explicit", explicit)
@@ -59,7 +59,7 @@ def select_binding(
     resource = chosen.binding
     if (
         resource is None
-        or not resource.reference
+        or not resource.reference.strip()
         or resource.home != access.home
         or resource.membership not in ("", member)
         or resource not in access.permitted
@@ -71,6 +71,8 @@ def select_binding(
 def _current(access: Access) -> bool:
     if not access.membership:
         return not (access.personal_job or access.personal_patch)
+    if not access.membership.strip():
+        return False
     if access.personal_patch:
         return access.assigned == frozenset({access.membership})
     return access.membership in access.assigned
