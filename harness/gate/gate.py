@@ -143,6 +143,8 @@ class Gate:
     ) -> tuple[Length, ...]:
         """The lengths of yes this person may give here; none if they may not answer."""
         item = self._registry.find(request.home_id, request.item_id)
+        if item is None or not self._registry.is_enabled(request.home_id, request.item_id):
+            return ()
         ability = self._ability(item, request.ability_id)
         owners = asked_from.owners
         if ability is None or owners is None or not may_answer(person, owners):
