@@ -280,3 +280,16 @@ def test_gate6_nobody_answers_on_a_personal_patch_that_belongs_to_nobody() -> No
     for person in ("admin", "asha", ""):
         assert gate.offers(person, request, unassigned) == ()
         assert gate.widen(request, unassigned, Answer(person, "always")) is None
+
+
+def test_gate6_disabled_item_cannot_create_future_consent() -> None:
+    """A disabled item offers no yes lengths and creates no grant, while another home still can."""
+    gate, registry = _gate()
+    registry.switch_off(HOME, TOOL)
+    assert gate.decide(*_ask()).verdict == "no"
+    assert gate.offers("admin", *_ask()) == ()
+    assert gate.widen(*_ask(), Answer("admin", "always")) is None
+    assert gate.offers("admin", *_ask(home_id=OTHER)) == ("once", "until", "always")
+
+    registry.switch_on(HOME, TOOL)
+    assert gate.decide(*_ask()).verdict == "ask"
