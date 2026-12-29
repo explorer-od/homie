@@ -7,7 +7,7 @@ The formats themselves, as JSON Schema files.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (seven formats) |
+| State | Built (eight formats) |
 
 The rules of [contracts](../SPEC.md) apply here too.
 
@@ -18,6 +18,8 @@ The rules of [contracts](../SPEC.md) apply here too.
 - An ability's facts (whose information, whether it changes something, whether anything leaves the home and to whom, whether it can be undone). A fact left unstated is treated as unknown
 - homie.approval/1: one action a person is asked to approve, with the exact details, their answer, and optional duration/claim fields (`offers`, `lasts`, `until`, `claim`)
 - homie.grant/1: one wider yes bound to a patch, installed item digest, resolved target digest, ability, receiver, giver, timestamps, and stop flag
+
+- homie.preferences/1 contains a revision and preferred references only. A server authenticates the scope and rejects unknown edit fields before applying a change. Conversation and question references on requests and answers are optional and carry no authority.
 
 ## Must never
 

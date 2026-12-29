@@ -36,3 +36,15 @@ class Answer(BaseModel):
         pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
     )
     waiting: bool = Field(default=False, description="True while a person's yes is still awaited.")
+    conversation_id: str = Field(
+        default="",
+        description="Opaque conversation reference. It grants no access.",
+        max_length=64,
+        pattern="^[A-Za-z0-9_-]*$",
+    )
+    question_id: str = Field(
+        default="",
+        description="Question being asked or answered. Empty for ordinary turns.",
+        max_length=64,
+        pattern="^[A-Za-z0-9_-]*$",
+    )
