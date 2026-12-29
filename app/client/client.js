@@ -1,1 +1,219 @@
-window.HomieClient = { createHomieClient: () => ({ pair: async () => false, connect: () => {}, approve: () => false, disconnect: () => {}, getState: () => "offline" }) };
+// Phone page client: pairing, WebSocket subprotocol auth, one-shot approvals (CLI-1, CLI-2, R10).
+// Token is kept strictly in closure memory; never persisted or placed in a URL.
+
+(function initHomieClient(globalScope) {
+  function createHomieClient({
+    baseUrl = "",
+    onEvent = () => {},
+    reconnectDelayMs = 1500,
+  } = {}) {
+    let token = "";
+    let state = "offline";
+    let socket = null;
+    let shouldReconnect = false;
+    let reconnectTimer = null;
+    const sentApprovals = new Set();
+    const activeGrants = new Map();
+
+    function emit(event) {
+      onEvent({ state, ...event });
+    }
+
+    function setState(next) {
+      state = next;
+      emit({ kind: "state", state });
+    }
+
+    function clearReconnectTimer() {
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+
+    function scheduleReconnect() {
+      if (!shouldReconnect || !token || reconnectDelayMs <= 0) {
+        return;
+      }
+      clearReconnectTimer();
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (shouldReconnect && token && !socket) {
+          connect();
+        }
+      }, reconnectDelayMs);
+    }
+
+    async function pair(code, label = "Phone") {
+      const resp = await fetch(`${baseUrl}/pair`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          format: "homie.pair/1",
+          code: String(code || "").trim(),
+          label: String(label || "Phone"),
+          parts: ["screen"],
+        }),
+      });
+      if (!resp.ok) {
+        emit({ kind: "error", detail: `pair_failed_${resp.status}` });
+        return false;
+      }
+      const data = await resp.json();
+      const nextToken = String(data.token || "");
+      if (nextToken !== token) {
+        sentApprovals.clear();
+        activeGrants.clear();
+      }
+      token = nextToken;
+      return Boolean(token);
+    }
+
+    function connect() {
+      if (!token) {
+        emit({ kind: "error", detail: "not_paired" });
+        return;
+      }
+      clearReconnectTimer();
+      shouldReconnect = true;
+      if (socket) {
+        const previous = socket;
+        socket = null;
+        previous.close();
+      }
+      setState("connecting");
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = baseUrl
+        ? baseUrl.replace(/^http/, "ws") + "/ws"
+        : `${proto}//${window.location.host}/ws`;
+      const ws = new WebSocket(wsUrl, ["homie.v1", `homie.token.${token}`]);
+      socket = ws;
+      ws.addEventListener("open", () => {
+        if (ws !== socket) {
+          return;
+        }
+        setState("online");
+        try {
+          ws.send(JSON.stringify({ format: "homie.hello/1", working_parts: ["screen"] }));
+        } catch {
+          emit({ kind: "error", detail: "send_failed" });
+        }
+      });
+      ws.addEventListener("close", () => {
+        if (ws !== socket) {
+          return;
+        }
+        socket = null;
+        activeGrants.clear();
+        setState("offline");
+        scheduleReconnect();
+      });
+      ws.addEventListener("error", () => {
+        if (ws !== socket) {
+          return;
+        }
+        emit({ kind: "error", detail: "socket_error" });
+      });
+      ws.addEventListener("message", (evt) => {
+        if (ws !== socket) {
+          return;
+        }
+        let msg;
+        try {
+          msg = JSON.parse(String(evt.data));
+        } catch {
+          emit({ kind: "error", detail: "invalid_json" });
+          return;
+        }
+        const fmt = String(msg && msg.format ? msg.format : "");
+        if (fmt === "homie.approval/1") {
+          emit({ kind: "approval", approval: msg });
+        } else if (fmt === "homie.answer/1") {
+          emit({ kind: "answer", answer: msg });
+        } else if (fmt === "homie.grant/1") {
+          if (msg.stopped) {
+            activeGrants.delete(msg.grant_id);
+          } else {
+            activeGrants.set(msg.grant_id, msg);
+          }
+          emit({ kind: "grant", grant: msg });
+        } else {
+          emit({ kind: "please_update", detail: fmt });
+        }
+      });
+    }
+
+    function refresh() {
+      if (state !== "online" || !socket || socket.readyState !== 1) {
+        return false;
+      }
+      try {
+        socket.send(JSON.stringify({ format: "homie.hello/1", working_parts: ["screen"] }));
+        return true;
+      } catch {
+        emit({ kind: "error", detail: "send_failed" });
+        return false;
+      }
+    }
+
+    function approve(approval, { decision, lasts = "once", until = 0, claim = false }) {
+      if (state !== "online" || !socket || sentApprovals.has(approval.approval_id)) {
+        return false;
+      }
+      if (socket.readyState !== 1) {
+        emit({ kind: "error", detail: "socket_not_open" });
+        return false;
+      }
+      const payload = JSON.stringify({
+        ...approval,
+        format: "homie.approval/1",
+        decision,
+        lasts,
+        until,
+        claim,
+      });
+      try {
+        socket.send(payload);
+      } catch {
+        emit({ kind: "error", detail: "send_failed" });
+        return false;
+      }
+      sentApprovals.add(approval.approval_id);
+      return true;
+    }
+
+    function stopGrant(grantId) {
+      if (state !== "online" || !socket || socket.readyState !== 1) {
+        emit({ kind: "error", detail: "socket_not_open" });
+        return false;
+      }
+      const grant = activeGrants.get(grantId);
+      if (!grant) {
+        return false;
+      }
+      try {
+        socket.send(JSON.stringify({ ...grant, format: "homie.grant/1", stopped: true }));
+        return true;
+      } catch {
+        emit({ kind: "error", detail: "send_failed" });
+        return false;
+      }
+    }
+
+    function disconnect() {
+      shouldReconnect = false;
+      clearReconnectTimer();
+      if (socket) {
+        const previous = socket;
+        socket = null;
+        previous.close();
+      }
+      activeGrants.clear();
+      setState("offline");
+    }
+
+    return { pair, connect, refresh, approve, stopGrant, disconnect, getState: () => state };
+  }
+
+  globalScope.HomieClient = { createHomieClient };
+})(window);
