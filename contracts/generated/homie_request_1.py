@@ -25,3 +25,15 @@ class Request(BaseModel):
         min_length=2,
         pattern="^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$",
     )
+    conversation_id: str = Field(
+        default="",
+        description="Opaque conversation reference. It grants no access.",
+        max_length=64,
+        pattern="^[A-Za-z0-9_-]*$",
+    )
+    question_id: str = Field(
+        default="",
+        description="Question being asked or answered. Empty for ordinary turns.",
+        max_length=64,
+        pattern="^[A-Za-z0-9_-]*$",
+    )
