@@ -139,7 +139,6 @@ def test_har3_member_and_admin_phones_wire_offers_wider_yes_and_private_claim(
 
     grants = runtime.desk.grants(admin_phone)
     assert len(grants) == 1
-    assert len(runtime.desk.grants(asha_phone)) == 1
     assert runtime.desk.stop_grant(admin_phone, grants[0].grant_id) is True
     assert runtime.desk.grants(kitchen) == []
     assert runtime.desk.stop_grant(kitchen, grants[0].grant_id) is False
@@ -304,3 +303,23 @@ def test_har3_cli_serves_bundled_phone(tmp_path: Path) -> None:
             assert bad.status == HTTPStatus.FORBIDDEN
 
     asyncio.run(run())
+
+
+def test_har3_member_sees_own_patch_grant(tmp_path: Path) -> None:
+    """A member phone sees active grants for patches they own, not other patches."""
+    runtime, engine = _engine_runtime(tmp_path)
+    admin = _pair(runtime, approver=True, label="admin", parts=["screen"])
+    asha = _pair(runtime, member="asha", label="asha", parts=["screen"])
+    kitchen = _pair(runtime, label="kitchen", parts=["mic", "screen"])
+    runtime.front_door.set_ownership(HOME, kitchen.patch_id, ("asha",), personal=False)
+    engine.script = [[(FIND, "soap")], "Rs 60"]
+    assert (
+        runtime.handle_request(
+            kitchen, Request(format="homie.request/1", request_id="r-own", text="soap", held=True)
+        ).status
+        == "ask"
+    )
+    prompt = runtime.waiting_approvals(admin)[0]
+    always = Approval.model_validate(prompt.model_dump() | {"decision": "yes", "lasts": "always"})
+    assert runtime.handle_approval(admin, always).status == "done"
+    assert len(runtime.desk.grants(asha)) == 1
