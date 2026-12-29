@@ -1,0 +1,243 @@
+"""Server wiring for 006: caller ownership, wider yes, claiming, setup question and page (HAR-3)."""
+
+import asyncio
+import json
+from http import HTTPStatus
+from pathlib import Path
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_item_1 import Item
+from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_request_1 import Request
+from harness.app.arguments import make_parser
+from harness.app.owner import owner_change
+from harness.app.runtime import HomieRuntime
+from harness.app.settings import EngineSettings, Settings
+from harness.app.wiring import EngineLinks
+from harness.front_door.door import VerifiedCaller
+from harness.front_door.owners import Ownership
+from harness.ports.clock import FakeClock
+from harness.ports.engine import FakeEngine
+from harness.ports.storage import FakeStore
+from harness.ports.tools import FakeTools
+from harness.runner.job_types import JobConfig
+from harness.runner.test_jobs_support import FIND, lists_item, shop_item
+
+HOME = "home-006"
+MASTER = "test-master-secret-wiring-006-01"
+
+
+def _settings(tmp_path: Path, *, engine_on: bool = False) -> Settings:
+    return Settings(
+        host="127.0.0.1",
+        port=8080,
+        data_dir=tmp_path / "data",
+        master_key=MASTER,
+        bootstrap_home=HOME,
+        engine=EngineSettings(kind="fake" if engine_on else "off", config=JobConfig()),
+    )
+
+
+def _pair(
+    runtime: HomieRuntime,
+    *,
+    approver: bool = False,
+    member: str = "",
+    label: str = "patch",
+    parts: list[str] | None = None,
+) -> VerifiedCaller:
+    code = runtime.front_door.issue_code(HOME, approver=approver, member=member)
+    paired = runtime.front_door.pair(
+        Pair(format="homie.pair/1", code=code, label=label, parts=parts or ["mic", "screen"]),
+        source="127.0.0.1",
+    )
+    return runtime.front_door.verify(paired.token, source="127.0.0.1")
+
+
+def test_har3_unassigned_personal_patch_is_refused_and_gets_no_held_answers(
+    tmp_path: Path,
+) -> None:
+    """Owner decision 2026-12-28: a personal patch with nobody on it is inaccessible."""
+    (tmp_path / "data").mkdir()
+    runtime = HomieRuntime(_settings(tmp_path), store=FakeStore(), clock=FakeClock(1000.0))
+    runtime.registry.install(HOME, lists_item())
+    runtime.registry.switch_on(HOME, "demo.col")
+
+    asha_phone = _pair(runtime, member="asha", label="asha-phone", parts=["screen"])
+    bedside = _pair(runtime, label="bedside", parts=["mic", "screen"])
+    runtime.front_door.set_ownership(HOME, bedside.patch_id, ("asha",), personal=True)
+
+    # Remove asha's last phone -> bedside becomes an unassigned personal patch.
+    runtime.front_door.remove(HOME, asha_phone.patch_id)
+    assert runtime.front_door.ownership(HOME, bedside.patch_id) == Ownership(
+        personal=True, people=()
+    )
+
+    req = Request(format="homie.request/1", request_id="r-unassigned", text="add milk", held=True)
+    ans = runtime.handle_request(bedside, req)
+    assert ans.status == "refused"
+    assert runtime.records.read(HOME, "col-a") == []
+    assert runtime.held_answers(bedside) == []
+
+
+def _engine_runtime(tmp_path: Path) -> tuple[HomieRuntime, FakeEngine]:
+    (tmp_path / "data").mkdir()
+    engine = FakeEngine()
+    tools = FakeTools()
+    tools.targets["demo"] = "http://shop-a.local/mcp"
+    tools.replies[("demo", "find")] = "Rs 120"
+    links = EngineLinks(engine=engine, tools=tools, reviewed_tools={("demo", "find"): "looks"})
+    runtime = HomieRuntime(
+        _settings(tmp_path, engine_on=True),
+        store=FakeStore(),
+        clock=FakeClock(1000.0),
+        links=links,
+    )
+    runtime.registry.install(HOME, shop_item())
+    runtime.registry.switch_on(HOME, "demo.shop")
+    return runtime, engine
+
+
+def test_har3_member_and_admin_phones_wire_offers_wider_yes_and_private_claim(
+    tmp_path: Path,
+) -> None:
+    """Verified phones see gate offers, widen/stop grants, and claim jobs off shared patches."""
+    runtime, engine = _engine_runtime(tmp_path)
+    admin_phone = _pair(runtime, approver=True, label="admin-phone", parts=["screen"])
+    asha_phone = _pair(runtime, member="asha", label="asha-phone", parts=["screen"])
+    kitchen = _pair(runtime, label="kitchen", parts=["mic", "screen"])
+    runtime.front_door.set_ownership(HOME, kitchen.patch_id, ("asha",), personal=False)
+
+    # 1. Admin approves "always" -> next request runs unasked; stopping grant makes it ask again.
+    engine.script = [[(FIND, "shampoo")], "Rs 120"]
+    first = runtime.handle_request(
+        kitchen,
+        Request(format="homie.request/1", request_id="req-1", text="shampoo price", held=True),
+    )
+    assert first.status == "ask"
+    asha_waiting = runtime.waiting_approvals(asha_phone)
+    admin_waiting = runtime.waiting_approvals(admin_phone)
+    assert len(asha_waiting) == 1
+    assert asha_waiting[0].offers == ["once"]
+    assert admin_waiting[0].offers == ["once", "until", "always"]
+
+    approved = Approval.model_validate(
+        admin_waiting[0].model_dump() | {"decision": "yes", "lasts": "always"}
+    )
+    assert runtime.handle_approval(admin_phone, approved).status == "done"
+
+    engine.script = [[(FIND, "soap")], "Rs 60"]
+    assert (
+        runtime.handle_request(
+            kitchen,
+            Request(format="homie.request/1", request_id="req-2", text="soap price", held=True),
+        ).status
+        == "done"
+    )
+
+    grants = runtime.desk.grants(admin_phone)
+    assert len(grants) == 1
+    assert runtime.desk.stop_grant(admin_phone, grants[0].grant_id) is True
+    assert runtime.desk.grants(kitchen) == []
+    assert runtime.desk.stop_grant(kitchen, grants[0].grant_id) is False
+
+    # 2. Asha answers with claim=True -> answer stays private and never queues for kitchen patch.
+    engine.script = [[(FIND, "conditioner")], "Rs 180"]
+    assert (
+        runtime.handle_request(
+            kitchen,
+            Request(
+                format="homie.request/1", request_id="req-3", text="conditioner price", held=True
+            ),
+        ).status
+        == "ask"
+    )
+    runtime.held_answers(kitchen, consume=True)
+    asha_prompt = runtime.waiting_approvals(asha_phone)[0]
+    claimed = Approval.model_validate(asha_prompt.model_dump() | {"decision": "yes", "claim": True})
+    assert runtime.handle_approval(asha_phone, claimed).status == "done"
+    assert runtime.held_answers(kitchen) == []
+
+
+def test_har3_web_app_serves_phone_page_and_enforces_allowed_hosts(tmp_path: Path) -> None:
+    """HomieRuntime.web_app wires page_dir and allowed_hosts into the web adapter."""
+    (tmp_path / "data").mkdir()
+    page = tmp_path / "page"
+    page.mkdir()
+    (page / "index.html").write_text("<!doctype html><h1>Homie Phone</h1>", encoding="utf-8")
+    runtime = HomieRuntime(
+        _settings(tmp_path),
+        store=FakeStore(),
+        clock=FakeClock(1000.0),
+    )
+
+    async def run() -> None:
+        app = runtime.web_app(page_dir=page, allowed_hosts=frozenset({"homie.local:8080"}))
+        async with TestClient(TestServer(app)) as client:
+            bad = await client.get("/", headers={"Host": "evil.example"})
+            assert bad.status == HTTPStatus.FORBIDDEN
+            ok = await client.get("/", headers={"Host": "homie.local:8080"})
+            assert ok.status == HTTPStatus.OK
+            assert "Content-Security-Policy" in ok.headers
+            assert "Homie Phone" in await ok.text()
+
+    asyncio.run(run())
+
+
+def test_har3_setup_question_for_outside_tool_undo_defaults_to_ask_and_records_yes(
+    tmp_path: Path, capsys: object
+) -> None:
+    """Switching on an MCP tool with undoable home change warns and records the owner's choice."""
+    del capsys
+    (tmp_path / "data").mkdir()
+    runtime = HomieRuntime(_settings(tmp_path), store=FakeStore(), clock=FakeClock(1000.0))
+    mcp_item = Item.model_validate(
+        {
+            "format": "homie.item/1",
+            "id": "demo.mcp",
+            "kind": "mcp",
+            "version": "1.0.0",
+            "title": "Local MCP",
+            "abilities": [
+                {
+                    "id": "demo.mcp.add",
+                    "action": "tool.call",
+                    "connection": "local",
+                    "tool": "add",
+                    "about": "home",
+                    "effect": "changes",
+                    "leaves": "no",
+                    "undo": "yes",
+                    "receiver": "",
+                },
+                {
+                    "id": "demo.mcp.send",
+                    "action": "tool.call",
+                    "connection": "local",
+                    "tool": "send",
+                    "about": "home",
+                    "effect": "changes",
+                    "leaves": "yes",
+                    "undo": "no",
+                    "receiver": "shop",
+                },
+            ],
+        }
+    )
+    item_path = tmp_path / "mcp.json"
+    item_path.write_text(json.dumps(mcp_item.model_dump()), encoding="utf-8")
+    parser = make_parser()
+
+    args_install = parser.parse_args(["--home", HOME, "--install", str(item_path)])
+    owner_change(parser, args_install, runtime.registry, HOME)
+
+    # Empty answer defaults to asking every time.
+    args_on = parser.parse_args(["--home", HOME, "--switch-on", "demo.mcp"])
+    owner_change(parser, args_on, runtime.registry, HOME, ask=lambda _q: "")
+    assert runtime.registry.runs_unasked(HOME, "demo.mcp", "demo.mcp.add") is False
+
+    # Answering "yes" records the choice against the shown choice_digest.
+    owner_change(parser, args_on, runtime.registry, HOME, ask=lambda _q: "yes")
+    assert runtime.registry.runs_unasked(HOME, "demo.mcp", "demo.mcp.add") is True
