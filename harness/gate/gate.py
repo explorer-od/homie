@@ -7,8 +7,21 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
-from harness.registry.registry import Registry, ability_of
+from harness.gate.wider import (
+    LAST_SECOND,
+    UNKNOWN,
+    Answer,
+    AskedFrom,
+    Length,
+    is_current,
+    leaves,
+    may_answer,
+    may_widen,
+    says_enough,
+)
+from harness.registry.registry import Registry, ability_of, runs_if_chosen
 
 Verdict = Literal["yes", "no", "ask"]
 ToolEffect = Literal["looks", "changes", "forbidden"]
@@ -125,6 +138,112 @@ class Gate:
         self._approvals[approval_id] = _Approval(grant=grant, item_digest=installed)
         return approval_id
 
+    def offers(
+        self, person: str, request: GateRequest, asked_from: AskedFrom
+    ) -> tuple[Length, ...]:
+        """The lengths of yes this person may give here; none if they may not answer."""
+        item = self._registry.find(request.home_id, request.item_id)
+        if item is None or not self._registry.is_enabled(request.home_id, request.item_id):
+            return ()
+        ability = self._ability(item, request.ability_id)
+        owners = asked_from.owners
+        if ability is None or owners is None or not may_answer(person, owners):
+            return ()
+        if ability.action not in SAFE_ACTIONS or self._classify_tool(ability)[1]:
+            return ()
+        if may_widen(person, owners) and self._takes_wider_yes(request, asked_from, ability):
+            return ("once", "until", "always")
+        return ("once",)
+
+    def widen(self, request: GateRequest, asked_from: AskedFrom, answer: Answer) -> Grant | None:
+        """The wider yes this answer makes, or None if it may not make one.
+
+        The grant names no home: whoever keeps it keeps it with the home's own records.
+        """
+        item = self._registry.find(request.home_id, request.item_id)
+        ability = self._ability(item, request.ability_id)
+        lasts, until = answer.lasts, answer.until
+        if item is None or ability is None or lasts == "once":
+            return None
+        if lasts not in self.offers(answer.person, request, asked_from):
+            return None
+        if lasts == "until" and not request.now_s < until <= LAST_SECOND:
+            return None
+        sends = leaves(ability)
+        if sends and not (asked_from.target_digest and request.receiver):
+            return None
+        return Grant(
+            format="homie.grant/1",
+            grant_id=f"grt-{secrets.token_hex(8)}",
+            patch_id=asked_from.patch_id,
+            item_id=request.item_id,
+            item_digest=item_digest(item),
+            target_digest=asked_from.target_digest if sends else "",
+            ability_id=request.ability_id,
+            receiver=request.receiver if sends else "",
+            granted_by=answer.person,
+            granted_at=int(request.now_s),
+            ends_at=until if lasts == "until" else 0,
+            stopped=False,
+        )
+
+    @staticmethod
+    def _ability(item: Item | None, ability_id: str) -> ItemAbilitiesItem | None:
+        return None if item is None else ability_of(item, ability_id)
+
+    def _takes_wider_yes(
+        self, request: GateRequest, asked_from: AskedFrom, ability: ItemAbilitiesItem
+    ) -> bool:
+        """Never after outside text, never for another's private things (R6)."""
+        if asked_from.owners is None or not asked_from.patch_id or not says_enough(ability):
+            return False
+        own = asked_from.owners.personal and not request.patch_shared
+        return request.after_outside_text is False and (request.private is False or own)
+
+    def _covered(self, req: GateRequest, asked_from: AskedFrom, item: Item) -> bool:
+        """Whether a wider yes already says yes to exactly this (R5)."""
+        owners = asked_from.owners
+        ability = self._ability(item, req.ability_id)
+        if ability is None or owners is None:
+            return False
+        if not self._takes_wider_yes(req, asked_from, ability):
+            return False
+        sends = leaves(ability)
+        if sends and not asked_from.target_digest:
+            return False
+        wanted = (
+            asked_from.patch_id,
+            req.item_id,
+            item_digest(item),
+            req.ability_id,
+            asked_from.target_digest if sends else "",
+            req.receiver if sends else "",
+        )
+        return any(
+            (g.patch_id, g.item_id, g.item_digest, g.ability_id, g.target_digest, g.receiver)
+            == wanted
+            and is_current(g, owners, req.now_s)
+            for g in asked_from.grants
+        )
+
+    def _chosen_to_run(self, req: GateRequest, ability: ItemAbilitiesItem) -> bool:
+        """Whether the admin let this change run unasked (R11)."""
+        return (
+            runs_if_chosen(ability)
+            and req.private is False
+            and req.after_outside_text is False
+            and self._registry.runs_unasked(req.home_id, req.item_id, req.ability_id)
+        )
+
+    def _needs_yes(self, req: GateRequest, ability: ItemAbilitiesItem) -> bool:
+        if req.after_outside_text or _sends_or_unknown(ability):
+            return True
+        if self._chosen_to_run(req, ability):
+            return False
+        changes = ability.effect == "changes" or self._classify_tool(ability)[0] == "changes"
+        ours_to_undo = ability.action != "tool.call" or not changes or req.homie_can_undo
+        return self._registry.requires_ask(req.home_id, req.item_id) or not ours_to_undo
+
     def _decision(
         self, req: GateRequest, verdict: Verdict, reason: str, reviewed: str
     ) -> GateDecision:
@@ -169,7 +288,9 @@ class Gate:
             return classified, "forbidden_action"
         return classified, ""
 
-    def _evaluate(self, request: GateRequest, item: Item | None) -> tuple[Verdict, str]:
+    def _evaluate(
+        self, request: GateRequest, asked_from: AskedFrom, item: Item | None
+    ) -> tuple[Verdict, str]:
         verdict: Verdict = "yes"
         reason = "allowed"
         if request.private is None or request.after_outside_text is None:
@@ -179,11 +300,10 @@ class Gate:
         ability = ability_of(item, request.ability_id)
         if ability is None:
             return "no", "unknown_ability"
-        classified, blocked = self._classify_tool(ability)
-        if ability.action not in SAFE_ACTIONS:
-            verdict, reason = "no", "forbidden_action"
-        elif blocked:
-            verdict, reason = "no", blocked
+        blocked = self._classify_tool(ability)[1]
+        if ability.action not in SAFE_ACTIONS or blocked:
+            verdict = "no"
+            reason = "forbidden_action" if ability.action not in SAFE_ACTIONS else blocked
         elif not set(item.needs_parts).issubset(set(request.patch_parts)):
             verdict, reason = "no", "missing_parts"
         elif request.private and (
@@ -193,19 +313,14 @@ class Gate:
             else ability.action == "collection.list"
         ):
             verdict, reason = "no", "private_to_phone"
-        else:
-            is_change = classified == "changes" or ability.effect == "changes"
-            needs_yes = (
-                request.after_outside_text
-                or _sends_or_unknown(ability)
-                or self._registry.requires_ask(request.home_id, request.item_id)
-                or (ability.action == "tool.call" and is_change and not request.homie_can_undo)
-            )
-            if needs_yes and not self._consume_approval(request, item_digest(item)):
+        elif self._needs_yes(request, ability):
+            if self._covered(request, asked_from, item):
+                reason = "wider_yes"
+            elif not self._consume_approval(request, item_digest(item)):
                 verdict, reason = "ask", "needs_approval"
         return verdict, reason
 
-    def decide(self, request: GateRequest) -> GateDecision:
+    def decide(self, request: GateRequest, asked_from: AskedFrom = UNKNOWN) -> GateDecision:
         """Return yes, no or ask for the request, using up a matching approval at most once.
 
         The decision comes from one read of the item and names that version's digest; a yes or
@@ -213,7 +328,7 @@ class Gate:
         """
         item = self._registry.find(request.home_id, request.item_id)
         reviewed = "" if item is None else item_digest(item)
-        verdict, reason = self._evaluate(request, item)
+        verdict, reason = self._evaluate(request, asked_from, item)
         if verdict != "no" and reviewed != self._registry.digest(request.home_id, request.item_id):
             verdict, reason = "no", "changed_item"
         return self._decision(request, verdict, reason, reviewed)

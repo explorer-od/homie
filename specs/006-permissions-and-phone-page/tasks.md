@@ -31,8 +31,8 @@
 - **Needs:** T01
 
 ## T04 · The gate decides who may answer and accepts a current grant or choice
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** builder
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
