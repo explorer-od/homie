@@ -20,7 +20,10 @@ class SettingsRecord:
     membership: str | None
 
     def _key(self) -> str:
-        if not self.home.strip() or (self.membership is not None and not self.membership.strip()):
+        if any(
+            key is not None and (not key or key != key.strip())
+            for key in (self.home, self.membership)
+        ):
             message = "missing settings scope"
             raise InvalidPreferencesError(message)
         return "family" if self.membership is None else f"member:{self.membership}"
@@ -31,7 +34,7 @@ class SettingsRecord:
             return None, Preferences(format="homie.preferences/1", revision=0)
         try:
             saved = Preferences.model_validate_json(raw)
-            _validate(saved)
+            _validate(saved, editing=False)
         except ValueError:
             message = "unreadable settings"
             raise StorageError(message) from None
@@ -43,6 +46,7 @@ class SettingsRecord:
 
     def save(self, edit: Preferences) -> bool:
         """Replace one expected revision. False requires a fresh read."""
+        _validate(edit, editing=True)
         raw, current = self._snapshot()
         if current.revision != edit.revision:
             return False
@@ -50,17 +54,19 @@ class SettingsRecord:
         data = edit.model_dump()
         data["revision"] = current.revision + 1
         updated = Preferences.model_validate(data)
-        _validate(updated)
+        _validate(updated, editing=True)
         return self.records.put_kv_if(
             self.home, "preferences", self._key(), raw, updated.model_dump_json()
         )
 
 
-def _validate(settings: Preferences) -> None:
+def _validate(settings: Preferences, *, editing: bool) -> None:
     slots = {choice.slot for choice in settings.bindings}
     if (
-        settings.model_extra
-        or any(choice.model_extra for choice in settings.bindings)
+        (
+            editing
+            and (settings.model_extra or any(choice.model_extra for choice in settings.bindings))
+        )
         or len(slots) != len(settings.bindings)
         or len(set(settings.outputs)) != len(settings.outputs)
     ):
