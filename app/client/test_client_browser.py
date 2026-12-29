@@ -256,3 +256,76 @@ def test_cli2_revoked_phone_stops_retrying() -> None:
     assert result["handshakeAttempts"] == expected_attempts
     assert "revoked" in cast("list[str]", result["details"])
     assert "reconnect_stopped" in cast("list[str]", result["details"])
+
+
+def test_cli1_failed_repair_is_offline() -> None:
+    """A failed or rejected re-pair silences the prior phone A and leaves the client offline."""
+    result = run_client_js(
+        """
+        const events = [];
+        let callNo = 0;
+        global.fetch = async () => {
+          callNo += 1;
+          if (callNo === 1) return { ok: true, status: 200, json: async () => ({ token: "tA" }) };
+          if (callNo === 2) return { ok: false, status: 403, json: async () => ({}) };
+          throw new Error("network down");
+        };
+        const client = window.HomieClient.createHomieClient({
+          baseUrl: "http://127.0.0.1:8080",
+          onEvent: (e) => events.push(e),
+        });
+        await client.pair("111-111", "PhoneA");
+        client.connect();
+        sockets[0]._emit("open");
+        const okB = await client.pair("999-999", "PhoneB");
+        const stateAfter403 = client.getState();
+        sockets[0]._emit("message", {
+          data: JSON.stringify({ format: "homie.approval/1", approval_id: "ask-A" }),
+        });
+        const approvedAfter403 = client.approve({ approval_id: "ask-A" }, { decision: "yes" });
+        const okNet = await client.pair("888-888", "PhoneC");
+        const stateAfterNet = client.getState();
+        const aApprovals = events.filter((e) => e.kind === "approval").length;
+        console.log(JSON.stringify({
+          okB, stateAfter403, approvedAfter403, okNet, stateAfterNet, aApprovals,
+        }));
+        """
+    )
+    assert result == {
+        "okB": False,
+        "stateAfter403": "offline",
+        "approvedAfter403": False,
+        "okNet": False,
+        "stateAfterNet": "offline",
+        "aApprovals": 0,
+    }
+
+
+def test_cli1_last_pair_attempt_wins() -> None:
+    """When pair A resolves after pair B, the superseded A response is ignored and B wins."""
+    result = run_client_js(
+        """
+        let resolveA = null;
+        let callNo = 0;
+        global.fetch = () => {
+          callNo += 1;
+          if (callNo === 1) {
+            return new Promise((r) => {
+              resolveA = () => r({ ok: true, status: 200, json: async () => ({ token: "tok-A" }) });
+            });
+          }
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ token: "tok-B" }) });
+        };
+        const client = window.HomieClient.createHomieClient({ baseUrl: "http://127.0.0.1:8080" });
+        const pA = client.pair("111-111", "A");
+        const pB = client.pair("222-222", "B");
+        const resB = await pB;
+        resolveA();
+        const resA = await pA;
+        client.connect();
+        console.log(JSON.stringify({ resB, resA, proto: sockets[0]?.protocols || [] }));
+        """
+    )
+    assert result["resB"] is True
+    assert result["resA"] is False
+    assert "homie.token.tok-B" in cast("list[str]", result["proto"])
