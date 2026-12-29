@@ -65,6 +65,7 @@ class Job:
     after_outside_text: bool = False
     seconds: float = 0.0
     cost: float = 0.0
+    claimed_by: str = ""
 
 
 def dump(job: Job) -> str:

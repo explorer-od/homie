@@ -53,6 +53,7 @@ class JobParts:
     clock: ClockPort
     log: Callable[[JobFact], None] = quiet
     patch_present: Callable[[str, str], bool] = always
+    patch_owners: Callable[[str, str], PatchOwners | None] = no_owners
 
 
 @dataclass(frozen=True)

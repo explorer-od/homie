@@ -41,8 +41,8 @@
 - **Needs:** T01, T03
 
 ## T05 · Grants are kept, stopped and jobs claimed
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

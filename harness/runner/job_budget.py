@@ -1,10 +1,15 @@
 """What a home may still spend on the engine, counting the bursts still running (RUN-2, R12)."""
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 
+from harness.ports.engine import Allowance, BurstResult, Goal, Offer, Outcome, PastStep
+from harness.ports.errors import PortError
+from harness.runner import job_log
+from harness.runner.job_asking import told
 from harness.runner.job_record import Job, JobStore
-from harness.runner.job_types import JobConfig
+from harness.runner.job_types import JobConfig, JobParts, choices
 
 
 @dataclass(frozen=True)
@@ -24,12 +29,12 @@ class Budget:
 
     def __init__(self, store: JobStore, config: JobConfig) -> None:
         self._store = store
-        self._config = config
+        self.config = config
         self._lock = threading.Lock()
 
     def reserve(self, job: Job, day: int) -> Hold | None:
         """Charge and return the share for the job's next burst, or None at a limit."""
-        limits = self._config
+        limits = self.config
         with self._lock:
             while True:
                 cost, seconds = self._store.spent(job.home_id, day)
@@ -62,3 +67,47 @@ class Budget:
             job.cost += cost - hold.cost
             job.seconds += seconds
             self._store.add_spent(job.home_id, hold.day, cost - hold.cost, seconds - hold.seconds)
+
+
+def run_burst(
+    parts: JobParts,
+    budget: Budget,
+    job: Job,
+    hold: Hold,
+    *,
+    perform: Callable[[str, str], Outcome],
+) -> BurstResult | None:
+    """Run one burst and settle what it used, however it ends; None if the engine broke."""
+    config = budget.config
+    offers = tuple(
+        Offer(ability_id, choice.ability.description or ability_id)
+        for ability_id, choice in sorted(choices(parts.registry, job).items())
+        if choice.ability.action != "collection.undo"
+    )
+    past = tuple(
+        PastStep(s.ability_id, s.value, Outcome(told(s.status), s.detail)) for s in job.steps
+    )
+    allowance = Allowance(hold.cost, config.price_in_per_million, config.price_out_per_million)
+    goal = Goal(job.text, job.language, offers, past, allowance)
+    started = parts.clock.now(deadline_s=1.0)
+    used, error = BurstResult("limit"), ""
+    try:
+        used = parts.engine.burst(
+            goal, perform, max_rounds=config.max_rounds, deadline_s=hold.seconds
+        )
+    except Exception as exc:
+        error = type(exc).__name__
+        if not isinstance(exc, PortError):
+            raise
+        used = BurstResult("limit", "", 0, exc.input_tokens, exc.output_tokens, exc.usage_unknown)
+        return None
+    finally:
+        measured = (
+            used.input_tokens * config.price_in_per_million
+            + used.output_tokens * config.price_out_per_million
+        ) / 1_000_000
+        cost = max(hold.cost, measured) if used.usage_unknown else measured
+        seconds = parts.clock.now(deadline_s=1.0) - started
+        budget.settle(job, hold, cost, seconds)
+        parts.log(job_log.burst_ended(job, used, cost, seconds, error))
+    return used
