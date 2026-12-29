@@ -269,3 +269,19 @@ def test_calls_in_many_threads_at_once_are_all_kept(tmp_path: Path) -> None:
     ).stdout  # fmt: skip
     done = next(json.loads(x.split(" ", 1)[1]) for x in told.splitlines() if '"done"' in x)["done"]
     assert sorted(c["result"]["n"] for c in done["calls"]) == list(range(300))
+
+
+@pytest.mark.parametrize(
+    ("state", "conflict"),
+    [
+        ("Not built", True),
+        ("Built. One output is not built", False),
+        ("Built (an optional renderer is not built yet)", False),
+    ],
+)
+def test_tel1_only_a_parts_own_unbuilt_status_conflicts_with_a_real_run(
+    shop: Path, state: str, *, conflict: bool
+) -> None:
+    (shop / "SPEC.md").write_text(f"| State | {state} |\n", encoding="utf-8")
+    expected = ["SPEC.md says that this part isn't built, but it ran"] if conflict else []
+    assert played(shop).news()["problems"] == expected
