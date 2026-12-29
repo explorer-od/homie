@@ -6,12 +6,14 @@
     baseUrl = "",
     onEvent = () => {},
     reconnectDelayMs = 1500,
+    maxReconnectFailures = 3,
   } = {}) {
     let token = "";
     let state = "offline";
     let socket = null;
     let shouldReconnect = false;
     let reconnectTimer = null;
+    let consecutiveFailures = 0;
     const sentApprovals = new Set();
     const activeGrants = new Map();
 
@@ -35,13 +37,19 @@
       if (!shouldReconnect || !token || reconnectDelayMs <= 0) {
         return;
       }
+      if (consecutiveFailures >= maxReconnectFailures) {
+        shouldReconnect = false;
+        emit({ kind: "error", detail: "reconnect_stopped" });
+        return;
+      }
       clearReconnectTimer();
+      const delay = reconnectDelayMs * Math.pow(2, consecutiveFailures);
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         if (shouldReconnect && token && !socket) {
           connect();
         }
-      }, reconnectDelayMs);
+      }, delay);
     }
 
     async function pair(code, label = "Phone") {
@@ -66,6 +74,7 @@
         activeGrants.clear();
       }
       token = nextToken;
+      consecutiveFailures = 0;
       return Boolean(token);
     }
 
@@ -87,11 +96,14 @@
         ? baseUrl.replace(/^http/, "ws") + "/ws"
         : `${proto}//${window.location.host}/ws`;
       const ws = new WebSocket(wsUrl, ["homie.v1", `homie.token.${token}`]);
+      let wasOpen = false;
       socket = ws;
       ws.addEventListener("open", () => {
         if (ws !== socket) {
           return;
         }
+        wasOpen = true;
+        consecutiveFailures = 0;
         setState("online");
         try {
           ws.send(JSON.stringify({ format: "homie.hello/1", working_parts: ["screen"] }));
@@ -99,12 +111,23 @@
           emit({ kind: "error", detail: "send_failed" });
         }
       });
-      ws.addEventListener("close", () => {
+      ws.addEventListener("close", (evt) => {
         if (ws !== socket) {
           return;
         }
         socket = null;
         activeGrants.clear();
+        const code = evt && typeof evt.code === "number" ? evt.code : 0;
+        if (code === 1008) {
+          shouldReconnect = false;
+          token = "";
+          setState("offline");
+          emit({ kind: "error", detail: "revoked" });
+          return;
+        }
+        if (!wasOpen) {
+          consecutiveFailures += 1;
+        }
         setState("offline");
         scheduleReconnect();
       });

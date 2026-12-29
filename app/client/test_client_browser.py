@@ -215,3 +215,44 @@ def test_cli2_reconnect_after_the_server_restarts() -> None:
         "stateAfterRestart": "online",
         "approvalsAfterRestart": 0,
     }
+
+
+def test_cli2_revoked_phone_stops_retrying() -> None:
+    """A removed phone stops retrying on policy-violation close or repeated handshake failures."""
+    result = run_client_js(
+        """
+        const events = [];
+        const client = window.HomieClient.createHomieClient({
+          baseUrl: "http://127.0.0.1:8080",
+          reconnectDelayMs: 5,
+          maxReconnectFailures: 2,
+          onEvent: (e) => events.push(e),
+        });
+        await client.pair("111-111", "Phone");
+        client.connect();
+        sockets[0]._emit("open");
+        // Policy violation (1008) from server on revocation stops retries immediately.
+        sockets[0]._emit("close", { code: 1008 });
+        await new Promise((r) => setTimeout(r, 30));
+        const afterPolicyClose = sockets.length;
+
+        // Re-pair and simulate repeated 401 handshake rejections (never opens).
+        await client.pair("222-222", "Phone");
+        client.connect();
+        const startCount = sockets.length;
+        sockets[sockets.length - 1]._emit("close", { code: 1006 });
+        await new Promise((r) => setTimeout(r, 25));
+        if (sockets.length > startCount) {
+          sockets[sockets.length - 1]._emit("close", { code: 1006 });
+        }
+        await new Promise((r) => setTimeout(r, 60));
+        const handshakeAttempts = sockets.length - startCount + 1;
+        const details = events.filter((e) => e.kind === "error").map((e) => e.detail);
+        console.log(JSON.stringify({ afterPolicyClose, handshakeAttempts, details }));
+        """
+    )
+    expected_attempts = 2
+    assert result["afterPolicyClose"] == 1
+    assert result["handshakeAttempts"] == expected_attempts
+    assert "revoked" in cast("list[str]", result["details"])
+    assert "reconnect_stopped" in cast("list[str]", result["details"])
