@@ -240,3 +240,52 @@ def test_adp2_port_forwarded_loopback_and_no_page_dir() -> None:
             assert no_page.status == HTTPStatus.NOT_FOUND
 
     asyncio.run(run())
+
+
+def test_adp2_live_push_skips_revoked_peer() -> None:
+    """A revoked peer connected over WebSocket is skipped during live push without error."""
+    revoked = "-".join(("tok", "revoked", "0002"))
+    active = {SAMPLE_AUTH, revoked}
+
+    def verify(token: str, _source: str) -> object:
+        if token not in active:
+            raise HttpAuthError(HTTP_UNAUTHORIZED, "unauthorized")
+        return {"token": token}
+
+    cb = WebCallbacks(
+        pair=lambda _p, _s: ("patch-1", SAMPLE_AUTH),
+        verify=verify,
+        on_hello=lambda c, _h: c,
+        on_request=lambda _c, r: Answer(
+            format="homie.answer/1", request_id=r.request_id, status="done", shown="ok"
+        ),
+        on_stop=lambda: None,
+        on_approval=lambda _c, a: Answer(
+            format="homie.answer/1", request_id=a.approval_id, status="done", shown="yes"
+        ),
+        waiting=lambda _c: [],
+    )
+    app = build_web_app(cb)
+
+    async def run() -> None:
+        async with TestClient(TestServer(app)) as client:
+            h_live = {"Authorization": f"Bearer {SAMPLE_AUTH}"}
+            h_rev = {"Authorization": f"Bearer {revoked}"}
+            async with (
+                client.ws_connect("/ws", headers=h_rev),
+                client.ws_connect("/ws", headers=h_live) as ws_live,
+            ):
+                active.remove(revoked)
+                req = Request(
+                    format="homie.request/1",
+                    request_id="req-live-1",
+                    text="ping",
+                    language="en",
+                    held=True,
+                )
+                await ws_live.send_str(req.model_dump_json())
+                reply = Answer.model_validate_json(await ws_live.receive_str())
+                assert reply.request_id == "req-live-1"
+                assert reply.status == "done"
+
+    asyncio.run(run())
