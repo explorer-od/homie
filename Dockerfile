@@ -26,6 +26,7 @@ CMD ["./check"]
 
 FROM base AS server
 RUN uv sync --frozen --no-dev --no-cache
+COPY app ./app
 COPY contracts ./contracts
 COPY harness ./harness
 COPY items ./items

@@ -179,6 +179,12 @@ class Desk:
             return False
         return self.jobs.stop_grant(caller.home_id, grant_id, person=caller.person)
 
+    def handle_grant(self, caller: VerifiedCaller, grant: Grant) -> Answer:
+        """Stop one active grant from a verified phone over the WebSocket (R7)."""
+        if grant.stopped and self.stop_grant(caller, grant.grant_id):
+            return plain(grant.grant_id, "en", "done", "Stopped.")
+        return plain(grant.grant_id, "en", "refused", NOT_AN_APPROVER)
+
     def decide(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Take a person's yes or no, only from a verified phone."""
         asked = approval.approval_id

@@ -13,6 +13,7 @@ from aiohttp import WSCloseCode, web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
@@ -43,6 +44,9 @@ def _nobody_asks(_caller: object, _its_id: str, _error: str) -> None:
     """Stands in where nobody wants to know."""
 
 
+WaitingItem = Answer | Approval | Grant
+
+
 @dataclass(frozen=True)
 class WebCallbacks:
     """Callbacks invoked by the HTTP/WebSocket adapter."""
@@ -53,7 +57,8 @@ class WebCallbacks:
     on_request: Callable[[object, Request], Answer]
     on_stop: Callable[[], None]
     on_approval: Callable[[object, Approval], Answer]
-    waiting: Callable[[object], list[Answer | Approval]]
+    waiting: Callable[[object], list[WaitingItem]]
+    on_grant: Callable[[object, Grant], Answer] | None = None
     # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
     # That is a request's own id, or a name no request can have. The last two add the error's name.
     on_sent: Callable[[object, Answer, str], None] | None = None
@@ -68,8 +73,18 @@ FALLBACK_REQUEST_ID = "invalid"
 class Reply:
     """What to send back, and the name by which its message is told of."""
 
-    said: Answer | Approval
+    said: WaitingItem
     message: str
+
+
+@dataclass
+class _LivePeer:
+    """One connected WebSocket peer eligible for live push of waiting approvals/grants."""
+
+    ws: web.WebSocketResponse
+    token: str
+    source: str
+    seen: set[str]
 
 
 def name_of_approval(approval_id: str) -> str:
@@ -103,11 +118,22 @@ def _read_object(raw: str) -> dict[str, object]:
     return cast("dict[str, object]", payload)
 
 
-def _reply_of(said: Answer | Approval) -> Reply:
+def _reply_of(said: WaitingItem) -> Reply:
     """Something that waited for the caller, under the name of the message it belongs to."""
     if isinstance(said, Answer):
         return Reply(said, said.request_id)
+    if isinstance(said, Grant):
+        return Reply(said, name_of_approval(said.grant_id))
     return Reply(said, name_of_approval(said.approval_id))
+
+
+def _item_key(said: WaitingItem) -> str:
+    """Deduplication key for live push to an already-open WebSocket."""
+    if isinstance(said, Answer):
+        return f"ans:{said.request_id}"
+    if isinstance(said, Grant):
+        return f"grant:{said.grant_id}:{said.stopped}"
+    return f"ask:{said.approval_id}"
 
 
 def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[object, list[Reply]]:
@@ -117,7 +143,7 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
     try:
         data = _read_object(raw)
         named = str if "request_id" in data else name_of_approval
-        raw_id = data.get("request_id", data.get("approval_id"))
+        raw_id = data.get("request_id", data.get("approval_id", data.get("grant_id")))
         if data.get("format") == "homie.hello/1":
             caller = callbacks.on_hello(caller, Hello.model_validate(data))
             return caller, [_reply_of(said) for said in callbacks.waiting(caller)]
@@ -125,6 +151,10 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
             approval = Approval.model_validate(data)
             message = name_of_approval(approval.approval_id)
             return caller, [Reply(callbacks.on_approval(caller, approval), message)]
+        if data.get("format") == "homie.grant/1" and callbacks.on_grant is not None:
+            grant = Grant.model_validate(data)
+            message = name_of_approval(grant.grant_id)
+            return caller, [Reply(callbacks.on_grant(caller, grant), message)]
         req = Request.model_validate(data)
         return caller, [Reply(callbacks.on_request(caller, req), req.request_id)]
     except (*UNREADABLE_ERRORS, PortError, HttpAuthError) as exc:
@@ -163,7 +193,25 @@ async def _send(
         await asyncio.to_thread(callbacks.on_sent, caller, reply.said, reply.message)
 
 
-async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.StreamResponse:
+async def _push_waiting(callbacks: WebCallbacks, peers: list[_LivePeer], sender: _LivePeer) -> None:
+    """Push newly waiting approvals, grants, or held answers to other connected sockets."""
+    for peer in list(peers):
+        if peer is sender or peer.ws.closed:
+            continue
+        try:
+            caller = await asyncio.to_thread(callbacks.verify, peer.token, peer.source)
+        except HttpAuthError:
+            continue
+        for item in await asyncio.to_thread(callbacks.waiting, caller):
+            key = _item_key(item)
+            if key not in peer.seen:
+                peer.seen.add(key)
+                await _send(callbacks, peer.ws, caller, _reply_of(item))
+
+
+async def _handle_ws(
+    callbacks: WebCallbacks, request: web.Request, peers: list[_LivePeer]
+) -> web.StreamResponse:
     token, protocols = extract_ws_auth(request)
     source = request.remote or "unknown"
     try:
@@ -172,17 +220,24 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
         return web.json_response({"error": exc.code}, status=exc.status)
     ws = web.WebSocketResponse(max_msg_size=MAX_PAYLOAD_BYTES, protocols=protocols)
     await ws.prepare(request)
-    async for message in ws:
-        try:
-            caller = await asyncio.to_thread(callbacks.verify, token, source)
-        except HttpAuthError:
-            await ws.close(code=WSCloseCode.POLICY_VIOLATION, message=b"unauthorized")
-            break
-        caller, replies = await asyncio.to_thread(
-            _dispatch_text, callbacks, caller, str(message.data)
-        )
-        for reply in replies:
-            await _send(callbacks, ws, caller, reply)
+    peer = _LivePeer(ws=ws, token=token, source=source, seen=set())
+    peers.append(peer)
+    try:
+        async for message in ws:
+            try:
+                caller = await asyncio.to_thread(callbacks.verify, token, source)
+            except HttpAuthError:
+                await ws.close(code=WSCloseCode.POLICY_VIOLATION, message=b"unauthorized")
+                break
+            caller, replies = await asyncio.to_thread(
+                _dispatch_text, callbacks, caller, str(message.data)
+            )
+            for reply in replies:
+                peer.seen.add(_item_key(reply.said))
+                await _send(callbacks, ws, caller, reply)
+            await _push_waiting(callbacks, peers, peer)
+    finally:
+        peers.remove(peer)
     return ws
 
 
@@ -197,6 +252,7 @@ def build_web_app(
         client_max_size=MAX_PAYLOAD_BYTES,
         middlewares=[origin_middleware(allowed_hosts)],
     )
+    peers: list[_LivePeer] = []
 
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
@@ -205,7 +261,7 @@ def build_web_app(
         return await _handle_pair(callbacks, request)
 
     async def ws_route(request: web.Request) -> web.StreamResponse:
-        return await _handle_ws(callbacks, request)
+        return await _handle_ws(callbacks, request, peers)
 
     async def on_shutdown(_app: web.Application) -> None:
         callbacks.on_stop()

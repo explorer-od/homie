@@ -12,6 +12,7 @@ from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
@@ -53,10 +54,7 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 __all__ = ["KEY_MARK", "KEY_MARK_NAMESPACE", "HomieRuntime", "run_cli"]
 
 TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
-
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
-
-
 ServeFn = Callable[..., None]
 MAX_CODES = 20
 LOG_FOLDER, LAST_LINES_S = "logs", 2.0
@@ -320,9 +318,13 @@ class HomieRuntime:
         self.stopped = True
         self._told.server("server.stopping")
 
-    def _waiting_cb(self, caller: object) -> list[Answer | Approval]:
-        known = cast("VerifiedCaller", caller)
-        return [*self.held_answers(known, consume=False), *self.waiting_approvals(known)]
+    def _waiting_cb(self, caller: object) -> list[Answer | Approval | Grant]:
+        c = cast("VerifiedCaller", caller)
+        return [
+            *self.held_answers(c, consume=False),
+            *self.waiting_approvals(c),
+            *self.desk.grants(c),
+        ]
 
     def web_app(
         self, *, page_dir: Path | None = None, allowed_hosts: frozenset[str] = frozenset()
@@ -339,6 +341,7 @@ class HomieRuntime:
                 on_stop=self.stop,
                 on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
                 waiting=self._waiting_cb,
+                on_grant=lambda c, g: self.desk.handle_grant(cast("VerifiedCaller", c), g),
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,

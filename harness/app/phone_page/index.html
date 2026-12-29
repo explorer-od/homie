@@ -8,7 +8,11 @@
 <body>
   <main>
     <h1>Homie Phone</h1>
-    <p>Pair this phone with your home server to review approvals and grants.</p>
+    <p id="status" role="status"></p>
+    <label for="code">Pairing code</label>
+    <input id="code" type="text" autocomplete="off" aria-label="Pairing code">
+    <button id="pair" type="button" aria-label="Pair phone">Pair</button>
   </main>
+  <script src="/phone.js"></script>
 </body>
 </html>
