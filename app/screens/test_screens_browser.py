@@ -164,6 +164,77 @@ def test_scr1_permission_shows_who_and_until_when() -> None:
     assert "Ends:" in text
 
 
+def test_scr1_failed_switch_shows_no_old_cards() -> None:
+    """After a failed switch attempt, late events from the prior phone never repopulate cards."""
+    result = run_screens_js(
+        """
+        let nextPairOk = true;
+        const origCreate = window.HomieClient.createHomieClient;
+        let disconnected = 0;
+        window.HomieClient.createHomieClient = ({ onEvent }) => {
+          const base = origCreate({ onEvent });
+          return {
+            ...base,
+            pair: async (code) => { calls.pair.push(code); return nextPairOk; },
+            disconnect: () => { disconnected += 1; },
+          };
+        };
+        if (domReady) domReady();
+        onEventCb({ kind: "state", state: "online" });
+        onEventCb({
+          kind: "approval",
+          approval: { approval_id: "ask-a", title: "Old Shop", details: "milk", offers: ["once"] },
+        });
+        nextPairOk = false;
+        ids["pair-code"].value = "bad-code";
+        ids["pair-btn"].click();
+        await new Promise((r) => setTimeout(r, 10));
+        onEventCb({
+          kind: "approval",
+          approval: { approval_id: "ask-2", title: "Late Shop", details: "x", offers: ["once"] },
+        });
+        console.log(JSON.stringify({
+          disconnected,
+          approvals: ids["approvals-list"].allText(),
+          banner: ids["status-banner"].textContent,
+        }));
+        """
+    )
+    assert result["disconnected"] == 1
+    assert "Late Shop" not in str(result["approvals"])
+    assert "Offline" in str(result["banner"])
+
+
+def test_scr1_offline_pair_rejection() -> None:
+    """A rejected pair fetch is caught cleanly and shows the localized offline banner."""
+    result = run_screens_js(
+        """
+        const origCreate = window.HomieClient.createHomieClient;
+        window.HomieClient.createHomieClient = ({ onEvent }) => {
+          const base = origCreate({ onEvent });
+          return {
+            ...base,
+            pair: async () => { throw new Error("network down"); },
+            disconnect: () => {},
+          };
+        };
+        if (domReady) domReady();
+        ids["pair-code"].value = "123-456";
+        ids["pair-btn"].click();
+        await new Promise((r) => setTimeout(r, 10));
+        console.log(JSON.stringify({ banner: ids["status-banner"].textContent }));
+        """
+    )
+    assert "Offline" in str(result["banner"])
+
+
+def test_scr2_translated_grant_region() -> None:
+    """Grant region uses aria-labelledby on the translated heading instead of fixed English."""
+    html = (Path(__file__).with_name("index.html")).read_text(encoding="utf-8")
+    assert 'aria-labelledby="grants-heading"' in html
+    assert 'aria-label="Active wider permissions"' not in html
+
+
 def _start_cli(tmp_path: Path, port: int) -> subprocess.Popen[str]:
     key_file = tmp_path / "homie.key"
     key_file.write_text(MASTER, encoding="utf-8")
