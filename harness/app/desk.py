@@ -1,6 +1,9 @@
 """Passes requests, approvals and undo between a verified caller and the saved jobs (HAR-3)."""
 
 import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
@@ -8,7 +11,7 @@ from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_request_1 import Request
 from harness.app.answers import job_answer, plain, undo_answer
 from harness.front_door.door import FrontDoor, VerifiedCaller
-from harness.front_door.owners import ADMIN
+from harness.front_door.owners import ADMIN, Ownership
 from harness.gate.wider import PatchOwners
 from harness.ports.engine import BurstResult, EnginePort, Goal, Perform
 from harness.ports.errors import EngineError
@@ -20,6 +23,22 @@ NOT_AN_APPROVER = "Only an approving phone can say yes."
 UNASSIGNED_PATCH = "This patch is not assigned."
 NOTHING_WAITS = "Nothing is waiting for that."
 MAX_HELD = 5
+
+OwnersLookup = Callable[[str, str], Ownership]
+
+
+@dataclass(frozen=True)
+class _HeldEntry:
+    """One queued patch answer bound to the patch ownership that existed when it was queued."""
+
+    job_id: str
+    answer: Answer
+    owners: Ownership
+
+
+def default_phone_page_dir() -> Path:
+    """Return the bundled static phone page directory served by default."""
+    return Path(__file__).resolve().parent / "phone_page"
 
 
 def is_phone(caller: VerifiedCaller) -> bool:
@@ -62,29 +81,40 @@ class NoEngine(EnginePort):
 class Desk:
     """One server's saved jobs, as callers see them."""
 
-    def __init__(self, jobs: Jobs) -> None:
+    def __init__(self, jobs: Jobs, owners_of: OwnersLookup) -> None:
         self.jobs = jobs
+        self._owners_of = owners_of
         # Held in memory only, so no words are saved; a restart drops them.
-        self._held: dict[tuple[str, str], list[tuple[str, Answer]]] = {}
+        self._held: dict[tuple[str, str], list[_HeldEntry]] = {}
         self._erased: set[str] = set()
         self._held_lock = threading.Lock()  # sockets are served by several threads
 
+    def _is_valid_held(self, home_id: str, patch_id: str, entry: _HeldEntry) -> bool:
+        """Return whether a held answer still belongs to the same patch assignment and route."""
+        if self._owners_of(home_id, patch_id) != entry.owners:
+            return False
+        return self.jobs.deliverable_to(home_id, entry.job_id, patch_id)
+
     def held(self, caller: VerifiedCaller, *, consume: bool = True) -> list[Answer]:
-        """Return ready answers for this patch, rechecking live claim routing before delivery."""
+        """Return ready answers for this patch, pruning any whose ownership or claim changed."""
         key = (caller.home_id, caller.patch_id)
         with self._held_lock:
             queued = self._held.pop(key, []) if consume else list(self._held.get(key, []))
-        return [
-            ans
-            for job_id, ans in queued
-            if self.jobs.deliverable_to(caller.home_id, job_id, caller.patch_id)
-        ]
+            valid = [e for e in queued if self._is_valid_held(caller.home_id, caller.patch_id, e)]
+            if not consume:
+                if valid:
+                    self._held[key] = valid
+                else:
+                    self._held.pop(key, None)
+        return [entry.answer for entry in valid]
 
     def ack_held(self, caller: VerifiedCaller, request_id: str) -> None:
         """Remove one held answer after it has been written to the patch socket."""
         key = (caller.home_id, caller.patch_id)
         with self._held_lock:
-            kept = [item for item in self._held.get(key, []) if item[1].request_id != request_id]
+            kept = [
+                item for item in self._held.get(key, []) if item.answer.request_id != request_id
+            ]
             if kept:
                 self._held[key] = kept
             else:
@@ -125,11 +155,23 @@ class Desk:
 
     def waiting(self, caller: VerifiedCaller) -> list[Approval]:
         """What this caller is asked to approve; a patch is asked nothing."""
-        return self.jobs.pending(caller.home_id, person=caller.person) if is_phone(caller) else []
+        if not is_phone(caller):
+            return []
+        return self.jobs.pending(caller.home_id, person=caller.person, membership=caller.patch_id)
 
     def grants(self, caller: VerifiedCaller) -> list[Grant]:
-        """List active wider yeses for this caller's home (R7)."""
-        return self.jobs.grants(caller.home_id) if is_phone(caller) else []
+        """List active wider yeses visible to this verified phone caller (R7)."""
+        if not is_phone(caller):
+            return []
+        all_grants = self.jobs.grants(caller.home_id)
+        if caller.approver or caller.role == "admin":
+            return all_grants
+        return [
+            grant
+            for grant in all_grants
+            if grant.granted_by == caller.person
+            or caller.person in self._owners_of(caller.home_id, grant.patch_id).people
+        ]
 
     def stop_grant(self, caller: VerifiedCaller, grant_id: str) -> bool:
         """Stop one wider yes if this verified phone caller is allowed to (R7)."""
@@ -144,6 +186,7 @@ class Desk:
             return plain(asked, "en", "refused", NOT_AN_APPROVER)
         reply = ReplyOptions(
             person=caller.person,
+            membership=caller.patch_id,
             lasts=approval.lasts,
             until=approval.until,
             claim=approval.claim,
@@ -156,12 +199,17 @@ class Desk:
         if self.jobs.deliverable_to(caller.home_id, outcome.job_id, outcome.patch_id):
             key = (caller.home_id, outcome.patch_id)
             ready = job_answer(outcome, outcome.request_id)
+            entry = _HeldEntry(
+                job_id=outcome.job_id,
+                answer=ready,
+                owners=self._owners_of(caller.home_id, outcome.patch_id),
+            )
             with self._held_lock:
                 if caller.home_id not in self._erased:
                     prev = [
                         item
                         for item in self._held.get(key, [])
-                        if item[1].request_id != ready.request_id
+                        if item.answer.request_id != ready.request_id
                     ]
-                    self._held[key] = [*prev, (outcome.job_id, ready)][-MAX_HELD:]
+                    self._held[key] = [*prev, entry][-MAX_HELD:]
         return job_answer(outcome, asked)

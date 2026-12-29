@@ -23,7 +23,7 @@ from harness.app.arguments import make_parser
 from harness.app.desk import (
     Desk,
     NoEngine,
-    is_unassigned_personal,
+    default_phone_page_dir,
     patch_owners_of,
     refused_caller_reason,
 )
@@ -132,7 +132,7 @@ class HomieRuntime:
             patch_present=self.front_door.has,
             patch_owners=lambda h, p: patch_owners_of(self.front_door, h, p),
         )
-        self.desk = Desk(Jobs(parts, settings.engine.config))
+        self.desk = Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
         self.front_door.on_erase.append(self.desk.forget_home)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
 
@@ -153,7 +153,7 @@ class HomieRuntime:
         if not set(caller.parts) & OUTPUT_PARTS:
             return []
         queued = self.desk.held(caller, consume=consume)
-        if not queued or is_unassigned_personal(self.front_door, caller):
+        if not queued:
             return []
         target = DeliveryTarget(working_parts=caller.parts)
         return [deliver(a, target).patch_answer for a in queued]
@@ -343,7 +343,7 @@ class HomieRuntime:
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
             ),
-            page_dir=page_dir,
+            page_dir=page_dir or default_phone_page_dir(),
             allowed_hosts=allowed_hosts,
         )
 

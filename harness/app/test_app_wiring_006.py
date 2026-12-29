@@ -139,6 +139,7 @@ def test_har3_member_and_admin_phones_wire_offers_wider_yes_and_private_claim(
 
     grants = runtime.desk.grants(admin_phone)
     assert len(grants) == 1
+    assert len(runtime.desk.grants(asha_phone)) == 1
     assert runtime.desk.stop_grant(admin_phone, grants[0].grant_id) is True
     assert runtime.desk.grants(kitchen) == []
     assert runtime.desk.stop_grant(kitchen, grants[0].grant_id) is False
