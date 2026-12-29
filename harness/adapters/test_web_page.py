@@ -226,3 +226,17 @@ def test_adp2_default_hosts_reject_matching_foreign_origin(tmp_path: Path) -> No
         assert (await isolated(req, ok_handler)).status == HTTPStatus.FORBIDDEN
 
     asyncio.run(run())
+
+
+def test_adp2_port_forwarded_loopback_and_no_page_dir() -> None:
+    """Default host guard allows port-forwarded loopback; omitting page_dir skips page routes."""
+    app = build_web_app(_callbacks([]))
+
+    async def run() -> None:
+        async with TestClient(TestServer(app)) as client:
+            forwarded = await client.get("/health", headers={"Host": "127.0.0.1:32768"})
+            assert forwarded.status == HTTPStatus.OK
+            no_page = await client.get("/")
+            assert no_page.status == HTTPStatus.NOT_FOUND
+
+    asyncio.run(run())
