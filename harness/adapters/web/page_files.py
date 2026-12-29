@@ -52,16 +52,15 @@ def extract_ws_auth(request: web.Request) -> tuple[str, tuple[str, ...]]:
     return "", ()
 
 
-def _listening_hosts(request: web.Request) -> frozenset[str]:
-    """Derive allowed Host values from the listening socket when none were configured."""
+def _listening_hostnames(request: web.Request) -> frozenset[str]:
+    """Derive allowed hostnames from the listening socket when none were configured."""
     raw: object = (
         request.transport.get_extra_info("sockname") if request.transport is not None else None
     )
     if not isinstance(raw, tuple):
         return frozenset()
     sock = cast("tuple[object, ...]", raw)
-    ip, port = str(sock[0]), int(str(sock[1]))
-    return frozenset({f"{ip}:{port}", f"localhost:{port}", f"127.0.0.1:{port}", f"[::1]:{port}"})
+    return frozenset({str(sock[0]), "localhost", "127.0.0.1", "::1"})
 
 
 def origin_middleware(allowed_hosts: frozenset[str]) -> Middleware:
@@ -69,8 +68,11 @@ def origin_middleware(allowed_hosts: frozenset[str]) -> Middleware:
 
     @web.middleware
     async def guard(request: web.Request, handler: Handler) -> web.StreamResponse:
-        effective = allowed_hosts or _listening_hosts(request)
-        if request.host not in effective:
+        if allowed_hosts:
+            allowed = request.host in allowed_hosts
+        else:
+            allowed = (request.url.host or "") in _listening_hostnames(request)
+        if not allowed:
             return web.json_response({"error": "forbidden_host"}, status=HTTP_FORBIDDEN)
         origin = request.headers.get("Origin", "")
         if origin and origin != f"{request.scheme}://{request.host}":
