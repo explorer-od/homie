@@ -70,3 +70,15 @@ def test_gate2_personal_patch_needs_its_one_current_member_on_every_request() ->
         replace(patch, membership="m2"),
     ):
         assert select_binding(current, family=FAMILY) == Selection("deny")
+
+
+@pytest.mark.proves("GATE-2", kind="another's data")
+def test_gate2_blank_identifiers_are_denied_even_when_listed_as_permitted() -> None:
+    for binding in (Binding("   ", "", "x"), Binding("a", "", "  "), Binding("a", "   ", "x")):
+        actor = Access(
+            binding.home,
+            frozenset({binding}),
+            membership=binding.membership,
+            assigned=frozenset({binding.membership}),
+        )
+        assert select_binding(actor, explicit=binding) == Selection("deny")
