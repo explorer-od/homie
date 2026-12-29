@@ -372,7 +372,7 @@
           renderApprovals(client);
         } else if (evt.kind === "answer" && evt.answer) {
           const rid = evt.answer.request_id;
-          pending.delete(rid);
+          const wasPending = pending.delete(rid);
           sending.delete(rid);
           selectedUntil.delete(rid);
           const wasGrant = stoppingGrants.delete(rid) || grants.has(rid);
@@ -382,6 +382,7 @@
           }
           renderApprovals(client);
           if (status) status.textContent = String(evt.answer.shown || evt.answer.spoken || "");
+          if (wasPending && typeof client.refresh === "function") client.refresh();
         } else if (evt.kind === "grant" && evt.grant) {
           if (switching) return;
           if (evt.grant.stopped) grants.delete(evt.grant.grant_id);
