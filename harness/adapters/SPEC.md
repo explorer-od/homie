@@ -48,6 +48,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 | A log line can't be written | Write it to the server's own output, and say in the next line of the file how many are missing |
 | The disk is so slow that the log's queue is full | The caller goes on. The newest lines that found no room go to the server's own output once the disk moves again, and every one is counted |
 | A start must prove the main key before it writes | Open the named homes' files read-only, as immutable, so that no file is made or changed whatever the key; a file that does not open is a named error |
+| A browser opens the phone page or connects over WebSocket | Serve static files strictly inside `page_dir` with the strict CSP header, refuse foreign `Host` or `Origin` headers (while allowing devices with no `Origin`), and read the WebSocket token from `homie.v1` + `homie.token.<token>` replying with `homie.v1` only and never logging or echoing the token |
 
 ## Testing
 
