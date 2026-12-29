@@ -45,7 +45,7 @@ A job tells the log each step it takes or does not take, and how each turn of th
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/gate](../gate/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** run(decision, ability, input) → result; Jobs: start, answer, pending, undo
+- **What others see:** run(decision, ability, input) → result; Jobs: start, answer, pending, claim, deliverable_to, grants, stop_grant, undo
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 

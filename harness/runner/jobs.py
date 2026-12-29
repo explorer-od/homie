@@ -3,15 +3,37 @@
 import hashlib
 import secrets
 import threading
-from dataclasses import replace
 
 from contracts.generated.homie_approval_1 import Approval
-from harness.gate.gate import ApprovalGrant, compute_payload_digest
-from harness.ports.engine import Allowance, BurstResult, Goal, Offer, Outcome, PastStep
-from harness.ports.errors import PortError
+from contracts.generated.homie_grant_1 import Grant
+from harness.gate.wider import Answer, AskedFrom
+from harness.ports.engine import Outcome
 from harness.runner import job_log
-from harness.runner.job_asking import approval_for, gate_request, not_allowed, told, waiting_for
-from harness.runner.job_budget import Budget, Hold
+from harness.runner.job_asking import (
+    CarryChecks,
+    GateScope,
+    approval_grant_for,
+    clear_finished,
+    gate_request,
+    job_outcome,
+    not_allowed,
+    record_step,
+    refusal_reason,
+    told,
+    waiting_for,
+)
+from harness.runner.job_budget import Budget, run_burst
+from harness.runner.job_grants import (
+    ClaimStatus,
+    GrantStore,
+    allow_answer,
+    asked_from_for,
+    claim_atomic,
+    collect_pending,
+    deliverable_route,
+    maybe_save_grant,
+    stop_grant_checked,
+)
 from harness.runner.job_record import Job, JobStore, Step, Waiting
 from harness.runner.job_types import (
     Choice,
@@ -20,13 +42,13 @@ from harness.runner.job_types import (
     JobOutcome,
     JobParts,
     JobRequest,
+    ReplyOptions,
     choices,
 )
 from harness.runner.job_undo import undo_job
-from harness.runner.runner import RunInput, RunResult
+from harness.runner.runner import RunInput
 
 DAY_S = 86400
-MAX_DETAIL = 1000
 MAX_VALUE = 1500
 MAX_ENTRY = 200  # one list line of homie.answer/1
 
@@ -37,6 +59,7 @@ class Jobs:
     def __init__(self, parts: JobParts, config: JobConfig | None = None) -> None:
         self._parts = parts
         self._store = JobStore(parts.records)
+        self._grants = GrantStore(parts.records)
         self._registry = parts.registry
         self._gate = parts.gate
         self._runner = parts.runner
@@ -70,7 +93,7 @@ class Jobs:
             # A repeat of a request still being worked on is told so, and does not wait.
             job = self._store.load(home_id, job_id)
             if job is not None and (home_id, job_id) in self._running:
-                return self._outcome(job, "busy")
+                return job_outcome(job, "busy")
         with self._job_lock(home_id, job_id):
             return self._start(request, job_id)
 
@@ -93,11 +116,11 @@ class Jobs:
                 )
                 self._store.save(job)
             elif job.said and job.said != _digest(request.text):
-                return self._outcome(job, "reused")
+                return job_outcome(job, "reused")
             elif job.status != "active":
                 if job.waiting is not None and job.waiting.expires_at <= self._now():
                     return self._expire(job, job.waiting)
-                return self._outcome(job, "waiting" if job.waiting else job.ended)
+                return job_outcome(job, "waiting" if job.waiting else job.ended)
             self._running.add((home_id, job_id))
         return self._finish_burst(job)
 
@@ -113,87 +136,33 @@ class Jobs:
         if hold is None:
             self._log(job_log.no_budget(job))
             return self._end(job, "limit", "")
-        result = self._burst(job, hold)
+        result = run_burst(
+            self._parts,
+            self._budget,
+            job,
+            hold,
+            perform=lambda ability_id, value: self._perform(job, ability_id, value),
+        )
         if result is None:
             return self._end(job, "failed", "")
         if job.waiting is not None:
             job.status = "waiting"
             self._note_changes(job)
             self._store.save(job)
-            return self._outcome(job, "waiting")
+            return job_outcome(job, "waiting")
         return self._end(job, "limit" if result.status == "limit" else "finished", result.text)
-
-    def _burst(self, job: Job, hold: Hold) -> BurstResult | None:
-        """Run one burst and record what it used, however it ends; None if the engine broke."""
-        offers = tuple(
-            Offer(ability_id, choice.ability.description or ability_id)
-            for ability_id, choice in sorted(choices(self._registry, job).items())
-            if choice.ability.action != "collection.undo"
-        )
-        past = tuple(
-            PastStep(s.ability_id, s.value, Outcome(told(s.status), s.detail)) for s in job.steps
-        )
-        allowance = Allowance(
-            hold.cost, self._config.price_in_per_million, self._config.price_out_per_million
-        )
-        goal = Goal(job.text, job.language, offers, past, allowance)
-
-        def perform(ability_id: str, value: str) -> Outcome:
-            return self._perform(job, ability_id, value)
-
-        started = self._now()
-        used, error = BurstResult("limit"), ""
-        try:
-            used = self._engine.burst(
-                goal, perform, max_rounds=self._config.max_rounds, deadline_s=hold.seconds
-            )
-        except Exception as exc:
-            error = type(exc).__name__
-            if not isinstance(exc, PortError):
-                raise
-            used = BurstResult(
-                "limit", "", 0, exc.input_tokens, exc.output_tokens, exc.usage_unknown
-            )
-            return None
-        finally:
-            self._spend(job, hold, used, self._now() - started, error)
-        return used
-
-    def _spend(self, job: Job, hold: Hold, result: BurstResult, seconds: float, error: str) -> None:
-        measured = (
-            result.input_tokens * self._config.price_in_per_million
-            + result.output_tokens * self._config.price_out_per_million
-        ) / 1_000_000
-        cost = max(hold.cost, measured) if result.usage_unknown else measured
-        self._budget.settle(job, hold, cost, seconds)
-        self._log(job_log.burst_ended(job, result, cost, seconds, error))
 
     def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
-        outcome = self._outcome(job, status, text)
+        outcome = job_outcome(job, status, text)
         self._note_changes(job)
-        job.status, job.ended = "finished", status
-        job.text = ""
-        job.waiting = None
-        job.steps = [replace(step, value="", detail="") for step in job.steps]
+        clear_finished(job, status)
         self._store.save(job)
         return outcome
 
     def _note_changes(self, job: Job) -> None:
         if any(step.changes and step.status in ("done", "uncertain") for step in job.steps):
             self._store.set_last(job.home_id, job.patch_id, job.job_id)
-
-    def _outcome(self, job: Job, status: Ended, text: str = "") -> JobOutcome:
-        return JobOutcome(
-            status=status,
-            job_id=job.job_id,
-            text=text,
-            steps=tuple(replace(step) for step in job.steps),
-            approval_id=job.waiting.approval_id if job.waiting else "",
-            request_id=job.request_id,
-            language=job.language,
-            patch_id=job.patch_id,
-        )
 
     def _perform(self, job: Job, ability_id: str, value: str) -> Outcome:
         """Carry out one thing the engine asked for, if the gate allows it."""
@@ -220,6 +189,10 @@ class Jobs:
                 return Outcome("refused", "too long")
             return self._decide(job, choice, value, approval_id="", earlier=earlier)
 
+    def _asked_from(self, job: Job, target_digest: str) -> AskedFrom:
+        owners = self._parts.patch_owners(job.home_id, job.patch_id)
+        return asked_from_for(job, target_digest, owners, self._grants)
+
     def _decide(
         self,
         job: Job,
@@ -229,8 +202,11 @@ class Jobs:
         approval_id: str,
         earlier: Step | None,
     ) -> Outcome:
-        request = gate_request(job, choice, value, approval_id, self._now())
-        decision = self._gate.decide(request)
+        asked_from = self._asked_from(job, self._target(choice))
+        shared = True if asked_from.owners is None else not asked_from.owners.personal
+        scope = GateScope(approval_id=approval_id, patch_shared=shared)
+        request = gate_request(job, choice, value, self._now(), scope)
+        decision = self._gate.decide(request, asked_from)
         self._log(job_log.decided(job, decision))
         if decision.verdict == "ask":
             self._ask(job, choice, value)
@@ -269,20 +245,11 @@ class Jobs:
             )
             result = self._runner.run(decision, choice.ability, asked)
             self._log(job_log.ran(job, choice.ability.id, asked, result))
-            self._record(job, step, result, outside=outside)
+            record_step(job, step, result, outside=outside)
             if not any(s.changes and s.status in ("done", "uncertain") for s in job.steps):
                 self._store.set_last(job.home_id, job.patch_id, previous)
         self._store.save(job)
         return Outcome(told(step.status), step.detail)
-
-    def _record(self, job: Job, step: Step, result: RunResult, *, outside: bool) -> None:
-        step.status = result.status
-        step.detail = "; ".join(result.lines)[:MAX_DETAIL] if result.lines else result.reason
-        step.receipt_id = result.receipt_id if result.added else ""
-        if step.changes and step.status == "done" and not outside:
-            step.changes = result.added
-        if outside:
-            job.after_outside_text = True
 
     def _target(self, choice: Choice | None) -> str:
         ok = choice is not None and choice.ability.action == "tool.call"
@@ -302,24 +269,54 @@ class Jobs:
         self._store.ask(job, approval_id)
         self._store.save(job)
 
-    def pending(self, home_id: str) -> list[Approval]:
+    def pending(self, home_id: str, *, person: str = "", membership: str = "") -> list[Approval]:
         """What this home's approvers are asked, written by the harness, never by the model."""
-        found: list[Approval] = []
         with self._lock(home_id):
-            for approval_id in self._store.waiting_ids(home_id):
-                job_id = self._store.job_of(home_id, approval_id)
-                job = None if job_id is None else self._store.load(home_id, job_id)
-                waiting = None if job is None else job.waiting
-                if job is None or waiting is None or waiting.approval_id != approval_id:
-                    continue
-                if waiting.expires_at <= self._now():
-                    self._expire(job, waiting)
-                    continue
-                found.append(approval_for(job, waiting))
-        return found
+            found, expired = collect_pending(
+                self._parts, self._store, self._grants, home_id, caller=(person, membership)
+            )
+            for job, waiting in expired:
+                self._expire(job, waiting)
+            return found
 
-    def answer(self, home_id: str, approval_id: str, *, yes: bool) -> JobOutcome | None:
-        """Use a person's answer once. None if there is nothing waiting for it."""
+    def claim(self, home_id: str, job_id: str, *, person: str, membership: str = "") -> ClaimStatus:
+        """Atomically claim a shared-patch job so one caller wins (R8)."""
+        with self._lock(home_id):
+            job = self._store.load(home_id, job_id)
+            owners = None if job is None else self._parts.patch_owners(home_id, job.patch_id)
+            return claim_atomic(
+                self._store, home_id, job_id, claimant=(person, membership), owners=owners
+            )
+
+    def deliverable_to(
+        self, home_id: str, job_id: str, patch_id: str, *, person: str = "", membership: str = ""
+    ) -> bool:
+        """Recheck live routing right before delivering a queued answer (R8)."""
+        with self._lock(home_id):
+            return deliverable_route(
+                self._parts, self._store, (home_id, job_id, patch_id), caller=(person, membership)
+            )
+
+    def grants(self, home_id: str, *, include_stopped: bool = False) -> list[Grant]:
+        """Return this home's stored wider yeses (R7)."""
+        with self._lock(home_id):
+            return self._grants.list(home_id, include_stopped=include_stopped)
+
+    def stop_grant(self, home_id: str, grant_id: str, *, person: str = "") -> bool:
+        """Stop one wider yes so it holds from the next call, across restarts (R7)."""
+        with self._lock(home_id):
+            return stop_grant_checked(self._parts, self._grants, home_id, grant_id, person=person)
+
+    def answer(
+        self,
+        home_id: str,
+        approval_id: str,
+        *,
+        yes: bool,
+        reply: ReplyOptions | None = None,
+    ) -> JobOutcome | None:
+        """Use a person's answer once. None if there is nothing waiting or caller not allowed."""
+        opts = reply or ReplyOptions()
         with self._lock(home_id):
             job_id = self._store.job_of(home_id, approval_id)
         if job_id is None:
@@ -330,13 +327,17 @@ class Jobs:
                 waiting = None if job is None else job.waiting
                 if job is None or waiting is None or waiting.approval_id != approval_id:
                     return None
+                owners = self._parts.patch_owners(home_id, job.patch_id)
+                caller = (opts.person, opts.membership)
+                if not allow_answer(job, caller=caller, claim=opts.claim, owners=owners):
+                    return None
                 job.waiting = None
                 job.status = "active"
-                # The answer counts once the job says so; the list is tidied after.
                 self._store.save(job)
                 self._store.drop(home_id, approval_id)
                 self._running.add((home_id, job_id))
-                self._carry_out(job, waiting, yes=yes)
+                widened = Answer(opts.person, opts.lasts, opts.until)
+                self._carry_out(job, waiting, yes=yes, widened=widened)
             return self._finish_burst(job)
 
     def _expire(self, job: Job, waiting: Waiting) -> JobOutcome:
@@ -347,32 +348,25 @@ class Jobs:
         self._store.drop(job.home_id, waiting.approval_id)
         return self._end(job, "finished", "")
 
-    def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool) -> None:
+    def _carry_out(self, job: Job, waiting: Waiting, *, yes: bool, widened: Answer) -> None:
         """Run exactly what was shown, or record that it was not allowed."""
         present = self._parts.patch_present(job.home_id, job.patch_id)
         choice = choices(self._registry, job).get(waiting.ability_id) if present else None
-        expired = waiting.expires_at <= self._now()
-        item_ok = self._registry.digest(job.home_id, waiting.item_id) == waiting.item_digest
-        changed = (not item_ok) or self._target(choice) != waiting.target_digest
-        if not yes or expired or choice is None or changed:
-            reason = "expired" if expired else "declined"
-            reason = "changed_item" if choice is None or changed else reason
-            reason = reason if present else "removed_patch"
+        checks = CarryChecks(
+            yes=yes,
+            present=present,
+            choice=choice,
+            item_ok=self._registry.digest(job.home_id, waiting.item_id) == waiting.item_digest,
+            target_ok=self._target(choice) == waiting.target_digest,
+        )
+        reason = refusal_reason(waiting, checks, self._now())
+        if reason or choice is None:
             job.steps.append(not_allowed(waiting, reason))
             self._log(job_log.not_run(job, waiting, reason))
             self._store.save(job)
             return
-        grant = ApprovalGrant(
-            home_id=job.home_id,
-            item_id=waiting.item_id,
-            ability_id=waiting.ability_id,
-            receiver=choice.ability.receiver or "home",
-            payload_digest=compute_payload_digest(
-                waiting.item_id, waiting.ability_id, waiting.value
-            ),
-            expires_at=waiting.expires_at,
-        )
-        approval = self._gate.issue_approval(grant)
+        maybe_save_grant(self._parts, self._grants, job, (choice, waiting), widened)
+        approval = self._gate.issue_approval(approval_grant_for(job, waiting, choice))
         self._decide(job, choice, waiting.value, approval_id=approval, earlier=None)
 
     def last_change(self, home_id: str, patch_id: str) -> str:
