@@ -10,6 +10,7 @@ Use these terms in specs, decisions, code reviews and task handoffs. Keep existi
 | Maintainer | Contributor delegated a specific area of project responsibility | Delegation has a recorded scope and expiry |
 | Coding agent | Tool acting on a sponsored development task | Has no household authority |
 | Home | Independent tenant and data boundary | A room or network address cannot identify it |
+| Environment | Family defaults or a member’s personal settings within one home | An environment selects preferences and permitted bindings. It grants no authority and is separate from server environment variables |
 | Household owner | Person administering one home | Installing a package does not grant access to another person's private data |
 | Actor | Authenticated person, device or service for this operation | Derived from verified credentials. A voice or message cannot choose it |
 | Grant | Current authority over a named resource and action | Check again before effects. An old receipt cannot renew it |
