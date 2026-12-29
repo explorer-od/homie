@@ -59,3 +59,12 @@ The complete decision table, random combinations, and the tricks in tests/tricks
 ## Changing this file
 
 Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.
+
+## Environment selection (GATE-2, 015 R1 and R3)
+
+`select_binding` takes current server facts for one job and one setting. The server
+supplies membership references from verified phone access and current assignments.
+An empty membership is the family. Candidate references carry home and scope.
+An absent preference means inherit. A present but unavailable destination means stop.
+Ask when there is no preference. A selected binding still needs the normal action gate.
+This function is tested in isolation. Phone and server routing remain in 015 T05.

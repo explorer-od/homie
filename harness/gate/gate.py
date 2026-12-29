@@ -1,4 +1,4 @@
-"""Permission gate: the sole authority that says yes, no, or ask (GATE-1..7)."""
+"""Decide whether to allow, refuse or ask for an action (GATE-1..7)."""
 
 import hashlib
 import json
