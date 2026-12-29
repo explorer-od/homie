@@ -66,6 +66,7 @@ class Job:
     seconds: float = 0.0
     cost: float = 0.0
     claimed_by: str = ""
+    claimed_membership: str = ""
 
 
 def dump(job: Job) -> str:

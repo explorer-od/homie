@@ -269,27 +269,33 @@ class Jobs:
         self._store.ask(job, approval_id)
         self._store.save(job)
 
-    def pending(self, home_id: str, *, person: str = "") -> list[Approval]:
+    def pending(self, home_id: str, *, person: str = "", membership: str = "") -> list[Approval]:
         """What this home's approvers are asked, written by the harness, never by the model."""
         with self._lock(home_id):
             found, expired = collect_pending(
-                self._parts, self._store, self._grants, home_id, person=person
+                self._parts, self._store, self._grants, home_id, caller=(person, membership)
             )
             for job, waiting in expired:
                 self._expire(job, waiting)
             return found
 
-    def claim(self, home_id: str, job_id: str, *, person: str) -> ClaimStatus:
+    def claim(self, home_id: str, job_id: str, *, person: str, membership: str = "") -> ClaimStatus:
         """Atomically claim a shared-patch job so one caller wins (R8)."""
         with self._lock(home_id):
             job = self._store.load(home_id, job_id)
             owners = None if job is None else self._parts.patch_owners(home_id, job.patch_id)
-            return claim_atomic(self._store, home_id, job_id, person=person, owners=owners)
+            return claim_atomic(
+                self._store, home_id, job_id, claimant=(person, membership), owners=owners
+            )
 
-    def deliverable_to(self, home_id: str, job_id: str, patch_id: str, *, person: str = "") -> bool:
+    def deliverable_to(
+        self, home_id: str, job_id: str, patch_id: str, *, person: str = "", membership: str = ""
+    ) -> bool:
         """Recheck live routing right before delivering a queued answer (R8)."""
         with self._lock(home_id):
-            return deliverable_route(self._store, home_id, job_id, patch_id, person=person)
+            return deliverable_route(
+                self._parts, self._store, (home_id, job_id, patch_id), caller=(person, membership)
+            )
 
     def grants(self, home_id: str, *, include_stopped: bool = False) -> list[Grant]:
         """Return this home's stored wider yeses (R7)."""
@@ -322,7 +328,8 @@ class Jobs:
                 if job is None or waiting is None or waiting.approval_id != approval_id:
                     return None
                 owners = self._parts.patch_owners(home_id, job.patch_id)
-                if not allow_answer(job, person=opts.person, claim=opts.claim, owners=owners):
+                caller = (opts.person, opts.membership)
+                if not allow_answer(job, caller=caller, claim=opts.claim, owners=owners):
                     return None
                 job.waiting = None
                 job.status = "active"

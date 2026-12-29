@@ -122,3 +122,4 @@ class ReplyOptions:
     lasts: Length = "once"
     until: int = 0
     claim: bool = False
+    membership: str = ""

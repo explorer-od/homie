@@ -28,12 +28,20 @@ def can_claim_job(person: str, owners: PatchOwners | None) -> bool:
     return bool(person) and (owners is None or (not owners.personal and may_answer(person, owners)))
 
 
-def can_see_job(person: str, job: Job, owners: PatchOwners | None) -> bool:
-    """A claimed job is visible only to its claimant; an unclaimed one to eligible approvers."""
+def _claim_matches(job: Job, person: str, membership: str, owners: PatchOwners | None) -> bool:
+    """Whether ``person`` + ``membership`` still hold the live claim on ``job``."""
+    same_person = person == job.claimed_by
+    same_mem = not job.claimed_membership or membership == job.claimed_membership
+    still_eligible = owners is None or may_answer(person, owners)
+    return same_person and same_mem and still_eligible
+
+
+def can_see_job(person: str, job: Job, owners: PatchOwners | None, *, membership: str = "") -> bool:
+    """A claimed job is visible only to its still-eligible claimant; unclaimed to approvers."""
     if not person:
         return True
     if job.claimed_by:
-        return person == job.claimed_by
+        return _claim_matches(job, person, membership, owners)
     return owners is None or may_answer(person, owners)
 
 
@@ -131,20 +139,24 @@ def claim_atomic(
     home_id: str,
     job_id: str,
     *,
-    person: str,
+    claimant: tuple[str, str],
     owners: PatchOwners | None,
 ) -> ClaimStatus:
     """Claim a shared-patch job under the home lock so concurrent callers get one winner."""
+    person, membership = claimant
     job = store.load(home_id, job_id)
     if job is None:
         return "not_found"
     if not can_claim_job(person, owners):
         return "not_allowed"
-    if job.claimed_by == person:
+    if job.claimed_by == person and (
+        not job.claimed_membership or job.claimed_membership == membership
+    ):
         return "already_yours"
     if job.claimed_by:
         return "taken"
     job.claimed_by = person
+    job.claimed_membership = membership
     store.save(job)
     return "claimed"
 
@@ -155,9 +167,10 @@ def collect_pending(
     grants: GrantStore,
     home_id: str,
     *,
-    person: str = "",
+    caller: tuple[str, str] = ("", ""),
 ) -> tuple[list[Approval], list[tuple[Job, Waiting]]]:
-    """Return active approvals visible to ``person`` plus any expired waiting steps."""
+    """Return active approvals visible to ``caller`` plus any expired waiting steps."""
+    person, membership = caller
     now_s = parts.clock.now(deadline_s=1.0)
     found: list[Approval] = []
     expired: list[tuple[Job, Waiting]] = []
@@ -171,7 +184,7 @@ def collect_pending(
             expired.append((job, waiting))
             continue
         owners = parts.patch_owners(home_id, job.patch_id)
-        if not can_see_job(person, job, owners):
+        if not can_see_job(person, job, owners, membership=membership):
             continue
         af = asked_from_for(job, waiting.target_digest, owners, grants)
         offers = offers_for_waiting(parts, job, waiting, person=person, asked_from=af)
@@ -191,21 +204,34 @@ def stop_grant_checked(
 
 
 def deliverable_route(
-    store: JobStore, home_id: str, job_id: str, patch_id: str, *, person: str
+    parts: JobParts,
+    store: JobStore,
+    target: tuple[str, str, str],
+    *,
+    caller: tuple[str, str] = ("", ""),
 ) -> bool:
-    """Recheck persisted routing right before delivering a queued answer (R8)."""
+    """Recheck persisted routing and live claimant eligibility before queued delivery (R8)."""
+    home_id, job_id, patch_id = target
+    person, membership = caller
     job = store.load(home_id, job_id)
     if job is None:
         return False
-    return person == job.claimed_by if job.claimed_by else patch_id == job.patch_id
+    if job.claimed_by:
+        owners = parts.patch_owners(home_id, job.patch_id)
+        return _claim_matches(job, person, membership, owners)
+    return patch_id == job.patch_id
 
 
-def allow_answer(job: Job, *, person: str, claim: bool, owners: PatchOwners | None) -> bool:
-    """Verify caller access and apply an optional claim before consuming an approval."""
-    if not can_see_job(person, job, owners):
+def allow_answer(
+    job: Job, *, caller: tuple[str, str], claim: bool, owners: PatchOwners | None
+) -> bool:
+    """Verify live caller access and apply an optional claim before consuming an approval."""
+    person, membership = caller
+    if not can_see_job(person, job, owners, membership=membership):
         return False
     if claim:
         if not can_claim_job(person, owners) or job.claimed_by not in ("", person):
             return False
         job.claimed_by = person
+        job.claimed_membership = membership
     return True
