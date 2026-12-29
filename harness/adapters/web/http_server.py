@@ -6,6 +6,7 @@ import json
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, cast
 
 from aiohttp import WSCloseCode, web
@@ -15,6 +16,11 @@ from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
+from harness.adapters.web.page_files import (
+    extract_ws_auth,
+    origin_middleware,
+    serve_page_file,
+)
 from harness.ports.errors import PortError
 
 HTTP_BAD_REQUEST = 400
@@ -53,11 +59,6 @@ class WebCallbacks:
     on_sent: Callable[[object, Answer, str], None] | None = None
     on_lost: Callable[[object, str, str], None] = _nobody_asks
     on_failed: Callable[[object, str, str], None] = _nobody_asks
-
-
-def _extract_bearer(header: str) -> str:
-    prefix = "Bearer "
-    return header.removeprefix(prefix).strip() if header.startswith(prefix) else ""
 
 
 FALLBACK_REQUEST_ID = "invalid"
@@ -163,13 +164,13 @@ async def _send(
 
 
 async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.StreamResponse:
-    token = _extract_bearer(request.headers.get("Authorization", ""))
+    token, protocols = extract_ws_auth(request)
     source = request.remote or "unknown"
     try:
         caller = await asyncio.to_thread(callbacks.verify, token, source)
     except HttpAuthError as exc:
         return web.json_response({"error": exc.code}, status=exc.status)
-    ws = web.WebSocketResponse(max_msg_size=MAX_PAYLOAD_BYTES)
+    ws = web.WebSocketResponse(max_msg_size=MAX_PAYLOAD_BYTES, protocols=protocols)
     await ws.prepare(request)
     async for message in ws:
         try:
@@ -185,9 +186,17 @@ async def _handle_ws(callbacks: WebCallbacks, request: web.Request) -> web.Strea
     return ws
 
 
-def build_web_app(callbacks: WebCallbacks) -> web.Application:
+def build_web_app(
+    callbacks: WebCallbacks,
+    *,
+    page_dir: Path | None = None,
+    allowed_hosts: frozenset[str] = frozenset(),
+) -> web.Application:
     """Build an aiohttp web application wired to callbacks."""
-    app = web.Application(client_max_size=MAX_PAYLOAD_BYTES)
+    app = web.Application(
+        client_max_size=MAX_PAYLOAD_BYTES,
+        middlewares=[origin_middleware(allowed_hosts)],
+    )
 
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
@@ -204,5 +213,16 @@ def build_web_app(callbacks: WebCallbacks) -> web.Application:
     app.router.add_get("/health", health)
     app.router.add_post("/pair", pair)
     app.router.add_get("/ws", ws_route)
+    if page_dir is not None:
+        root = page_dir
+
+        async def index(_request: web.Request) -> web.StreamResponse:
+            return serve_page_file(root, "index.html")
+
+        async def asset(request: web.Request) -> web.StreamResponse:
+            return serve_page_file(root, request.match_info["name"])
+
+        app.router.add_get("/", index)
+        app.router.add_get("/{name:.+}", asset)
     app.on_shutdown.append(on_shutdown)
     return app

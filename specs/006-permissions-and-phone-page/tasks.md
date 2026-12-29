@@ -51,8 +51,8 @@
 - **Needs:** T02, T04
 
 ## T06 · Serve the page with the origin rules
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
