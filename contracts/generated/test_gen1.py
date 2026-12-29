@@ -12,6 +12,7 @@ from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -27,12 +28,13 @@ CLASSES: dict[str, Any] = {
     "Item": Item,
     "Approval": Approval,
     "Grant": Grant,
+    "Preferences": Preferences,
 }
 
 
 def test_gen1_generated_models_match_schemas() -> None:
     schema_files = sorted(SCHEMAS.glob("*.schema.json"))
-    assert len(schema_files) == len(CLASSES), "expected seven contract schemas"
+    assert len(schema_files) == len(CLASSES), "expected one model per schema"
     for schema_path in schema_files:
         schema = json.loads(schema_path.read_text())
         stem = schema_path.name.removesuffix(".schema.json").replace(".", "_")

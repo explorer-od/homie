@@ -14,6 +14,7 @@ from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,9 +29,10 @@ MODELS: dict[str, Any] = {
     "homie.item.1": Item,
     "homie.approval.1": Approval,
     "homie.grant.1": Grant,
+    "homie.preferences.1": Preferences,
 }
 
-INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1")
+INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1", "homie.preferences.1")
 FORBIDDEN_SEGMENTS = {
     "home",
     "household",
@@ -47,6 +49,9 @@ MIN_INVALID = 3
 
 # Exact (field_name, expected_error_type_prefix) for every invalid-<reason>.json sample.
 EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
+    "invalid-negative-revision": ("revision", "greater_than_equal"),
+    "invalid-overlong-session": ("session_seconds", "less_than_equal"),
+    "invalid-missing-reference": ("reference", "missing"),
     "invalid-bad-decision": ("decision", "literal_error"),
     "invalid-missing-details": ("details", "missing"),
     "invalid-negative-expiry": ("expires_at", "greater_than_equal"),
