@@ -37,8 +37,8 @@ class _HeldEntry:
 
 
 def default_phone_page_dir() -> Path:
-    """Return the bundled static phone page directory served by default."""
-    return Path(__file__).resolve().parent / "phone_page"
+    """Return the shipped app/screens phone page directory served by default."""
+    return Path(__file__).resolve().parent.parent.parent / "app" / "screens"
 
 
 def is_phone(caller: VerifiedCaller) -> bool:

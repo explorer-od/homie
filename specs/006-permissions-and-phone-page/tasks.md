@@ -73,8 +73,8 @@
 - **Needs:** T05, T06
 
 ## T08 · The page's client
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -83,8 +83,8 @@
 - **Needs:** T07
 
 ## T09 · The screens and wording
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

@@ -83,9 +83,12 @@ def origin_middleware(allowed_hosts: frozenset[str]) -> Middleware:
 
 
 def serve_page_file(root: Path, relative: str) -> web.StreamResponse:
-    """Serve one static page file strictly inside ``root`` with the phone page CSP headers."""
+    """Serve one static page file strictly inside ``root`` (or sibling ``client/client.js``)."""
     base = root.resolve()
     target = (base / relative).resolve()
+    if relative == "client.js" and not target.is_file():
+        base = (root.resolve().parent / "client").resolve()
+        target = (base / "client.js").resolve()
     media = MEDIA_TYPES.get(target.suffix)
     if media is None or not target.is_relative_to(base) or not target.is_file():
         return web.Response(status=HTTP_NOT_FOUND, text="not found")

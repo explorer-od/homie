@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homie</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="heading">Homie</h1>
+    <label id="lang-label" for="lang-select" class="sr-only">Language</label>
+    <select id="lang-select" aria-label="Language">
+      <option value="en">English</option>
+      <option value="hi">हिन्दी</option>
+      <option value="mr">मराठी</option>
+    </select>
+  </header>
+  <main id="app-main" aria-live="polite">
+    <p id="status-banner" role="status"></p>
+    <section id="pair-section">
+      <label id="pair-label" for="pair-code">Pairing code</label>
+      <input id="pair-code" type="text" autocomplete="off" aria-label="Pairing code">
+      <button id="pair-btn" type="button" aria-label="Pair phone">Pair</button>
+    </section>
+    <section id="approvals-list" aria-label="Waiting approvals"></section>
+    <section id="grants-section" aria-labelledby="grants-heading">
+      <h2 id="grants-heading">Active permissions</h2>
+      <div id="grants-list"></div>
+    </section>
+  </main>
+  <script src="/client.js"></script>
+  <script src="/screens.js"></script>
+</body>
+</html>
