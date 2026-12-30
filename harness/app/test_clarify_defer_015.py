@@ -152,3 +152,17 @@ def test_del1_mixed_confirm_and_defer_no_write(tmp_path: Path) -> None:
         assert conv == orig_conv
         assert qid == "r-ask-1"
         assert rt.records.read(HOME, "notes") == []
+
+
+def test_del1_time_deferral_not_treated_as_quantity(tmp_path: Path) -> None:
+    """Replying '2 minutes' or '5 hours' to 'save shampoo 1 bottle?' stays pending with 0 writes."""
+    for reply_text in ("2 minutes", "5 hours"):
+        rt = _make_rt(tmp_path / reply_text.replace(" ", "_"))
+        kitchen = _pair_kitchen(rt)
+        status, conv, orig_conv, qid = _ask_and_reply(
+            rt, kitchen, "save shampoo 1 bottle?", reply_text
+        )
+        assert status == "ask"
+        assert conv == orig_conv
+        assert qid == "r-ask-1"
+        assert rt.records.read(HOME, "notes") == []
