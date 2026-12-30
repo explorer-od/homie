@@ -87,3 +87,87 @@ def test_adp2_duplicate_sku_conflicting_packs() -> None:
     res = binder.add_verified(prop, approved_digest=prop.approval_digest())
     assert res.status == "ambiguous"
     assert provider.writes == 0
+
+
+def test_adp2_matching_sku_unavailable_zero_writes() -> None:
+    """A matching SKU returned with available=false is refused before add_to_cart."""
+
+    class _UnavailableSearchProvider(SyntheticCartProvider):
+        def call(self, connection: str, tool: str, value: str, *, deadline_s: float) -> str:
+            out = super().call(connection, tool, value, deadline_s=deadline_s)
+            if tool == "search":
+                return out.replace('"available": true', '"available": false')
+            return out
+
+    provider = _UnavailableSearchProvider(catalog=[SHAMPOO_200, MILK], cart={MILK.sku: 1})
+    binder = CartBinder(provider, connection=CONN)
+    prop = CartProposal(
+        CONN,
+        "acct-asha",
+        "addr-home",
+        SHAMPOO_200.sku,
+        1,
+        180,
+        binder.read_cart(),
+        expected_name=SHAMPOO_200.name,
+    )
+    res = binder.add_verified(prop, approved_digest=prop.approval_digest())
+    assert res.status == "unavailable"
+    assert provider.writes == 0
+
+
+def test_adp2_string_false_is_invalid() -> None:
+    """A malformed string 'false' available flag is rejected as unavailable with zero writes."""
+
+    class _StringFlagProvider(SyntheticCartProvider):
+        def call(self, connection: str, tool: str, value: str, *, deadline_s: float) -> str:
+            out = super().call(connection, tool, value, deadline_s=deadline_s)
+            if tool == "search":
+                return out.replace('"available": true', '"available": "false"')
+            return out
+
+    provider = _StringFlagProvider(catalog=[SHAMPOO_200, MILK], cart={MILK.sku: 1})
+    binder = CartBinder(provider, connection=CONN)
+    prop = CartProposal(
+        CONN,
+        "acct-asha",
+        "addr-home",
+        SHAMPOO_200.sku,
+        1,
+        180,
+        binder.read_cart(),
+        expected_name=SHAMPOO_200.name,
+    )
+    res = binder.add_verified(prop, approved_digest=prop.approval_digest())
+    assert res.status == "unavailable"
+    assert provider.writes == 0
+
+
+def test_adp2_stock_lost_during_approval() -> None:
+    """If stock becomes available=false after search and before write, add_to_cart never runs."""
+    out_of_stock = False
+
+    class _FlakyStockProvider(SyntheticCartProvider):
+        def call(self, connection: str, tool: str, value: str, *, deadline_s: float) -> str:
+            out = super().call(connection, tool, value, deadline_s=deadline_s)
+            if tool == "search" and out_of_stock:
+                return out.replace('"available": true', '"available": false')
+            return out
+
+    provider = _FlakyStockProvider(catalog=[SHAMPOO_200, MILK], cart={MILK.sku: 1})
+    binder = CartBinder(provider, connection=CONN)
+    assert binder.search("200ml").status == "verified"
+    prop = CartProposal(
+        CONN,
+        "acct-asha",
+        "addr-home",
+        SHAMPOO_200.sku,
+        1,
+        180,
+        binder.read_cart(),
+        expected_name=SHAMPOO_200.name,
+    )
+    out_of_stock = True
+    res = binder.add_verified(prop, approved_digest=prop.approval_digest())
+    assert res.status == "unavailable"
+    assert provider.writes == 0
