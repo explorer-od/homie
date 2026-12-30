@@ -45,10 +45,10 @@
 - **Test:** race revision edits, fail a write, reopen and erase one home
 
 ## T05 · Phone login, claim and edit
-- **State:** blocked
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
-- **Blocker:** Needs 006 T04 through T07 for verified phone claims and routing.
+- **Blocker:**
 - **Merge receipt:**
 - **Rule:** R1, R2, R5
 - **Folder:** harness/app

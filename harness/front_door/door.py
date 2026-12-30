@@ -266,6 +266,13 @@ class FrontDoor:
         """Whether that patch is still paired with the home."""
         return self._saved(home_id, patch_id) is not None
 
+    def membership_of(self, home_id: str, patch_id: str) -> str:
+        """Return the stable verified membership id for a live phone, or empty."""
+        saved = self._saved(home_id, patch_id)
+        if saved is None:
+            return ""
+        return self._keys.read(home_id).get(str(saved["digest"])) or ""
+
     def people(self, home_id: str) -> tuple[str, ...]:
         """Everybody with a phone that finished pairing and is still paired.
 

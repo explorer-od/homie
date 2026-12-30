@@ -59,6 +59,7 @@ class WebCallbacks:
     on_approval: Callable[[object, Approval], Answer]
     waiting: Callable[[object], list[WaitingItem]]
     on_grant: Callable[[object, Grant], Answer] | None = None
+    on_preferences: Callable[[object, dict[str, object]], Answer] | None = None
     # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
     # That is a request's own id, or a name no request can have. The last two add the error's name.
     on_sent: Callable[[object, Answer, str], None] | None = None
@@ -155,6 +156,9 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
             grant = Grant.model_validate(data)
             message = name_of_approval(grant.grant_id)
             return caller, [Reply(callbacks.on_grant(caller, grant), message)]
+        if data.get("format") == "homie.preferences/1" and callbacks.on_preferences is not None:
+            ans = callbacks.on_preferences(caller, data)
+            return caller, [Reply(ans, ans.request_id)]
         req = Request.model_validate(data)
         return caller, [Reply(callbacks.on_request(caller, req), req.request_id)]
     except (*UNREADABLE_ERRORS, PortError, HttpAuthError) as exc:

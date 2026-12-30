@@ -93,8 +93,8 @@
 - **Needs:** T08
 
 ## T10 · Trial and Docker journey
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

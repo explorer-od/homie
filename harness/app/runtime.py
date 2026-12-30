@@ -28,6 +28,7 @@ from harness.app.desk import (
     patch_owners_of,
     refused_caller_reason,
 )
+from harness.app.environments import EnvironmentService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
@@ -78,7 +79,6 @@ def _error(request_id: str, language: str, text: str) -> Answer:
 
 
 def _not_noted(exc: PortError) -> RunResult:
-    """Nothing was saved, because the note that undo needs could not be."""
     return RunResult(status="failed", reason="execution_error", error=type(exc).__name__)
 
 
@@ -118,7 +118,9 @@ class HomieRuntime:
         self._engine_on = settings.engine.kind != "off"
         if self._engine_on and links.engine is None:
             raise ConfigError("HOMIE_ENGINE is on but this server has no engine to use")
-        self.runner = Runner(self.records, self.registry, self._clock, tools=links.tools)
+        self.environments = EnvironmentService(self.records, self.front_door, self._clock)
+        tools = self.environments.wrap_tools(links.tools)
+        self.runner = Runner(self.records, self.registry, self._clock, tools=tools)
         parts = JobParts(
             records=self.records,
             registry=self.registry,
@@ -131,7 +133,7 @@ class HomieRuntime:
             patch_owners=lambda h, p: patch_owners_of(self.front_door, h, p),
         )
         self.desk = Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
-        self.front_door.on_erase.append(self.desk.forget_home)
+        self.front_door.on_erase.extend((self.desk.forget_home, self.environments.forget_home))
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
 
     def make_trial(self) -> None:
@@ -160,9 +162,11 @@ class HomieRuntime:
         """Use a person's answer, and always answer the phone."""
         trail = self._told.trail(caller, name_of_approval(approval.approval_id))
         trail.say("request.arrived", patch=caller.patch_id, kind="approval")
-        return self._answered(
-            trail, approval.approval_id, "en", lambda: self.desk.decide(caller, approval)
-        )
+
+        def _act() -> Answer:
+            return self.environments.handle_approval(caller, approval, self.desk.decide_raw)
+
+        return self._answered(trail, approval.approval_id, "en", _act)
 
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
         """Whether this patch's request already saved its entry, so it is a repeat."""
@@ -218,6 +222,11 @@ class HomieRuntime:
             )
         )
 
+    def _start_job(self, caller: VerifiedCaller, request: Request) -> Answer:
+        return self.environments.start_job(
+            caller, request.request_id, lambda: self.desk.start_raw(caller, request)
+        )
+
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
         refused_reason, refused_text = refused_caller_reason(self.front_door, caller)
@@ -225,23 +234,21 @@ class HomieRuntime:
             trail.say("request.refused", reason=refused_reason)
             raw = plain(request.request_id, request.language, "refused", refused_text)
             return deliver(raw, target).patch_answer if caller.role == "patch" else raw
+        denied = self.environments.check_patch_request(caller, request.request_id, request.language)
+        if denied is not None:
+            return deliver(denied, target).patch_answer
         plan = self.planner.plan(caller.home_id, caller.parts, request)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
         engine_wanted = plan.kind == "unsupported" and self._engine_on and request.text.strip()
-        answer = self.desk.start(caller, request) if engine_wanted else None
+
+        answer = self._start_job(caller, request) if engine_wanted else None
         answer = self.desk.undo(caller, request) if undoing else answer
         if answer is not None:
             return deliver(answer, target).patch_answer
         if plan.kind != "match" or plan.ability is None or plan.phrase is None:
-            raw = Answer(
-                format="homie.answer/1",
-                request_id=request.request_id,
-                status="ask" if plan.kind == "ask" else "unsupported",
-                spoken=plan.question,
-                shown=plan.question,
-                language=request.language,
-            )
+            status = "ask" if plan.kind == "ask" else "unsupported"
+            raw = plain(request.request_id, request.language, status, plan.question)
             return deliver(raw, target).patch_answer
 
         if plan.ability.action == "collection.add" and not fits(plan.phrase, plan.value):
@@ -320,11 +327,8 @@ class HomieRuntime:
 
     def _waiting_cb(self, caller: object) -> list[Answer | Approval | Grant]:
         c = cast("VerifiedCaller", caller)
-        return [
-            *self.held_answers(c, consume=False),
-            *self.waiting_approvals(c),
-            *self.desk.grants(c),
-        ]
+        held = self.held_answers(c, consume=False)
+        return [*held, *self.waiting_approvals(c), *self.desk.grants(c)]
 
     def web_app(
         self, *, page_dir: Path | None = None, allowed_hosts: frozenset[str] = frozenset()
@@ -342,6 +346,7 @@ class HomieRuntime:
                 on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
                 waiting=self._waiting_cb,
                 on_grant=lambda c, g: self.desk.handle_grant(cast("VerifiedCaller", c), g),
+                on_preferences=self.environments.handle_wire_edit,
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
@@ -351,12 +356,7 @@ class HomieRuntime:
         )
 
 
-def run_cli(
-    argv: Sequence[str],
-    env: Mapping[str, str],
-    *,
-    serve: ServeFn | None = None,
-) -> None:
+def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | None = None) -> None:
     """Start the server issuing pairing codes, or make one owner change and exit."""
     parser = make_parser()
     args = parser.parse_args(list(argv))

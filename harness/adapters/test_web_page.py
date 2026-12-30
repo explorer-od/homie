@@ -308,3 +308,35 @@ def test_adp2_serves_sibling_client_js(tmp_path: Path) -> None:
             assert "sibling client" in await res.text()
 
     asyncio.run(run())
+
+
+def test_adp2_ws_dispatches_preferences() -> None:
+    """WebSocket adapter dispatches homie.preferences/1 to on_preferences callback."""
+    seen: list[dict[str, object]] = []
+    base_cb = _callbacks([])
+    callbacks = WebCallbacks(
+        pair=base_cb.pair,
+        verify=base_cb.verify,
+        on_hello=base_cb.on_hello,
+        on_request=base_cb.on_request,
+        on_stop=base_cb.on_stop,
+        on_approval=base_cb.on_approval,
+        waiting=base_cb.waiting,
+        on_preferences=lambda _c, data: (
+            seen.append(data)
+            or Answer(format="homie.answer/1", request_id="pref-0", status="done", shown="Saved.")
+        ),
+    )
+    app = build_web_app(callbacks)
+
+    async def run() -> None:
+        async with (
+            TestClient(TestServer(app)) as client,
+            client.ws_connect("/ws", protocols=("homie.v1", f"homie.token.{SAMPLE_AUTH}")) as ws,
+        ):
+            await ws.send_json({"format": "homie.preferences/1", "revision": 0})
+            reply = Answer.model_validate_json(await ws.receive_str())
+            assert reply.status == "done"
+
+    asyncio.run(run())
+    assert len(seen) == 1
