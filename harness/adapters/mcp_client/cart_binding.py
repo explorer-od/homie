@@ -152,7 +152,7 @@ class CartBinder:
                 sku=str(r["sku"]),
                 name=str(r["name"]),
                 price_inr=int(str(r["price_inr"])),
-                available=bool(r["available"]),
+                available=r.get("available") is True,
             )
             for r in rows
         )
@@ -194,6 +194,8 @@ class CartBinder:
         if len(matches) > 1:
             return CartResult("ambiguous", candidates=tuple(matches)), None
         found = matches[0]
+        if not found.available:
+            return CartResult("unavailable"), None
         if found.price_inr != proposal.expected_price_inr or (
             found.name != proposal.expected_name.strip()
         ):
