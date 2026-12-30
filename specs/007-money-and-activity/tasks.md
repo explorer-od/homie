@@ -9,7 +9,7 @@
 - **Rule:** R1, R2, R3, R7
 - **Folder:** contracts
 - **Needs:** nothing
-- **Test:** add `homie.activity.1.schema.json`, generate typed model, reject negative limits or unknown fields, preserve backwards compatibility
+- **Test:** add `homie.activity.1.schema.json`, generate typed model, reject negative limits and preserve unknown fields (CON-3), preserve backwards compatibility
 
 ## T02 · Encrypted activity ledger and rupee limits store
 - **State:** open

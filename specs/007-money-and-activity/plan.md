@@ -27,8 +27,10 @@ Roll back by disabling the phone limit-edit route while keeping conservative run
 ## Operations and evidence
 
 Only a household admin may change daily/total rupee limits or approve a daily top-up (R1, R3).
-Non-admin members may read household activity and limits (R2), with private words visible
-only to their owner. When model usage cannot be read, count the highest possible cost (R7).
+A daily top-up (`topup_today_inr`) increases today's daily allowance only; if the household's
+total limit (`total_limit_inr > 0`) is reached, the admin must raise `total_limit_inr` (a daily
+top-up never bypasses the total cap). Non-admin members may read household activity and limits
+(R2), with private words visible only to their owner. When model usage cannot be read, count the highest possible cost (R7).
 At the limit, stop the model cleanly, say which limit was reached, and keep local lists and
 known phrases working (R4). Never switch inference providers automatically (R5). Developer
 logs record step, decision, time, size, cost, and model with zero spoken words (R6).
