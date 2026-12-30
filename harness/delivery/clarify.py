@@ -57,17 +57,23 @@ def is_cancel_reply(text: str) -> bool:
     return any(tok in _CANCEL_WORDS for tok in tokens if tok)
 
 
-def _is_confirm(clean: str) -> bool:
-    head = clean.split(",", 1)[0].strip()
-    return clean in _CONFIRM_WORDS or head in _CONFIRM_WORDS
+def _is_confirm(clean: str, original_text: str = "") -> bool:
+    if clean in _CONFIRM_WORDS:
+        return True
+    if "," not in clean or not original_text:
+        return False
+    head, tail = (part.strip() for part in clean.split(",", 1))
+    orig_words = {tok.strip(" ,.!?;:") for tok in original_text.lower().split() if tok}
+    tail_words = [tok.strip(" ,.!?;:") for tok in tail.split() if tok]
+    return head in _CONFIRM_WORDS and bool(tail_words) and all(w in orig_words for w in tail_words)
 
 
-def is_valid_answer(text: str, options: tuple[str, ...]) -> bool:
+def is_valid_answer(text: str, options: tuple[str, ...], original_text: str = "") -> bool:
     """Require positive confirmation, a listed option, or a validated quantity/pack answer."""
     clean = text.strip().lower().strip(" .!,?;:")
     if options:
         return clean in {opt.strip().lower() for opt in options}
-    if _is_confirm(clean):
+    if _is_confirm(clean, original_text):
         return True
     return bool(_QTY_RE.fullmatch(clean))
 
@@ -75,7 +81,7 @@ def is_valid_answer(text: str, options: tuple[str, ...]) -> bool:
 def bind_reply_text(original_text: str, reply_text: str) -> str:
     """Combine or replace the validated clarification reply in ``original_text``."""
     clean = reply_text.strip()
-    if _is_confirm(clean.lower().strip(" .!,?;:")):
+    if _is_confirm(clean.lower().strip(" .!,?;:"), original_text):
         return original_text
     if _QTY_RE.search(original_text):
         return _QTY_RE.sub(clean, original_text, count=1)
@@ -332,7 +338,7 @@ class ClarificationBook:
                     value=incoming.text,
                     original_text=item.original_text,
                 )
-            if not is_valid_answer(incoming.text, item.options):
+            if not is_valid_answer(incoming.text, item.options, item.original_text):
                 return ReplyMatch(
                     "ambiguous",
                     job_id=item.job_id,
