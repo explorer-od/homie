@@ -347,3 +347,10 @@ def test_har3_allowed_hosts_setting_wires_into_web_app(tmp_path: Path) -> None:
             assert bad.status == HTTPStatus.FORBIDDEN
 
     asyncio.run(run())
+
+
+def test_har3_compose_allows_local_port_override() -> None:
+    """compose.yaml interpolates LOCAL_PORT into HOMIE_ALLOWED_HOSTS for browser overrides."""
+    compose = (Path(__file__).resolve().parents[2] / "compose.yaml").read_text(encoding="utf-8")
+    assert "localhost:${LOCAL_PORT:-8080}" in compose
+    assert "127.0.0.1:${LOCAL_PORT:-8080}" in compose
