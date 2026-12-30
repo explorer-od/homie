@@ -63,9 +63,11 @@ class Window:
             while True:
                 raw = await socket.receive_str()
                 # Read the format itself: what waits may hold any words.
-                if json.loads(raw).get("format") == "homie.answer/1":
+                fmt = json.loads(raw).get("format")
+                if fmt == "homie.answer/1":
                     return found
-                found.append(Approval.model_validate_json(raw))
+                if fmt == "homie.approval/1":
+                    found.append(Approval.model_validate_json(raw))
 
     async def answer(self, approval: Approval, *, yes: bool) -> Answer:
         """Send the phone's yes or no and return what comes back."""

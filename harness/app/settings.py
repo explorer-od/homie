@@ -22,10 +22,12 @@ BASE_KNOWN_KEYS = frozenset(
         "HOMIE_CONFIG_FILE",
         "HOMIE_MASTER_KEY_FILE",
         "HOMIE_SWITCH_ON",
+        "HOMIE_ALLOWED_HOSTS",
     }
 ) | {f"HOMIE_{key.upper()}" for key in ENGINE_KEYS}
 # What the settings file may hold. A secret never goes in it, only the path of one.
 FILE_KEYS = (
+    "allowed_hosts",
     "bootstrap_home",
     "data_dir",
     "host",
@@ -53,6 +55,7 @@ class Settings:
     mode: Literal["home", "cloud"] = "home"
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
+    allowed_hosts: frozenset[str] = frozenset()
     # The homes a start names, so a key can be proved on a folder with no key mark.
     named_homes: tuple[str, ...] = ()
     engine: EngineSettings = field(default_factory=EngineSettings)
@@ -178,6 +181,9 @@ def load_settings(
         bootstrap_home=env.get("HOMIE_BOOTSTRAP_HOME", "").strip(),
         switch_on=tuple(
             Path(part.strip()) for part in env.get("HOMIE_SWITCH_ON", "").split(",") if part.strip()
+        ),
+        allowed_hosts=frozenset(
+            part.strip() for part in env.get("HOMIE_ALLOWED_HOSTS", "").split(",") if part.strip()
         ),
         engine=load_engine(env, kinds=kinds),
     )

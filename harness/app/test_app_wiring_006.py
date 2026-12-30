@@ -14,7 +14,7 @@ from contracts.generated.homie_request_1 import Request
 from harness.app.arguments import make_parser
 from harness.app.owner import owner_change
 from harness.app.runtime import HomieRuntime
-from harness.app.settings import EngineSettings, Settings
+from harness.app.settings import EngineSettings, Settings, load_settings
 from harness.app.wiring import EngineLinks
 from harness.front_door.door import VerifiedCaller
 from harness.front_door.owners import Ownership
@@ -323,3 +323,34 @@ def test_har3_member_sees_own_patch_grant(tmp_path: Path) -> None:
     always = Approval.model_validate(prompt.model_dump() | {"decision": "yes", "lasts": "always"})
     assert runtime.handle_approval(admin, always).status == "done"
     assert len(runtime.desk.grants(asha)) == 1
+
+
+def test_har3_allowed_hosts_setting_wires_into_web_app(tmp_path: Path) -> None:
+    """HOMIE_ALLOWED_HOSTS configures allowed Host headers while refusing foreign hosts."""
+    data = tmp_path / "data"
+    data.mkdir()
+    settings = load_settings(
+        {
+            "HOMIE_DATA_DIR": str(data),
+            "HOMIE_MASTER_KEY": "k" * 24,
+            "HOMIE_ALLOWED_HOSTS": "trial:8080, 127.0.0.1:8080",
+        }
+    )
+    assert settings.allowed_hosts == frozenset({"trial:8080", "127.0.0.1:8080"})
+    runtime = HomieRuntime(settings, store=FakeStore(), clock=FakeClock(1000.0))
+
+    async def run() -> None:
+        async with TestClient(TestServer(runtime.web_app())) as client:
+            ok = await client.get("/", headers={"Host": "trial:8080"})
+            assert ok.status == HTTPStatus.OK
+            bad = await client.get("/", headers={"Host": "evil.invalid"})
+            assert bad.status == HTTPStatus.FORBIDDEN
+
+    asyncio.run(run())
+
+
+def test_har3_compose_allows_local_port_override() -> None:
+    """compose.yaml interpolates LOCAL_PORT into HOMIE_ALLOWED_HOSTS for browser overrides."""
+    compose = (Path(__file__).resolve().parents[2] / "compose.yaml").read_text(encoding="utf-8")
+    assert "localhost:${LOCAL_PORT:-8080}" in compose
+    assert "127.0.0.1:${LOCAL_PORT:-8080}" in compose

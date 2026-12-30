@@ -120,3 +120,22 @@ def test_tst1_a_no_at_the_phone_is_sent_as_a_no() -> None:
     said = asyncio.run(_run(server, ["price of shampoo", "no"]))
     assert "phone: [done] said no" in said
     assert [d["decision"] for d in server.got if d.get("format") == "homie.approval/1"] == ["no"]
+
+
+def test_tst1_trial_ignores_non_approval_frames_on_phone_hello() -> None:
+    """Phone Hello may push grants or preferences; trial.py must filter for approvals only."""
+
+    class WithGrantsAndPrefs(PretendServer):
+        def _replies(self, data: dict[str, Any]) -> list[dict[str, Any]]:
+            if data.get("format") == "homie.hello/1" and self.pending and self.phone_hello(data):
+                return [
+                    {"format": "homie.preferences/1", "revision": 1, "bindings": []},
+                    {"format": "homie.grant/1", "grant_id": "g-1"},
+                    ASKED,
+                ]
+            return super()._replies(data)
+
+    said = asyncio.run(_run(WithGrantsAndPrefs(), ["price of shampoo", "yes", "stop"]))
+    assert "sends exactly: shampoo" in said
+    assert "phone: [done] said yes" in said
+    assert "No answer. Is the server running?" not in said
