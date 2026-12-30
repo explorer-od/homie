@@ -1,12 +1,13 @@
-"""Real server bootstrap script with local HTTP synthetic shop for 015 T09 journeys."""
+"""Real server bootstrap script with real McpTools + MCPServer for 015 T09 journeys."""
 
 SERVER_SCRIPT = """
-import hashlib, json, sys, threading, urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json, sys, threading
 from pathlib import Path
 from aiohttp import web
+from mcp.server.mcpserver import MCPServer
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.adapters.mcp_client.cart_binding import CartLine, CartProposal, VerifiedCartTools
+from harness.adapters.mcp_client.client import McpTools
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import EngineSettings, Settings
 from harness.app.wiring import EngineLinks
@@ -15,32 +16,11 @@ from harness.ports.engine import FakeEngine
 from harness.ports.tools import ToolPort
 from harness.runner.job_types import JobConfig
 
-def _start_shop_http(state_file: Path, log_file: Path, conn_accounts: dict[str, str]) -> str:
+def _init_state(state_file: Path, conn_accounts: dict[str, str]) -> None:
     if not state_file.exists():
         milk = {"sku": "sku-milk-1l", "name": "Fresh Milk 1L", "quantity": 1, "price_inr": 68}
         carts = {acct: [dict(milk)] for acct in conn_accounts.values()}
         state_file.write_text(json.dumps({"price_inr": 180, "carts": carts}), encoding="utf-8")
-    lock = threading.Lock()
-
-    class _Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            return
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
-            conn, tool, val = body["connection"], body["tool"], body["value"]
-            with lock:
-                state = json.loads(state_file.read_text(encoding="utf-8"))
-                with log_file.open("a", encoding="utf-8") as fh:
-                    fh.write(json.dumps({"connection": conn, "tool": tool, "value": val}) + "\\n")
-                raw = _handle_shop(state, state_file, conn, conn_accounts[conn], tool, val).encode()
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{srv.server_port}"
 
 def _handle_shop(state, state_file: Path, conn: str, acct: str, tool: str, val: str) -> str:
     if tool == "read_context":
@@ -79,16 +59,41 @@ def _handle_shop(state, state_file: Path, conn: str, acct: str, tool: str, val: 
         return json.dumps({"ok": True})
     return "{}"
 
-class _HttpShopTool(ToolPort):
-    def __init__(self, url: str):
-        self.url = url
-    def target_digest(self, connection: str, *, deadline_s: float) -> str:
-        return hashlib.sha256(f"{self.url}:{connection}".encode()).hexdigest()
-    def call(self, connection: str, tool: str, value: str, *, deadline_s: float) -> str:
-        payload = json.dumps({"connection": connection, "tool": tool, "value": value}).encode()
-        req = urllib.request.Request(self.url, data=payload, method="POST")
-        with urllib.request.urlopen(req, timeout=deadline_s) as resp:
-            return resp.read().decode("utf-8")
+def _build_mcp_server(
+    conn: str, acct: str, state_file: Path, log_file: Path, lock: threading.Lock
+) -> MCPServer:
+    srv = MCPServer(conn, log_level="CRITICAL")
+
+    def _run(tool_name: str, value: str) -> str:
+        with lock:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+            with log_file.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({
+                    "transport": "mcp", "connection": conn, "tool": tool_name, "value": value
+                }) + "\\n")
+            return _handle_shop(state, state_file, conn, acct, tool_name, value)
+
+    @srv.tool()
+    def read_context(value: str) -> str:
+        return _run("read_context", value)
+
+    @srv.tool()
+    def search(value: str) -> str:
+        return _run("search", value)
+
+    @srv.tool()
+    def read_cart(value: str) -> str:
+        return _run("read_cart", value)
+
+    @srv.tool()
+    def search_and_quote(value: str) -> str:
+        return _run("search_and_quote", value)
+
+    @srv.tool()
+    def add_to_cart(value: str) -> str:
+        return _run("add_to_cart", value)
+
+    return srv
 
 data_dir, port, homes, key = (
     Path(sys.argv[1]), int(sys.argv[2]), tuple(sys.argv[3].split(",")), sys.argv[4]
@@ -100,10 +105,13 @@ search_ids = {h: f"instamart.cart.search.{i}" for i, h in enumerate(homes)}
 add_ids = {h: f"instamart.cart.add.{i}" for i, h in enumerate(homes)}
 id_to_home = {aid: h for h, aid in add_ids.items()}
 conn_accounts = {c: f"acct-{h}" for h, c in conns.items()}
-shop_url = _start_shop_http(
-    data_dir / "shop_state.json", data_dir / "shop_calls.jsonl", conn_accounts
-)
-verified_tools: ToolPort = _HttpShopTool(shop_url)
+state_file, log_file = data_dir / "shop_state.json", data_dir / "shop_calls.jsonl"
+_init_state(state_file, conn_accounts)
+lock = threading.Lock()
+servers = {
+    c: _build_mcp_server(c, acct, state_file, log_file, lock) for c, acct in conn_accounts.items()
+}
+verified_tools: ToolPort = McpTools(servers)
 for c in conns.values():
     verified_tools = VerifiedCartTools(verified_tools, connection=c)
 engine = FakeEngine()

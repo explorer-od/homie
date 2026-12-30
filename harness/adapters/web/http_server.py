@@ -167,7 +167,9 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
             ans = callbacks.on_approval(caller, approval)
             replies = [Reply(ans, message)]
             replies.extend(
-                _reply_of(item) for item in callbacks.waiting(caller) if isinstance(item, Approval)
+                _reply_of(item)
+                for item in callbacks.waiting(caller)
+                if isinstance(item, Approval) and item.job_id == approval.job_id
             )
             return caller, replies
         if data.get("format") == "homie.grant/1" and callbacks.on_grant is not None:

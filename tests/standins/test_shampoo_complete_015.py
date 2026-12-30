@@ -194,7 +194,7 @@ def _verify_after_restart(
             asyncio.run,
             send_patch_request(base2, tok_a_bath, FOUR_PRESETS[0][1], "r-sh-1", "shampoo is over"),
         ).result()
-        assert dup.status in ("done", "ask")
+        assert dup.status == "done"
         assert cart_qty(data_dir, HOME_A, "sku-shampoo-200") == 1
         ans_b = pool.submit(
             asyncio.run, send_patch_request(base2, tok_b, FOUR_PRESETS[0][1], "r-b-1", "shampoo")

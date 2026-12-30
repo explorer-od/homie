@@ -170,6 +170,8 @@ def test_adp2_stock_lost_during_approval() -> None:
     out_of_stock = True
     res = binder.add_verified(prop, approved_digest=prop.approval_digest())
     assert res.status == "unavailable"
+
+
 def test_adp2_contradictory_summary_is_refused() -> None:
     """A wire payload whose free-text summary contradicts the proposal writes nothing."""
     provider = SyntheticCartProvider(catalog=[SHAMPOO_200, MILK], cart={MILK.sku: 1})
