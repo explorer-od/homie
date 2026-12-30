@@ -1,7 +1,7 @@
 """Real server bootstrap script with real McpTools + MCPServer for 015 T09 journeys."""
 
 SERVER_SCRIPT = """
-import json, sys, threading
+import json, re, sys, threading
 from pathlib import Path
 from aiohttp import web
 from mcp.server.mcpserver import MCPServer
@@ -36,9 +36,11 @@ def _handle_shop(state, state_file: Path, conn: str, acct: str, tool: str, val: 
         return json.dumps(state["carts"][acct])
     if tool == "search_and_quote":
         low = val.lower()
-        if "200ml" not in low and "400ml" not in low:
+        has_200 = bool(re.search(r"\\b200\\s*ml\\b", low))
+        has_400 = bool(re.search(r"\\b400\\s*ml\\b", low))
+        if has_200 == has_400:
             return json.dumps({"ambiguous": True, "options": ["200ml", "400ml"]})
-        is_400 = "400ml" in low
+        is_400 = has_400
         sku = "sku-shampoo-400" if is_400 else "sku-shampoo-200"
         name = "Herbal Shampoo 400ml" if is_400 else "Herbal Shampoo 200ml"
         price = 320 if is_400 else state["price_inr"]
