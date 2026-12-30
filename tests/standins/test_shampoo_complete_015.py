@@ -119,6 +119,51 @@ def _pair_and_expect_empty(browser: Browser, base: str, code: str) -> None:
     page.locator("#approvals-list").get_by_text("Nothing waiting right now.").wait_for(timeout=5000)
 
 
+def _verify_members_in_browser(
+    browser: Browser,
+    base: str,
+    member_codes: tuple[str, str],
+    nightstand_token: str,
+    pool: ThreadPoolExecutor,
+) -> None:
+    asha_c, ravi_c = member_codes
+    asha_page = browser.new_page(viewport={"width": 390, "height": 844})
+    asha_page.goto(f"{base}/")
+    asha_page.fill("#pair-code", asha_c)
+    asha_page.click("#pair-btn")
+    asha_page.locator("#approvals-list").get_by_text("Nothing waiting right now.").wait_for(
+        timeout=5000
+    )
+    asha_page.locator("#settings-list").get_by_text("300s").wait_for(timeout=5000)
+    asha_page.select_option("#setting-scope", "personal")
+    asha_page.fill("#setting-slot", "shopping")
+    asha_page.fill("#setting-ref", "cart.asha")
+    asha_page.click("#setting-save-btn")
+    asha_page.locator("#settings-list").get_by_text("cart.asha").wait_for(timeout=5000)
+
+    ravi_page = browser.new_page(viewport={"width": 390, "height": 844})
+    ravi_page.goto(f"{base}/")
+    ravi_page.fill("#pair-code", ravi_c)
+    ravi_page.click("#pair-btn")
+    ravi_page.locator("#approvals-list").get_by_text("Nothing waiting right now.").wait_for(
+        timeout=5000
+    )
+    assert "cart.asha" not in ravi_page.locator("#settings-list").inner_text()
+    ravi_ans = pool.submit(
+        asyncio.run,
+        send_patch_request(base, nightstand_token, FOUR_PRESETS[3][1], "r-ravi-1", "shampoo 200ml"),
+    ).result()
+    assert ravi_ans.status == "ask"
+    ravi_page.locator("#approvals-list button[data-action='no']").wait_for(timeout=5000)
+    assert "Nothing waiting right now." in asha_page.locator("#approvals-list").inner_text()
+    ravi_page.locator("#approvals-list button[data-action='no']").click()
+    ravi_page.locator("#approvals-list").get_by_text("Nothing waiting right now.").wait_for(
+        timeout=5000
+    )
+    asha_page.close()
+    ravi_page.close()
+
+
 def _verify_phones_in_browser(
     base: str,
     data_dir: Path,
@@ -136,7 +181,7 @@ def _verify_phones_in_browser(
             page.click("#pair-btn")
             page.locator("#approvals-list button[data-action='yes_once']").wait_for(timeout=5000)
             # Step 1: approve search/quote disclosure (shows outbound query).
-            assert "sku-shampoo-200" in page.locator("#approvals-list").inner_text()
+            assert "shampoo 200ml" in page.locator("#approvals-list").inner_text()
             page.locator("#approvals-list button[data-action='yes_once']").click()
             # Step 2: once-only cart card shows verified account/address/item/price/cart.
             page.locator("#approvals-list").get_by_text("Herbal Shampoo 200ml").wait_for(
@@ -155,8 +200,9 @@ def _verify_phones_in_browser(
             assert page.locator("#approvals-list button[data-action='yes_until']").count() == 0
 
             _pair_and_expect_empty(browser, base, b_admin_c)
-            _pair_and_expect_empty(browser, base, asha_c)
-            _pair_and_expect_empty(browser, base, ravi_c)
+            _verify_members_in_browser(
+                browser, base, (asha_c, ravi_c), tokens_a["nightstand"], pool
+            )
 
             page.locator("#approvals-list button[data-action='yes_once']").click()
             page.locator("#approvals-list").get_by_text("Nothing waiting right now.").wait_for(
@@ -192,7 +238,7 @@ def _verify_after_restart(
         assert cart_qty(data_dir, HOME_B, "sku-shampoo-200") == 0
         dup = pool.submit(
             asyncio.run,
-            send_patch_request(base2, tok_a_bath, FOUR_PRESETS[0][1], "r-sh-1", "shampoo is over"),
+            send_patch_request(base2, tok_a_bath, FOUR_PRESETS[0][1], "r-sh-1", "shampoo 200ml"),
         ).result()
         assert dup.status == "done"
         assert cart_qty(data_dir, HOME_A, "sku-shampoo-200") == 1
@@ -233,7 +279,7 @@ def test_tst1_cart_journey_once_only_details_members_homes_and_restart(tmp_path:
             ans1 = pool.submit(
                 asyncio.run,
                 send_patch_request(
-                    base, tokens_a["bathroom"], FOUR_PRESETS[0][1], "r-sh-1", "shampoo is over"
+                    base, tokens_a["bathroom"], FOUR_PRESETS[0][1], "r-sh-1", "shampoo 200ml"
                 ),
             ).result()
             assert ans1.status == "ask"

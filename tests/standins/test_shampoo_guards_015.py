@@ -219,8 +219,42 @@ def test_tst1_cancelled_write_after_search_writes_nothing(tmp_path: Path) -> Non
             proc.wait(timeout=5)
 
 
+def _run_pack_choice_in_browser(
+    base: str, data_dir: Path, admin_c: str, tok: str, pool: ThreadPoolExecutor
+) -> None:
+    with sync_playwright() as pw:
+        browser = launch_browser(pw)
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto(f"{base}/")
+            page.fill("#pair-code", admin_c)
+            page.click("#pair-btn")
+            page.locator("#approvals-list button[data-action='yes_once']").wait_for(timeout=5000)
+            page.locator("#approvals-list button[data-action='yes_once']").click()
+            page.locator("#status-banner").get_by_text("200ml or 400ml").wait_for(timeout=5000)
+            assert cart_qty(data_dir, HOME_A, "sku-shampoo-200") == 0
+            assert "add_to_cart" not in _logged_tools(data_dir)
+
+            held = pool.submit(
+                asyncio.run,
+                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-mcp-1", "shampoo 200ml"),
+            ).result()
+            assert "200ml or 400ml" in (held.shown or held.spoken)
+            page.locator("#approvals-list button[data-action='yes_once']").wait_for(timeout=5000)
+            page.locator("#approvals-list button[data-action='yes_once']").click()
+            page.locator("#approvals-list").get_by_text("Herbal Shampoo 200ml").wait_for(
+                timeout=5000
+            )
+            page.locator("#approvals-list button[data-action='yes_once']").click()
+            page.locator("#approvals-list").get_by_text("Nothing waiting right now.").wait_for(
+                timeout=5000
+            )
+        finally:
+            browser.close()
+
+
 def test_tst1_mcp_handshake_and_ambiguous_pack_choice(tmp_path: Path) -> None:
-    """Real McpTools + MCPServer executes tools/call and unqualified 'shampoo' yields two packs."""
+    """Real McpTools + MCPServer asks pack size on unqualified 'shampoo' before any cart write."""
     data_dir = tmp_path / "data"
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -231,31 +265,12 @@ def test_tst1_mcp_handshake_and_ambiguous_pack_choice(tmp_path: Path) -> None:
             tok = pool.submit(
                 asyncio.run, pair_patch(base, a_patches[0], "bathroom", FOUR_PRESETS[0][1])
             ).result()
-            ans = pool.submit(
+            ans_ambig = pool.submit(
                 asyncio.run,
-                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-mcp-1", "shampoo 200ml"),
+                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-mcp-ambig", "shampoo"),
             ).result()
-            assert ans.status == "ask"
-            with sync_playwright() as pw:
-                browser = launch_browser(pw)
-                try:
-                    page = browser.new_page(viewport={"width": 390, "height": 844})
-                    page.goto(f"{base}/")
-                    page.fill("#pair-code", admin_c)
-                    page.click("#pair-btn")
-                    page.locator("#approvals-list button[data-action='yes_once']").wait_for(
-                        timeout=5000
-                    )
-                    page.locator("#approvals-list button[data-action='yes_once']").click()
-                    page.locator("#approvals-list").get_by_text("Herbal Shampoo 200ml").wait_for(
-                        timeout=5000
-                    )
-                    page.locator("#approvals-list button[data-action='yes_once']").click()
-                    page.locator("#approvals-list").get_by_text(
-                        "Nothing waiting right now."
-                    ).wait_for(timeout=5000)
-                finally:
-                    browser.close()
+            assert ans_ambig.status == "ask"
+            _run_pack_choice_in_browser(base, data_dir, admin_c, tok, pool)
             rows = [
                 json.loads(line)
                 for line in (data_dir / "shop_calls.jsonl").read_text(encoding="utf-8").splitlines()
