@@ -78,8 +78,8 @@
 - **Test:** reset an override, refuse a family edit by a member
 
 ## T08 · Cart binding and verification
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

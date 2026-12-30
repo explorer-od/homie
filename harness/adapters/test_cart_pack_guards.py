@@ -1,0 +1,89 @@
+"""Regression tests requiring explicit approved pack identity on cart proposals (015 T08, R6)."""
+
+import json
+from dataclasses import replace
+
+import pytest
+
+from harness.adapters.mcp_client.cart_binding import (
+    CartBinder,
+    CartProposal,
+    Product,
+    VerifiedCartTools,
+)
+from harness.adapters.test_cart_binding import (
+    CONN,
+    MILK,
+    SHAMPOO_200,
+    SyntheticCartProvider,
+)
+from harness.ports.errors import PortError
+
+
+def test_adp2_omitted_pack_no_write() -> None:
+    """Omitting expected_name on a proposal refuses before provider I/O with zero writes."""
+    calls: list[str] = []
+
+    class _SpyProvider(SyntheticCartProvider):
+        def target_digest(self, connection: str, *, deadline_s: float) -> str:
+            calls.append("digest")
+            return super().target_digest(connection, deadline_s=deadline_s)
+
+        def call(self, connection: str, tool: str, value: str, *, deadline_s: float) -> str:
+            calls.append(tool)
+            return super().call(connection, tool, value, deadline_s=deadline_s)
+
+    provider = _SpyProvider(
+        catalog=[replace(SHAMPOO_200, name="Substitute 50ml"), MILK], cart={MILK.sku: 1}
+    )
+    binder = CartBinder(provider, connection=CONN)
+    incomplete = CartProposal(CONN, "acct-asha", "addr-home", SHAMPOO_200.sku, 1, 180, ())
+    res = binder.add_verified(incomplete, approved_digest=incomplete.approval_digest())
+    assert res.status == "forbidden"
+    assert calls == []
+    assert provider.writes == 0
+
+
+def test_adp2_empty_pack_no_write() -> None:
+    """A whitespace-only expected_name in a wire proposal is refused before any write."""
+    provider = SyntheticCartProvider(catalog=[SHAMPOO_200, MILK], cart={MILK.sku: 1})
+    wrapped = VerifiedCartTools(provider, connection=CONN)
+    blank = CartProposal(
+        CONN, "acct-asha", "addr-home", SHAMPOO_200.sku, 1, 180, (), expected_name="   "
+    )
+    wire = json.dumps(
+        {
+            "connection": CONN,
+            "account_id": "acct-asha",
+            "address_id": "addr-home",
+            "sku": SHAMPOO_200.sku,
+            "expected_name": "   ",
+            "add_quantity": 1,
+            "expected_price_inr": 180,
+            "before_cart": [],
+            "approved_digest": blank.approval_digest(),
+        }
+    )
+    with pytest.raises(PortError, match="forbidden"):
+        wrapped.call(CONN, "add_to_cart", wire, deadline_s=5.0)
+    assert provider.writes == 0
+
+
+def test_adp2_duplicate_sku_conflicting_packs() -> None:
+    """Two catalog products sharing the same SKU with conflicting pack names write nothing."""
+    dup_pack = Product(sku=SHAMPOO_200.sku, name="Herbal Shampoo 50ml Sachet", price_inr=180)
+    provider = SyntheticCartProvider(catalog=[SHAMPOO_200, dup_pack, MILK], cart={MILK.sku: 1})
+    binder = CartBinder(provider, connection=CONN)
+    prop = CartProposal(
+        CONN,
+        "acct-asha",
+        "addr-home",
+        SHAMPOO_200.sku,
+        1,
+        180,
+        binder.read_cart(),
+        expected_name=SHAMPOO_200.name,
+    )
+    res = binder.add_verified(prop, approved_digest=prop.approval_digest())
+    assert res.status == "ambiguous"
+    assert provider.writes == 0
