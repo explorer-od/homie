@@ -137,3 +137,18 @@ def test_del1_replace_existing_quantity(tmp_path: Path) -> None:
     status, _, _, _ = _ask_and_reply(rt, kitchen, "save shampoo 1 bottle?", "2 bottles")
     assert status == "done"
     assert [entry.value for entry in rt.records.read(HOME, "notes")] == ["shampoo 2 bottles"]
+
+
+def test_del1_mixed_confirm_and_defer_no_write(tmp_path: Path) -> None:
+    """Mixed confirmation + deferral ('Yes, maybe later', 'हो, नंतर') keeps pending with 0 writes."""
+    cases = (("en", "Yes, maybe later"), ("mr", "हो, नंतर"), ("hi", "हाँ, बाद में"))
+    for lang, reply_text in cases:
+        rt = _make_rt(tmp_path / lang)
+        kitchen = _pair_kitchen(rt)
+        status, conv, orig_conv, qid = _ask_and_reply(
+            rt, kitchen, "save shampoo?", reply_text, reply_lang=lang
+        )
+        assert status == "ask"
+        assert conv == orig_conv
+        assert qid == "r-ask-1"
+        assert rt.records.read(HOME, "notes") == []
