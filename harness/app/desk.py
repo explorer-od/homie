@@ -15,7 +15,7 @@ from harness.front_door.owners import ADMIN, Ownership
 from harness.gate.wider import PatchOwners
 from harness.ports.engine import BurstResult, EnginePort, Goal, Perform
 from harness.ports.errors import EngineError
-from harness.runner.job_types import JobRequest, ReplyOptions
+from harness.runner.job_types import JobOutcome, JobRequest, ReplyOptions
 from harness.runner.jobs import Jobs
 
 ONLY_APPROVES = "This phone only approves."
@@ -127,8 +127,8 @@ class Desk:
             for key in [key for key in self._held if key[0] == home_id]:
                 del self._held[key]
 
-    def start(self, caller: VerifiedCaller, request: Request) -> Answer:
-        """Give a request no phrase knows to the engine."""
+    def start_raw(self, caller: VerifiedCaller, request: Request) -> tuple[Answer, str]:
+        """Give a request no phrase knows to the engine and return ``(answer, job_id)``."""
         outcome = self.jobs.start(
             JobRequest(
                 home_id=caller.home_id,
@@ -139,7 +139,7 @@ class Desk:
                 text=request.text,
             )
         )
-        return job_answer(outcome, request.request_id)
+        return job_answer(outcome, request.request_id), outcome.job_id
 
     def undo(self, caller: VerifiedCaller, request: Request) -> Answer | None:
         """Take back the last job of this patch, or None when the last change was not a job."""
@@ -185,11 +185,13 @@ class Desk:
             return plain(grant.grant_id, "en", "done", "Stopped.")
         return plain(grant.grant_id, "en", "refused", NOT_AN_APPROVER)
 
-    def decide(self, caller: VerifiedCaller, approval: Approval) -> Answer:
-        """Take a person's yes or no, only from a verified phone."""
+    def decide_raw(
+        self, caller: VerifiedCaller, approval: Approval
+    ) -> tuple[Answer, JobOutcome | None]:
+        """Take a person's yes or no, returning both the phone answer and job outcome."""
         asked = approval.approval_id
         if not is_phone(caller) or approval.decision == "pending":
-            return plain(asked, "en", "refused", NOT_AN_APPROVER)
+            return plain(asked, "en", "refused", NOT_AN_APPROVER), None
         reply = ReplyOptions(
             person=caller.person,
             membership=caller.patch_id,
@@ -201,7 +203,7 @@ class Desk:
             caller.home_id, asked, yes=approval.decision == "yes", reply=reply
         )
         if outcome is None:
-            return plain(asked, "en", "failed", NOTHING_WAITS)
+            return plain(asked, "en", "failed", NOTHING_WAITS), None
         if self.jobs.deliverable_to(caller.home_id, outcome.job_id, outcome.patch_id):
             key = (caller.home_id, outcome.patch_id)
             ready = job_answer(outcome, outcome.request_id)
@@ -218,4 +220,4 @@ class Desk:
                         if item.answer.request_id != ready.request_id
                     ]
                     self._held[key] = [*prev, entry][-MAX_HELD:]
-        return job_answer(outcome, asked)
+        return job_answer(outcome, asked), outcome
