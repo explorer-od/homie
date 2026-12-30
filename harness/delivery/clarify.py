@@ -1,6 +1,7 @@
 """Context-aware clarification across working outputs, claims and restart (DEL-1, DEL-2)."""
 
 import json
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -24,8 +25,8 @@ ReplyStatus = Literal[
 ]
 CLARIFY_NAMESPACE = "clarify"
 _CANCEL_WORDS = frozenset({"no", "cancel", "stop", "nevermind", "नहीं", "रद्द", "नाही", "नको"})
-_AMBIGUOUS_WORDS = frozenset({"maybe", "idk", "unsure", "not sure", "huh", "?"})
-_CONFIRM_WORDS = frozenset({"yes", "ok", "okay", "sure", "हाँ", "हो"})
+_CONFIRM_WORDS = frozenset({"yes", "ok", "okay", "sure", "confirm", "हाँ", "हो"})
+_QTY_RE = re.compile(r"\b\d+(?:\s+[a-zA-Z]+|[a-zA-Z]*)\b")
 _REPLY_TEXT: dict[str, dict[str, str]] = {
     "forbidden": {
         "en": "This question can only be answered where it was asked.",
@@ -56,17 +57,28 @@ def is_cancel_reply(text: str) -> bool:
     return any(tok in _CANCEL_WORDS for tok in tokens if tok)
 
 
-def is_ambiguous_reply(text: str) -> bool:
-    """Whether ``text`` is too ambiguous to execute and requires asking again."""
-    clean = text.strip().lower().strip(" .!;:")
-    return not clean or clean in _AMBIGUOUS_WORDS
+def _is_confirm(clean: str) -> bool:
+    head = clean.split(",", 1)[0].strip()
+    return clean in _CONFIRM_WORDS or head in _CONFIRM_WORDS
+
+
+def is_valid_answer(text: str, options: tuple[str, ...]) -> bool:
+    """Require positive confirmation, a listed option, or a validated quantity/pack answer."""
+    clean = text.strip().lower().strip(" .!,?;:")
+    if options:
+        return clean in {opt.strip().lower() for opt in options}
+    if _is_confirm(clean):
+        return True
+    return bool(_QTY_RE.fullmatch(clean))
 
 
 def bind_reply_text(original_text: str, reply_text: str) -> str:
-    """Combine the validated clarification reply with ``original_text``."""
+    """Combine or replace the validated clarification reply in ``original_text``."""
     clean = reply_text.strip()
-    if clean.lower().strip(" .!,") in _CONFIRM_WORDS:
+    if _is_confirm(clean.lower().strip(" .!,?;:")):
         return original_text
+    if _QTY_RE.search(original_text):
+        return _QTY_RE.sub(clean, original_text, count=1)
     return f"{original_text} {clean}"
 
 
@@ -320,7 +332,7 @@ class ClarificationBook:
                     value=incoming.text,
                     original_text=item.original_text,
                 )
-            if is_ambiguous_reply(incoming.text):
+            if not is_valid_answer(incoming.text, item.options):
                 return ReplyMatch(
                     "ambiguous",
                     job_id=item.job_id,
