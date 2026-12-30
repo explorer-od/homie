@@ -322,3 +322,45 @@ def test_tst1_unknown_pack_1200ml_never_matches_200ml(tmp_path: Path) -> None:
         finally:
             proc.terminate()
             proc.wait(timeout=5)
+
+
+def test_tst1_comma_pack_1200ml_never_matches_200ml(tmp_path: Path) -> None:
+    """'shampoo 1,200ml' must match the complete quantity, not 200ml; asks pack with 0 writes."""
+    data_dir = tmp_path / "data"
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    proc = start_server(data_dir, port, (HOME_A,))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            a_patches, _asha_c, _ravi_c, admin_c = read_codes(proc, 1)[HOME_A]
+            tok = pool.submit(
+                asyncio.run, pair_patch(base, a_patches[0], "bathroom", FOUR_PRESETS[0][1])
+            ).result()
+            ans = pool.submit(
+                asyncio.run,
+                send_patch_request(
+                    base, tok, FOUR_PRESETS[0][1], "r-comma-1200", "shampoo 1,200ml"
+                ),
+            ).result()
+            assert ans.status == "ask"
+            with sync_playwright() as pw:
+                browser = launch_browser(pw)
+                try:
+                    page = browser.new_page(viewport={"width": 390, "height": 844})
+                    page.goto(f"{base}/")
+                    page.fill("#pair-code", admin_c)
+                    page.click("#pair-btn")
+                    page.locator("#approvals-list button[data-action='yes_once']").wait_for(
+                        timeout=5000
+                    )
+                    page.locator("#approvals-list button[data-action='yes_once']").click()
+                    page.locator("#status-banner").get_by_text("200ml or 400ml").wait_for(
+                        timeout=5000
+                    )
+                finally:
+                    browser.close()
+            assert "add_to_cart" not in _logged_tools(data_dir)
+            assert cart_qty(data_dir, HOME_A, "sku-shampoo-200") == 0
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
