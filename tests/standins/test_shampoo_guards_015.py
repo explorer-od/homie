@@ -217,3 +217,51 @@ def test_tst1_cancelled_write_after_search_writes_nothing(tmp_path: Path) -> Non
         finally:
             proc.terminate()
             proc.wait(timeout=5)
+
+
+def test_tst1_mcp_handshake_and_ambiguous_pack_choice(tmp_path: Path) -> None:
+    """Real McpTools + MCPServer executes tools/call and unqualified 'shampoo' yields two packs."""
+    data_dir = tmp_path / "data"
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    proc = start_server(data_dir, port, (HOME_A,))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            a_patches, _asha_c, _ravi_c, admin_c = read_codes(proc, 1)[HOME_A]
+            tok = pool.submit(
+                asyncio.run, pair_patch(base, a_patches[0], "bathroom", FOUR_PRESETS[0][1])
+            ).result()
+            ans = pool.submit(
+                asyncio.run,
+                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-mcp-1", "shampoo 200ml"),
+            ).result()
+            assert ans.status == "ask"
+            with sync_playwright() as pw:
+                browser = launch_browser(pw)
+                try:
+                    page = browser.new_page(viewport={"width": 390, "height": 844})
+                    page.goto(f"{base}/")
+                    page.fill("#pair-code", admin_c)
+                    page.click("#pair-btn")
+                    page.locator("#approvals-list button[data-action='yes_once']").wait_for(
+                        timeout=5000
+                    )
+                    page.locator("#approvals-list button[data-action='yes_once']").click()
+                    page.locator("#approvals-list").get_by_text("Herbal Shampoo 200ml").wait_for(
+                        timeout=5000
+                    )
+                    page.locator("#approvals-list button[data-action='yes_once']").click()
+                    page.locator("#approvals-list").get_by_text(
+                        "Nothing waiting right now."
+                    ).wait_for(timeout=5000)
+                finally:
+                    browser.close()
+            rows = [
+                json.loads(line)
+                for line in (data_dir / "shop_calls.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            assert any(row.get("transport") == "mcp" for row in rows)
+            assert cart_qty(data_dir, HOME_A, "sku-shampoo-200") == 1
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
