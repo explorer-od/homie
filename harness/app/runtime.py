@@ -349,7 +349,7 @@ class HomieRuntime:
                 on_failed=self.web_door.failed,
             ),
             page_dir=page_dir or desk_mod.default_phone_page_dir(),
-            allowed_hosts=allowed_hosts,
+            allowed_hosts=allowed_hosts or self.settings.allowed_hosts,
         )
 
 

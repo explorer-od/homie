@@ -51,6 +51,7 @@ services:
       HOMIE_MASTER_KEY_FILE: /run/secrets/master_key
       HOMIE_BOOTSTRAP_HOME: home-local
       HOMIE_SWITCH_ON: /app/items/skills/lists/item.json
+      HOMIE_ALLOWED_HOSTS: "server:8080,localhost:8080,127.0.0.1:8080"
     secrets: [master_key]
     volumes:
       # Docker's own disk, not a folder of this computer: SQLite's shared memory crashes the
@@ -130,6 +131,7 @@ services:
       HOMIE_ENGINE_DAY_COST: "200"
       HOMIE_ENGINE_TOTAL_COST: "1000"
       HOMIE_MCP_SERVERS: shop=http://shop:8000/mcp
+      HOMIE_ALLOWED_HOSTS: "trial:8080,localhost:8080,127.0.0.1:8080"
       GOOGLE_APPLICATION_CREDENTIALS: /run/google/adc.json
     secrets: [trial_key]
     volumes:
