@@ -2,14 +2,26 @@
 
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, replace
-from typing import Literal, TypeVar, cast
+from dataclasses import replace
+from typing import TypeVar, cast
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_preferences_1 import Preferences
 from harness.app.answers import plain
-from harness.app.bound_tools import BoundTools
+from harness.app.bound_tools import (
+    CLAIMANT_ONLY,
+    DEFAULT_SESSION_S,
+    EDIT_ERRORS,
+    MAX_SESSION_S,
+    SESSION_ENDED,
+    BoundTools,
+    EditStatus,
+    PersonalSession,
+    ResolveOptions,
+    SettingsScope,
+    slot_binding,
+)
 from harness.app.desk import is_phone
 from harness.front_door.door import FrontDoor, VerifiedCaller
 from harness.front_door.owners import ADMIN
@@ -18,53 +30,10 @@ from harness.ports.clock import ClockPort
 from harness.ports.tools import ToolPort
 from harness.records.preferences import InvalidPreferencesError, SettingsRecord
 from harness.records.service import RecordsService
+from harness.runner.job_record import JobStore
 from harness.runner.job_types import JobOutcome
 
 _T = TypeVar("_T")
-
-EditStatus = Literal["saved", "conflict", "forbidden", "invalid"]
-SettingsScope = Literal["family", "personal"]
-DEFAULT_SESSION_S = 300.0
-MAX_SESSION_S = 3600.0
-EDIT_ERRORS: dict[EditStatus, str] = {
-    "forbidden": "You cannot change these settings.",
-    "conflict": "Settings changed elsewhere. Please reload and try again.",
-    "invalid": "Those settings are not valid.",
-}
-SESSION_ENDED = "Personal session ended. Please start again."
-CLAIMANT_ONLY = "Only the claiming phone may continue this personal job."
-
-
-@dataclass(frozen=True)
-class PersonalSession:
-    """One phone-verified personal session bound to a home, patch, job and generation."""
-
-    home_id: str
-    patch_id: str
-    phone_id: str
-    membership: str
-    person: str
-    expires_at: float
-    single_job: bool = True
-    job_id: str = ""
-    generation: int = 0
-
-
-@dataclass(frozen=True)
-class ResolveOptions:
-    """Verified caller permissions and optional explicit target for binding resolution."""
-
-    permitted: frozenset[Binding]
-    explicit: Binding | None = None
-    personal_job: bool = False
-    job_id: str = ""
-
-
-def _slot_binding(home_id: str, membership: str, prefs: Preferences, slot: str) -> Binding | None:
-    for item in prefs.bindings:
-        if item.slot == slot:
-            return Binding(home=home_id, membership=membership, reference=item.reference)
-    return None
 
 
 class EnvironmentService:
@@ -78,7 +47,6 @@ class EnvironmentService:
         self._ended_jobs: set[tuple[str, str]] = set()
         self._permitted: set[Binding] = set()
         self._last_selection: dict[tuple[str, str], Selection] = {}
-        self._last_patch_by_home: dict[str, VerifiedCaller] = {}
         self._active_ctx = threading.local()
         self._next_gen = 0
         self._lock = threading.Lock()
@@ -209,7 +177,6 @@ class EnvironmentService:
             self._last_selection = {
                 k: v for k, v in self._last_selection.items() if k[0] != home_id
             }
-            self._last_patch_by_home.pop(home_id, None)
 
     def allow_binding(self, binding: Binding) -> None:
         """Grant permission for ``binding`` so live environment selection may choose it."""
@@ -233,6 +200,26 @@ class EnvironmentService:
                     return session
         return None
 
+    def _origin_for_approval(
+        self, caller: VerifiedCaller, approval: Approval, existing: PersonalSession | None
+    ) -> tuple[VerifiedCaller | None, Answer | None]:
+        job = JobStore(self._records).load(caller.home_id, approval.job_id)
+        origin_id = (
+            existing.patch_id if existing is not None else (job.patch_id if job is not None else "")
+        )
+        if not origin_id:
+            return None, None
+        if approval.decision == "yes" and not self._front_door.has(caller.home_id, origin_id):
+            return None, plain(
+                approval.approval_id, "en", "refused", "Origin patch is no longer valid."
+            )
+        patch_caller = VerifiedCaller(caller.home_id, origin_id, "patch", (), approver=False)
+        if approval.decision == "yes":
+            denied = self.check_patch_request(patch_caller, approval.job_id, "en")
+            if denied is not None:
+                return None, denied
+        return patch_caller, None
+
     def handle_approval(
         self,
         caller: VerifiedCaller,
@@ -251,16 +238,9 @@ class EnvironmentService:
                 return plain(approval.approval_id, "en", "refused", SESSION_ENDED)
             if live.phone_id != caller.patch_id:
                 return plain(approval.approval_id, "en", "refused", CLAIMANT_ONLY)
-        with self._lock:
-            patch_caller = (
-                VerifiedCaller(caller.home_id, existing.patch_id, "patch", (), approver=False)
-                if existing is not None
-                else self._last_patch_by_home.get(caller.home_id)
-            )
-        if approval.decision == "yes" and patch_caller is not None:
-            denied = self.check_patch_request(patch_caller, approval.job_id, "en")
-            if denied is not None:
-                return denied
+        patch_caller, refused = self._origin_for_approval(caller, approval, existing)
+        if refused is not None:
+            return refused
         answer, outcome = self.run_with_context(
             patch_caller, approval.job_id, lambda: decide_raw(caller, approval)
         )
@@ -363,8 +343,6 @@ class EnvironmentService:
         self, caller: VerifiedCaller, request_id: str, language: str
     ) -> Answer | None:
         """Resolve every configured slot for ``caller``; refuse if any is denied."""
-        with self._lock:
-            self._last_patch_by_home[caller.home_id] = caller
         for slot in self._configured_slots(caller.home_id, request_id, caller.patch_id):
             if self.resolve_for_patch(caller, slot, job_id=request_id).source == "deny":
                 return plain(request_id, language, "refused", "Destination not allowed.")
@@ -379,11 +357,11 @@ class EnvironmentService:
         membership = session.membership if session is not None else ""
         assigned: frozenset[str] = frozenset({membership}) if membership else frozenset()
         family_prefs = SettingsRecord(self._records, home_id, None).read()
-        family_b = _slot_binding(home_id, "", family_prefs, slot)
+        family_b = slot_binding(home_id, "", family_prefs, slot)
         personal_b: Binding | None = None
         if membership:
             personal_prefs = SettingsRecord(self._records, home_id, membership).read()
-            personal_b = _slot_binding(home_id, membership, personal_prefs, slot)
+            personal_b = slot_binding(home_id, membership, personal_prefs, slot)
         access = Access(
             home=home_id,
             permitted=options.permitted,
