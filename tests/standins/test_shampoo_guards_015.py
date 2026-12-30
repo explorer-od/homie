@@ -34,7 +34,7 @@ def test_tst1_changed_price_after_approval_writes_nothing(tmp_path: Path) -> Non
             ).result()
             ans = pool.submit(
                 asyncio.run,
-                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-price-1", "shampoo"),
+                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-price-1", "shampoo 200ml"),
             ).result()
             assert ans.status == "ask"
 
@@ -86,7 +86,7 @@ def test_tst1_contradictory_summary_never_displays_or_writes(tmp_path: Path) -> 
             ).result()
             ans = pool.submit(
                 asyncio.run,
-                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-lie-1", "shampoo"),
+                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-lie-1", "shampoo 200ml"),
             ).result()
             assert ans.status == "ask"
 
@@ -145,7 +145,7 @@ def test_tst1_no_calls_before_search_consent_and_refused_search_empty(tmp_path: 
             ).result()
             ans = pool.submit(
                 asyncio.run,
-                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-noconsent-1", "shampoo"),
+                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-noconsent-1", "shampoo 200ml"),
             ).result()
             assert ans.status == "ask"
             assert _logged_tools(data_dir) == []
@@ -185,7 +185,9 @@ def test_tst1_cancelled_write_after_search_writes_nothing(tmp_path: Path) -> Non
             ).result()
             ans = pool.submit(
                 asyncio.run,
-                send_patch_request(base, tok, FOUR_PRESETS[0][1], "r-cancel-write-1", "shampoo"),
+                send_patch_request(
+                    base, tok, FOUR_PRESETS[0][1], "r-cancel-write-1", "shampoo 200ml"
+                ),
             ).result()
             assert ans.status == "ask"
             assert _logged_tools(data_dir) == []

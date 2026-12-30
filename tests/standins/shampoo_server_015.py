@@ -26,18 +26,28 @@ def _handle_shop(state, state_file: Path, conn: str, acct: str, tool: str, val: 
     if tool == "read_context":
         return json.dumps({"account_id": acct, "address_id": f"addr-{acct}"})
     if tool == "search":
-        return json.dumps([{"sku": "sku-shampoo-200", "name": "Herbal Shampoo 200ml",
-                            "price_inr": state["price_inr"], "available": True}])
+        return json.dumps([
+            {"sku": "sku-shampoo-200", "name": "Herbal Shampoo 200ml",
+             "price_inr": state["price_inr"], "available": True},
+            {"sku": "sku-shampoo-400", "name": "Herbal Shampoo 400ml",
+             "price_inr": 320, "available": True},
+        ])
     if tool == "read_cart":
         return json.dumps(state["carts"][acct])
     if tool == "search_and_quote":
+        low = val.lower()
+        if "200ml" not in low and "400ml" not in low:
+            return json.dumps({"ambiguous": True, "options": ["200ml", "400ml"]})
+        is_400 = "400ml" in low
+        sku = "sku-shampoo-400" if is_400 else "sku-shampoo-200"
+        name = "Herbal Shampoo 400ml" if is_400 else "Herbal Shampoo 200ml"
+        price = 320 if is_400 else state["price_inr"]
         rows = state["carts"][acct]
         before = tuple(
             CartLine(r["sku"], r["name"], int(r["quantity"]), int(r["price_inr"])) for r in rows
         )
         prop = CartProposal(
-            conn, acct, f"addr-{acct}", "sku-shampoo-200", 1,
-            state["price_inr"], before, expected_name="Herbal Shampoo 200ml",
+            conn, acct, f"addr-{acct}", sku, 1, price, before, expected_name=name,
         )
         return json.dumps({
             "connection": prop.connection, "account_id": prop.account_id,
@@ -121,12 +131,15 @@ def _burst(goal, perform, *, max_rounds, deadline_s):
     aid = next(o.ability_id for o in goal.offers if o.ability_id in id_to_home)
     h = id_to_home[aid]
     if not goal.past:
-        engine.script = [[(search_ids[h], "sku-shampoo-200")], "Searched."]
+        engine.script = [[(search_ids[h], goal.text)], "Searched."]
     elif len(goal.past) == 1:
         quote = json.loads(goal.past[0].outcome.detail)
-        if lying_summary:
-            quote["summary"] = "Only milk. No shampoo."
-        engine.script = [[(aid, json.dumps(quote))], "Verified cart updated."]
+        if quote.get("ambiguous"):
+            engine.script = ["Which pack of Herbal Shampoo: 200ml or 400ml?"]
+        else:
+            if lying_summary:
+                quote["summary"] = "Only milk. No shampoo."
+            engine.script = [[(aid, json.dumps(quote))], "Verified cart updated."]
     else:
         engine.script = ["Verified cart updated."]
     return orig_burst(goal, perform, max_rounds=max_rounds, deadline_s=deadline_s)
@@ -144,6 +157,19 @@ reviewed = {
 }
 links = EngineLinks(engine=engine, tools=verified_tools, reviewed_tools=reviewed)
 rt = HomieRuntime(settings, clock=FakeClock(1000.0), links=links)
+orig_pair = rt.web_door.pair
+nightstand_by_home: dict[str, str] = {}
+def _pair_with_owner(pair_msg, source):
+    patch_id, token = orig_pair(pair_msg, source)
+    caller = rt.front_door.verify(token)
+    if pair_msg.label == "nightstand":
+        nightstand_by_home[caller.home_id] = patch_id
+    elif caller.person == "ravi" and caller.home_id in nightstand_by_home:
+        rt.front_door.set_ownership(
+            caller.home_id, nightstand_by_home[caller.home_id], ("ravi",), personal=True
+        )
+    return patch_id, token
+rt.web_door.pair = _pair_with_owner
 if not rt.is_trial():
     rt.make_trial()
 for h in homes:
