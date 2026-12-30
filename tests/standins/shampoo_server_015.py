@@ -35,7 +35,7 @@ def _handle_shop(state, state_file: Path, conn: str, acct: str, tool: str, val: 
     if tool == "read_cart":
         return json.dumps(state["carts"][acct])
     if tool == "search_and_quote":
-        low = re.sub(r"(?<=\\d)[,_](?=\\d)", "", val.lower())
+        low = re.sub(r"(?<=\\d)[,_\\s]+(?=\\d)", "", val.lower())
         has_200 = bool(re.search(r"(?<![\\d.])200\\s*ml\\b", low))
         has_400 = bool(re.search(r"(?<![\\d.])400\\s*ml\\b", low))
         if has_200 == has_400:
