@@ -15,6 +15,8 @@
     let reconnectTimer = null;
     let consecutiveFailures = 0;
     let pairGeneration = 0;
+    let latestFamily = null;
+    let latestPersonal = null;
     const sentApprovals = new Set();
     const activeGrants = new Map();
 
@@ -59,6 +61,8 @@
       // Invalidate any previous phone session before attempting a new pairing (R10).
       token = "";
       sentApprovals.clear();
+      latestFamily = null;
+      latestPersonal = null;
       consecutiveFailures = 0;
       disconnect();
       let resp;
@@ -178,6 +182,10 @@
             activeGrants.set(msg.grant_id, msg);
           }
           emit({ kind: "grant", grant: msg });
+        } else if (fmt === "homie.preferences/1") {
+          if (msg.scope === "family") latestFamily = msg;
+          else latestPersonal = msg;
+          emit({ kind: "settings", family: latestFamily, personal: latestPersonal });
         } else {
           emit({ kind: "please_update", detail: fmt });
         }
@@ -241,6 +249,20 @@
       }
     }
 
+    function savePreferences(prefs, scope = "personal") {
+      if (state !== "online" || !socket || socket.readyState !== 1) {
+        emit({ kind: "error", detail: "socket_not_open" });
+        return false;
+      }
+      try {
+        socket.send(JSON.stringify({ ...prefs, format: "homie.preferences/1", scope }));
+        return true;
+      } catch {
+        emit({ kind: "error", detail: "send_failed" });
+        return false;
+      }
+    }
+
     function disconnect() {
       shouldReconnect = false;
       clearReconnectTimer();
@@ -250,10 +272,12 @@
         previous.close();
       }
       activeGrants.clear();
+      latestFamily = null;
+      latestPersonal = null;
       setState("offline");
     }
 
-    return { pair, connect, refresh, approve, stopGrant, disconnect, getState: () => state };
+    return { pair, connect, refresh, approve, stopGrant, savePreferences, disconnect, getState: () => state };
   }
 
   globalScope.HomieClient = { createHomieClient };

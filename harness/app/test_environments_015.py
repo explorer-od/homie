@@ -287,6 +287,8 @@ def test_har3_phone_wire_route_edits_family_and_personal_settings(tmp_path: Path
                 await ws_a.send_str(
                     Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
                 )
+                for _ in range(2):
+                    await ws_a.receive_str()
                 # Member trying to edit family scope -> refused.
                 fam_edit = _prefs(0, ref="list.hack").model_dump() | {"scope": "family"}
                 await ws_a.send_json(fam_edit)
@@ -295,12 +297,16 @@ def test_har3_phone_wire_route_edits_family_and_personal_settings(tmp_path: Path
                 pers_edit = _prefs(0, ref="cart.asha").model_dump() | {"scope": "personal"}
                 await ws_a.send_json(pers_edit)
                 assert Answer.model_validate_json(await ws_a.receive_str()).status == "done"
+                for _ in range(2):
+                    await ws_a.receive_str()
             async with client.ws_connect(
                 "/ws", protocols=("homie.v1", f"homie.token.{admin_tok}")
             ) as ws_adm:
                 await ws_adm.send_str(
                     Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
                 )
+                for _ in range(2):
+                    await ws_adm.receive_str()
                 fam_ok = _prefs(0, ref="list.family").model_dump() | {"scope": "family"}
                 await ws_adm.send_json(fam_ok)
                 assert Answer.model_validate_json(await ws_adm.receive_str()).status == "done"

@@ -14,6 +14,7 @@ from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
+from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.file_log.file_log import FileLog
@@ -322,10 +323,10 @@ class HomieRuntime:
         self.stopped = True
         self._told.server("server.stopping")
 
-    def _waiting_cb(self, caller: object) -> list[Answer | Approval | Grant]:
+    def _waiting_cb(self, caller: object) -> list[Answer | Approval | Grant | Preferences]:
         c = cast("VerifiedCaller", caller)
-        held = self.held_answers(c, consume=False)
-        return [*held, *self.waiting_approvals(c), *self.desk.grants(c)]
+        head = [*self.held_answers(c, consume=False), *self.waiting_approvals(c)]
+        return [*head, *self.desk.grants(c), *self.environments.wire_settings(c)]
 
     def web_app(
         self, *, page_dir: Path | None = None, allowed_hosts: frozenset[str] = frozenset()

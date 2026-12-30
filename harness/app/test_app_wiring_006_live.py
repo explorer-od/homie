@@ -82,6 +82,8 @@ def test_har3_open_phone_receives_a_new_question(tmp_path: Path) -> None:
             await phone_ws.send_str(
                 Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
             )
+            for _ in range(2):
+                await phone_ws.receive_str()
             engine.script = [[(FIND, "shampoo")], "Rs 120"]
             async with client.ws_connect(
                 "/ws", headers={"Authorization": f"Bearer {patch_tok}"}
@@ -136,6 +138,8 @@ def test_har3_phone_lists_and_stops_a_grant(tmp_path: Path) -> None:
                     Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
                 )
                 pending = Approval.model_validate_json(await phone_ws.receive_str())
+                for _ in range(2):
+                    await phone_ws.receive_str()
                 yes_always = Approval.model_validate(
                     pending.model_dump() | {"decision": "yes", "lasts": "always"}
                 )
@@ -149,6 +153,8 @@ def test_har3_phone_lists_and_stops_a_grant(tmp_path: Path) -> None:
                     Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
                 )
                 raw_grant = await asyncio.wait_for(phone_ws2.receive_str(), timeout=2.0)
+                for _ in range(2):
+                    await phone_ws2.receive_str()
                 grant = Grant.model_validate_json(raw_grant)
                 assert grant.stopped is False
                 stop_msg = grant.model_copy(update={"stopped": True})
@@ -243,6 +249,8 @@ def test_har3_grant_stop_refused_and_push_dedup(tmp_path: Path) -> None:
             await phone_ws.send_str(
                 Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
             )
+            for _ in range(2):
+                await phone_ws.receive_str()
             await patch_ws.send_str(
                 Hello(format="homie.hello/1", working_parts=["mic", "screen"]).model_dump_json()
             )

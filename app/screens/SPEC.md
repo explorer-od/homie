@@ -7,7 +7,7 @@ What the person sees.
 | Level | **Standard** |
 | Proof needed | 90% of lines run, 70% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (English, Hindi and Marathi wording catalog, accessible screen view models, privacy-safe notifications, and strict-CSP browser assets) |
+| State | Built (English, Hindi and Marathi wording catalog, accessible screen view models, family/personal settings with source display and reset, privacy-safe notifications, and strict-CSP browser assets) |
 
 The rules of [app](../SPEC.md) apply here too.
 

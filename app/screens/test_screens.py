@@ -102,6 +102,7 @@ global.window = {
     },
   },
 };
+vm.runInThisContext(fs.readFileSync(__STRINGS_JS__, "utf8"));
 vm.runInThisContext(fs.readFileSync(__SCREENS_JS__, "utf8"));
 if (domReady) domReady();
 (async () => {
@@ -112,7 +113,8 @@ if (domReady) domReady();
 
 def _run_screens_js(scenario_js: str) -> dict[str, object]:
     """Execute the real app/screens/screens.js in Node with a synthetic DOM."""
-    script = _DOM_HARNESS.replace("__SCREENS_JS__", json.dumps(str(SCREENS_DIR / "screens.js")))
+    script = _DOM_HARNESS.replace("__STRINGS_JS__", json.dumps(str(SCREENS_DIR / "strings.js")))
+    script = script.replace("__SCREENS_JS__", json.dumps(str(SCREENS_DIR / "screens.js")))
     script = script.replace("__SCENARIO__", scenario_js)
     proc = subprocess.run(
         [_node_binary(), "-e", script],
@@ -124,6 +126,7 @@ def _run_screens_js(scenario_js: str) -> dict[str, object]:
 
 
 run_screens_js = _run_screens_js
+node_binary = _node_binary
 
 
 def _approval() -> Approval:

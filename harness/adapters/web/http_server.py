@@ -16,6 +16,7 @@ from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.web.page_files import (
     extract_ws_auth,
@@ -44,7 +45,7 @@ def _nobody_asks(_caller: object, _its_id: str, _error: str) -> None:
     """Stands in where nobody wants to know."""
 
 
-WaitingItem = Answer | Approval | Grant
+WaitingItem = Answer | Approval | Grant | Preferences
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,9 @@ def _reply_of(said: WaitingItem) -> Reply:
         return Reply(said, said.request_id)
     if isinstance(said, Grant):
         return Reply(said, name_of_approval(said.grant_id))
+    if isinstance(said, Preferences):
+        scope = str(getattr(said, "scope", "personal"))
+        return Reply(said, f"pref:{scope}:{said.revision}")
     return Reply(said, name_of_approval(said.approval_id))
 
 
@@ -134,6 +138,9 @@ def _item_key(said: WaitingItem) -> str:
         return f"ans:{said.request_id}"
     if isinstance(said, Grant):
         return f"grant:{said.grant_id}:{said.stopped}"
+    if isinstance(said, Preferences):
+        scope = str(getattr(said, "scope", "personal"))
+        return f"pref:{scope}:{said.revision}"
     return f"ask:{said.approval_id}"
 
 
@@ -158,7 +165,14 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
             return caller, [Reply(callbacks.on_grant(caller, grant), message)]
         if data.get("format") == "homie.preferences/1" and callbacks.on_preferences is not None:
             ans = callbacks.on_preferences(caller, data)
-            return caller, [Reply(ans, ans.request_id)]
+            replies = [Reply(ans, ans.request_id)]
+            if ans.status == "done":
+                replies.extend(
+                    _reply_of(item)
+                    for item in callbacks.waiting(caller)
+                    if isinstance(item, Preferences)
+                )
+            return caller, replies
         req = Request.model_validate(data)
         return caller, [Reply(callbacks.on_request(caller, req), req.request_id)]
     except (*UNREADABLE_ERRORS, PortError, HttpAuthError) as exc:
