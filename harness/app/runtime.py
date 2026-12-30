@@ -19,15 +19,11 @@ from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.file_log.file_log import FileLog
 from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.adapters.web.http_server import WebCallbacks, build_web_app, name_of_approval
+from harness.app import clarify_flow
+from harness.app import desk as desk_mod
 from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.arguments import make_parser
-from harness.app.desk import (
-    Desk,
-    NoEngine,
-    default_phone_page_dir,
-    patch_owners_of,
-    refused_caller_reason,
-)
+from harness.app.clarify_flow import HandlerCrashError, error_answer, not_noted, run_handler
 from harness.app.environments import EnvironmentService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
@@ -38,9 +34,10 @@ from harness.app.settings import Settings, load_settings
 from harness.app.undo_notes import UndoNotes
 from harness.app.web_door import WebDoor
 from harness.app.wiring import EngineLinks, build_links
+from harness.delivery.clarify import ClarificationBook
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.front_door.door import SYSTEM_HOME, FrontDoor, VerifiedCaller
-from harness.gate.gate import Gate, GateDecision, GateRequest, compute_payload_digest
+from harness.gate.gate import Gate, GateDecision, compute_payload_digest
 from harness.planner.planner import Planner, PlanOutcome
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, StorageError
@@ -62,26 +59,6 @@ LOG_FOLDER, LAST_LINES_S = "logs", 2.0
 OUTPUT_PARTS = {"screen", "speaker", "light", "buzzer"}
 
 
-class HandlerCrashError(Exception):
-    """The request handler broke; the request still gets one failure answer (HAR-3)."""
-
-
-def _run_handler(work: Callable[[], Answer]) -> Answer:
-    """Run the handler, turning any way it breaks into HandlerCrashError."""
-    try:
-        return work()
-    except Exception as exc:
-        raise HandlerCrashError from exc
-
-
-def _error(request_id: str, language: str, text: str) -> Answer:
-    return plain(request_id, language, "failed", text).model_copy(update={"signal": "error"})
-
-
-def _not_noted(exc: PortError) -> RunResult:
-    return RunResult(status="failed", reason="execution_error", error=type(exc).__name__)
-
-
 class HomieRuntime:
     """Wires settings, records, front door, registry, planner, gate, runner, and delivery."""
 
@@ -99,7 +76,6 @@ class HomieRuntime:
         try:
             self._store: StorePort = store or SqlCipherStore(settings.data_dir, settings.master_key)
         except StorageError:
-            # An earlier version's erase list that does not open under this key.
             raise ConfigError(WRONG_KEY) from None
         self._clock: ClockPort = clock or SystemClock()
         links = links or EngineLinks()
@@ -126,14 +102,20 @@ class HomieRuntime:
             registry=self.registry,
             gate=self.gate,
             runner=self.runner,
-            engine=(links.engine if self._engine_on else None) or NoEngine(),
+            engine=(links.engine if self._engine_on else None) or desk_mod.NoEngine(),
             clock=self._clock,
             log=self._told.job,
             patch_present=self.front_door.has,
-            patch_owners=lambda h, p: patch_owners_of(self.front_door, h, p),
+            patch_owners=lambda h, p: desk_mod.patch_owners_of(self.front_door, h, p),
         )
-        self.desk = Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
-        self.front_door.on_erase.extend((self.desk.forget_home, self.environments.forget_home))
+        self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
+        self.clarifications = ClarificationBook(self.records)
+        on_erase = (
+            self.desk.forget_home,
+            self.environments.forget_home,
+            self.clarifications.forget_home,
+        )
+        self.front_door.on_erase.extend(on_erase)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
 
     def make_trial(self) -> None:
@@ -188,7 +170,7 @@ class HomieRuntime:
             try:
                 self.undo_notes.take(home_id, undo_key, run_input.target_receipt_id)
             except PortError as exc:
-                return _not_noted(exc)
+                return not_noted(exc)
         if ability.action != "collection.add" or self._is_replay(
             caller, ability.collection, run_input.request_id
         ):
@@ -199,7 +181,7 @@ class HomieRuntime:
         try:
             noted = self.undo_notes.note(home_id, undo_key, own)
         except PortError as exc:
-            return _not_noted(exc)
+            return not_noted(exc)
         result = self.runner.run(decision, ability, run_input)
         if noted and not result.added and result.status != "uncertain":
             self.undo_notes.drop(home_id, undo_key, own)
@@ -209,18 +191,11 @@ class HomieRuntime:
         self, caller: VerifiedCaller, plan: PlanOutcome, ability: ItemAbilitiesItem, digest: str
     ) -> GateDecision:
         """Ask the gate about exactly this plan."""
-        return self.gate.decide(
-            GateRequest(
-                home_id=caller.home_id,
-                patch_parts=caller.parts,
-                item_id=plan.item_id,
-                ability_id=plan.ability_id,
-                payload_digest=digest,
-                now_s=self._clock.now(deadline_s=1.0),
-                private=ability.about == "person",
-                after_outside_text=False,
-            )
+        now_s = self._clock.now(deadline_s=1.0)
+        req = clarify_flow.build_gate_request(
+            caller, plan, digest, now_s, private=ability.about == "person"
         )
+        return self.gate.decide(req)
 
     def _start_job(self, caller: VerifiedCaller, request: Request) -> Answer:
         return self.environments.start_job(
@@ -229,11 +204,21 @@ class HomieRuntime:
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
-        refused_reason, refused_text = refused_caller_reason(self.front_door, caller)
+        refused_reason, refused_text = desk_mod.refused_caller_reason(self.front_door, caller)
         if refused_reason:
             trail.say("request.refused", reason=refused_reason)
             raw = plain(request.request_id, request.language, "refused", refused_text)
             return deliver(raw, target).patch_answer if caller.role == "patch" else raw
+        now_s = self._clock.now(deadline_s=1.0)
+        replied = clarify_flow.reply_if_clarification(
+            self.clarifications,
+            caller,
+            request,
+            now_s,
+            resume=lambda r: self._run_pipeline(caller, r, trail),
+        )
+        if replied is not None:
+            return replied
         denied = self.environments.check_patch_request(caller, request.request_id, request.language)
         if denied is not None:
             return deliver(denied, target).patch_answer
@@ -241,14 +226,26 @@ class HomieRuntime:
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
         engine_wanted = plan.kind == "unsupported" and self._engine_on and request.text.strip()
-
         answer = self._start_job(caller, request) if engine_wanted else None
         answer = self.desk.undo(caller, request) if undoing else answer
         if answer is not None:
             return deliver(answer, target).patch_answer
+        if plan.kind == "ask":
+            return clarify_flow.ask_clarification(
+                self.clarifications, caller, request, plan.question, now_s
+            )
+        return self._run_matched(caller, request, plan, trail, target)
+
+    def _run_matched(
+        self,
+        caller: VerifiedCaller,
+        request: Request,
+        plan: PlanOutcome,
+        trail: Trail,
+        target: DeliveryTarget,
+    ) -> Answer:
         if plan.kind != "match" or plan.ability is None or plan.phrase is None:
-            status = "ask" if plan.kind == "ask" else "unsupported"
-            raw = plain(request.request_id, request.language, status, plan.question)
+            raw = plain(request.request_id, request.language, "unsupported", plan.question)
             return deliver(raw, target).patch_answer
 
         if plan.ability.action == "collection.add" and not fits(plan.phrase, plan.value):
@@ -302,13 +299,13 @@ class HomieRuntime:
     ) -> Answer:
         if self.stopped:
             trail.say("request.refused", reason="stopping")
-            return trail.answered(_error(request_id, language, "Server is stopping."))
+            return trail.answered(error_answer(request_id, language, "Server is stopping."))
         self.in_flight += 1
         try:
-            return trail.answered(_run_handler(work))
+            return trail.answered(run_handler(work))
         except HandlerCrashError as exc:
             trail.crashed(exc.__cause__ or exc)
-            return trail.answered(_error(request_id, language, "I couldn't do that."))
+            return trail.answered(error_answer(request_id, language, "I couldn't do that."))
         finally:
             self.in_flight -= 1
 
@@ -351,7 +348,7 @@ class HomieRuntime:
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
             ),
-            page_dir=page_dir or default_phone_page_dir(),
+            page_dir=page_dir or desk_mod.default_phone_page_dir(),
             allowed_hosts=allowed_hosts,
         )
 

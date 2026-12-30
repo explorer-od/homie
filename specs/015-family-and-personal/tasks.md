@@ -56,8 +56,8 @@
 - **Test:** revoke mid-job and reject cross-user writes through the real phone route
 
 ## T06 · Clarify on the right output
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
