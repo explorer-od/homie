@@ -26,6 +26,7 @@
       yes_until: "Yes, until later",
       yes_always: "Yes, always",
       until_label: "Allow until",
+      until_expired: "Selected deadline expired. Choose a new time.",
       dur_900: "15 minutes",
       dur_3600: "1 hour",
       dur_14400: "4 hours",
@@ -58,6 +59,7 @@
       yes_until: "हाँ, कुछ समय के लिए",
       yes_always: "हाँ, हमेशा",
       until_label: "कब तक अनुमति दें",
+      until_expired: "चुना गया समय समाप्त हो गया। कृपया नया समय चुनें।",
       dur_900: "15 मिनट",
       dur_3600: "1 घंटा",
       dur_14400: "4 घंटे",
@@ -90,6 +92,7 @@
       yes_until: "हो, काही काळासाठी",
       yes_always: "हो, नेहमी",
       until_label: "कधीपर्यंत परवानगी द्यावी",
+      until_expired: "निवडलेली वेळ संपली आहे. कृपया नवीन वेळ निवडा.",
       dur_900: "15 मिनिटे",
       dur_3600: "1 तास",
       dur_14400: "4 तास",
@@ -106,6 +109,7 @@
   let switching = false;
   const pending = new Map();
   const sending = new Set();
+  const selectedUntil = new Map();
   const grants = new Map();
   const stoppingGrants = new Set();
 
@@ -143,13 +147,17 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function formatDeadline(secondsAhead) {
-    const target = new Date(Date.now() + secondsAhead * 1000);
+  function formatEpoch(epochSeconds) {
+    const target = new Date(epochSeconds * 1000);
     try {
       return new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(target);
     } catch {
       return target.toISOString();
     }
+  }
+
+  function formatDeadline(secondsAhead) {
+    return formatEpoch(Math.floor(Date.now() / 1000) + secondsAhead);
   }
 
   function applyStaticLabels() {
@@ -262,11 +270,20 @@
           opt.textContent = `${t(`dur_${secs}`)} (${formatDeadline(secs)})`;
           untilSelect.appendChild(opt);
         }
-        untilSelect.value = String(UNTIL_OPTIONS[1]);
+        let chosen = selectedUntil.get(approval.approval_id);
+        if (!chosen) {
+          const secs = UNTIL_OPTIONS[1];
+          chosen = { secs, epoch: Math.floor(Date.now() / 1000) + secs };
+          selectedUntil.set(approval.approval_id, chosen);
+        }
+        untilSelect.value = String(chosen.secs);
         untilPreview = document.createElement("p");
-        untilPreview.textContent = formatDeadline(Number(untilSelect.value));
+        untilPreview.textContent = formatEpoch(chosen.epoch);
         untilSelect.addEventListener("change", () => {
-          untilPreview.textContent = formatDeadline(Number(untilSelect.value || UNTIL_OPTIONS[1]));
+          const secs = Number(untilSelect.value || UNTIL_OPTIONS[1]);
+          const next = { secs, epoch: Math.floor(Date.now() / 1000) + secs };
+          selectedUntil.set(approval.approval_id, next);
+          untilPreview.textContent = formatEpoch(next.epoch);
         });
         controls.push(untilLabel, untilSelect, untilPreview);
       }
@@ -282,8 +299,16 @@
         btn.setAttribute("data-action", key);
         btn.setAttribute("aria-label", `${t(key)}: ${approval.title}`);
         btn.addEventListener("click", () => {
-          const secs = untilSelect ? Number(untilSelect.value || UNTIL_OPTIONS[1]) : 0;
-          const until = lasts === "until" ? Math.floor(Date.now() / 1000) + secs : 0;
+          let until = 0;
+          if (lasts === "until") {
+            const chosen = selectedUntil.get(approval.approval_id);
+            const nowSec = Math.floor(Date.now() / 1000);
+            if (!chosen || chosen.epoch <= nowSec) {
+              if (untilPreview) untilPreview.textContent = t("until_expired");
+              return;
+            }
+            until = chosen.epoch;
+          }
           if (client.approve(approval, { decision: "yes", lasts, until, claim: Boolean(claimBox.checked) })) {
             sending.add(approval.approval_id);
             renderApprovals(client);
@@ -349,6 +374,7 @@
           const rid = evt.answer.request_id;
           pending.delete(rid);
           sending.delete(rid);
+          selectedUntil.delete(rid);
           const wasGrant = stoppingGrants.delete(rid) || grants.has(rid);
           if (wasGrant) {
             if (evt.answer.status === "done") grants.delete(rid);
