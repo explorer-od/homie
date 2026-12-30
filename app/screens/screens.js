@@ -82,6 +82,22 @@
     if (approvals) approvals.setAttribute("aria-label", t("waiting_aria"));
     if (grantsHeading) grantsHeading.textContent = t("grants_heading");
     if (settingsHeading) settingsHeading.textContent = t("settings_heading");
+    const scopeSel = document.getElementById("setting-scope");
+    const slotIn = document.getElementById("setting-slot");
+    const refIn = document.getElementById("setting-ref");
+    const saveBtn = document.getElementById("setting-save-btn");
+    const resetPrefsBtn = document.getElementById("setting-reset-prefs-btn");
+    if (scopeSel) scopeSel.setAttribute("aria-label", t("setting_scope"));
+    if (slotIn) {
+      slotIn.setAttribute("aria-label", t("setting_slot"));
+      slotIn.placeholder = t("setting_slot");
+    }
+    if (refIn) {
+      refIn.setAttribute("aria-label", t("setting_ref"));
+      refIn.placeholder = t("setting_ref");
+    }
+    if (saveBtn) saveBtn.textContent = t("setting_save");
+    if (resetPrefsBtn) resetPrefsBtn.textContent = t("reset_prefs");
   }
 
   function renderSettings(client) {
@@ -95,7 +111,7 @@
     const sessSrc = personalPrefs?.session_seconds ? "source_personal" : "source_family";
     const meta = document.createElement("p");
     meta.textContent =
-      `${t("language")}: ${effLang} (${t(langSrc)}) | Session: ${effSess}s (${t(sessSrc)})`;
+      `${t("language")}: ${effLang} (${t(langSrc)}) | ${t("session_label")}: ${effSess}s (${t(sessSrc)})`;
     list.appendChild(meta);
     const famMap = new Map((familyPrefs?.bindings || []).map((b) => [b.slot, b.reference]));
     const persMap = new Map((personalPrefs?.bindings || []).map((b) => [b.slot, b.reference]));
@@ -303,8 +319,12 @@
     savingSettings = false;
     const slotInput = document.getElementById("setting-slot");
     const refInput = document.getElementById("setting-ref");
+    const langInput = document.getElementById("setting-lang");
+    const sessInput = document.getElementById("setting-session");
     if (slotInput) slotInput.value = "";
     if (refInput) refInput.value = "";
+    if (langInput) langInput.value = "";
+    if (sessInput) sessInput.value = "";
     renderApprovals(client);
     renderGrants(client);
     renderSettings(client);
@@ -337,6 +357,12 @@
           sending.delete(rid);
           if (savingSettings && String(rid).startsWith("pref-")) {
             savingSettings = false;
+            if (evt.answer.status === "done") {
+              const sIn = document.getElementById("setting-slot");
+              const rIn = document.getElementById("setting-ref");
+              if (sIn) sIn.value = "";
+              if (rIn) rIn.value = "";
+            }
             renderSettings(client);
           }
           const wasGrant = stoppingGrants.delete(rid) || grants.has(rid);
@@ -356,8 +382,15 @@
           for (const g of evt.grants) grants.set(g.grant_id, g);
           renderGrants(client);
         } else if (evt.kind === "settings") {
-          familyPrefs = evt.family || null;
-          personalPrefs = evt.personal || null;
+          const sIn = document.getElementById("setting-slot");
+          const rIn = document.getElementById("setting-ref");
+          const hasDraft = Boolean(
+            (sIn && String(sIn.value || "").trim()) || (rIn && String(rIn.value || "").trim())
+          );
+          if (!hasDraft || savingSettings || !familyPrefs) {
+            familyPrefs = evt.family || null;
+            personalPrefs = evt.personal || null;
+          }
           savingSettings = false;
           renderSettings(client);
         } else if (evt.kind === "please_update" && status) {
@@ -393,18 +426,47 @@
       });
     }
     const saveBtn = document.getElementById("setting-save-btn");
+    const resetPrefsBtn = document.getElementById("setting-reset-prefs-btn");
+    const scopeSel = document.getElementById("setting-scope");
     const slotIn = document.getElementById("setting-slot");
     const refIn = document.getElementById("setting-ref");
-    if (saveBtn && slotIn && refIn) {
+    const langIn = document.getElementById("setting-lang");
+    const sessIn = document.getElementById("setting-session");
+    if (saveBtn) {
       saveBtn.addEventListener("click", () => {
-        const slot = String(slotIn.value || "").trim();
-        const ref = String(refIn.value || "").trim();
-        if (!slot || !ref || !personalPrefs) return;
-        const rest = (personalPrefs.bindings || []).filter((b) => b.slot !== slot);
+        const scope = scopeSel && scopeSel.value === "family" ? "family" : "personal";
+        const base = scope === "family" ? familyPrefs : personalPrefs;
+        if (!base) return;
+        const slot = slotIn ? String(slotIn.value || "").trim() : "";
+        const ref = refIn ? String(refIn.value || "").trim() : "";
+        let bindings = Array.isArray(base.bindings) ? [...base.bindings] : [];
+        if (slot && ref) {
+          bindings = [...bindings.filter((b) => b.slot !== slot), { slot, reference: ref }];
+        }
+        const nextLang = langIn && langIn.value ? String(langIn.value) : (base.language || "");
+        const rawSess = sessIn ? String(sessIn.value || "").trim() : "";
+        const nextSess = rawSess !== "" ? Number(rawSess) : Number(base.session_seconds || 0);
+        const next = {
+          ...base,
+          format: "homie.preferences/1",
+          language: nextLang,
+          session_seconds: nextSess,
+          bindings,
+        };
+        if (typeof client.savePreferences === "function" && client.savePreferences(next, scope)) {
+          savingSettings = true;
+          renderSettings(client);
+        }
+      });
+    }
+    if (resetPrefsBtn) {
+      resetPrefsBtn.addEventListener("click", () => {
+        if (!personalPrefs) return;
         const next = {
           ...personalPrefs,
           format: "homie.preferences/1",
-          bindings: [...rest, { slot, reference: ref }],
+          language: "",
+          session_seconds: 0,
         };
         if (typeof client.savePreferences === "function" && client.savePreferences(next, "personal")) {
           savingSettings = true;
