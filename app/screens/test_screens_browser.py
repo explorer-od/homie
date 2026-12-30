@@ -235,6 +235,78 @@ def test_scr2_translated_grant_region() -> None:
     assert 'aria-label="Active wider permissions"' not in html
 
 
+def test_phn1_delayed_until_matches_preview() -> None:
+    """Waiting 10 minutes after selecting 1 hour still sends the exact previewed deadline."""
+    result = run_screens_js(
+        """
+        let fakeNow = 1700000000000;
+        Date.now = () => fakeNow;
+        if (domReady) domReady();
+        onEventCb({ kind: "state", state: "online" });
+        onEventCb({
+          kind: "approval",
+          approval: {
+            approval_id: "ask-delay",
+            title: "Check price",
+            details: "shampoo",
+            offers: ["once", "until"],
+          },
+        });
+        const sel = ids["approvals-list"].findAll((n) => n.tagName === "SELECT")[0];
+        sel.change("3600");
+        fakeNow += 600 * 1000;
+        const btn = ids["approvals-list"].findAll((n) => n.attrs["data-action"] === "yes_until")[0];
+        btn.click();
+        console.log(JSON.stringify({
+          count: calls.approve.length,
+          until: calls.approve[0]?.opts?.until ?? 0,
+        }));
+        """
+    )
+    assert result["count"] == 1
+    assert result["until"] == 1700000000 + 3600
+
+
+def test_phn1_expired_preview_requires_reselection() -> None:
+    """After the previewed deadline passes, Yes-until refuses to send until reselected."""
+    result = run_screens_js(
+        """
+        let fakeNow = 1700000000000;
+        Date.now = () => fakeNow;
+        if (domReady) domReady();
+        onEventCb({ kind: "state", state: "online" });
+        onEventCb({
+          kind: "approval",
+          approval: {
+            approval_id: "ask-exp",
+            title: "Check price",
+            details: "soap",
+            offers: ["once", "until"],
+          },
+        });
+        const sel = ids["approvals-list"].findAll((n) => n.tagName === "SELECT")[0];
+        sel.change("3600");
+        fakeNow += 3601 * 1000;
+        const btn = ids["approvals-list"].findAll((n) => n.attrs["data-action"] === "yes_until")[0];
+        btn.click();
+        const afterExpired = calls.approve.length;
+        const expiredText = ids["approvals-list"].allText();
+        sel.change("900");
+        btn.click();
+        console.log(JSON.stringify({
+          afterExpired,
+          expiredText,
+          count: calls.approve.length,
+          until: calls.approve[0]?.opts?.until ?? 0,
+        }));
+        """
+    )
+    assert result["afterExpired"] == 0
+    assert "expired" in str(result["expiredText"]).lower()
+    assert result["count"] == 1
+    assert result["until"] == 1700003601 + 900
+
+
 def _start_cli(tmp_path: Path, port: int) -> subprocess.Popen[str]:
     key_file = tmp_path / "homie.key"
     key_file.write_text(MASTER, encoding="utf-8")
