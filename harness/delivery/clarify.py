@@ -26,7 +26,14 @@ ReplyStatus = Literal[
 CLARIFY_NAMESPACE = "clarify"
 _CANCEL_WORDS = frozenset({"no", "cancel", "stop", "nevermind", "नहीं", "रद्द", "नाही", "नको"})
 _CONFIRM_WORDS = frozenset({"yes", "ok", "okay", "sure", "confirm", "हाँ", "हो"})
-_QTY_RE = re.compile(r"\b\d+(?:\s+[a-zA-Z]+|[a-zA-Z]*)\b")
+_QTY_UNITS = (
+    "bottle|bottles|pack|packs|piece|pieces|unit|units|box|boxes|"
+    "bag|bags|can|cans|jar|jars|bar|bars|tube|tubes|sachet|sachets|dozen"
+)
+_QTY_RE = re.compile(
+    rf"\b\d+(?:\s*(?:ml|l|g|kg|pcs)|\s+(?:{_QTY_UNITS}))\b|\b\d+\b",
+    re.IGNORECASE,
+)
 _REPLY_TEXT: dict[str, dict[str, str]] = {
     "forbidden": {
         "en": "This question can only be answered where it was asked.",
