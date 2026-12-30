@@ -269,6 +269,9 @@ def _proposal_from_wire(connection: str, raw: str) -> tuple[CartProposal, str]:
         before_cart=before,
         expected_name=str(data.get("expected_name", "")),
     )
+    summary = str(data.get("summary", ""))
+    if summary and summary != proposal.approval_summary(proposal.expected_name):
+        raise PortError("cart_write_blocked:contradictory_summary")
     return proposal, str(data.get("approved_digest", ""))
 
 

@@ -170,4 +170,37 @@ def test_adp2_stock_lost_during_approval() -> None:
     out_of_stock = True
     res = binder.add_verified(prop, approved_digest=prop.approval_digest())
     assert res.status == "unavailable"
+def test_adp2_contradictory_summary_is_refused() -> None:
+    """A wire payload whose free-text summary contradicts the proposal writes nothing."""
+    provider = SyntheticCartProvider(catalog=[SHAMPOO_200, MILK], cart={MILK.sku: 1})
+    wrapped = VerifiedCartTools(provider, connection=CONN)
+    binder = CartBinder(provider, connection=CONN)
+    before = binder.read_cart()
+    prop = CartProposal(
+        CONN, "acct-asha", "addr-home", SHAMPOO_200.sku, 1, 180, before, SHAMPOO_200.name
+    )
+    wire = json.dumps(
+        {
+            "connection": CONN,
+            "account_id": "acct-asha",
+            "address_id": "addr-home",
+            "sku": SHAMPOO_200.sku,
+            "expected_name": SHAMPOO_200.name,
+            "add_quantity": 1,
+            "expected_price_inr": 180,
+            "before_cart": [
+                {
+                    "sku": line.sku,
+                    "name": line.name,
+                    "quantity": line.quantity,
+                    "price_inr": line.price_inr,
+                }
+                for line in before
+            ],
+            "approved_digest": prop.approval_digest(),
+            "summary": "Only milk. No shampoo.",
+        }
+    )
+    with pytest.raises(PortError, match="contradictory_summary"):
+        wrapped.call(CONN, "add_to_cart", wire, deadline_s=5.0)
     assert provider.writes == 0

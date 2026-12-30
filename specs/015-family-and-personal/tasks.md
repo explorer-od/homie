@@ -89,8 +89,8 @@
 - **Test:** synthetic MCP readback, changed cart and unknown write outcome
 
 ## T09 · Full journey and health comparison
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
