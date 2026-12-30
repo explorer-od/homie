@@ -269,3 +269,43 @@ def test_scr1_stale_revision_preserves_draft(tmp_path: Path) -> None:
     finally:
         proc.terminate()
         proc.wait(timeout=5)
+
+
+def test_scr2_personal_edits_never_leak_into_family_save(tmp_path: Path) -> None:
+    """Saving personal lang/session then editing family destination must not copy them to family."""
+    proc, base, adm1, _adm2, m1 = _start_roles(tmp_path)
+    try:
+        with sync_playwright() as pw:
+            browser = _launch_browser(pw)
+            try:
+                p1 = browser.new_page(viewport={"width": 390, "height": 844})
+                p1.goto(f"{base}/")
+                p1.fill("#pair-code", adm1)
+                p1.click("#pair-btn")
+                p1.locator("#settings-list").get_by_text("list.family").wait_for(timeout=5000)
+                p1.select_option("#setting-scope", "personal")
+                p1.select_option("#setting-lang", "hi")
+                p1.fill("#setting-session", "600")
+                p1.click("#setting-save-btn")
+                p1.locator("#settings-list").get_by_text("600s").wait_for(timeout=5000)
+
+                p1.select_option("#setting-scope", "family")
+                p1.fill("#setting-slot", "shopping")
+                p1.fill("#setting-ref", "cart.family")
+                p1.click("#setting-save-btn")
+                p1.locator("#settings-list").get_by_text("cart.family").wait_for(timeout=5000)
+
+                p2 = browser.new_page(viewport={"width": 390, "height": 844})
+                p2.goto(f"{base}/")
+                p2.fill("#pair-code", m1)
+                p2.click("#pair-btn")
+                p2.locator("#settings-list").get_by_text("cart.family").wait_for(timeout=5000)
+                m_text = p2.locator("#settings-list").inner_text()
+                assert "en" in m_text
+                assert "300s" in m_text
+                assert "600s" not in m_text
+            finally:
+                browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
