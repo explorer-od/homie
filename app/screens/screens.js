@@ -83,6 +83,7 @@
     if (grantsHeading) grantsHeading.textContent = t("grants_heading");
     if (settingsHeading) settingsHeading.textContent = t("settings_heading");
     const scopeSel = document.getElementById("setting-scope");
+    if (scopeSel) scopeSel.addEventListener("change", clearSettingInputs);
     const slotIn = document.getElementById("setting-slot");
     const refIn = document.getElementById("setting-ref");
     const saveBtn = document.getElementById("setting-save-btn");
@@ -308,6 +309,13 @@
     }
   }
 
+  function clearSettingInputs() {
+    for (const id of ["setting-slot", "setting-ref", "setting-lang", "setting-session"]) {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    }
+  }
+
   function clearPrivateState(client) {
     pending.clear();
     sending.clear();
@@ -317,14 +325,7 @@
     familyPrefs = null;
     personalPrefs = null;
     savingSettings = false;
-    const slotInput = document.getElementById("setting-slot");
-    const refInput = document.getElementById("setting-ref");
-    const langInput = document.getElementById("setting-lang");
-    const sessInput = document.getElementById("setting-session");
-    if (slotInput) slotInput.value = "";
-    if (refInput) refInput.value = "";
-    if (langInput) langInput.value = "";
-    if (sessInput) sessInput.value = "";
+    clearSettingInputs();
     renderApprovals(client);
     renderGrants(client);
     renderSettings(client);
@@ -357,12 +358,7 @@
           sending.delete(rid);
           if (savingSettings && String(rid).startsWith("pref-")) {
             savingSettings = false;
-            if (evt.answer.status === "done") {
-              const sIn = document.getElementById("setting-slot");
-              const rIn = document.getElementById("setting-ref");
-              if (sIn) sIn.value = "";
-              if (rIn) rIn.value = "";
-            }
+            if (evt.answer.status === "done") clearSettingInputs();
             renderSettings(client);
           }
           const wasGrant = stoppingGrants.delete(rid) || grants.has(rid);
@@ -382,10 +378,11 @@
           for (const g of evt.grants) grants.set(g.grant_id, g);
           renderGrants(client);
         } else if (evt.kind === "settings") {
-          const sIn = document.getElementById("setting-slot");
-          const rIn = document.getElementById("setting-ref");
-          const hasDraft = Boolean(
-            (sIn && String(sIn.value || "").trim()) || (rIn && String(rIn.value || "").trim())
+          const hasDraft = ["setting-slot", "setting-ref", "setting-lang", "setting-session"].some(
+            (id) => {
+              const el = document.getElementById(id);
+              return Boolean(el && String(el.value || "").trim());
+            }
           );
           if (!hasDraft || savingSettings || !familyPrefs) {
             familyPrefs = evt.family || null;
@@ -428,6 +425,7 @@
     const saveBtn = document.getElementById("setting-save-btn");
     const resetPrefsBtn = document.getElementById("setting-reset-prefs-btn");
     const scopeSel = document.getElementById("setting-scope");
+    if (scopeSel) scopeSel.addEventListener("change", clearSettingInputs);
     const slotIn = document.getElementById("setting-slot");
     const refIn = document.getElementById("setting-ref");
     const langIn = document.getElementById("setting-lang");
