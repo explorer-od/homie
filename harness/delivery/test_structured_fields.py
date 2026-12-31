@@ -127,6 +127,19 @@ def test_del_016_unrelated_podcast_skill_and_restart_persistence() -> None:
     drafts2.clear("home-a", "job-1")
 
 
+def test_del_016_clear_returns_none_and_keeps_other_home_isolated() -> None:
+    """CON-17: Interleaved two-home drafts stay isolated and clear() makes load() return None."""
+    store = FakeStore()
+    drafts = StructuredDraftStore(RecordsService(store, FakeClock(1000.0)))
+    drafts.save("home-a", StructuredDraft("job-1", "podcast.play", {"show": "Sci"}, "episode"))
+    drafts.save("home-b", StructuredDraft("job-1", "podcast.play", {"show": "News"}, "episode"))
+    drafts.clear("home-a", "job-1")
+    assert drafts.load("home-a", "job-1") is None
+    still_b = drafts.load("home-b", "job-1")
+    assert still_b is not None
+    assert still_b.arguments["show"] == "News"
+
+
 def test_del_016_validation_rejects_bad_schemas_and_invalid_typed_values() -> None:
     """Rejects malformed schemas, unknown fields, bool-for-int, out-of-bounds, and bad patterns."""
     with pytest.raises(FieldValidationError):
@@ -178,3 +191,29 @@ def test_del_016_validation_rejects_bad_schemas_and_invalid_typed_values() -> No
     assert parsed["meta"] == {"k": 1}
     expected_speed = 2.0
     assert apply_field_value(pod, {}, "speed", expected_speed)["speed"] == expected_speed
+
+
+def test_del_016_numeric_enums_and_invalid_regex_pattern() -> None:
+    """Rejects out-of-enum integer/number values and invalid schema regex patterns."""
+    enum_schema = ToolInputSchema.from_json_schema(
+        "enum.test",
+        {
+            "type": "object",
+            "properties": {
+                "tier": {"type": "integer", "enum": [1, 2]},
+                "ratio": {"type": "number", "enum": [0.5, 1.5]},
+                "broken": {"type": "string", "pattern": "[unclosed"},
+            },
+            "required": ["tier", "ratio"],
+        },
+    )
+    expected_tier = 2
+    expected_ratio = 1.5
+    assert apply_field_value(enum_schema, {}, "tier", expected_tier)["tier"] == expected_tier
+    assert apply_field_value(enum_schema, {}, "ratio", expected_ratio)["ratio"] == expected_ratio
+    with pytest.raises(FieldValidationError):
+        apply_field_value(enum_schema, {}, "tier", 99)
+    with pytest.raises(FieldValidationError):
+        apply_field_value(enum_schema, {}, "ratio", 9.9)
+    with pytest.raises(FieldValidationError):
+        apply_field_value(enum_schema, {}, "broken", "abc")
