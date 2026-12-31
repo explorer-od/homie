@@ -62,6 +62,9 @@ class WebCallbacks:
     waiting: Callable[[object], list[WaitingItem]]
     on_grant: Callable[[object, Grant], Answer] | None = None
     on_preferences: Callable[[object, dict[str, object]], Answer] | None = None
+    on_items: Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None = (
+        None
+    )
     # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
     # That is a request's own id, or a name no request can have. The last two add the error's name.
     on_sent: Callable[[object, Answer, str], None] | None = None
@@ -196,6 +199,24 @@ async def _handle_session(callbacks: WebCallbacks, request: web.Request) -> web.
     return web.json_response({"status": "ok"})
 
 
+async def _handle_items(callbacks: WebCallbacks, request: web.Request) -> web.Response:
+    if callbacks.on_items is None:
+        return web.json_response({"error": "not_found"}, status=404)
+    token = extract_bearer(request.headers.get("Authorization", ""))
+    source = request.remote or "unknown"
+    try:
+        caller = await asyncio.to_thread(callbacks.verify, token, source)
+    except HttpAuthError as exc:
+        return web.json_response({"error": exc.code}, status=exc.status)
+    try:
+        body = _read_object(await request.text())
+    except (*UNREADABLE_ERRORS, web.HTTPRequestEntityTooLarge):
+        return web.json_response({"error": "invalid_item"}, status=HTTP_BAD_REQUEST)
+    action = request.match_info["action"]
+    status, payload = await asyncio.to_thread(callbacks.on_items, caller, action, body)
+    return web.json_response(payload, status=status)
+
+
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
     try:
         body: Any = await request.json()
@@ -290,6 +311,9 @@ def build_web_app(
     async def session(request: web.Request) -> web.Response:
         return await _handle_session(callbacks, request)
 
+    async def items_route(request: web.Request) -> web.Response:
+        return await _handle_items(callbacks, request)
+
     async def pair(request: web.Request) -> web.Response:
         return await _handle_pair(callbacks, request)
 
@@ -301,6 +325,7 @@ def build_web_app(
 
     app.router.add_get("/health", health)
     app.router.add_get("/session", session)
+    app.router.add_post("/items/{action}", items_route)
     app.router.add_post("/pair", pair)
     app.router.add_get("/ws", ws_route)
     if page_dir is not None:
