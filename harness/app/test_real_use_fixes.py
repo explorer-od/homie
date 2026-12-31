@@ -57,7 +57,10 @@ def test_adp2_a1_connected_room_receives_approved_answer_without_reconnecting(
                 assert waiting.status == "ask"
                 assert waiting.waiting is True
 
-                card = Approval.model_validate_json(await phone_ws.receive_str())
+                raw = await phone_ws.receive_str()
+                while '"homie.preferences/1"' in raw:
+                    raw = await phone_ws.receive_str()
+                card = Approval.model_validate_json(raw)
                 decided = card.model_copy(update={"decision": "yes"})
                 await phone_ws.send_str(decided.model_dump_json())
                 _phone_reply = Answer.model_validate_json(await phone_ws.receive_str())
