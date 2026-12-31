@@ -43,7 +43,7 @@ if [ "${1:-}" = trial ]; then
     echo "no Google sign-in found. Run: gcloud auth application-default login" >&2
     exit 2
   fi
-  if [ -n "${TRIAL_MODEL:-}" ] && [ "$TRIAL_MODEL" != "gemini-3.8-flash" ]; then
+  if [ -n "${TRIAL_MODEL:-}" ] && [ "$TRIAL_MODEL" != "gemini-4-hydrogen" ]; then
     if [ -z "${TRIAL_PRICE_IN:-}" ] || [ -z "${TRIAL_PRICE_OUT:-}" ]; then
       echo "changing TRIAL_MODEL requires both TRIAL_PRICE_IN and TRIAL_PRICE_OUT" >&2
       exit 2
