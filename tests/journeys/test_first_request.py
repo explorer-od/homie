@@ -136,7 +136,14 @@ def test_jou2_package_follows_live_parts(tmp_path: Path, name: str, output: str)
     data["abilities"] = [ability]
     path = tmp_path / "item.json"
     path.write_text(json.dumps(data))
-    answer = _start_and_ask(tmp_path, str(path), f"record {name} sample", output)
+    text = f"record {name} sample"
+    control = _start_and_ask(tmp_path, str(path), "unexpected phrase", "screen")
+    assert control.status == "unsupported"
+    answer = _start_and_ask(tmp_path, str(path), text, output)
     assert answer.status == ("done" if output == "screen" else "unsupported")
     if output == "screen":
         assert "Recorded sample." in answer.shown
+    after_restart = _start_and_ask(tmp_path, str(path), text, "screen")
+    expected = "Present." if output == "screen" else "Recorded sample."
+    assert after_restart.status == "done"
+    assert expected in after_restart.shown
