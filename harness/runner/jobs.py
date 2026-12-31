@@ -302,6 +302,10 @@ class Jobs:
         with self._lock(home_id):
             return self._grants.list(home_id, include_stopped=include_stopped)
 
+    def cancel_waiting(self, home_id: str, patch_id: str, request_id: str) -> JobOutcome | None:
+        """Not implemented."""
+        raise NotImplementedError
+
     def stop_grant(self, home_id: str, grant_id: str, *, person: str = "") -> bool:
         """Stop one wider yes so it holds from the next call, across restarts (R7)."""
         with self._lock(home_id):
