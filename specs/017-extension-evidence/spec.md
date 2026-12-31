@@ -1,8 +1,8 @@
 ---
 id: 017
 title: Prove new packages work on an existing Homie build
-status: draft
-owner_approved:
+status: approved
+owner_approved: 2026-12-31
 folders: [tests, tools, tellback, specs, docs, items]
 contracts: none
 risk: Critical
