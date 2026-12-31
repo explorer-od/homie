@@ -37,6 +37,8 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## Rules
 
+For a quantity correction, prefer a single measured field over bare numbers. Ask again when multiple candidate quantities remain (016 R5).
+
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
 | DEL-1 | No private word reaches a shared patch unless that one answer was shared. | Every private answer at every kind of patch, searching all output |
