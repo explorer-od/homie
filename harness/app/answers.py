@@ -68,6 +68,11 @@ _JOB_WORDS = {
         "hi": "मैं यह नहीं कर पाया.",
         "mr": "मला हे जमले नाही.",
     },
+    "partial": {
+        "en": "I couldn't finish, but the marked steps were completed.",
+        "hi": "पूरा नहीं हो सका, लेकिन चिह्नित काम हो गए.",
+        "mr": "पूर्ण झाले नाही, पण चिन्हांकित कामे झाली आहेत.",
+    },
     "uncertain": {
         "en": "I'm not sure that happened. Please check before asking again.",
         "hi": "पक्का नहीं कि यह हुआ. दोबारा कहने से पहले जाँच लें.",
@@ -84,6 +89,11 @@ _JOB_WORDS = {
         "mr": "हा विनंती क्रमांक आधी वेगळ्या शब्दांसह आला आहे.",
     },
     "undone": {"en": "Undone.", "hi": "वापस ले लिया.", "mr": "मागे घेतले."},
+    "nothing_to_undo": {
+        "en": "Nothing to undo.",
+        "hi": "वापस लेने के लिए कुछ नहीं है.",
+        "mr": "मागे घेण्यासारखे काहीही नाही.",
+    },
     "kept": {
         "en": "I couldn't undo all of it.",
         "hi": "सब कुछ वापस नहीं हो सका.",
@@ -165,6 +175,10 @@ def job_answer(outcome: JobOutcome, request_id: str) -> Answer:
         # What the model says never overrides what Homie knows, or does not know.
         if any(step.status == "uncertain" for step in outcome.steps):
             said = _words("uncertain", outcome.language)
+        elif outcome.status == "failed" and any(
+            step.changes and step.status == "done" for step in outcome.steps
+        ):
+            said = _words("partial", outcome.language)
         elif not (outcome.text or outcome.steps) and status == "done":
             status, said = "failed", _words("failed", outcome.language)
     answer = plain(request_id, outcome.language, status, said)
@@ -183,9 +197,13 @@ def unsure_answer(request: Request) -> Answer:
     return plain(request.request_id, request.language, "failed", text)
 
 
-def undo_answer(request: Request, kept: list[str]) -> Answer:
+def undo_answer(request: Request, kept: list[str], *, undone: int = 1) -> Answer:
     """Say what was taken back, and name what could not be."""
-    key = "kept" if kept else "undone"
-    status = "failed" if kept else "done"
+    if kept:
+        key, status = "kept", "failed"
+    elif undone == 0:
+        key, status = "nothing_to_undo", "done"
+    else:
+        key, status = "undone", "done"
     answer = plain(request.request_id, request.language, status, _words(key, request.language))
     return answer.model_copy(update={"lines": [shown_line(name) for name in kept][:LINES_MAX]})
