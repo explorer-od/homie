@@ -1,0 +1,22 @@
+{
+  "format": "homie.activity/1",
+  "revision": 1,
+  "day": "2026-12-31",
+  "daily_limit_inr": 50,
+  "total_limit_inr": 500,
+  "spent_today_inr": 12.5,
+  "spent_total_inr": 42.5,
+  "topup_today_inr": 0,
+  "limit_reached": false,
+  "entries": [
+    {
+      "entry_id": "act-001",
+      "timestamp": 1767140000,
+      "summary": "Checked shampoo price",
+      "receiver": "Pretend shop",
+      "cost_inr": 1.25,
+      "estimated": false,
+      "words": "shampoo"
+    }
+  ]
+}
