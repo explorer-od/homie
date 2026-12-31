@@ -25,6 +25,7 @@ from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_ans
 from harness.app.arguments import make_parser
 from harness.app.clarify_flow import HandlerCrashError, error_answer, not_noted, run_handler
 from harness.app.environments import EnvironmentService
+from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
 from harness.app.owner import owner_change, set_up, switch_on
@@ -117,6 +118,7 @@ class HomieRuntime:
         )
         self.front_door.on_erase.extend(on_erase)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
+        self.items_api = ItemsService(self.registry, self._told)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -344,6 +346,7 @@ class HomieRuntime:
                 waiting=self._waiting_cb,
                 on_grant=lambda c, g: self.desk.handle_grant(cast("VerifiedCaller", c), g),
                 on_preferences=self.environments.handle_wire_edit,
+                on_items=lambda c, a, b: self.items_api.handle(cast("VerifiedCaller", c), a, b),
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
