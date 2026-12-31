@@ -1,0 +1,5 @@
+{
+  "format": "homie.activity/1",
+  "revision": 1,
+  "daily_limit_inr": -10
+}

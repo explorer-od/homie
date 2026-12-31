@@ -1,0 +1,12 @@
+{
+  "format": "homie.activity/1",
+  "revision": 1,
+  "entries": [
+    {
+      "entry_id": "act-bad",
+      "timestamp": 1767140000,
+      "summary": "Checked price",
+      "cost_inr": -1
+    }
+  ]
+}

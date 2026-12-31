@@ -1,0 +1,8 @@
+{
+  "format": "homie.activity/1",
+  "revision": 2,
+  "day": "2026-12-31",
+  "daily_limit_inr": 50,
+  "topup_today_inr": 20,
+  "limit_reached": false
+}
