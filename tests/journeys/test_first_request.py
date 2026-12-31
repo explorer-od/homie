@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import secrets
 import socket
 import subprocess
 import sys
@@ -50,11 +51,29 @@ async def _code_when_ready(base_url: str, proc: subprocess.Popen[str]) -> str:
     raise TimeoutError("the server did not start in time")
 
 
+async def _screen_cycle(ws: aiohttp.ClientWebSocketResponse, request: Request) -> None:
+    """Keep the same paired identity while the screen fails and recovers."""
+    suffix = secrets.token_hex(4)
+    for index, (parts, expected) in enumerate(
+        [(["mic", "speaker"], "unsupported"), (["mic", "screen"], "done")]
+    ):
+        hello = Hello(format="homie.hello/1", working_parts=parts)
+        follow = request.model_copy(
+            update={"request_id": f"cycle-{index}", "text": request.text + suffix}
+        )
+        await ws.send_str(hello.model_dump_json())
+        await ws.send_str(follow.model_dump_json())
+        result = Answer.model_validate_json(await ws.receive_str(timeout=5))
+        assert (result.request_id, result.status) == (follow.request_id, expected)
+        if expected == "done":
+            assert f"Recorded sample{suffix}." in result.shown
+
+
 async def _journey(
     base_url: str, proc: subprocess.Popen[str], text: str = "milk is over", output: str = "speaker"
 ) -> tuple[Answer, bool]:
     code = await _code_when_ready(base_url, proc)
-    pair = Pair(format="homie.pair/1", code=code, label="Hall", parts=["mic", output])
+    pair = Pair(format="homie.pair/1", code=code, label="Hall", parts=["mic", "screen", "speaker"])
     hello = Hello(format="homie.hello/1", working_parts=["mic", output])
     request = Request(format="homie.request/1", request_id="hall-1", text=text, held=True)
     async with aiohttp.ClientSession() as session:
@@ -66,6 +85,8 @@ async def _journey(
             await ws.send_str(hello.model_dump_json())
             await ws.send_str(request.model_dump_json())
             answer = Answer.model_validate_json(await ws.receive_str())
+            if output == "screen" and answer.status == "done":
+                await _screen_cycle(ws, request)
         stranger = {"Authorization": "Bearer made-up-token"}
         try:
             async with session.ws_connect(f"{base_url}/ws", headers=stranger):
