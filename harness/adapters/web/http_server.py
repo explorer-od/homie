@@ -64,6 +64,8 @@ class WebCallbacks:
     on_items: Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None = (
         None
     )
+    on_activity: Callable[[object, str], tuple[int, dict[str, object]]] | None = None
+    on_limits: Callable[[object, dict[str, object]], tuple[int, dict[str, object]]] | None = None
     # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
     # That is a request's own id, or a name no request can have. The last two add the error's name.
     on_sent: Callable[[object, Answer, str], None] | None = None
@@ -203,6 +205,38 @@ async def _handle_items(callbacks: WebCallbacks, request: web.Request) -> web.Re
     return web.json_response(payload, status=status)
 
 
+async def _handle_activity(callbacks: WebCallbacks, request: web.Request) -> web.Response:
+    if callbacks.on_activity is None:
+        return web.json_response({"error": "not_found"}, status=404)
+    token = extract_bearer(request.headers.get("Authorization", ""))
+    source = request.remote or "unknown"
+    try:
+        caller = await asyncio.to_thread(callbacks.verify, token, source)
+    except HttpAuthError as exc:
+        return web.json_response({"error": exc.code}, status=exc.status)
+    status, payload = await asyncio.to_thread(
+        callbacks.on_activity, caller, request.query.get("day", "")
+    )
+    return web.json_response(payload, status=status)
+
+
+async def _handle_limits(callbacks: WebCallbacks, request: web.Request) -> web.Response:
+    if callbacks.on_limits is None:
+        return web.json_response({"error": "not_found"}, status=404)
+    token = extract_bearer(request.headers.get("Authorization", ""))
+    source = request.remote or "unknown"
+    try:
+        caller = await asyncio.to_thread(callbacks.verify, token, source)
+    except HttpAuthError as exc:
+        return web.json_response({"error": exc.code}, status=exc.status)
+    try:
+        body = _read_object(await request.text())
+    except (*UNREADABLE_ERRORS, web.HTTPRequestEntityTooLarge):
+        return web.json_response({"error": "invalid_limits"}, status=HTTP_BAD_REQUEST)
+    status, payload = await asyncio.to_thread(callbacks.on_limits, caller, body)
+    return web.json_response(payload, status=status)
+
+
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
     try:
         body: Any = await request.json()
@@ -278,6 +312,17 @@ async def _handle_ws(
     return ws
 
 
+def _register_page_routes(app: web.Application, page_dir: Path) -> None:
+    async def index(_request: web.Request) -> web.StreamResponse:
+        return serve_page_file(page_dir, "index.html")
+
+    async def asset(request: web.Request) -> web.StreamResponse:
+        return serve_page_file(page_dir, request.match_info["name"])
+
+    app.router.add_get("/", index)
+    app.router.add_get("/{name:.+}", asset)
+
+
 def build_web_app(
     callbacks: WebCallbacks,
     *,
@@ -300,6 +345,12 @@ def build_web_app(
     async def items_route(request: web.Request) -> web.Response:
         return await _handle_items(callbacks, request)
 
+    async def activity(request: web.Request) -> web.Response:
+        return await _handle_activity(callbacks, request)
+
+    async def limits(request: web.Request) -> web.Response:
+        return await _handle_limits(callbacks, request)
+
     async def pair(request: web.Request) -> web.Response:
         return await _handle_pair(callbacks, request)
 
@@ -312,18 +363,11 @@ def build_web_app(
     app.router.add_get("/health", health)
     app.router.add_get("/session", session)
     app.router.add_post("/items/{action}", items_route)
+    app.router.add_get("/activity", activity)
+    app.router.add_post("/limits", limits)
     app.router.add_post("/pair", pair)
     app.router.add_get("/ws", ws_route)
     if page_dir is not None:
-        root = page_dir
-
-        async def index(_request: web.Request) -> web.StreamResponse:
-            return serve_page_file(root, "index.html")
-
-        async def asset(request: web.Request) -> web.StreamResponse:
-            return serve_page_file(root, request.match_info["name"])
-
-        app.router.add_get("/", index)
-        app.router.add_get("/{name:.+}", asset)
+        _register_page_routes(app, page_dir)
     app.on_shutdown.append(on_shutdown)
     return app
