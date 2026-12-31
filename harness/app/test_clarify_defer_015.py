@@ -12,6 +12,7 @@ from contracts.generated.homie_request_1 import Request
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import EngineSettings, Settings
 from harness.app.test_clarify_live_015 import HOME, MASTER
+from harness.delivery.clarify import bind_reply_text, is_valid_answer
 from harness.front_door.door import VerifiedCaller
 from harness.ports.clock import FakeClock
 from harness.ports.storage import FakeStore
@@ -166,3 +167,28 @@ def test_del1_time_deferral_not_treated_as_quantity(tmp_path: Path) -> None:
         assert conv == orig_conv
         assert qid == "r-ask-1"
         assert rt.records.read(HOME, "notes") == []
+
+
+def test_del1_correction_preserves_numbered_names(tmp_path: Path) -> None:
+    """016 R5: An identifier preceding a quantity stays intact."""
+    rt = _make_rt(tmp_path)
+    kitchen = _pair_kitchen(rt)
+    status, _, _, _ = _ask_and_reply(rt, kitchen, "save room 7 soap 1 bottle?", "2 bottles")
+    assert status == "done"
+    assert [entry.value for entry in rt.records.read(HOME, "notes")] == ["room 7 soap 2 bottles"]
+
+
+def test_del1_two_quantities_require_a_field_choice(tmp_path: Path) -> None:
+    """016 R5: A bare correction cannot choose between two quantities."""
+    rt = _make_rt(tmp_path)
+    kitchen = _pair_kitchen(rt)
+    status, conv, original, _ = _ask_and_reply(rt, kitchen, "save 2 bags and 3 boxes?", "4")
+    assert (status, conv) == ("ask", original)
+    assert rt.records.read(HOME, "notes") == []
+
+
+def test_del1_measured_reply_preserves_bare_identifier_number() -> None:
+    """016 R5: Replying '2 bottles' to 'room 4' appends instead of overwriting '4'."""
+    assert is_valid_answer("2 bottles", (), "room 4") is True
+    assert bind_reply_text("room 4", "2 bottles") == "room 4 2 bottles"
+    assert bind_reply_text("shampoo 1", "2") == "shampoo 2"

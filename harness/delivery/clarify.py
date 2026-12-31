@@ -79,23 +79,29 @@ def _is_confirm(clean: str, original_text: str = "") -> bool:
     return head in _CONFIRM_WORDS and bool(tail_words) and all(w in orig_words for w in tail_words)
 
 
+def _quantity_fields(text: str, reply_clean: str = "") -> list[re.Match[str]]:
+    ms = list(_QTY_RE.finditer(text))
+    return [m for m in ms if not m.group().isdigit()] or (ms if reply_clean.isdigit() else [])
+
+
 def is_valid_answer(text: str, options: tuple[str, ...], original_text: str = "") -> bool:
-    """Require positive confirmation, a listed option, or a validated quantity/pack answer."""
+    """Validate confirmation, option, or quantity reply."""
     clean = text.strip().lower().strip(" .!,?;:")
     if options:
         return clean in {opt.strip().lower() for opt in options}
-    if _is_confirm(clean, original_text):
-        return True
-    return bool(_QTY_RE.fullmatch(clean))
+    return _is_confirm(clean, original_text) or (
+        bool(_QTY_RE.fullmatch(clean)) and len(_quantity_fields(original_text, clean)) <= 1
+    )
 
 
 def bind_reply_text(original_text: str, reply_text: str) -> str:
-    """Combine or replace the validated clarification reply in ``original_text``."""
-    clean = reply_text.strip()
-    if _is_confirm(clean.lower().strip(" .!,?;:"), original_text):
+    """Apply validated reply to ``original_text``."""
+    clean, lower = reply_text.strip(), reply_text.strip().lower().strip(" .!,?;:")
+    if _is_confirm(lower, original_text):
         return original_text
-    if _QTY_RE.search(original_text):
-        return _QTY_RE.sub(clean, original_text, count=1)
+    f = _quantity_fields(original_text, lower)
+    if len(f) == 1:
+        return original_text[: f[0].start()] + clean + original_text[f[0].end() :]
     return f"{original_text} {clean}"
 
 
