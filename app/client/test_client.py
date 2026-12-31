@@ -268,3 +268,120 @@ def test_cli1_send_during_closing() -> None:
         "approvalsCount": 2,
         "errorCount": 2,
     }
+
+
+def _run_reconnect_case(fetch_js: str, closes: int = 5) -> dict[str, object]:
+    return _run_client_js(
+        f"""
+        const events = [];
+        let seenUrl = "";
+        let seenAuth = "";
+        const c = window.HomieClient.createHomieClient({{
+          reconnectDelayMs: 5,
+          onEvent: (e) => events.push(e),
+        }});
+        await c.pair("PAIR-1");
+        global.fetch = async (url, opts) => {{
+          seenUrl = String(url);
+          seenAuth = String((opts && opts.headers && opts.headers.Authorization) || "");
+          {fetch_js}
+        }};
+        c.connect();
+        for (let i = 0; i < {closes}; i++) {{
+          sockets[sockets.length - 1]._emit("close", {{ code: 1006 }});
+          await new Promise((r) => setTimeout(r, 80));
+        }}
+        const stopped = events.some((e) => e.detail === "reconnect_stopped");
+        const revoked = events.some((e) => e.detail === "revoked");
+        const out = {{ sockets: sockets.length, stopped, revoked, seenUrl, seenAuth }};
+        console.log(JSON.stringify(out));
+        """
+    )
+
+
+def test_cli1_a3_reconnects_on_outage_and_valid_session_but_stops_on_401() -> None:
+    """A3: Keeps reconnecting on network drop or 200 /session, stops immediately on 401 revoked."""
+    min_attempts = 5
+    outage = _run_reconnect_case('throw new Error("network down");')
+    assert outage["stopped"] is False
+    assert outage["revoked"] is False
+    assert int(str(outage["sockets"])) >= min_attempts
+
+    valid_blip = _run_reconnect_case("return { ok: true, status: 200 };")
+    assert valid_blip["stopped"] is False
+    assert valid_blip["revoked"] is False
+    assert int(str(valid_blip["sockets"])) >= min_attempts
+
+    revoked = _run_reconnect_case("return { ok: false, status: 401 };", closes=1)
+    assert revoked["revoked"] is True
+    assert revoked["sockets"] == 1
+    assert str(revoked["seenUrl"]).endswith("/session")
+    assert str(revoked["seenAuth"]).startswith("Bearer ")
+
+
+def _run_disconnect_during_probe() -> dict[str, object]:
+    return _run_client_js(
+        """
+        let release;
+        const opts = { reconnectDelayMs: 5, sessionProbeTimeoutMs: 25 };
+        const c = window.HomieClient.createHomieClient(opts);
+        await c.pair("PAIR-1");
+        global.fetch = () => new Promise((res) => { release = res; });
+        c.connect(); sockets[0]._emit("close", { code: 1006 }); await Promise.resolve();
+        c.disconnect(); if (release) release({ ok: true, status: 200 });
+        await new Promise((r) => setTimeout(r, 60));
+        console.log(JSON.stringify({ sockets: sockets.length }));
+        """
+    )
+
+
+def _run_repair_during_probe(*, old_ok: bool, old_status: int) -> dict[str, object]:
+    ok_js = "true" if old_ok else "false"
+    return _run_client_js(
+        f"""
+        const events = []; let releaseOld = null; let probed = 0;
+        const c = window.HomieClient.createHomieClient({{
+          reconnectDelayMs: 5, sessionProbeTimeoutMs: 30, onEvent: (e) => events.push(e),
+        }});
+        await c.pair("PAIR-1");
+        global.fetch = (url) => String(url).endsWith("/session")
+          ? new Promise((res) => {{ probed += 1; if (!releaseOld) releaseOld = res; }})
+          : Promise.resolve({{ ok: true, json: async () => ({{ token: "tok-new" }}) }});
+        c.connect(); sockets[0]._emit("close", {{ code: 1006 }}); await Promise.resolve();
+        await c.pair("PAIR-2"); c.connect(); sockets[1]._emit("close", {{ code: 1006 }});
+        await Promise.resolve();
+        if (releaseOld) releaseOld({{ ok: {ok_js}, status: {old_status} }});
+        await new Promise((r) => setTimeout(r, 150));
+        const revoked = events.some((e) => e.detail === "revoked");
+        console.log(JSON.stringify({{ sockets: sockets.length, probed, revoked }}));
+        """
+    )
+
+
+def test_cli1_a3_stalled_session_probe_times_out_and_respects_disconnect_and_repair() -> None:
+    """Stalled /session probe times out to resume retries; disconnect/re-pair cancel stale waits."""
+    stalled = _run_client_js(
+        """
+        const c = window.HomieClient.createHomieClient({
+          reconnectDelayMs: 5,
+          sessionProbeTimeoutMs: 25,
+        });
+        await c.pair("PAIR-1");
+        let probed = 0;
+        global.fetch = () => { probed += 1; return new Promise(() => {}); };
+        c.connect();
+        sockets[0]._emit("close", { code: 1006 });
+        await new Promise((r) => setTimeout(r, 80));
+        console.log(JSON.stringify({ sockets: sockets.length, probed }));
+        """
+    )
+    min_sockets = 2
+    assert int(str(stalled["probed"])) >= 1
+    assert int(str(stalled["sockets"])) >= min_sockets
+    assert _run_disconnect_during_probe()["sockets"] == 1
+    min_after_repair = 3
+    for old_ok, old_status in ((True, 200), (False, 401)):
+        repaired = _run_repair_during_probe(old_ok=old_ok, old_status=old_status)
+        assert repaired["revoked"] is False
+        assert int(str(repaired["probed"])) >= min_sockets
+        assert int(str(repaired["sockets"])) >= min_after_repair
