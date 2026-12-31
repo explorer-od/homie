@@ -98,3 +98,14 @@
 - **Folder:** tests/standins
 - **Needs:** T08
 - **Test:** pair two homes, switch members, approve, restart, compare recordings and calls
+
+## T10 · Fixes from using Homie like a household
+- **State:** review
+- **Holder:** agent
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R4, R5
+- **Folder:** harness/runner, harness/app, harness/adapters, app/screens
+- **Needs:** T07
+- **Test:** cancel a waiting question from its room, race it with a yes and a resend, close the card on open phones, break one connection while another speaks, refuse a used code and an impossible setting on the real page

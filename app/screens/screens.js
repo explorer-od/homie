@@ -2,6 +2,12 @@
 
 (function initHomieScreens(globalScope) {
   const STRINGS = globalScope.HomieStrings || { en: {} };
+  const MAX_SESSION_SECONDS = 3600; // homie.preferences/1 session_seconds maximum
+  const PAIR_REFUSED = {
+    pair_failed_400: "code_refused",
+    pair_failed_401: "code_refused",
+    pair_failed_429: "code_wait",
+  };
   const UNTIL_OPTIONS = [900, 3600, 14400];
   let lang = "en";
   let isOnline = false;
@@ -14,6 +20,8 @@
   let familyPrefs = null;
   let personalPrefs = null;
   let savingSettings = false;
+  let pairProblem = "offline";
+  let closedNote = false;
 
   function t(key) {
     return (STRINGS[lang] || STRINGS.en)[key] || key;
@@ -78,8 +86,18 @@
     }
   }
 
-  function formatDeadline(secondsAhead) {
-    return formatEpoch(Math.floor(Date.now() / 1000) + secondsAhead);
+  function untilFromNow(secs) {
+    return { secs, epoch: Math.floor(Date.now() / 1000) + secs };
+  }
+
+  function untilText({ secs, epoch }) {
+    return `${t(`dur_${secs}`)} (${formatEpoch(epoch)})`;
+  }
+
+  function labelChoices(select, keys) {
+    for (const choice of (select && select.options) || []) {
+      if (keys[choice.value]) choice.textContent = t(keys[choice.value]);
+    }
   }
 
   function applyStaticLabels() {
@@ -108,7 +126,16 @@
     const refIn = document.getElementById("setting-ref");
     const saveBtn = document.getElementById("setting-save-btn");
     const resetPrefsBtn = document.getElementById("setting-reset-prefs-btn");
+    const langIn = document.getElementById("setting-lang");
+    const sessIn = document.getElementById("setting-session");
     if (scopeSel) scopeSel.setAttribute("aria-label", t("setting_scope"));
+    labelChoices(scopeSel, { personal: "source_personal", family: "source_family" });
+    if (langIn) langIn.setAttribute("aria-label", t("setting_lang"));
+    labelChoices(langIn, { "": "setting_inherit" });
+    if (sessIn) {
+      sessIn.setAttribute("aria-label", t("setting_session"));
+      sessIn.placeholder = t("setting_session");
+    }
     if (slotIn) {
       slotIn.setAttribute("aria-label", t("setting_slot"));
       slotIn.placeholder = t("setting_slot");
@@ -215,7 +242,7 @@
     clearChildren(list);
     if (pending.size === 0) {
       const empty = document.createElement("p");
-      empty.textContent = t("empty");
+      empty.textContent = t(isOnline ? "empty" : "not_connected");
       list.appendChild(empty);
       return;
     }
@@ -253,24 +280,26 @@
         untilSelect = document.createElement("select");
         untilSelect.disabled = isSending;
         untilSelect.setAttribute("aria-label", t("until_label"));
+        let chosen = selectedUntil.get(approval.approval_id);
+        if (!chosen) {
+          chosen = untilFromNow(UNTIL_OPTIONS[1]);
+          selectedUntil.set(approval.approval_id, chosen);
+        }
+        const choices = new Map();
         for (const secs of UNTIL_OPTIONS) {
           const opt = document.createElement("option");
           opt.value = String(secs);
-          opt.textContent = `${t(`dur_${secs}`)} (${formatDeadline(secs)})`;
+          // The chosen time stays as it was chosen, also when the card is drawn again.
+          opt.textContent = untilText(secs === chosen.secs ? chosen : untilFromNow(secs));
           untilSelect.appendChild(opt);
-        }
-        let chosen = selectedUntil.get(approval.approval_id);
-        if (!chosen) {
-          const secs = UNTIL_OPTIONS[1];
-          chosen = { secs, epoch: Math.floor(Date.now() / 1000) + secs };
-          selectedUntil.set(approval.approval_id, chosen);
+          choices.set(secs, opt);
         }
         untilSelect.value = String(chosen.secs);
         untilPreview = document.createElement("p");
         untilPreview.textContent = formatEpoch(chosen.epoch);
         untilSelect.addEventListener("change", () => {
-          const secs = Number(untilSelect.value || UNTIL_OPTIONS[1]);
-          const next = { secs, epoch: Math.floor(Date.now() / 1000) + secs };
+          const next = untilFromNow(Number(untilSelect.value || UNTIL_OPTIONS[1]));
+          choices.get(next.secs).textContent = untilText(next);
           selectedUntil.set(approval.approval_id, next);
           untilPreview.textContent = formatEpoch(next.epoch);
         });
@@ -329,6 +358,14 @@
     }
   }
 
+  function settingProblem(slot, ref, language, session) {
+    if (!slot && !ref && !language && !session) return "nothing_to_save";
+    if (Boolean(slot) !== Boolean(ref)) return "setting_incomplete";
+    const secs = Number(session || 0);
+    const possible = Number.isInteger(secs) && secs >= 0 && secs <= MAX_SESSION_SECONDS;
+    return possible ? "" : "session_range";
+  }
+
   function clearSettingInputs() {
     for (const id of ["setting-slot", "setting-ref", "setting-lang", "setting-session"]) {
       const el = document.getElementById(id);
@@ -363,7 +400,10 @@
           isOnline = evt.state === "online";
           if (isOnline) switching = false;
           if (evt.state === "offline") clearPrivateState(client);
-          else renderGrants(client);
+          else {
+            renderApprovals(client);
+            renderGrants(client);
+          }
           if (status) {
             status.textContent =
               evt.state === "online" ? "" : t(evt.state === "connecting" ? "loading" : "offline");
@@ -371,11 +411,14 @@
         } else if (evt.kind === "approval" && evt.approval) {
           if (switching) return;
           pending.set(evt.approval.approval_id, evt.approval);
+          if (closedNote && status) status.textContent = "";
+          closedNote = false;
           renderApprovals(client);
         } else if (evt.kind === "answer" && evt.answer) {
           const rid = evt.answer.request_id;
           const wasPending = pending.delete(rid);
-          sending.delete(rid);
+          // A card that this phone did not answer was cancelled, answered elsewhere or expired.
+          closedNote = !sending.delete(rid) && wasPending;
           if (savingSettings && String(rid).startsWith("pref-")) {
             savingSettings = false;
             if (evt.answer.status === "done") clearSettingInputs();
@@ -387,7 +430,10 @@
             renderGrants(client);
           }
           renderApprovals(client);
-          if (status) status.textContent = String(evt.answer.shown || evt.answer.spoken || "");
+          if (status) {
+            const said = String(evt.answer.shown || evt.answer.spoken || "");
+            status.textContent = closedNote ? t("question_closed") : said;
+          }
           if (wasPending && typeof client.refresh === "function") client.refresh();
         } else if (evt.kind === "grant" && evt.grant) {
           if (evt.grant.stopped) grants.delete(evt.grant.grant_id);
@@ -412,6 +458,8 @@
           renderSettings(client);
         } else if (evt.kind === "please_update" && status) {
           status.textContent = t("please_update");
+        } else if (evt.kind === "error" && PAIR_REFUSED[evt.detail]) {
+          pairProblem = PAIR_REFUSED[evt.detail];
         } else if (evt.kind === "error" && status) {
           status.textContent = t("error");
         }
@@ -433,9 +481,10 @@
         isOnline = false;
         if (typeof client.disconnect === "function") client.disconnect();
         clearPrivateState(client);
+        pairProblem = "offline";
         try {
           if (await client.pair(pairCode.value)) client.connect();
-          else if (status) status.textContent = t("offline");
+          else if (status) status.textContent = t(pairProblem);
         } catch {
           clearPrivateState(client);
           if (status) status.textContent = t("offline");
@@ -457,12 +506,17 @@
         if (!base) return;
         const slot = slotIn ? String(slotIn.value || "").trim() : "";
         const ref = refIn ? String(refIn.value || "").trim() : "";
+        const rawSess = sessIn ? String(sessIn.value || "").trim() : "";
+        const problem = settingProblem(slot, ref, langIn ? langIn.value : "", rawSess);
+        if (problem) {
+          if (status) status.textContent = t(problem);
+          return;
+        }
         let bindings = Array.isArray(base.bindings) ? [...base.bindings] : [];
         if (slot && ref) {
           bindings = [...bindings.filter((b) => b.slot !== slot), { slot, reference: ref }];
         }
         const nextLang = langIn && langIn.value ? String(langIn.value) : (base.language || "");
-        const rawSess = sessIn ? String(sessIn.value || "").trim() : "";
         const nextSess = rawSess !== "" ? Number(rawSess) : Number(base.session_seconds || 0);
         const next = {
           ...base,

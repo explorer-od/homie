@@ -9,7 +9,8 @@ from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_request_1 import Request
-from harness.app.answers import job_answer, plain, undo_answer
+from harness.app.answers import cancel_answer, job_answer, plain, undo_answer
+from harness.app.cancel_words import is_cancel_request
 from harness.front_door.door import FrontDoor, VerifiedCaller
 from harness.front_door.owners import ADMIN, Ownership
 from harness.gate.wider import PatchOwners
@@ -128,7 +129,14 @@ class Desk:
                 del self._held[key]
 
     def start_raw(self, caller: VerifiedCaller, request: Request) -> tuple[Answer, str]:
-        """Give a request no phrase knows to the engine and return ``(answer, job_id)``."""
+        """Give a request no phrase knows to the engine and return ``(answer, job_id)``.
+
+        Words that only mean cancel close this patch's newest waiting question instead.
+        """
+        if is_cancel_request(request.text):
+            closed = self.jobs.cancel_waiting(caller.home_id, caller.patch_id, request.request_id)
+            if closed is not None:
+                return cancel_answer(request, closed), closed.job_id
         outcome = self.jobs.start(
             JobRequest(
                 home_id=caller.home_id,

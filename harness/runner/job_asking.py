@@ -16,6 +16,7 @@ MAX_DETAIL = 1000
 WHY = {
     "expired": "expired",
     "declined": "the person said no",
+    "cancelled": "it was cancelled where it was asked",
     "changed_item": "it changed or was switched off",
     "removed_patch": "the patch was removed",
 }

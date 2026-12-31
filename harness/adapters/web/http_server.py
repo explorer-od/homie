@@ -1,10 +1,10 @@
 """HTTP and WebSocket server adapter using aiohttp."""
 
 import asyncio
-import hashlib
 import json
 import secrets
 from collections.abc import Callable
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -18,6 +18,18 @@ from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
+from harness.adapters.web.live_items import (
+    LivePeer,
+    Reply,
+    WaitingItem,
+    answered_by_any,
+    closed_questions,
+    is_answering,
+    is_hello,
+    item_key,
+    name_of_approval,
+    reply_of,
+)
 from harness.adapters.web.page_files import (
     extract_bearer,
     extract_ws_auth,
@@ -44,9 +56,6 @@ class HttpAuthError(Exception):
 
 def _nobody_asks(_caller: object, _its_id: str, _error: str) -> None:
     """Stands in where nobody wants to know."""
-
-
-WaitingItem = Answer | Approval | Grant | Preferences
 
 
 @dataclass(frozen=True)
@@ -77,29 +86,6 @@ class WebCallbacks:
 FALLBACK_REQUEST_ID = "invalid"
 
 
-@dataclass(frozen=True)
-class Reply:
-    """What to send back, and the name by which its message is told of."""
-
-    said: WaitingItem
-    message: str
-
-
-@dataclass
-class _LivePeer:
-    """One connected WebSocket peer eligible for live push of waiting approvals/grants."""
-
-    ws: web.WebSocketResponse
-    token: str
-    source: str
-    seen: set[str]
-
-
-def name_of_approval(approval_id: str) -> str:
-    """A name for an approval that no request can have: a request's id is never this long."""
-    return "approval:" + hashlib.sha256(approval_id.encode()).hexdigest()
-
-
 def _failure_answer(raw_id: object) -> Answer:
     """Build the failure answer, keeping the request ID only if the answer format accepts it."""
     fields: dict[str, object] = {
@@ -126,30 +112,6 @@ def _read_object(raw: str) -> dict[str, object]:
     return cast("dict[str, object]", payload)
 
 
-def _reply_of(said: WaitingItem) -> Reply:
-    """Something that waited for the caller, under the name of the message it belongs to."""
-    if isinstance(said, Answer):
-        return Reply(said, said.request_id)
-    if isinstance(said, Grant):
-        return Reply(said, name_of_approval(said.grant_id))
-    if isinstance(said, Preferences):
-        scope = str(getattr(said, "scope", "personal"))
-        return Reply(said, f"pref:{scope}:{said.revision}")
-    return Reply(said, name_of_approval(said.approval_id))
-
-
-def _item_key(said: WaitingItem) -> str:
-    """Deduplication key for live push to an already-open WebSocket."""
-    if isinstance(said, Answer):
-        return f"ans:{said.request_id}:{said.status}:{said.waiting}"
-    if isinstance(said, Grant):
-        return f"grant:{said.grant_id}:{said.stopped}"
-    if isinstance(said, Preferences):
-        scope = str(getattr(said, "scope", "personal"))
-        return f"pref:{scope}:{said.revision}"
-    return f"ask:{said.approval_id}"
-
-
 def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[object, list[Reply]]:
     """Handle one message and return what to send back."""
     raw_id: object = None
@@ -160,14 +122,14 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
         raw_id = data.get("request_id", data.get("approval_id", data.get("grant_id")))
         if data.get("format") == "homie.hello/1":
             caller = callbacks.on_hello(caller, Hello.model_validate(data))
-            return caller, [_reply_of(said) for said in callbacks.waiting(caller)]
+            return caller, [reply_of(said) for said in callbacks.waiting(caller)]
         if data.get("format") == "homie.approval/1":
             approval = Approval.model_validate(data)
             message = name_of_approval(approval.approval_id)
             ans = callbacks.on_approval(caller, approval)
             replies = [Reply(ans, message)]
             replies.extend(
-                _reply_of(item)
+                reply_of(item)
                 for item in callbacks.waiting(caller)
                 if isinstance(item, Approval) and item.job_id == approval.job_id
             )
@@ -181,7 +143,7 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
             replies = [Reply(ans, ans.request_id)]
             if ans.status == "done":
                 replies.extend(
-                    _reply_of(item)
+                    reply_of(item)
                     for item in callbacks.waiting(caller)
                     if isinstance(item, Preferences)
                 )
@@ -285,24 +247,56 @@ async def _send(
         await asyncio.to_thread(callbacks.on_sent, caller, reply.said, reply.message)
 
 
-async def _push_waiting(callbacks: WebCallbacks, peers: list[_LivePeer], sender: _LivePeer) -> None:
+async def _push_waiting(
+    callbacks: WebCallbacks, peers: list[LivePeer], sender: LivePeer, *, tell_closed: bool
+) -> None:
     """Push newly waiting approvals, grants, or held answers to other connected sockets."""
-    for peer in list(peers):
-        if peer is sender or peer.ws.closed:
+    # Only a card that showed before this message can have been closed by it, or before it. One
+    # that a phone answers meanwhile is left to the message after that answer.
+    before = answered_by_any(peers)
+    for peer, shown in [(peer, set(peer.seen) if tell_closed else set[str]()) for peer in peers]:
+        # One that has not spoken yet is told everything when it says hello.
+        if peer is sender or peer.ws.closed or not peer.spoke:
             continue
         try:
             caller = await asyncio.to_thread(callbacks.verify, peer.token, peer.source)
         except HttpAuthError:
             continue
-        for item in await asyncio.to_thread(callbacks.waiting, caller):
-            key = _item_key(item)
-            if key not in peer.seen:
-                peer.seen.add(key)
-                await _send(callbacks, peer.ws, caller, _reply_of(item))
+        # One that is closing must not cut off the sender. It is told again when it comes back.
+        async with peer.telling:
+            with suppress(ConnectionError):
+                waiting = await asyncio.to_thread(callbacks.waiting, caller)
+                for closed in closed_questions(
+                    peer, shown - (answered_by_any(peers) - before), waiting
+                ):
+                    await _send(callbacks, peer.ws, caller, closed)
+                for item in waiting:
+                    key = item_key(item)
+                    if key not in peer.seen:
+                        peer.seen.add(key)
+                        await _send(callbacks, peer.ws, caller, reply_of(item))
+
+
+async def _reply_to(
+    callbacks: WebCallbacks, peer: LivePeer, caller: object, raw: str
+) -> list[Reply]:
+    """Handle one message of this peer and send it what comes back."""
+    # This phone hears how its own answer ended, not only that the question closed.
+    peer.answered |= {key for key in peer.seen if is_answering(key, raw)}
+    peer.spoke = True
+    # While a hello is answered with all that waits, a push must not send the same again.
+    async with peer.telling if is_hello(raw) else nullcontext():
+        caller, replies = await asyncio.to_thread(_dispatch_text, callbacks, caller, raw)
+        for reply in replies:
+            key = item_key(reply.said)
+            peer.seen.add(key)
+            peer.answered.discard(key)  # asked again, so it can close again
+            await _send(callbacks, peer.ws, caller, reply)
+    return replies
 
 
 async def _handle_ws(
-    callbacks: WebCallbacks, request: web.Request, peers: list[_LivePeer]
+    callbacks: WebCallbacks, request: web.Request, peers: list[LivePeer]
 ) -> web.StreamResponse:
     token, protocols = extract_ws_auth(request)
     source = request.remote or "unknown"
@@ -312,7 +306,7 @@ async def _handle_ws(
         return web.json_response({"error": exc.code}, status=exc.status)
     ws = web.WebSocketResponse(max_msg_size=MAX_PAYLOAD_BYTES, protocols=protocols)
     await ws.prepare(request)
-    peer = _LivePeer(ws=ws, token=token, source=source, seen=set())
+    peer = LivePeer(ws=ws, token=token, source=source, seen=set())
     peers.append(peer)
     try:
         async for message in ws:
@@ -321,13 +315,13 @@ async def _handle_ws(
             except HttpAuthError:
                 await ws.close(code=WSCloseCode.POLICY_VIOLATION, message=b"unauthorized")
                 break
-            caller, replies = await asyncio.to_thread(
-                _dispatch_text, callbacks, caller, str(message.data)
+            replies = await _reply_to(callbacks, peer, caller, str(message.data))
+            # An answer to a question stays between its phone and the room. Other phones are told
+            # that it closed with the next message, such as the hello a phone sends after it.
+            answered = any(
+                isinstance(r.said, Answer) and r.message.startswith("approval:") for r in replies
             )
-            for reply in replies:
-                peer.seen.add(_item_key(reply.said))
-                await _send(callbacks, ws, caller, reply)
-            await _push_waiting(callbacks, peers, peer)
+            await _push_waiting(callbacks, peers, peer, tell_closed=not answered)
     finally:
         peers.remove(peer)
     return ws
@@ -355,7 +349,7 @@ def build_web_app(
         client_max_size=MAX_PAYLOAD_BYTES,
         middlewares=[origin_middleware(allowed_hosts)],
     )
-    peers: list[_LivePeer] = []
+    peers: list[LivePeer] = []
 
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})

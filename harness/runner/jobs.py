@@ -1,6 +1,5 @@
 """Run a job: the engine chooses, and Homie checks, runs and records every step (RUN-1..4)."""
 
-import hashlib
 import secrets
 import threading
 
@@ -23,6 +22,7 @@ from harness.runner.job_asking import (
     waiting_for,
 )
 from harness.runner.job_budget import Budget, run_burst
+from harness.runner.job_cancel import cancel_question, job_to_cancel
 from harness.runner.job_grants import (
     ClaimStatus,
     GrantStore,
@@ -34,7 +34,7 @@ from harness.runner.job_grants import (
     maybe_save_grant,
     stop_grant_checked,
 )
-from harness.runner.job_record import Job, JobStore, Step, Waiting
+from harness.runner.job_record import Job, JobStore, Step, Waiting, digest_of
 from harness.runner.job_types import (
     Choice,
     Ended,
@@ -88,7 +88,7 @@ class Jobs:
         home_id = request.home_id
         # A digest, so that a long id stays distinct and no caller text reaches the log.
         said = f"{request.patch_id}\0{request.request_id}"
-        job_id = f"job-{hashlib.sha256(said.encode()).hexdigest()[:32]}"
+        job_id = f"job-{digest_of(said)[:32]}"
         with self._lock(home_id):
             # A repeat of a request still being worked on is told so, and does not wait.
             job = self._store.load(home_id, job_id)
@@ -111,11 +111,11 @@ class Jobs:
                     language=request.language,
                     text=request.text,
                     created_at=self._now(),
-                    said=_digest(request.text),
+                    said=digest_of(request.text),
                     profile=self._config.version,
                 )
                 self._store.save(job)
-            elif job.said and job.said != _digest(request.text):
+            elif job.said and job.said != digest_of(request.text):
                 return job_outcome(job, "reused")
             elif job.status != "active":
                 if job.waiting is not None and job.waiting.expires_at <= self._now():
@@ -303,8 +303,11 @@ class Jobs:
             return self._grants.list(home_id, include_stopped=include_stopped)
 
     def cancel_waiting(self, home_id: str, patch_id: str, request_id: str) -> JobOutcome | None:
-        """Not implemented."""
-        raise NotImplementedError
+        """Close the newest question this patch waits on, so no yes can follow (015 R5)."""
+        job_id = job_to_cancel(self._store, home_id, patch_id, request_id)
+        with self._job_lock(home_id, job_id), self._lock(home_id):
+            job = self._store.load(home_id, job_id)
+            return cancel_question(self._store, job, request_id, self._now(), self._expire)
 
     def stop_grant(self, home_id: str, grant_id: str, *, person: str = "") -> bool:
         """Stop one wider yes so it holds from the next call, across restarts (R7)."""
@@ -344,11 +347,11 @@ class Jobs:
                 self._carry_out(job, waiting, yes=yes, widened=widened)
             return self._finish_burst(job)
 
-    def _expire(self, job: Job, waiting: Waiting) -> JobOutcome:
-        """Close a job nobody answered in time: no answer means no."""
-        job.steps.append(not_allowed(waiting, "expired"))
+    def _expire(self, job: Job, waiting: Waiting, why: str = "expired") -> JobOutcome:
+        """Close a job nobody said yes to in time, or that was taken back: that means no."""
+        job.steps.append(not_allowed(waiting, why))
         job.waiting = None
-        self._log(job_log.not_run(job, waiting, "expired"))
+        self._log(job_log.not_run(job, waiting, why))
         self._store.drop(job.home_id, waiting.approval_id)
         return self._end(job, "finished", "")
 
@@ -393,9 +396,5 @@ class Jobs:
 
     def cost_of(self, home_id: str, patch_id: str, request_id: str) -> tuple[float, float]:
         """Return (recorded_cost_inr, max_job_cost_inr) for one request."""
-        job = self._store.load(home_id, f"job-{_digest(f'{patch_id}\0{request_id}')[:32]}")
+        job = self._store.load(home_id, f"job-{digest_of(f'{patch_id}\0{request_id}')[:32]}")
         return (job.cost if job is not None else 0.0), self._config.job_cost
-
-
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()

@@ -88,6 +88,7 @@ _JOB_WORDS = {
         "hi": "यह अनुरोध संख्या पहले दूसरे शब्दों के साथ आ चुकी है.",
         "mr": "हा विनंती क्रमांक आधी वेगळ्या शब्दांसह आला आहे.",
     },
+    "cancelled": {"en": "Cancelled.", "hi": "रद्द कर दिया.", "mr": "रद्द केले."},
     "undone": {"en": "Undone.", "hi": "वापस ले लिया.", "mr": "मागे घेतले."},
     "nothing_to_undo": {
         "en": "Nothing to undo.",
@@ -189,6 +190,14 @@ def job_answer(outcome: JobOutcome, request_id: str) -> Answer:
             "waiting": outcome.status == "waiting",
         }
     )
+
+
+def cancel_answer(request: Request, outcome: JobOutcome) -> Answer:
+    """Say the question is closed, and show what had already been done."""
+    said = plain(
+        request.request_id, request.language, "done", _words("cancelled", request.language)
+    )
+    return said.model_copy(update={"lines": job_answer(outcome, request.request_id).lines})
 
 
 def unsure_answer(request: Request) -> Answer:
