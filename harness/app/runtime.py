@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -22,6 +23,7 @@ from harness.adapters.sqlcipher.store import SqlCipherStore
 from harness.adapters.web.http_server import WebCallbacks, build_web_app, name_of_approval
 from harness.app import clarify_flow
 from harness.app import desk as desk_mod
+from harness.app.activity_api import ActivityService
 from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.arguments import make_parser
 from harness.app.clarify_flow import HandlerCrashError, error_answer, not_noted, run_handler
@@ -112,14 +114,12 @@ class HomieRuntime:
         )
         self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
         self.clarifications = ClarificationBook(self.records)
-        on_erase = (
-            self.desk.forget_home,
-            self.environments.forget_home,
-            self.clarifications.forget_home,
+        self.front_door.on_erase.extend(
+            (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
         )
-        self.front_door.on_erase.extend(on_erase)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.items_api = ItemsService(self.registry, self._told)
+        self.activity = ActivityService(self.records, self._clock, self._told)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -193,7 +193,6 @@ class HomieRuntime:
     def _decide(
         self, caller: VerifiedCaller, plan: PlanOutcome, ability: ItemAbilitiesItem, digest: str
     ) -> GateDecision:
-        """Ask the gate about exactly this plan."""
         now_s = self._clock.now(deadline_s=1.0)
         req = clarify_flow.build_gate_request(
             caller, plan, digest, now_s, private=ability.about == "person"
@@ -201,9 +200,10 @@ class HomieRuntime:
         return self.gate.decide(req)
 
     def _start_job(self, caller: VerifiedCaller, request: Request) -> Answer:
-        return self.environments.start_job(
-            caller, request.request_id, lambda: self.desk.start_raw(caller, request)
-        )
+        raw = partial(self.desk.start_raw, caller, request)
+        run = partial(self.environments.start_job, caller, request.request_id, raw)
+        cost = partial(self.desk.jobs.cost_of, caller.home_id, caller.patch_id, request.request_id)
+        return self.activity.run_engine_job(caller, request, run, cost)
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
@@ -348,6 +348,8 @@ class HomieRuntime:
                 on_grant=lambda c, g: self.desk.handle_grant(cast("VerifiedCaller", c), g),
                 on_preferences=self.environments.handle_wire_edit,
                 on_items=lambda c, a, b: self.items_api.handle(cast("VerifiedCaller", c), a, b),
+                on_activity=lambda c, d: self.activity.read_activity(cast("VerifiedCaller", c), d),
+                on_limits=lambda c, b: self.activity.edit_limits(cast("VerifiedCaller", c), b),
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
