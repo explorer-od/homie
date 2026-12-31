@@ -6,13 +6,15 @@
     baseUrl = "",
     onEvent = () => {},
     reconnectDelayMs = 1500,
-    maxReconnectFailures = 3,
+    maxReconnectFailures = Infinity,
+    sessionProbeTimeoutMs = 5000,
   } = {}) {
     let token = "";
     let state = "offline";
     let socket = null;
     let shouldReconnect = false;
     let reconnectTimer = null;
+    let probeTimer = null;
     let consecutiveFailures = 0;
     let pairGeneration = 0;
     let latestFamily = null;
@@ -29,7 +31,15 @@
       emit({ kind: "state", state });
     }
 
+    function clearProbeTimer() {
+      if (probeTimer !== null) {
+        clearTimeout(probeTimer);
+        probeTimer = null;
+      }
+    }
+
     function clearReconnectTimer() {
+      clearProbeTimer();
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -46,7 +56,7 @@
         return;
       }
       clearReconnectTimer();
-      const delay = reconnectDelayMs * Math.pow(2, consecutiveFailures);
+      const delay = Math.min(reconnectDelayMs * Math.pow(2, Math.min(consecutiveFailures, 4)), 30000);
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         if (shouldReconnect && token && !socket) {
@@ -126,7 +136,7 @@
         }
         wasOpen = true;
         consecutiveFailures = 0;
-        setState("online");
+          setState("online");
         try {
           ws.send(JSON.stringify({ format: "homie.hello/1", working_parts: ["screen"] }));
         } catch {
@@ -148,7 +158,41 @@
           return;
         }
         if (!wasOpen) {
-          consecutiveFailures += 1;
+          const gen = pairGeneration;
+          const auth = token;
+          let settled = false;
+          setState("offline");
+          let myTimer = null;
+          const finish = (isRevoked) => {
+            if (settled) return;
+            settled = true;
+            if (myTimer !== null) {
+              clearTimeout(myTimer);
+              if (probeTimer === myTimer) probeTimer = null;
+              myTimer = null;
+            }
+            if (gen !== pairGeneration || !shouldReconnect || socket) return;
+            if (isRevoked) {
+              shouldReconnect = false;
+              token = "";
+              emit({ kind: "error", detail: "revoked" });
+              return;
+            }
+            consecutiveFailures += 1;
+            scheduleReconnect();
+          };
+          clearProbeTimer();
+          if (sessionProbeTimeoutMs > 0) {
+            myTimer = setTimeout(() => finish(false), sessionProbeTimeoutMs);
+            probeTimer = myTimer;
+          }
+          Promise.resolve()
+            .then(() =>
+              fetch(`${baseUrl}/session`, { headers: { Authorization: `Bearer ${auth}` } })
+            )
+            .then((resp) => finish(Boolean(resp && resp.status === 401)))
+            .catch(() => finish(false));
+          return;
         }
         setState("offline");
         scheduleReconnect();

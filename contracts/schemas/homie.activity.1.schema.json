@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.activity/1",
+  "title": "Activity",
+  "description": "Daily household activity summary, rupee limits, and top-up.",
+  "type": "object",
+  "required": [
+    "format",
+    "revision"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.activity/1"
+    },
+    "revision": {
+      "type": "integer",
+      "description": "Expected saved limit revision. Zero for first use.",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "day": {
+      "type": "string",
+      "description": "Calendar day in YYYY-MM-DD format or empty.",
+      "maxLength": 10,
+      "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      "default": ""
+    },
+    "daily_limit_inr": {
+      "type": "number",
+      "description": "Daily spending limit in rupees. Defaults to 50.",
+      "minimum": 0,
+      "maximum": 100000,
+      "default": 50
+    },
+    "total_limit_inr": {
+      "type": "number",
+      "description": "Total spending limit in rupees. Zero means no total cap.",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0
+    },
+    "spent_today_inr": {
+      "type": "number",
+      "description": "Estimated rupees spent today.",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0
+    },
+    "spent_total_inr": {
+      "type": "number",
+      "description": "Estimated total rupees spent.",
+      "minimum": 0,
+      "maximum": 10000000,
+      "default": 0
+    },
+    "topup_today_inr": {
+      "type": "number",
+      "description": "Extra rupees added by an admin for today.",
+      "minimum": 0,
+      "maximum": 100000,
+      "default": 0
+    },
+    "limit_reached": {
+      "type": "boolean",
+      "description": "Whether the model is currently stopped at a limit.",
+      "default": false
+    },
+    "entries": {
+      "type": "array",
+      "description": "Daily actions visible to this verified member.",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "description": "One recorded action and its estimated rupee cost.",
+        "required": [
+          "entry_id",
+          "timestamp",
+          "summary"
+        ],
+        "properties": {
+          "entry_id": {
+            "type": "string",
+            "description": "Unique identifier for this activity entry.",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Unix epoch seconds when the action completed.",
+            "minimum": 0,
+            "maximum": 4102444800
+          },
+          "summary": {
+            "type": "string",
+            "description": "Short description of what Homie did.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "receiver": {
+            "type": "string",
+            "description": "External destination if anything left, or empty.",
+            "maxLength": 100,
+            "default": ""
+          },
+          "cost_inr": {
+            "type": "number",
+            "description": "Estimated cost in rupees for this entry.",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "True when worst-case cost was booked.",
+            "default": false
+          },
+          "words": {
+            "type": "string",
+            "description": "Words sent out, shown only to the permitted viewer.",
+            "maxLength": 200,
+            "default": ""
+          }
+        }
+      },
+      "default": []
+    }
+  }
+}

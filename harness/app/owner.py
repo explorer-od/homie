@@ -36,19 +36,28 @@ def _say_facts(item: Item) -> None:
             )
 
 
-def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
-    """Apply startup item settings without silently enabling changed or disabled items (REG-1)."""
+def _catalog(paths: Sequence[Path]) -> list[Item]:
+    """Validate the complete startup selection before touching any home."""
+    items: dict[str, Item] = {}
     for path in paths:
         try:
             item = Item.model_validate(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
+        if item.id in items:
+            raise ConfigError(f"HOMIE_SWITCH_ON: duplicate item {item.id}")
+        if len({ability.id for ability in item.abilities}) != len(item.abilities):
+            raise ConfigError(f"HOMIE_SWITCH_ON: {path} has two abilities with one ID")
+        items[item.id] = item
+    return list(items.values())
+
+
+def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
+    """Apply startup item settings without silently enabling changed or disabled items (REG-1)."""
+    for item in _catalog(paths):
         previous = registry.digest(home_id, item.id)
         was_enabled = registry.is_enabled(home_id, item.id)
-        try:
-            current = registry.install(home_id, item)
-        except AmbiguousItemError:
-            raise ConfigError(f"HOMIE_SWITCH_ON: {path} has two abilities with one ID") from None
+        current = registry.install(home_id, item)
         if not previous:
             _say_facts(item)
             registry.switch_on(home_id, item.id)

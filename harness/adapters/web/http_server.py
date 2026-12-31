@@ -19,6 +19,7 @@ from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.web.page_files import (
+    extract_bearer,
     extract_ws_auth,
     origin_middleware,
     serve_page_file,
@@ -135,7 +136,7 @@ def _reply_of(said: WaitingItem) -> Reply:
 def _item_key(said: WaitingItem) -> str:
     """Deduplication key for live push to an already-open WebSocket."""
     if isinstance(said, Answer):
-        return f"ans:{said.request_id}"
+        return f"ans:{said.request_id}:{said.status}:{said.waiting}"
     if isinstance(said, Grant):
         return f"grant:{said.grant_id}:{said.stopped}"
     if isinstance(said, Preferences):
@@ -182,6 +183,17 @@ def _dispatch_text(callbacks: WebCallbacks, caller: object, raw: str) -> tuple[o
         message = named(answer.request_id) if known else f"unread:{secrets.token_hex(32)}"
         callbacks.on_failed(caller, message, type(exc).__name__)
         return caller, [Reply(answer, message)]
+
+
+async def _handle_session(callbacks: WebCallbacks, request: web.Request) -> web.Response:
+    """Authenticated check so a phone distinguishes revocation (401) from a network drop."""
+    token = extract_bearer(request.headers.get("Authorization", ""))
+    source = request.remote or "unknown"
+    try:
+        await asyncio.to_thread(callbacks.verify, token, source)
+    except HttpAuthError as exc:
+        return web.json_response({"error": exc.code}, status=exc.status)
+    return web.json_response({"status": "ok"})
 
 
 async def _handle_pair(callbacks: WebCallbacks, request: web.Request) -> web.Response:
@@ -275,6 +287,9 @@ def build_web_app(
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
 
+    async def session(request: web.Request) -> web.Response:
+        return await _handle_session(callbacks, request)
+
     async def pair(request: web.Request) -> web.Response:
         return await _handle_pair(callbacks, request)
 
@@ -285,6 +300,7 @@ def build_web_app(
         callbacks.on_stop()
 
     app.router.add_get("/health", health)
+    app.router.add_get("/session", session)
     app.router.add_post("/pair", pair)
     app.router.add_get("/ws", ws_route)
     if page_dir is not None:
