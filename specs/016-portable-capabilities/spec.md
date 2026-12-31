@@ -1,8 +1,8 @@
 ---
 id: 016
 title: Configure Homie and patches from installed capabilities
-status: draft
-owner_approved:
+status: approved
+owner_approved: 2026-12-31
 folders: [contracts, harness, items, app, tests, specs, docs, tools, tellback]
 contracts: proposes versioned capability descriptions and structured calls
 risk: Critical
