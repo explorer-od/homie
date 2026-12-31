@@ -45,7 +45,16 @@ NEEDED = {
     "object": {"properties"},
 }
 # Names the made file already uses.
-TAKEN = {"Annotated", "BaseModel", "ConfigDict", "Field", "Literal"}
+TAKEN = {"Annotated", "BaseModel", "BeforeValidator", "ConfigDict", "Field", "Literal"}
+# Helper emitted into generated files with integer fields (JSON Schema integral numbers).
+_INTEGRAL_HELPER = (
+    "def _integral_int(value: object) -> object:\n"
+    "    if type(value) is bool:\n"
+    "        raise ValueError('boolean is not an integer')\n"
+    "    if type(value) is float and value.is_integer():\n"
+    "        return int(value)\n"
+    "    return value\n"
+)
 # A field with one of these names would hide the type of the same name.
 BUILTINS = {"bool", "float", "int", "list", "str"}
 VALUES = {"string": str, "integer": int, "boolean": bool}
@@ -99,9 +108,11 @@ def _name(name: str, where: str) -> str:
 def _type(node: Schema, label: str, classes: list[str]) -> str:
     kind = _check_node(node, label)
     if "const" in node:
-        return f"Literal[{node['const']!r}]"
+        lit = f"Literal[{node['const']!r}]"
+        return f"Annotated[{lit}, BeforeValidator(_integral_int)]" if kind == "integer" else lit
     if "enum" in node:
-        return f"Literal[{', '.join(map(repr, node['enum']))}]"
+        lit = f"Literal[{', '.join(map(repr, node['enum']))}]"
+        return f"Annotated[{lit}, BeforeValidator(_integral_int)]" if kind == "integer" else lit
     if kind == "object":
         return _class(node, label, classes)
     if kind == "array":
@@ -113,6 +124,8 @@ def _type(node: Schema, label: str, classes: list[str]) -> str:
         if limits:
             type_name = f"Annotated[{type_name}, Field({', '.join(limits)})]"
         return f"list[{type_name}]"
+    if kind == "integer":
+        return "Annotated[int, BeforeValidator(_integral_int)]"
     return SCALARS[kind]
 
 
@@ -164,11 +177,19 @@ def make(root: Path, schema: Schema) -> str:
         raise SchemaError("format: the whole message must be an object")
     _class(schema, _name(str(schema.get("title", "")), "title"), classes)
     body = "\n\n\n".join(classes)
+    needs_int = "_integral_int" in body
     used = [word for word in ("Annotated", "Literal") if f"{word}[" in body]
-    typing = f"from typing import {', '.join(used)}\n\n" if used else ""
+    typing = f"from typing import {', '.join(used)}\n" if used else ""
+    top = f"{typing}\n" if typing else ""
+    pyd = (
+        "BaseModel, BeforeValidator, ConfigDict, Field"
+        if needs_int
+        else "BaseModel, ConfigDict, Field"
+    )
+    helper = f"{_INTEGRAL_HELPER}\n\n" if needs_int else ""
     head = '"""Made from a format file by tools/checks/formats.py. Do not edit."""\n\n'
-    imports = f"{typing}from pydantic import BaseModel, ConfigDict, Field\n\n\n"
-    made = _format(root, head + imports + body + "\n")
+    imports = f"{top}from pydantic import {pyd}\n\n\n"
+    made = _format(root, head + imports + helper + body + "\n")
     _load(made)
     return made
 
