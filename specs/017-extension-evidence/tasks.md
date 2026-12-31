@@ -21,3 +21,14 @@
 - **Folder:** tests/journeys
 - **Needs:** 017 T01
 - **Test:** test_first_request.py withdraws and restores screen capability over the same paired socket
+
+## T03 · Repeat generated package discovery under different names
+- **State:** review
+- **Holder:** Codex generation 6
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R8, R10
+- **Folder:** tests/journeys
+- **Needs:** T02
+- **Test:** test_first_request.py installs two packages with the same operation and different phrases in both orders

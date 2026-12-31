@@ -387,6 +387,11 @@ class Jobs:
             self._store.save(job)
         return result
 
+    def cost_of(self, home_id: str, patch_id: str, request_id: str) -> tuple[float, float]:
+        """Return (recorded_cost_inr, max_job_cost_inr) for one request."""
+        job = self._store.load(home_id, f"job-{_digest(f'{patch_id}\0{request_id}')[:32]}")
+        return (job.cost if job is not None else 0.0), self._config.job_cost
+
 
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()

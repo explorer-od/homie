@@ -137,10 +137,7 @@ def test_jou2_a_new_patch_pairs_and_hears_that_nothing_is_installed_yet(tmp_path
     assert answer.spoken
 
 
-@pytest.mark.parametrize("name", ["orchard", "rehearsal"])
-@pytest.mark.parametrize("output", ["speaker", "screen"])
-def test_jou2_package_follows_live_parts(tmp_path: Path, name: str, output: str) -> None:
-    """A renamed collection accepts its new phrase only with the required working output."""
+def _package(name: str) -> dict[str, Any]:
     source = (ROOT / "items/skills/lists/item.json").read_text()
     data = json.loads(source.replace("homie.lists", f"local.{name}").replace("shopping", name))
     data["needs_parts"] = ["mic", "screen"]
@@ -155,6 +152,14 @@ def test_jou2_package_follows_live_parts(tmp_path: Path, name: str, output: str)
         }
     ]
     data["abilities"] = [ability]
+    return dict(data)
+
+
+@pytest.mark.parametrize("name", ["orchard", "rehearsal"])
+@pytest.mark.parametrize("output", ["speaker", "screen"])
+def test_jou2_package_follows_live_parts(tmp_path: Path, name: str, output: str) -> None:
+    """A renamed collection accepts its new phrase only with the required working output."""
+    data = _package(name)
     path = tmp_path / "item.json"
     path.write_text(json.dumps(data))
     text = f"record {name} sample"
@@ -168,3 +173,23 @@ def test_jou2_package_follows_live_parts(tmp_path: Path, name: str, output: str)
     expected = "Present." if output == "screen" else "Recorded sample."
     assert after_restart.status == "done"
     assert expected in after_restart.shown
+
+
+def test_jou2_generated_packages_keep_separate_records_in_either_order(tmp_path: Path) -> None:
+    """017 R10: Reversing discovery must preserve the selected collection across restart."""
+    names = [f"unit{secrets.token_hex(6)}" for _ in range(2)]
+    files: list[str] = []
+    for name in names:
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(_package(name)))
+        files.append(str(path))
+    for order, selected in enumerate((files, files[::-1])):
+        folder = tmp_path / f"home-{order}"
+        folder.mkdir()
+        catalog = ",".join(selected)
+        for name in names:
+            text = f"record {name} sample"
+            first = _start_and_ask(folder, catalog, text, "screen")
+            assert (first.status, first.shown) == ("done", "Recorded sample."), name
+        retry = _start_and_ask(folder, catalog, f"record {names[0]} sample", "screen")
+        assert (retry.status, retry.shown) == ("done", "Present."), names
