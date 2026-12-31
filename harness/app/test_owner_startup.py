@@ -5,7 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from harness.app.engine_settings import load_engine
+from harness.app.keys import ConfigError
 from harness.app.owner import switch_on
 from harness.app.settings import load_settings
 from harness.app.test_engine_support import HOME, SHOP, Trial
@@ -139,3 +142,25 @@ def test_app1_second_provider_through_settings(tmp_path: Path) -> None:
     assert from_file.engine.kind == "local"
     assert from_file.engine.setting("HOMIE_LOCAL_KEY") == "k2"
     assert not hasattr(from_file.engine, "project")
+
+
+def test_reg1_invalid_catalog_preserves_prior_installation(tmp_path: Path) -> None:
+    """Reject the whole input before a later error changes an enabled ability."""
+
+    trial = Trial(tmp_path)
+    registry = trial.runtime.registry
+    original = registry.digest(HOME, SHOP.id)
+    changed = tmp_path / "changed.json"
+    changed.write_text(SHOP.model_copy(update={"title": "Changed"}).model_dump_json())
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text("{}")
+    duplicate = tmp_path / "duplicate.json"
+    data = SHOP.model_dump()
+    data["id"] = "other.package"
+    data["abilities"] *= 2
+    duplicate.write_text(json.dumps(data))
+    for last in (invalid, changed, duplicate):
+        with pytest.raises(ConfigError):
+            switch_on(registry, HOME, [changed, last])
+        assert registry.digest(HOME, SHOP.id) == original
+        assert registry.is_enabled(HOME, SHOP.id)
