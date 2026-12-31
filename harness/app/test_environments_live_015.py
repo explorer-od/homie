@@ -108,6 +108,8 @@ async def _run_revoke_flow(
             ask1.model_copy(update={"decision": "yes", "claim": True}).model_dump_json()
         )
         assert Answer.model_validate_json(await ws_a.receive_str()).status == "ask"
+        followup = Approval.model_validate_json(await ws_a.receive_str())
+        assert followup.job_id == ask1.job_id
         live = rt.environments.active_session(HOME_A, bath.patch_id, job_id=ask1.job_id)
         assert live is not None
         assert live.person == "asha"

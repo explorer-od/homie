@@ -27,6 +27,26 @@
     );
   }
 
+  function formatDetails(raw) {
+    const text = String(raw || "");
+    if (!text.startsWith("{")) return text;
+    try {
+      const p = JSON.parse(text);
+      if (
+        p && typeof p.account_id === "string" && typeof p.address_id === "string" &&
+        typeof p.sku === "string" && Number.isFinite(Number(p.add_quantity)) &&
+        Number.isFinite(Number(p.expected_price_inr)) && Array.isArray(p.before_cart)
+      ) {
+        const after = new Map(p.before_cart.filter((l) => l && l.sku).map((l) => [String(l.sku), Number(l.quantity || 0)]));
+        after.set(p.sku, (after.get(p.sku) || 0) + Number(p.add_quantity));
+        const cart = Array.from(after.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([k, q]) => `${k} x${q}`).join(", ");
+        const label = String(p.expected_name || p.sku);
+        return `${t("cart_account")}: ${p.account_id} | ${t("cart_address")}: ${p.address_id} | ${t("cart_item")}: ${label} x${Number(p.add_quantity)} @ Rs ${Number(p.expected_price_inr)} | ${t("cart_result")}: ${cart}`;
+      }
+    } catch {}
+    return text;
+  }
+
   function formatGrantTitle(grant) {
     if (grant.title) return formatTitle(grant.title);
     const ability = formatTitle(grant.ability_id || grant.grant_id);
@@ -206,7 +226,7 @@
       const title = document.createElement("h2");
       title.textContent = formatTitle(approval.title);
       const details = document.createElement("p");
-      details.textContent = String(approval.details || "");
+      details.textContent = formatDetails(approval.details);
       const receiver = document.createElement("p");
       receiver.textContent = approval.receiver
         ? `${t("receiver_label")}: ${String(approval.receiver)}`

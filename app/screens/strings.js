@@ -44,6 +44,10 @@
       claim: "Handle privately on my phone",
       can_undo: "Can be undone",
       cannot_undo: "Cannot be undone",
+      cart_account: "Account",
+      cart_address: "Address",
+      cart_item: "Item",
+      cart_result: "Resulting cart",
     },
     hi: {
       language: "भाषा",
@@ -87,6 +91,10 @@
       claim: "मेरे फ़ोन पर निजी रूप से संभालें",
       can_undo: "वापस लिया जा सकता है",
       cannot_undo: "वापस नहीं लिया जा सकता",
+      cart_account: "खाता",
+      cart_address: "पता",
+      cart_item: "वस्तु",
+      cart_result: "अंतिम कार्ट",
     },
     mr: {
       language: "भाषा",
@@ -130,6 +138,10 @@
       claim: "माझ्या फोनवर खाजगीरित्या हाताळा",
       can_undo: "मागे घेता येते",
       cannot_undo: "मागे घेता येत नाही",
+      cart_account: "खाते",
+      cart_address: "पत्ता",
+      cart_item: "वस्तू",
+      cart_result: "अंतिम कार्ट",
     },
   };
 })(window);
