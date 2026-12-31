@@ -123,7 +123,7 @@ services:
       HOMIE_MASTER_KEY_FILE: /run/secrets/trial_key
       HOMIE_SWITCH_ON: /app/items/skills/lists/item.json,/app/items/skills/demo-shop/item.json
       HOMIE_ENGINE: adk
-      HOMIE_ENGINE_MODEL: "${TRIAL_MODEL:-gemini-3.8-flash}"
+      HOMIE_ENGINE_MODEL: "${TRIAL_MODEL:-gemini-4-hydrogen}"
       HOMIE_GOOGLE_PROJECT: "${TRIAL_PROJECT:-}"
       # Rupees for a million tokens, set high on purpose: the estimate must stop early, not late.
       HOMIE_ENGINE_PRICE_IN: "${TRIAL_PRICE_IN:-150}"

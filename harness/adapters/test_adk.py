@@ -35,6 +35,9 @@ class WrittenModel(BaseLlm):
     calls: int = 1
     seen: list[str] = Field(default_factory=list[str])
     instructions: list[str] = Field(default_factory=list[str])
+    thinking_levels: list[types.ThinkingLevel | None] = Field(
+        default_factory=list[types.ThinkingLevel | None]
+    )
 
     @override
     async def generate_content_async(
@@ -43,6 +46,8 @@ class WrittenModel(BaseLlm):
         """Answer the way the mode says."""
         del stream
         self.turns += 1
+        tc = llm_request.config.thinking_config
+        self.thinking_levels.append(tc.thinking_level if tc is not None else None)
         self.instructions.append(llm_request.config.model_dump_json(include={"system_instruction"}))
         self.seen.append(str(llm_request.contents[0].parts))
         if self.mode == "breaks":
@@ -136,3 +141,22 @@ def test_adp1_a_step_still_running_at_the_deadline_is_finished_first() -> None:
 
 def test_adp1_a_google_model_is_built_without_calling_anyone() -> None:
     assert AdkEngine.google("a-model", "a-project").ERRORS
+
+
+def test_adp1_adk_uses_low_thinking_by_default_and_honors_override() -> None:
+    """Decision 0015: ADK defaults to low thinking for fast voice turns and validates overrides."""
+    model_low = WrittenModel(seen=[])
+    goal = Goal("we are out of shampoo", "en", OFFERS)
+    AdkEngine(lambda: model_low).burst(goal, _done, max_rounds=6, deadline_s=5.0)
+    assert model_low.thinking_levels
+    assert all(level == types.ThinkingLevel.LOW for level in model_low.thinking_levels)
+
+    model_med = WrittenModel(seen=[])
+    AdkEngine(lambda: model_med, thinking_level="medium").burst(
+        goal, _done, max_rounds=6, deadline_s=5.0
+    )
+    assert model_med.thinking_levels
+    assert all(level == types.ThinkingLevel.MEDIUM for level in model_med.thinking_levels)
+
+    with pytest.raises(ValueError, match="thinking_level"):
+        AdkEngine(lambda: model_low, thinking_level="extreme")
