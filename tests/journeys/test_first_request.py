@@ -178,7 +178,7 @@ def test_jou2_package_follows_live_parts(tmp_path: Path, name: str, output: str)
 def test_jou2_generated_packages_keep_separate_records_in_either_order(tmp_path: Path) -> None:
     """017 R10: Reversing discovery must preserve the selected collection across restart."""
     names = [f"unit{secrets.token_hex(6)}" for _ in range(2)]
-    files = []
+    files: list[str] = []
     for name in names:
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(_package(name)))
