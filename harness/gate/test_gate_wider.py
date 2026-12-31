@@ -112,6 +112,14 @@ def test_gate6_some_requests_allow_no_wider_yes(changes: dict[str, object]) -> N
     assert gate.widen(*asked, Answer("admin", "always")) is None
 
 
+def test_gate6_irreversible_outside_write_allows_no_wider_yes() -> None:
+    """An irreversible outside change (such as add-to-cart) offers 'once' only (015 R6)."""
+    gate, _ = _gate(_item(leaves="yes", undo="no", receiver="demoshop"))
+    asked = _ask(ADD, receiver="demoshop", target_digest="ep-shop-1")
+    assert gate.offers("admin", *asked) == ("once",)
+    assert gate.widen(*asked, Answer("admin", "always")) is None
+
+
 def test_gate4_a_wider_yes_answers_the_next_time_without_asking() -> None:
     gate, _ = _gate()
     grant = gate.widen(*_ask(), Answer("admin", "always", 0))

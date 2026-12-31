@@ -194,8 +194,10 @@ class Gate:
     def _takes_wider_yes(
         self, request: GateRequest, asked_from: AskedFrom, ability: ItemAbilitiesItem
     ) -> bool:
-        """Never after outside text, never for another's private things (R6)."""
+        """Never after outside text, for another's private info, or irreversible outside writes."""
         if asked_from.owners is None or not asked_from.patch_id or not says_enough(ability):
+            return False
+        if ability.effect == "changes" and leaves(ability) and ability.undo != "yes":
             return False
         own = asked_from.owners.personal and not request.patch_shared
         return request.after_outside_text is False and (request.private is False or own)
