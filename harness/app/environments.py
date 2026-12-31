@@ -66,14 +66,9 @@ class EnvironmentService:
         return person in owned.people or person == ADMIN
 
     def _effective_ttl(self, home_id: str, duration_s: float) -> float:
-        family_prefs = SettingsRecord(self._records, home_id, None).read()
-        cap = (
-            float(family_prefs.session_seconds)
-            if family_prefs.session_seconds > 0
-            else MAX_SESSION_S
-        )
-        requested = duration_s if duration_s > 0 else DEFAULT_SESSION_S
-        return min(requested, cap)
+        secs = SettingsRecord(self._records, home_id, None).read().session_seconds
+        cap = float(secs) if secs > 0 else MAX_SESSION_S
+        return min(duration_s if duration_s > 0 else DEFAULT_SESSION_S, cap)
 
     def _drop_if_same(self, key: tuple[str, str, str], session: PersonalSession) -> None:
         with self._lock:
@@ -150,6 +145,16 @@ class EnvironmentService:
         target = None if scope == "family" else membership
         return SettingsRecord(self._records, caller.home_id, target).read()
 
+    def wire_settings(self, caller: VerifiedCaller) -> list[Preferences]:
+        """Return scoped family and personal preferences for a live paired phone."""
+        fam, pers = self.read_settings(caller, "family"), self.read_settings(caller, "personal")
+        if fam is None or pers is None:
+            return []
+        return [
+            Preferences.model_validate({**fam.model_dump(), "scope": "family"}),
+            Preferences.model_validate({**pers.model_dump(), "scope": "personal"}),
+        ]
+
     def edit_settings(
         self, caller: VerifiedCaller, scope: SettingsScope, edit: Preferences
     ) -> EditStatus:
@@ -160,9 +165,8 @@ class EnvironmentService:
         if scope == "family" and caller.role != "admin":
             return "forbidden"
         target = None if scope == "family" else membership
-        record = SettingsRecord(self._records, caller.home_id, target)
         try:
-            saved = record.save(edit)
+            saved = SettingsRecord(self._records, caller.home_id, target).save(edit)
         except InvalidPreferencesError:
             return "invalid"
         return "saved" if saved else "conflict"
@@ -170,8 +174,7 @@ class EnvironmentService:
     def forget_home(self, home_id: str) -> None:
         """Drop all in-memory personal sessions and cached selections for an erased home."""
         with self._lock:
-            for key in [k for k in self._sessions if k[0] == home_id]:
-                del self._sessions[key]
+            self._sessions = {k: v for k, v in self._sessions.items() if k[0] != home_id}
             self._ended_jobs = {item for item in self._ended_jobs if item[0] != home_id}
             self._permitted = {b for b in self._permitted if b.home != home_id}
             self._last_selection = {

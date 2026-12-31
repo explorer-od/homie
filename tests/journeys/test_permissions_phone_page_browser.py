@@ -312,6 +312,8 @@ async def _run_two_home_isolation(base: str, codes: dict[str, tuple[str, str]]) 
             await ws_b.send_str(
                 Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
             )
+            for _ in range(2):
+                await ws_b.receive_str()
             forged = Approval.model_validate(waiting_a.model_dump() | {"decision": "yes"})
             await ws_b.send_str(forged.model_dump_json())
             assert Answer.model_validate_json(await ws_b.receive_str()).status == "failed"

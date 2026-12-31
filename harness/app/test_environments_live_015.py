@@ -97,6 +97,9 @@ async def _run_revoke_flow(
     ):
         for ws in (ws_b, ws_a, ws_adm):
             await ws.send_str(hello)
+        for ws in (ws_a, ws_adm):
+            for _ in range(2):
+                await ws.receive_str()
         await ws_b.send_str(req)
         assert Answer.model_validate_json(await ws_b.receive_str()).status == "ask"
         ask1 = Approval.model_validate_json(await ws_a.receive_str())

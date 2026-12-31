@@ -67,8 +67,8 @@
 - **Test:** lose speaker, replace question, claim privately and expire
 
 ## T07 · Phone settings and source display
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

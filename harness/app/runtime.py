@@ -13,13 +13,12 @@ from aiohttp import web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
-from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from contracts.generated.homie_request_1 import Request
 from harness.adapters.clock.system_clock import SystemClock
 from harness.adapters.file_log.file_log import FileLog
 from harness.adapters.sqlcipher.store import SqlCipherStore
-from harness.adapters.web.http_server import WebCallbacks, build_web_app, name_of_approval
+from harness.adapters.web import http_server
 from harness.app import clarify_flow
 from harness.app import desk as desk_mod
 from harness.app.activity_api import ActivityService
@@ -144,7 +143,7 @@ class HomieRuntime:
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
-        trail = self._told.trail(caller, name_of_approval(approval.approval_id))
+        trail = self._told.trail(caller, http_server.name_of_approval(approval.approval_id))
         trail.say("request.arrived", patch=caller.patch_id, kind="approval")
 
         def _act() -> Answer:
@@ -324,10 +323,10 @@ class HomieRuntime:
         self.stopped = True
         self._told.server("server.stopping")
 
-    def _waiting_cb(self, caller: object) -> list[Answer | Approval | Grant]:
+    def _waiting_cb(self, caller: object) -> list[http_server.WaitingItem]:
         c = cast("VerifiedCaller", caller)
-        held = self.held_answers(c, consume=False)
-        return [*held, *self.waiting_approvals(c), *self.desk.grants(c)]
+        head = [*self.held_answers(c, consume=False), *self.waiting_approvals(c)]
+        return [*head, *self.desk.grants(c), *self.environments.wire_settings(c)]
 
     def web_app(
         self, *, page_dir: Path | None = None, allowed_hosts: frozenset[str] = frozenset()
@@ -335,8 +334,8 @@ class HomieRuntime:
         """Build the web application that serves pairing, health, the phone page and socket."""
         if self._engine_on and not self.is_trial():
             raise ConfigError("an online HOMIE_ENGINE serves only a trial home")
-        return build_web_app(
-            WebCallbacks(
+        return http_server.build_web_app(
+            http_server.WebCallbacks(
                 pair=self.web_door.pair,
                 verify=self.web_door.verify,
                 on_hello=self.web_door.hello,

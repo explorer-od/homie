@@ -24,6 +24,8 @@ async def _over_the_socket(trial: Trial) -> list[dict[str, Any]]:
             hello = {"format": "homie.hello/1", "request_id": "h1", "working_parts": ["screen"]}
             await ws.send_json(hello)
             asked: dict[str, Any] = json.loads(await ws.receive_str())
+            for _ in range(2):
+                await ws.receive_str()
             await ws.send_json(asked | {"decision": "yes"})
             return [asked, json.loads(await ws.receive_str())]
 

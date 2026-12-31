@@ -115,6 +115,8 @@ async def _run_phone_and_patch(
             await phone_ws.send_str(
                 Hello(format="homie.hello/1", working_parts=["screen"]).model_dump_json()
             )
+            for _ in range(2):
+                await phone_ws.receive_str()
             req = Request(format="homie.request/1", request_id="p-1", text="add milk", held=True)
             await phone_ws.send_str(req.model_dump_json())
             reply = Answer.model_validate_json(await phone_ws.receive_str())

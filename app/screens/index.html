@@ -28,8 +28,30 @@
       <h2 id="grants-heading">Active permissions</h2>
       <div id="grants-list"></div>
     </section>
+    <section id="settings-section" aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Settings</h2>
+      <div id="settings-edit">
+        <select id="setting-scope" aria-label="Settings scope">
+          <option value="personal">Personal</option>
+          <option value="family">Family</option>
+        </select>
+        <input id="setting-slot" type="text" placeholder="Slot" aria-label="Setting slot">
+        <input id="setting-ref" type="text" placeholder="Value" aria-label="Setting value">
+        <select id="setting-lang" aria-label="Preferred language">
+          <option value="">Inherit</option>
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="mr">मराठी</option>
+        </select>
+        <input id="setting-session" type="number" min="0" placeholder="Session (s)" aria-label="Session duration">
+        <button id="setting-save-btn" type="button">Save</button>
+        <button id="setting-reset-prefs-btn" type="button">Reset language &amp; session</button>
+      </div>
+      <div id="settings-list"></div>
+    </section>
   </main>
   <script src="/client.js"></script>
+  <script src="/strings.js"></script>
   <script src="/screens.js"></script>
 </body>
 </html>

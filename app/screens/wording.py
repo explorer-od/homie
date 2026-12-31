@@ -26,6 +26,9 @@ STRINGS: Mapping[str, Mapping[str, str]] = {
         "notify_approval_waiting": "Homie is waiting for your answer.",
         "notify_answer_ready": "Homie has an answer ready on your phone.",
         "notify_offline": "Homie phone page is offline.",
+        "source_personal": "Personal",
+        "source_family": "Family",
+        "source_default": "Default",
     },
     "hi": {
         "screen_today": "आज",
@@ -48,6 +51,9 @@ STRINGS: Mapping[str, Mapping[str, str]] = {
         "notify_approval_waiting": "होमी आपके उत्तर की प्रतीक्षा कर रहा है।",
         "notify_answer_ready": "होमी का उत्तर आपके फ़ोन पर तैयार है।",
         "notify_offline": "होमी फ़ोन पेज ऑफ़लाइन है।",
+        "source_personal": "व्यक्तिगत",
+        "source_family": "परिवार",
+        "source_default": "डिफ़ॉल्ट",
     },
     "mr": {
         "screen_today": "आज",
@@ -70,6 +76,9 @@ STRINGS: Mapping[str, Mapping[str, str]] = {
         "notify_approval_waiting": "होमी तुमच्या उत्तराची वाट पाहत आहे.",
         "notify_answer_ready": "होमीचे उत्तर तुमच्या फोनवर तयार आहे.",
         "notify_offline": "होमी फोन पेज ऑफलाइन आहे.",
+        "source_personal": "वैयक्तिक",
+        "source_family": "कुटुंब",
+        "source_default": "डीफॉल्ट",
     },
 }
 

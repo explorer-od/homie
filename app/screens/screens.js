@@ -1,108 +1,7 @@
 // Phone screens renderer: textContent only, with EN/HI/MR wording (PHN-1..3, SCR-1..3).
 
 (function initHomieScreens(globalScope) {
-  const STRINGS = {
-    en: {
-      language: "Language",
-      pair_code: "Pairing code",
-      pair_btn: "Pair",
-      pair_aria: "Pair phone",
-      waiting_aria: "Waiting approvals",
-      grants_heading: "Active permissions",
-      grants_empty: "No active wider permissions.",
-      stop_grant: "Stop permission",
-      stopping_grant: "Stopping...",
-      granted_by: "Given by",
-      ends_label: "Ends",
-      until_stopped: "Until stopped",
-      receiver_label: "Receiver",
-      offline: "Offline. Reconnect before answering.",
-      loading: "Loading...",
-      sending: "Sending answer...",
-      empty: "Nothing waiting right now.",
-      error: "Something went wrong. Please try again.",
-      please_update: "Please update this page to read a newer reply.",
-      yes_once: "Yes, once",
-      yes_until: "Yes, until later",
-      yes_always: "Yes, always",
-      until_label: "Allow until",
-      until_expired: "Selected deadline expired. Choose a new time.",
-      dur_900: "15 minutes",
-      dur_3600: "1 hour",
-      dur_14400: "4 hours",
-      no: "No",
-      claim: "Handle privately on my phone",
-      can_undo: "Can be undone",
-      cannot_undo: "Cannot be undone",
-    },
-    hi: {
-      language: "भाषा",
-      pair_code: "जोड़ने का कोड",
-      pair_btn: "जोड़ें",
-      pair_aria: "फ़ोन जोड़ें",
-      waiting_aria: "प्रतीक्षारत अनुमतियाँ",
-      grants_heading: "सक्रिय अनुमतियाँ",
-      grants_empty: "कोई सक्रिय बड़ी अनुमति नहीं है।",
-      stop_grant: "अनुमति रोकें",
-      stopping_grant: "रोका जा रहा है...",
-      granted_by: "अनुमति दी",
-      ends_label: "समाप्ति",
-      until_stopped: "रोकने तक",
-      receiver_label: "प्राप्तकर्ता",
-      offline: "ऑफ़लाइन। उत्तर देने से पहले फिर जुड़ें।",
-      loading: "लोड हो रहा है...",
-      sending: "उत्तर भेजा जा रहा है...",
-      empty: "अभी कुछ प्रतीक्षा में नहीं है।",
-      error: "कुछ गलत हुआ। कृपया फिर प्रयास करें।",
-      please_update: "नया उत्तर देखने के लिए कृपया यह पेज अपडेट करें।",
-      yes_once: "हाँ, एक बार",
-      yes_until: "हाँ, कुछ समय के लिए",
-      yes_always: "हाँ, हमेशा",
-      until_label: "कब तक अनुमति दें",
-      until_expired: "चुना गया समय समाप्त हो गया। कृपया नया समय चुनें।",
-      dur_900: "15 मिनट",
-      dur_3600: "1 घंटा",
-      dur_14400: "4 घंटे",
-      no: "नहीं",
-      claim: "मेरे फ़ोन पर निजी रूप से संभालें",
-      can_undo: "वापस लिया जा सकता है",
-      cannot_undo: "वापस नहीं लिया जा सकता",
-    },
-    mr: {
-      language: "भाषा",
-      pair_code: "जोडणी कोड",
-      pair_btn: "जोडा",
-      pair_aria: "फोन जोडा",
-      waiting_aria: "प्रलंबित परवानग्या",
-      grants_heading: "सक्रिय परवानग्या",
-      grants_empty: "कोणतीही सक्रिय मोठी परवानगी नाही.",
-      stop_grant: "परवानगी थांबवा",
-      stopping_grant: "थांबवत आहे...",
-      granted_by: "परवानगी दिली",
-      ends_label: "संपते",
-      until_stopped: "थांबवेपर्यंत",
-      receiver_label: "प्राप्तकर्ता",
-      offline: "ऑफलाइन. उत्तर देण्यापूर्वी पुन्हा जोडा.",
-      loading: "लोड होत आहे...",
-      sending: "उत्तर पाठवले जात आहे...",
-      empty: "सध्या काहीही प्रलंबित नाही.",
-      error: "काहीतरी चुकले. कृपया पुन्हा प्रयत्न करा.",
-      please_update: "नवीन उत्तर पाहण्यासाठी कृपया हे पेज अपडेट करा.",
-      yes_once: "हो, एकदाच",
-      yes_until: "हो, काही काळासाठी",
-      yes_always: "हो, नेहमी",
-      until_label: "कधीपर्यंत परवानगी द्यावी",
-      until_expired: "निवडलेली वेळ संपली आहे. कृपया नवीन वेळ निवडा.",
-      dur_900: "15 मिनिटे",
-      dur_3600: "1 तास",
-      dur_14400: "4 तास",
-      no: "नाही",
-      claim: "माझ्या फोनवर खाजगीरित्या हाताळा",
-      can_undo: "मागे घेता येते",
-      cannot_undo: "मागे घेता येत नाही",
-    },
-  };
-
+  const STRINGS = globalScope.HomieStrings || { en: {} };
   const UNTIL_OPTIONS = [900, 3600, 14400];
   let lang = "en";
   let isOnline = false;
@@ -112,6 +11,9 @@
   const selectedUntil = new Map();
   const grants = new Map();
   const stoppingGrants = new Set();
+  let familyPrefs = null;
+  let personalPrefs = null;
+  let savingSettings = false;
 
   function t(key) {
     return (STRINGS[lang] || STRINGS.en)[key] || key;
@@ -161,20 +63,87 @@
   }
 
   function applyStaticLabels() {
-    const byId = (id) => document.getElementById(id);
-    const set = (id, key, aria) => {
-      const el = byId(id);
-      if (!el) return;
-      if (key) el.textContent = t(key);
-      if (aria) el.setAttribute("aria-label", t(aria));
-    };
-    set("lang-label", "language");
-    set("lang-select", "", "language");
-    set("pair-label", "pair_code");
-    set("pair-code", "", "pair_code");
-    set("pair-btn", "pair_btn", "pair_aria");
-    set("approvals-list", "", "waiting_aria");
-    set("grants-heading", "grants_heading");
+    const langLabel = document.getElementById("lang-label");
+    const langSelect = document.getElementById("lang-select");
+    const pairLabel = document.getElementById("pair-label");
+    const pairCode = document.getElementById("pair-code");
+    const pairBtn = document.getElementById("pair-btn");
+    const approvals = document.getElementById("approvals-list");
+    const grantsHeading = document.getElementById("grants-heading");
+    const settingsHeading = document.getElementById("settings-heading");
+    if (langLabel) langLabel.textContent = t("language");
+    if (langSelect) langSelect.setAttribute("aria-label", t("language"));
+    if (pairLabel) pairLabel.textContent = t("pair_code");
+    if (pairCode) pairCode.setAttribute("aria-label", t("pair_code"));
+    if (pairBtn) {
+      pairBtn.textContent = t("pair_btn");
+      pairBtn.setAttribute("aria-label", t("pair_aria"));
+    }
+    if (approvals) approvals.setAttribute("aria-label", t("waiting_aria"));
+    if (grantsHeading) grantsHeading.textContent = t("grants_heading");
+    if (settingsHeading) settingsHeading.textContent = t("settings_heading");
+    const scopeSel = document.getElementById("setting-scope");
+    if (scopeSel) scopeSel.addEventListener("change", clearSettingInputs);
+    const slotIn = document.getElementById("setting-slot");
+    const refIn = document.getElementById("setting-ref");
+    const saveBtn = document.getElementById("setting-save-btn");
+    const resetPrefsBtn = document.getElementById("setting-reset-prefs-btn");
+    if (scopeSel) scopeSel.setAttribute("aria-label", t("setting_scope"));
+    if (slotIn) {
+      slotIn.setAttribute("aria-label", t("setting_slot"));
+      slotIn.placeholder = t("setting_slot");
+    }
+    if (refIn) {
+      refIn.setAttribute("aria-label", t("setting_ref"));
+      refIn.placeholder = t("setting_ref");
+    }
+    if (saveBtn) saveBtn.textContent = t("setting_save");
+    if (resetPrefsBtn) resetPrefsBtn.textContent = t("reset_prefs");
+  }
+
+  function renderSettings(client) {
+    const list = document.getElementById("settings-list");
+    if (!list) return;
+    clearChildren(list);
+    if (!familyPrefs && !personalPrefs) return;
+    const effLang = personalPrefs?.language || familyPrefs?.language || "en";
+    const langSrc = personalPrefs?.language ? "source_personal" : "source_family";
+    const effSess = personalPrefs?.session_seconds || familyPrefs?.session_seconds || 300;
+    const sessSrc = personalPrefs?.session_seconds ? "source_personal" : "source_family";
+    const meta = document.createElement("p");
+    meta.textContent =
+      `${t("language")}: ${effLang} (${t(langSrc)}) | ${t("session_label")}: ${effSess}s (${t(sessSrc)})`;
+    list.appendChild(meta);
+    const famMap = new Map((familyPrefs?.bindings || []).map((b) => [b.slot, b.reference]));
+    const persMap = new Map((personalPrefs?.bindings || []).map((b) => [b.slot, b.reference]));
+    const slots = Array.from(new Set([...famMap.keys(), ...persMap.keys()])).sort();
+    for (const slot of slots) {
+      const isPersonal = persMap.has(slot);
+      const val = isPersonal ? persMap.get(slot) : famMap.get(slot);
+      const row = document.createElement("article");
+      row.className = "card";
+      const label = document.createElement("p");
+      label.textContent = `${slot}: ${val} (${t(isPersonal ? "source_personal" : "source_family")})`;
+      row.appendChild(label);
+      if (isPersonal && personalPrefs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.disabled = savingSettings;
+        btn.textContent = t("reset_override");
+        btn.setAttribute("data-action", "reset_slot");
+        btn.setAttribute("aria-label", `${t("reset_override")}: ${slot}`);
+        btn.addEventListener("click", () => {
+          const kept = (personalPrefs.bindings || []).filter((b) => b.slot !== slot);
+          const next = { ...personalPrefs, format: "homie.preferences/1", bindings: kept };
+          if (typeof client.savePreferences === "function" && client.savePreferences(next, "personal")) {
+            savingSettings = true;
+            renderSettings(client);
+          }
+        });
+        row.appendChild(btn);
+      }
+      list.appendChild(row);
+    }
   }
 
   function renderGrants(client) {
@@ -340,13 +309,26 @@
     }
   }
 
+  function clearSettingInputs() {
+    for (const id of ["setting-slot", "setting-ref", "setting-lang", "setting-session"]) {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    }
+  }
+
   function clearPrivateState(client) {
     pending.clear();
     sending.clear();
+    selectedUntil.clear();
     grants.clear();
     stoppingGrants.clear();
+    familyPrefs = null;
+    personalPrefs = null;
+    savingSettings = false;
+    clearSettingInputs();
     renderApprovals(client);
     renderGrants(client);
+    renderSettings(client);
   }
 
   function start() {
@@ -374,7 +356,11 @@
           const rid = evt.answer.request_id;
           const wasPending = pending.delete(rid);
           sending.delete(rid);
-          selectedUntil.delete(rid);
+          if (savingSettings && String(rid).startsWith("pref-")) {
+            savingSettings = false;
+            if (evt.answer.status === "done") clearSettingInputs();
+            renderSettings(client);
+          }
           const wasGrant = stoppingGrants.delete(rid) || grants.has(rid);
           if (wasGrant) {
             if (evt.answer.status === "done") grants.delete(rid);
@@ -384,15 +370,26 @@
           if (status) status.textContent = String(evt.answer.shown || evt.answer.spoken || "");
           if (wasPending && typeof client.refresh === "function") client.refresh();
         } else if (evt.kind === "grant" && evt.grant) {
-          if (switching) return;
           if (evt.grant.stopped) grants.delete(evt.grant.grant_id);
           else grants.set(evt.grant.grant_id, evt.grant);
           renderGrants(client);
         } else if (evt.kind === "grants" && Array.isArray(evt.grants)) {
-          if (switching) return;
           grants.clear();
           for (const g of evt.grants) grants.set(g.grant_id, g);
           renderGrants(client);
+        } else if (evt.kind === "settings") {
+          const hasDraft = ["setting-slot", "setting-ref", "setting-lang", "setting-session"].some(
+            (id) => {
+              const el = document.getElementById(id);
+              return Boolean(el && String(el.value || "").trim());
+            }
+          );
+          if (!hasDraft || savingSettings || !familyPrefs) {
+            familyPrefs = evt.family || null;
+            personalPrefs = evt.personal || null;
+          }
+          savingSettings = false;
+          renderSettings(client);
         } else if (evt.kind === "please_update" && status) {
           status.textContent = t("please_update");
         } else if (evt.kind === "error" && status) {
@@ -407,6 +404,7 @@
         applyStaticLabels();
         renderApprovals(client);
         renderGrants(client);
+        renderSettings(client);
       });
     }
     if (pairBtn && pairCode) {
@@ -421,6 +419,56 @@
         } catch {
           clearPrivateState(client);
           if (status) status.textContent = t("offline");
+        }
+      });
+    }
+    const saveBtn = document.getElementById("setting-save-btn");
+    const resetPrefsBtn = document.getElementById("setting-reset-prefs-btn");
+    const scopeSel = document.getElementById("setting-scope");
+    if (scopeSel) scopeSel.addEventListener("change", clearSettingInputs);
+    const slotIn = document.getElementById("setting-slot");
+    const refIn = document.getElementById("setting-ref");
+    const langIn = document.getElementById("setting-lang");
+    const sessIn = document.getElementById("setting-session");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", () => {
+        const scope = scopeSel && scopeSel.value === "family" ? "family" : "personal";
+        const base = scope === "family" ? familyPrefs : personalPrefs;
+        if (!base) return;
+        const slot = slotIn ? String(slotIn.value || "").trim() : "";
+        const ref = refIn ? String(refIn.value || "").trim() : "";
+        let bindings = Array.isArray(base.bindings) ? [...base.bindings] : [];
+        if (slot && ref) {
+          bindings = [...bindings.filter((b) => b.slot !== slot), { slot, reference: ref }];
+        }
+        const nextLang = langIn && langIn.value ? String(langIn.value) : (base.language || "");
+        const rawSess = sessIn ? String(sessIn.value || "").trim() : "";
+        const nextSess = rawSess !== "" ? Number(rawSess) : Number(base.session_seconds || 0);
+        const next = {
+          ...base,
+          format: "homie.preferences/1",
+          language: nextLang,
+          session_seconds: nextSess,
+          bindings,
+        };
+        if (typeof client.savePreferences === "function" && client.savePreferences(next, scope)) {
+          savingSettings = true;
+          renderSettings(client);
+        }
+      });
+    }
+    if (resetPrefsBtn) {
+      resetPrefsBtn.addEventListener("click", () => {
+        if (!personalPrefs) return;
+        const next = {
+          ...personalPrefs,
+          format: "homie.preferences/1",
+          language: "",
+          session_seconds: 0,
+        };
+        if (typeof client.savePreferences === "function" && client.savePreferences(next, "personal")) {
+          savingSettings = true;
+          renderSettings(client);
         }
       });
     }
