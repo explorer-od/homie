@@ -5,6 +5,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from itertools import pairwise
 from typing import Literal
 
 from contracts.generated.homie_answer_1 import Answer
@@ -25,6 +26,7 @@ ReplyStatus = Literal[
 ]
 CLARIFY_NAMESPACE = "clarify"
 _CANCEL_WORDS = frozenset({"no", "cancel", "stop", "nevermind", "नहीं", "रद्द", "नाही", "नको"})
+_CANCEL_PHRASES = frozenset({("never", "mind"), ("forget", "it"), ("drop", "it")})
 _CONFIRM_WORDS = frozenset({"yes", "ok", "okay", "sure", "confirm", "हाँ", "हो"})
 _QTY_UNITS = (
     "bottle|bottles|pack|packs|piece|pieces|unit|units|box|boxes|"
@@ -60,8 +62,10 @@ _REPLY_TEXT: dict[str, dict[str, str]] = {
 
 def is_cancel_reply(text: str) -> bool:
     """Whether ``text`` cancels the pending clarification."""
-    tokens = [part.strip(" ,.!?;:") for part in text.strip().lower().split()]
-    return any(tok in _CANCEL_WORDS for tok in tokens if tok)
+    tokens = [tok for part in text.strip().lower().split() if (tok := part.strip(" ,.!?;:"))]
+    if any(tok in _CANCEL_WORDS for tok in tokens):
+        return True
+    return any(pair in _CANCEL_PHRASES for pair in pairwise(tokens))
 
 
 def _is_confirm(clean: str, original_text: str = "") -> bool:
