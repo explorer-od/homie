@@ -349,7 +349,10 @@
     renderApprovals(client);
     renderGrants(client);
     renderSettings(client);
+    if (activityPanel) activityPanel.clear();
   }
+
+  let activityPanel = null;
 
   function start() {
     if (!globalScope.HomieClient) return;
@@ -363,7 +366,10 @@
           isOnline = evt.state === "online";
           if (isOnline) switching = false;
           if (evt.state === "offline") clearPrivateState(client);
-          else renderGrants(client);
+          else {
+            renderGrants(client);
+            if (isOnline && activityPanel) void activityPanel.load();
+          }
           if (status) {
             status.textContent =
               evt.state === "online" ? "" : t(evt.state === "connecting" ? "loading" : "offline");
@@ -417,6 +423,10 @@
         }
       },
     });
+    if (globalScope.HomieActivity) {
+      activityPanel = globalScope.HomieActivity.createActivityPanel({ client, t });
+      activityPanel.bind();
+    }
     if (langSelect) {
       langSelect.addEventListener("change", () => {
         lang = langSelect.value;
@@ -425,6 +435,7 @@
         renderApprovals(client);
         renderGrants(client);
         renderSettings(client);
+        if (activityPanel) activityPanel.render();
       });
     }
     if (pairBtn && pairCode) {
