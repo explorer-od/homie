@@ -3,6 +3,7 @@
 import asyncio
 from pathlib import Path
 
+from aiohttp import ClientWebSocketResponse
 from aiohttp.test_utils import TestClient, TestServer
 
 from contracts.generated.homie_answer_1 import Answer
@@ -74,6 +75,15 @@ def _assert_revoked_denied(rt: HomieRuntime, patch_id: str, job_id: str) -> None
     assert sel.source == "deny"
 
 
+async def _reply_past_closed(ws: ClientWebSocketResponse, closed_id: str) -> Answer:
+    """The reply to what this phone sent, past the notice that the answered card closed."""
+    answer = Answer.model_validate_json(await ws.receive_str())
+    if answer.shown == "This question is closed.":
+        assert answer.request_id == closed_id
+        answer = Answer.model_validate_json(await ws.receive_str())
+    return answer
+
+
 async def _run_revoke_flow(
     rt: HomieRuntime,
     asha: VerifiedCaller,
@@ -115,13 +125,13 @@ async def _run_revoke_flow(
         assert live.person == "asha"
         ask2 = ask1.model_copy(update={"approval_id": "ask-step-2", "decision": "yes"})
         await ws_adm.send_str(ask2.model_dump_json())
-        hijack = Answer.model_validate_json(await ws_adm.receive_str())
+        hijack = await _reply_past_closed(ws_adm, ask1.approval_id)
         assert hijack.status == "refused"
         assert "claiming phone" in hijack.shown
         rt.front_door.remove(HOME_A, asha.patch_id)
         _assert_revoked_denied(rt, bath.patch_id, ask1.job_id)
         await ws_adm.send_str(ask2.model_dump_json())
-        ended = Answer.model_validate_json(await ws_adm.receive_str())
+        ended = await _reply_past_closed(ws_adm, ask1.approval_id)
         assert ended.status == "refused"
         assert "Personal session ended" in ended.shown
         await ws_a.send_str(hello)
