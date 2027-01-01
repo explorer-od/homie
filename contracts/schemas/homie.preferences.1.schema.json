@@ -77,6 +77,12 @@
       "minimum": 0,
       "maximum": 3600,
       "default": 0
+    },
+    "emergency_number": {
+      "type": "string",
+      "description": "Admin emergency phone number for this scope; empty if unset.",
+      "maxLength": 32,
+      "default": ""
     }
   }
 }

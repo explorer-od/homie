@@ -107,6 +107,12 @@
       "type": "boolean",
       "description": "Whether the person claims this shared-patch job to their phone.",
       "default": false
+    },
+    "patch_name": {
+      "type": "string",
+      "description": "Server-filled name of the patch that asked; for display only.",
+      "maxLength": 64,
+      "default": ""
     }
   }
 }
