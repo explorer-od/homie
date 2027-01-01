@@ -61,14 +61,15 @@ LNK-2, signed updates, stays unbuilt and says so. “Soul” and “pretend patc
 | `harness/adapters/web/patch_door.py` | create | The encrypted door, its certificate and fingerprint |
 | `harness/app/patch_profiles.py` | create | SOUL.md and settings for each patch |
 | `harness/ports/{picture,speech}.py` | create | The two new plugs |
-| `harness/adapters/{drawing,gemini_speech}/` | create | HarfBuzz with FreeType. Gemini |
+| `harness/adapters/{drawing,gemini_speech}/` | create | HarfBuzz (uharfbuzz 0.57.0) with FreeType (freetype-py 2.5.1), both fixed in `pyproject.toml` and `uv.lock`. Gemini |
 | `app/screens/patches.js` | create | The admin's page for one patch |
 | `tests/standins/pretend/` | create | Pretend patches in Docker and the `localhost` page |
 | `compose.yaml` | change | The `patches` profile, on a network of its own |
 
 ## Between the parts
 
-- **The C core.** `patch_start(patch*, const board*, const patch_ops*)`, then one call for each event:
+- **The C core.** `patch_start(patch*, const char* board_name, const patch_ops*)`: setup looks the name up,
+  so shell never imports patch/boards. Then one call for each event:
   `patch_network(up)`, `patch_opened()`, `patch_closed(reason)`, `patch_text(bytes, n)`,
   `patch_binary(bytes, n)`, `patch_button(down)`, `patch_heard(samples, n)`, `patch_tick(now_ms)`.
   `patch_ops` holds the answers: `connect`, `trust`, `send_text`, `send_binary`, `close`, `draw`, `light`,
@@ -78,16 +79,59 @@ LNK-2, signed updates, stays unbuilt and says so. “Soul” and “pretend patc
 - **Trust.** The encryption layer hands the certificate's SHA-256 to `link_trusts()` during the handshake,
   so nothing has been sent when it refuses.
 - **Sound.** `homie.talk/1` starts and ends one recording. Between them go binary messages of at most
-  8 KB: 16 kHz, 16 bit, one channel. `homie.sound/1` does the same for the reply.
+  8 KB: 16 kHz, 16 bit, one channel. `homie.sound/1` does the same for the reply. Sound is sent while the
+  button is held, so a patch never holds a whole recording.
+- **Setup page.** The patch's own Wi-Fi uses WPA2 with a password made for that patch, and lets one phone
+  join. The page listens only on that network and only while joining. A board with a screen shows the
+  password. One without has it printed when the program is loaded.
 - **Pictures.** `homie.picture/1` gives size, kind and byte count, then binary messages with two bytes for each dot.
   A picture that is late, short or of another size is dropped and the last one stays.
 - **Settings.** `homie.patch-settings/1` carries a revision. The patch saves it only when all of it is valid.
 
+## Consent before voice leaves
+
+Decided by the owner on 2 January 2027, after review. The harness checks before the first byte goes to a
+speech service, in both directions, and refuses when it cannot tell.
+
+| Patch | Whose yes | Notice |
+|---|---|---|
+| Shared | The household admin's wider yes, for that service. It covers whoever holds Talk | The patch and the phone page always show that voice goes to that service |
+| Personal | The owner of the patch, from their own phone. An admin's setting is not enough | The same |
+
+The yes ends when the service or what is sent changes, and either person can stop it. Private answers are
+never turned into speech: they go to the phone. Nobody is recognised by voice.
+
+## Memory
+
+| Buffer, largest profile (320 by 240 screen, microphone, speaker) | Bytes | When full or finished |
+|---|---|---|
+| Sound waiting to be sent | 64,000 (2 seconds) | The recording is dropped, the buffer zeroed and the person told |
+| Sound waiting to be played | 64,000 | The sender is held back |
+| One picture | 153,600 | A larger one is refused whole |
+| One message in, one out | 16,384 and 4,096 | A larger one is refused whole |
+
+Sound buffers are zeroed after sending, on giving up, on a lost connection and at start. Encryption,
+Wi-Fi and stacks need more, which is measured and not assumed: this computer proves the limits and
+zeroing, the emulator measures free memory of the chip build, and only a real board measures how fast a
+press shows. A profile that cannot do 30 seconds is a finding against the spec.
+
+## Timers and the list when alone
+
+The harness keeps the schedules, as since #151. The patch holds a read-only copy: schedule ID, seconds
+left and label, and the shared list without anything private. Each copy replaces the last.
+
+- Alone, the patch counts down, announces, and remembers the ID across a restart.
+- Back again, a due answer carries the schedule ID as its request ID, so the patch stays quiet for an ID it
+  already announced. A timer cancelled while the patch was alone may still ring, and the patch says it is alone.
+
+No format in spec 020 carries this copy. By the owner's decision a small successor spec adds it (T16).
+
 ## Order
 
-T01 alone first, because the base's checks refuse every C file until it is merged. Then T02. After that two
-lines can run at the same time: the harness (T03, T07, T09, T10) and the patch (T04, T05, T08, T06). T11
-needs both. T12 and T13 need T11. One writer for each task, at most two at once. Each task is its own pull
+T01 alone first, because the base's checks refuse every C file until it is merged. Then T02, then T15 and
+T17, so the emulator can run from the first patch code. After that two lines can run at the same time: the
+harness (T03, T07, T09, T10) and the patch (T04, T05, T08, T06). T11 needs both. T12 needs the patch line
+and T03. T13 needs T11 and T12. One writer for each task, at most two at once. Each task is its own pull
 request and is tried with the real thing, not only with tests.
 
 ## What could go wrong
@@ -96,7 +140,7 @@ request and is tried with the real thing, not only with tests.
   may say that something works on a board.
 - **Certificate lost or data moved.** The fingerprint changes and every patch refuses the harness. The
   certificate is kept with the data and its key is encrypted with the main key, so a backup carries both.
-- **Sound fills the memory.** 30 seconds are about 1 MB. A board without the extra memory offers less time.
+- **Sound fills the memory.** 30 seconds are 960,000 bytes, so sound is streamed and not kept. See Memory.
 - **An older patch or harness.** Every new field is optional, and unknown messages are ignored by the patch.
 - **Cost.** Speech uses the same daily limits as the engine. Checks never call Gemini.
 - **Going back.** With `HOMIE_PATCH_PORT` unset there is no patch door, and everything works as today.

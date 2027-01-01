@@ -19,7 +19,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** R7, R8, R9
+- **Rule:** R2, R7, R8, R9
 - **Folder:** contracts
 - **Needs:** T01
 - **Test:** old messages still pass; each new field is optional; the C header is made again and compared
@@ -43,8 +43,8 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Merge receipt:**
 - **Rule:** R1, R2
 - **Folder:** patch/boards, patch/parts
-- **Needs:** T02
-- **Test:** a pin used twice; a pin the chip reserves; each part missing, stuck and slow; every combination of failed parts
+- **Needs:** T02, T17
+- **Test:** each board list matches the wiring written in hardware/ (BRD-2); a pin used twice; a pin the chip reserves; each part missing, stuck and slow; every combination of failed parts
 
 ## T05 · Joining, trust and reconnecting
 - **State:** planned
@@ -64,7 +64,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** R11, R12
-- **Folder:** tests
+- **Folder:** tests, compose.yaml
 - **Needs:** T03, T05, T08
 - **Test:** ten patches in two homes talk at once; a part breaks, the network drops and one patch restarts; the page refuses other computers; the microphone is off unless held
 
@@ -75,9 +75,9 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** R6, R9
-- **Folder:** harness/app, app
+- **Folder:** harness/records, harness/app, app (the existing members and patches page)
 - **Needs:** T03
-- **Test:** two patches with different souls; a soul that asks for rights; a member who is not an admin; an edit made twice at once; restart; two homes
+- **Test:** SOUL.md and settings are kept encrypted per home and survive a restart; SOUL.md is in nothing sent to a patch, in no log and in no speech service call, and the gate decides the same with and without it; two patches with different souls; a soul that asks for rights; a member who is not an admin; an edit made twice at once; restart; two homes
 
 ## T08 · What a person sees and feels
 - **State:** planned
@@ -88,7 +88,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R7, R10
 - **Folder:** patch/shell
 - **Needs:** T05
-- **Test:** a sign within 0.1 seconds in every state; never looks as if listening when it is not; mute after a restart; the harness gone in every state
+- **Test:** sound buffers full, sent, given up and dropped are zeroed; a sign within 0.1 seconds in every state; never looks as if listening when it is not; mute after a restart; the harness gone in every state
 
 ## T09 · Pictures drawn by the harness
 - **State:** planned
@@ -107,10 +107,10 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
-- **Rule:** R7
-- **Folder:** harness/ports, harness/adapters, harness/app
-- **Needs:** T03
-- **Test:** silence, noise, too short and too long; service down; voice off; the recording is in no file, log or database afterwards
+- **Rule:** R7, R8
+- **Folder:** harness/ports, harness/adapters, harness/records, harness/app, app
+- **Needs:** T03, T07
+- **Test:** consent in both directions with a pretend service that counts calls: none without a yes, a shared patch with only the admin's yes, a personal patch without its owner's, a changed service, a stopped yes, a private reply for another member, two homes; silence, noise, too short and too long; service down; voice off; the recording is in no file, log or database afterwards
 
 ## T11 · Talking through a pretend patch
 - **State:** planned
@@ -121,7 +121,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R7, R8
 - **Folder:** tests, harness/app
 - **Needs:** T06, T07, T08, T09, T10
-- **Test:** every example of the spec in three languages with made voices, then by hand with this computer's microphone. Run the whole flow against the real server, name the side at fault for each problem (patch, server, message format or phone page) and fix it there, not at the other end
+- **Test:** every example of the spec in three languages with made voices, then by hand with this computer's microphone. Made voices prove only the pretend level. Run the whole flow against the real server, name the side at fault for each problem (patch, server, message format or phone page) and fix it there, not at the other end
 
 ## T12 · The program for the chip, in the emulator
 - **State:** planned
@@ -130,8 +130,8 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** R1, R3, R5
-- **Folder:** patch/shell, patch/parts, .github
-- **Needs:** T08, T15
+- **Folder:** patch/shell, patch/parts
+- **Needs:** T03, T05, T08, T17
 - **Test:** the emulator starts the real file, joins, reconnects and refuses a false harness
 
 ## T13 · The fridge prototype
@@ -143,7 +143,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R2, R12
 - **Folder:** patch/boards, tests/bench, docs
 - **Needs:** T11, T12
-- **Test:** the examples on the real board, seen by a person; anything not tried is listed
+- **Test:** continuity of every pin measured and signed by a named person (patch/boards); the examples on the real board, seen by that person, with the time from press to sign; anything not tried is listed
 
 ## T14 · Deliberate bugs in C files
 - **State:** planned
@@ -156,7 +156,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Needs:** T05
 - **Test:** a planted mistake that no test notices lowers the score; patch/link reaches 90% in the nightly run and the other patch folders 70%
 
-## T15 · Checks for the chip's own files
+## T15 · Which files are for the chip only
 - **State:** planned
 - **Holder:**
 - **Owner question:**
@@ -165,4 +165,26 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R1, R12
 - **Folder:** tools
 - **Needs:** T01
-- **Test:** files that need Espressif's headers are built by its toolkit and tried in the emulator, and no other file can be excused from the host checks
+- **Test:** chip-only files are those under patch/shell/chip/ and no others. Refused: an Espressif header anywhere else, nested folders too; an include of chip/ from outside it; a link that leads into or out of it. Chip files keep the boundary and size checks. A change to chip files with no toolkit or emulator is a failure, not a pass. Made-up samples prove each, with no toolkit needed
+
+## T16 · What a patch keeps when it is alone
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:** the successor spec that adds the message is not yet drafted or approved
+- **Merge receipt:**
+- **Rule:** R10
+- **Folder:** contracts, patch/shell, harness/app
+- **Needs:** T02, T08
+- **Test:** running timers and the last shared list, nothing private; cut off before a timer ends, cancelled elsewhere meanwhile, ended meanwhile, restarted, reconnected: no timer is lost and none announced twice
+
+## T17 · The emulator runs in the checks
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R12
+- **Folder:** patch/shell, .github
+- **Needs:** T15
+- **Test:** a smallest chip program is built with ESP-IDF 6.1.1 and starts in the emulator on every later change to the patch; a build that fails or an emulator that is missing stops the merge
