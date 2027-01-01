@@ -33,7 +33,7 @@ from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.read_log import show_log
 from harness.app.request_log import RequestLog, Trail
 from harness.app.settings import Settings, load_settings
-from harness.app.undo_notes import UndoNotes
+from harness.app.undo_notes import MUTATING_ACTIONS, UndoNotes, will_mutate
 from harness.app.web_door import WebDoor
 from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.clarify import ClarificationBook
@@ -112,9 +112,12 @@ class HomieRuntime:
         )
         self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
         self.clarifications = ClarificationBook(self.records)
-        self.front_door.on_erase.extend(
-            (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
+        on_erase = (
+            self.desk.forget_home,
+            self.environments.forget_home,
+            self.clarifications.forget_home,
         )
+        self.front_door.on_erase.extend(on_erase)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.items_api = ItemsService(self.registry, self._told)
         self.activity = ActivityService(self.records, self._clock, self._told)
@@ -133,10 +136,9 @@ class HomieRuntime:
 
     def held_answers(self, caller: VerifiedCaller, *, consume: bool = True) -> list[Answer]:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
-        if not set(caller.parts) & OUTPUT_PARTS:
-            return []
-        queued = self.desk.held(caller, consume=consume)
-        if not queued:
+        if not (set(caller.parts) & OUTPUT_PARTS) or not (
+            queued := self.desk.held(caller, consume=consume)
+        ):
             return []
         target = DeliveryTarget(working_parts=caller.parts)
         return [deliver(a, target).patch_answer for a in queued]
@@ -145,11 +147,8 @@ class HomieRuntime:
         """Use a person's answer, and always answer the phone."""
         trail = self._told.trail(caller, http_server.name_of_approval(approval.approval_id))
         trail.say("request.arrived", patch=caller.patch_id, kind="approval")
-
-        def _act() -> Answer:
-            return self.environments.handle_approval(caller, approval, self.desk.decide_raw)
-
-        return self._answered(trail, approval.approval_id, "en", _act)
+        act = partial(self.environments.handle_approval, caller, approval, self.desk.decide_raw)
+        return self._answered(trail, approval.approval_id, "en", act)
 
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
         """Whether this patch's request already saved its entry, so it is a repeat."""
@@ -165,19 +164,16 @@ class HomieRuntime:
         run_input: RunInput,
         undo_key: str,
     ) -> RunResult:
-        """Run the ability; a new add is noted before it is saved, an undo target taken first."""
+        """Run the ability; note new adds, take undo targets, clear notes before mutations."""
         home_id = caller.home_id
-        if ability.action == "collection.undo" and run_input.target_receipt_id:
-            try:
-                self.undo_notes.take(home_id, undo_key, run_input.target_receipt_id)
-            except PortError as exc:
-                return not_noted(exc)
+        try:
+            self.undo_notes.prepare(home_id, undo_key, ability.action, run_input.target_receipt_id)
+        except PortError as exc:
+            return not_noted(exc)
         if ability.action != "collection.add" or self._is_replay(
             caller, ability.collection, run_input.request_id
         ):
             return self.runner.run(decision, ability, run_input)
-        # If the note fails, nothing is saved. If the add saves nothing, the note goes again;
-        # one left behind names a change that is not there, and undo passes over it.
         own = receipt_for(home_id, caller.patch_id, run_input.request_id)
         try:
             noted = self.undo_notes.note(home_id, undo_key, own)
@@ -248,19 +244,26 @@ class HomieRuntime:
         if plan.kind != "match" or plan.ability is None or plan.phrase is None:
             raw = plain(request.request_id, request.language, "unsupported", plan.question)
             return deliver(raw, target).patch_answer
-
-        if plan.ability.action == "collection.add" and not fits(plan.phrase, plan.value):
+        ability = plan.ability
+        if ability.action == "collection.add" and not fits(plan.phrase, plan.value):
             trail.say("request.refused", reason="too_long")
             return too_long(request, target)
-        undo_key = json.dumps([caller.patch_id, plan.item_id])
-        previous = ""
-        if plan.ability.action == "collection.undo":
-            entries = self.records.read(caller.home_id, plan.ability.collection)
-            receipts = (entry.receipt_id for entry in entries)
-            previous = self.undo_notes.target(caller.home_id, undo_key, receipts)
+        undo_key, previous = json.dumps([caller.patch_id, plan.item_id]), ""
+        if ability.action == "collection.undo":
+            rows = (e.receipt_id for e in self.records.read(caller.home_id, ability.collection))
+            previous = self.undo_notes.target(caller.home_id, undo_key, rows)
+        if ability.action in MUTATING_ACTIONS and not will_mutate(
+            self.records, caller.home_id, ability.collection, ability.action, plan.value
+        ):
+            missing = RunResult(status="failed", reason="missing")
+            raw = phrase_answer(request, plan.phrase, plan.value, missing, caller.parts)
+            return deliver(raw, target).patch_answer
         digest = compute_payload_digest(plan.item_id, plan.ability_id, plan.value, previous)
-        decision = self._decide(caller, plan, plan.ability, digest)
+        decision = self._decide(caller, plan, ability, digest)
         trail.decided(decision)
+        if decision.verdict == "ask":
+            raw = self.desk.start_direct(caller, request, ability.id, plan.value)
+            return deliver(raw, target).patch_answer
         run_input = RunInput(
             home_id=caller.home_id,
             item_id=plan.item_id,
@@ -270,30 +273,26 @@ class HomieRuntime:
             target_receipt_id=previous,
             patch_id=caller.patch_id,
         )
-        ability = plan.ability
         result = trail.ran(
             run_input,
             ability.id,
             lambda: self._run_noted(caller, decision, ability, run_input, undo_key),
         )
-        if result.added:
+        if result.saved == "yes":
             self.desk.changed_without_a_job(caller)
-        unsure = result.status == "uncertain" and plan.ability.action != "collection.list"
+        unsure = result.status == "uncertain" and ability.action != "collection.list"
         said = phrase_answer(request, plan.phrase, plan.value, result, caller.parts)
-        raw = unsure_answer(request) if unsure else said
-        return deliver(raw, target).patch_answer
+        return deliver(unsure_answer(request) if unsure else said, target).patch_answer
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Answer every request once, with a failure answer when stopping or anything breaks."""
-        trail = self._told.arrived(caller, request)
-        handler = self._custom_handler
-
-        def work() -> Answer:
-            if handler is not None:
-                return handler(caller, request)
-            return self._run_pipeline(caller, request, trail)
-
-        return self._answered(trail, request.request_id, request.language, work)
+        trail, handler = self._told.arrived(caller, request), self._custom_handler
+        act = (
+            (lambda: handler(caller, request))
+            if handler
+            else (lambda: self._run_pipeline(caller, request, trail))
+        )
+        return self._answered(trail, request.request_id, request.language, act)
 
     def _answered(
         self, trail: Trail, request_id: str, language: str, work: Callable[[], Answer]
@@ -386,8 +385,9 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
     for home_id in filter(None, homes):
         switch_on(runtime.registry, home_id, settings.switch_on)
         for _ in range(args.codes):
-            code = runtime.front_door.issue_code(home_id)
-            sys.stdout.write(f"PAIRING_CODE home={home_id} code={code}\n")
+            sys.stdout.write(
+                f"PAIRING_CODE home={home_id} code={runtime.front_door.issue_code(home_id)}\n"
+            )
     for home_id in filter(None, (str(home).strip() for home in args.approver_codes)):
         code = runtime.front_door.issue_code(home_id, approver=True)
         sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")

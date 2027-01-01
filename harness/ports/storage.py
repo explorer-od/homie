@@ -15,6 +15,8 @@ from harness.ports.errors import (
 from harness.ports.storage_types import (
     AppendRequest,
     AuditEvent,
+    ClearRequest,
+    DeleteRequest,
     EditRequest,
     PutIfRequest,
     StoredEntry,
@@ -90,6 +92,14 @@ class StorePort(Protocol):
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
         """Change one entry of this home and raise its revision; False if it is not there."""
+        ...
+
+    def delete_entry(self, home_id: str, request: DeleteRequest, *, deadline_s: float) -> bool:
+        """Remove one entry of this home; False if it is not there or revision changed."""
+        ...
+
+    def clear_collection(self, home_id: str, request: ClearRequest, *, deadline_s: float) -> int:
+        """Remove all entries in one collection atomically; return how many were removed."""
         ...
 
     def undo_entry(
@@ -229,12 +239,16 @@ class FakeStore:
         return [e for e in self._entries.get(home_id, []) if e.collection == collection]
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
-        """Change one entry of this home and raise its revision; False if it is not there."""
+        """Change one entry of this home and raise its revision; False if absent or stale."""
         self._guard(deadline_s, writing=True)
         self._live(home_id)
         bucket = self._entries.get(home_id, [])
         for idx, entry in enumerate(bucket):
-            if entry.collection == request.collection and entry.entry_id == request.entry_id:
+            same_id = entry.collection == request.collection and entry.entry_id == request.entry_id
+            same_rev = (
+                request.expected_revision is None or entry.revision == request.expected_revision
+            )
+            if same_id and same_rev:
                 bucket[idx] = StoredEntry(
                     entry_id=entry.entry_id,
                     collection=entry.collection,
@@ -248,6 +262,36 @@ class FakeStore:
                 return True
         self._audit(home_id, request.audit_event, "missing", request.now_s)
         return False
+
+    def delete_entry(self, home_id: str, request: DeleteRequest, *, deadline_s: float) -> bool:
+        """Remove one entry of this home; False if absent or its revision changed."""
+        self._guard(deadline_s, writing=True)
+        self._live(home_id)
+        bucket = self._entries.get(home_id, [])
+        for idx, entry in enumerate(bucket):
+            same_id = entry.collection == request.collection and entry.entry_id == request.entry_id
+            same_rev = (
+                request.expected_revision is None or entry.revision == request.expected_revision
+            )
+            if same_id and same_rev:
+                del bucket[idx]
+                self._audit(home_id, request.audit_event, "removed", request.now_s)
+                return True
+        self._audit(home_id, request.audit_event, "missing", request.now_s)
+        return False
+
+    def clear_collection(self, home_id: str, request: ClearRequest, *, deadline_s: float) -> int:
+        """Remove all entries in one collection in one step; return how many were removed."""
+        self._guard(deadline_s, writing=True)
+        self._live(home_id)
+        bucket = self._entries.get(home_id, [])
+        kept = [e for e in bucket if e.collection != request.collection]
+        removed = len(bucket) - len(kept)
+        if removed:
+            self._entries[home_id] = kept
+        res = "removed" if removed else "missing"
+        self._audit(home_id, request.audit_event, res, request.now_s)
+        return removed
 
     def undo_entry(
         self,
