@@ -1,8 +1,8 @@
 ---
 id: 020
 title: One program for every patch
-status: draft
-owner_approved:
+status: approved
+owner_approved: 2027-01-02
 folders: [contracts, patch, harness, app, tests, tools, .github, docs, specs, compose.yaml, Dockerfile, pyproject.toml, uv.lock]
 contracts: adds optional screen size, program version and part results to homie.hello/1; adds homie.talk/1, homie.picture/1, homie.sound/1 and homie.patch-settings/1
 risk: Critical
@@ -121,10 +121,10 @@ the harness, and the patch lets people talk to it.
 ## Questions for the owner
 
 None open. Decided by the owner on 2 January 2027: an admin configures everything and sets up each
-patch, and the harness uses the patch to talk to people accordingly; one common program for all patches; several
-patches must be testable together on this computer, with its own microphone, speaker and network; the
-new tools above may be added; start now, ahead of the speech test and the two weeks
-with a phone patch in the [roadmap](../README.md). Voice quality is therefore still unproven.
+patch, and the harness uses the patch to talk to people accordingly; one common program for all patches;
+several patches must be testable together on this computer, with its own microphone, speaker and
+network; the new tools above may be added; start now, ahead of the speech test and the two weeks with a
+phone patch in the [roadmap](../README.md). Voice quality is therefore still unproven.
 
 ## How we'll know
 
