@@ -99,6 +99,11 @@
       pairBtn.textContent = t("pair_btn");
       pairBtn.setAttribute("aria-label", t("pair_aria"));
     }
+    const signOutBtn = document.getElementById("sign-out-btn");
+    if (signOutBtn) {
+      signOutBtn.textContent = t("sign_out_btn");
+      signOutBtn.setAttribute("aria-label", t("sign_out_btn"));
+    }
     if (approvals) approvals.setAttribute("aria-label", t("waiting_aria"));
     if (grantsHeading) grantsHeading.textContent = t("grants_heading");
     if (settingsHeading) settingsHeading.textContent = t("settings_heading");
@@ -419,7 +424,8 @@
         } else if (evt.kind === "please_update" && status) {
           status.textContent = t("please_update");
         } else if (evt.kind === "error" && status) {
-          status.textContent = t("error");
+          status.textContent =
+            evt.detail === "storage_clear_failed" ? t("sign_out_failed") : t("error");
         }
       },
     });
@@ -445,11 +451,25 @@
         if (typeof client.disconnect === "function") client.disconnect();
         clearPrivateState(client);
         try {
-          if (await client.pair(pairCode.value)) client.connect();
-          else if (status) status.textContent = t("offline");
+          if (await client.pair(pairCode.value)) {
+            pairCode.value = "";
+            client.connect();
+          } else if (status) {
+            status.textContent = t("offline");
+          }
         } catch {
           clearPrivateState(client);
           if (status) status.textContent = t("offline");
+        }
+      });
+    }
+    const signOutBtn = document.getElementById("sign-out-btn");
+    if (signOutBtn) {
+      signOutBtn.addEventListener("click", () => {
+        const cleared = typeof client.signOut === "function" ? client.signOut() : true;
+        clearPrivateState(client);
+        if (status) {
+          status.textContent = cleared === false ? t("sign_out_failed") : t("offline");
         }
       });
     }
@@ -506,6 +526,9 @@
     applyStaticLabels();
     renderApprovals(client);
     renderGrants(client);
+    if (typeof client.hasStoredToken === "function" && client.hasStoredToken()) {
+      client.connect();
+    }
   }
 
   if (typeof document !== "undefined") {
