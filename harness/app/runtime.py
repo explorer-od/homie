@@ -222,8 +222,8 @@ class HomieRuntime:
         plan = self.planner.plan(caller.home_id, caller.parts, request)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
-        engine_wanted = plan.kind == "unsupported" and self._engine_on and request.text.strip()
-        answer = self._start_job(caller, request) if engine_wanted else None
+        engine = partial(self._start_job, caller, request) if self._engine_on else None
+        answer = self.desk.unknown(caller, request, engine) if plan.kind == "unsupported" else None
         answer = self.desk.undo(caller, request) if undoing else answer
         if answer is not None:
             return deliver(answer, target).patch_answer

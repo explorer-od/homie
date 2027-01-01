@@ -247,14 +247,12 @@ async def _send(
         await asyncio.to_thread(callbacks.on_sent, caller, reply.said, reply.message)
 
 
-async def _push_waiting(
-    callbacks: WebCallbacks, peers: list[LivePeer], sender: LivePeer, *, tell_closed: bool
-) -> None:
+async def _push_waiting(callbacks: WebCallbacks, peers: list[LivePeer], sender: LivePeer) -> None:
     """Push newly waiting approvals, grants, or held answers to other connected sockets."""
     # Only a card that showed before this message can have been closed by it, or before it. One
     # that a phone answers meanwhile is left to the message after that answer.
     before = answered_by_any(peers)
-    for peer, shown in [(peer, set(peer.seen) if tell_closed else set[str]()) for peer in peers]:
+    for peer, shown in [(peer, set(peer.seen)) for peer in peers]:
         # One that has not spoken yet is told everything when it says hello.
         if peer is sender or peer.ws.closed or not peer.spoke:
             continue
@@ -277,9 +275,7 @@ async def _push_waiting(
                         await _send(callbacks, peer.ws, caller, reply_of(item))
 
 
-async def _reply_to(
-    callbacks: WebCallbacks, peer: LivePeer, caller: object, raw: str
-) -> list[Reply]:
+async def _reply_to(callbacks: WebCallbacks, peer: LivePeer, caller: object, raw: str) -> None:
     """Handle one message of this peer and send it what comes back."""
     # This phone hears how its own answer ended, not only that the question closed.
     peer.answered |= {key for key in peer.seen if is_answering(key, raw)}
@@ -292,7 +288,6 @@ async def _reply_to(
             peer.seen.add(key)
             peer.answered.discard(key)  # asked again, so it can close again
             await _send(callbacks, peer.ws, caller, reply)
-    return replies
 
 
 async def _handle_ws(
@@ -315,13 +310,12 @@ async def _handle_ws(
             except HttpAuthError:
                 await ws.close(code=WSCloseCode.POLICY_VIOLATION, message=b"unauthorized")
                 break
-            replies = await _reply_to(callbacks, peer, caller, str(message.data))
-            # An answer to a question stays between its phone and the room. Other phones are told
-            # that it closed with the next message, such as the hello a phone sends after it.
-            answered = any(
-                isinstance(r.said, Answer) and r.message.startswith("approval:") for r in replies
-            )
-            await _push_waiting(callbacks, peers, peer, tell_closed=not answered)
+            # How a question ended stays with the phone that answered. The others are told only
+            # that it closed, even when that phone has gone before hearing the answer.
+            try:
+                await _reply_to(callbacks, peer, caller, str(message.data))
+            finally:
+                await _push_waiting(callbacks, peers, peer)
     finally:
         peers.remove(peer)
     return ws

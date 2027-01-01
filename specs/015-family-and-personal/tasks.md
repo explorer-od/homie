@@ -108,4 +108,4 @@
 - **Rule:** R4, R5
 - **Folder:** harness/runner, harness/app, harness/adapters, app/screens
 - **Needs:** T07
-- **Test:** cancel a waiting question from its room, race it with a yes and a resend, close the card on open phones, break one connection while another speaks, refuse a used code and an impossible setting on the real page
+- **Test:** cancel a waiting question from its room, race it with a yes and a resend, close the card on open phones, cancel with the engine off, have the answering phone leave, break one connection while another speaks, refuse a used code and an impossible setting on the real page

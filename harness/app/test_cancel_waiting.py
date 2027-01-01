@@ -271,6 +271,19 @@ def test_har3_a_question_from_a_known_phrase_is_cancelled_with_the_engine_off(
     _cancel_a_known_phrase_question(Trial(tmp_path, kind="off"))
 
 
+def test_har3_a_question_from_a_known_phrase_is_cancelled_with_the_engine_on(
+    tmp_path: Path,
+) -> None:
+    _cancel_a_known_phrase_question(Trial(tmp_path))
+
+
+def test_har3_with_the_engine_off_and_nothing_waiting_cancel_words_are_not_understood(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path, kind="off")
+    assert trial.say("never mind").status == "unsupported"
+
+
 def test_adp2_the_other_phone_is_told_even_if_the_answering_phone_goes_away(
     tmp_path: Path,
 ) -> None:

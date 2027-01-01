@@ -129,14 +129,7 @@ class Desk:
                 del self._held[key]
 
     def start_raw(self, caller: VerifiedCaller, request: Request) -> tuple[Answer, str]:
-        """Give a request no phrase knows to the engine and return ``(answer, job_id)``.
-
-        Words that only mean cancel close this patch's newest waiting question instead.
-        """
-        if is_cancel_request(request.text):
-            closed = self.jobs.cancel_waiting(caller.home_id, caller.patch_id, request.request_id)
-            if closed is not None:
-                return cancel_answer(request, closed), closed.job_id
+        """Give a request no phrase knows to the engine and return ``(answer, job_id)``."""
         outcome = self.jobs.start(
             JobRequest(
                 home_id=caller.home_id,
@@ -148,6 +141,19 @@ class Desk:
             )
         )
         return job_answer(outcome, request.request_id), outcome.job_id
+
+    def unknown(
+        self, caller: VerifiedCaller, request: Request, engine: Callable[[], Answer] | None
+    ) -> Answer | None:
+        """Take words no phrase knows: cancel the waiting question, or else ask the engine.
+
+        Cancelling needs no model, so it works with the engine off or out of budget.
+        """
+        if is_cancel_request(request.text):
+            closed = self.jobs.cancel_waiting(caller.home_id, caller.patch_id, request.request_id)
+            if closed is not None:
+                return cancel_answer(request, closed)
+        return engine() if engine is not None and request.text.strip() else None
 
     def start_direct(
         self, caller: VerifiedCaller, request: Request, ability_id: str, value: str
