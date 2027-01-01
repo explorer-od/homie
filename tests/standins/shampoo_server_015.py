@@ -51,11 +51,18 @@ def _handle_shop(state, state_file: Path, conn: str, acct: str, tool: str, val: 
         prop = CartProposal(
             conn, acct, f"addr-{acct}", sku, 1, price, before, expected_name=name,
         )
+        after_map = {r["sku"]: int(r["quantity"]) for r in rows}
+        after_map[prop.sku] = after_map.get(prop.sku, 0) + prop.add_quantity
+        after_txt = ", ".join(f"{k} x{q}" for k, q in sorted(after_map.items()))
         return json.dumps({
             "connection": prop.connection, "account_id": prop.account_id,
             "address_id": prop.address_id, "sku": prop.sku, "expected_name": prop.expected_name,
             "add_quantity": prop.add_quantity, "expected_price_inr": prop.expected_price_inr,
             "before_cart": rows, "approved_digest": prop.approval_digest(),
+            "display": [
+                {"label": "Price", "value": f"Rs {prop.expected_price_inr}"},
+                {"label": "Resulting cart", "value": after_txt},
+            ],
             "summary": prop.approval_summary(prop.expected_name),
         })
     if tool == "add_to_cart":
@@ -188,6 +195,14 @@ for h in homes:
                 "id": add_ids[h], "action": "tool.call", "connection": conns[h],
                 "tool": "add_to_cart", "about": "home", "effect": "changes",
                 "leaves": "yes", "undo": "no", "receiver": "Swiggy Instamart",
+                "presentation_schema": {
+                    "account_id": "string",
+                    "address_id": "string",
+                    "sku": "string",
+                    "add_quantity": "number",
+                    "expected_price_inr": "number",
+                    "before_cart": "array",
+                },
             }),
         ],
     )

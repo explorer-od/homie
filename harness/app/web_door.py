@@ -1,5 +1,6 @@
 """What the web server asks of the front door, and tells of each answer (DOR-1, HAR-3)."""
 
+from collections.abc import Callable
 from typing import cast
 
 from contracts.generated.homie_answer_1 import Answer
@@ -38,6 +39,7 @@ class WebDoor:
         self._front_door = front_door
         self._desk = desk
         self._told = told
+        self.on_sent_schedule: Callable[[str, str], bool] = lambda _h, _s: False
 
     def _refused(self, step: str, exc: FrontDoorError) -> HttpAuthError:
         refusal = _translate_auth_error(exc)
@@ -74,6 +76,7 @@ class WebDoor:
         """An answer went out, so it is no longer kept for the patch."""
         known = cast("VerifiedCaller", caller)
         self._desk.ack_held(known, answer.request_id)
+        self.on_sent_schedule(known.home_id, answer.request_id)
         self._told.trail(known, message or answer.request_id).say("answer.sent")
 
     def lost(self, caller: object, message: str, error: str) -> None:

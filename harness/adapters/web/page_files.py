@@ -98,3 +98,13 @@ def serve_page_file(root: Path, relative: str) -> web.StreamResponse:
         charset="utf-8",
         headers=PAGE_HEADERS,
     )
+
+
+def register_page_routes(app: web.Application, page_dir: Path) -> None:
+    """Serve the phone page index and static assets."""
+
+    async def page(request: web.Request) -> web.StreamResponse:
+        return serve_page_file(page_dir, request.match_info.get("name", "index.html"))
+
+    app.router.add_get("/", page)
+    app.router.add_get("/{name:.+}", page)

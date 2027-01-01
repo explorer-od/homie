@@ -74,7 +74,7 @@ WORDS: Mapping[str, frozenset[str]] = {
         | {"changed", "expired", "missing", "removed", "wrong_collection"}
         # The jobs of the engine: why a step was not taken, or the engine not asked.
         | {"not_available", "not_an_entry", "declined", "removed_patch", "cut_off", "no_undo"}
-        | {"no_budget"}
+        | {"no_budget", "no_clock"}
     ),
 }
 # Fields whose value has a fixed shape: ids Homie made, ids from an installed item, and code.

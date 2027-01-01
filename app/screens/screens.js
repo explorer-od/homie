@@ -35,24 +35,122 @@
     );
   }
 
+  function humanizeKey(key) {
+    const clean = String(key || "").replace(/[_-]+/g, " ").trim();
+    return clean ? clean[0].toUpperCase() + clean.slice(1) : "";
+  }
+
+  function formatScalar(val) {
+    if (val === null || val === undefined) return "";
+    if (Array.isArray(val)) {
+      return val.map((item) => formatScalar(item)).filter(Boolean).join(", ");
+    }
+    if (typeof val === "object") {
+      return Object.entries(val)
+        .filter(([k]) => !k.startsWith("_") && !k.endsWith("_digest"))
+        .map(([k, v]) => `${humanizeKey(k)}: ${formatScalar(v)}`)
+        .join(", ");
+    }
+    return String(val);
+  }
+
+  function parseDetailObject(raw) {
+    const text = String(raw || "").trim();
+    if (!text.startsWith("{")) return null;
+    try {
+      const parsed = JSON.parse(text);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function matchesSchemaType(val, expectedType) {
+    if (expectedType === "string") return typeof val === "string" && val.trim().length > 0;
+    if (expectedType === "number") return typeof val === "number" && Number.isFinite(val);
+    if (expectedType === "boolean") return typeof val === "boolean";
+    if (expectedType === "array") return Array.isArray(val);
+    if (expectedType === "object") {
+      return val !== null && typeof val === "object" && !Array.isArray(val);
+    }
+    return false;
+  }
+
   function formatDetails(raw) {
     const text = String(raw || "");
-    if (!text.startsWith("{")) return text;
-    try {
-      const p = JSON.parse(text);
-      if (
-        p && typeof p.account_id === "string" && typeof p.address_id === "string" &&
-        typeof p.sku === "string" && Number.isFinite(Number(p.add_quantity)) &&
-        Number.isFinite(Number(p.expected_price_inr)) && Array.isArray(p.before_cart)
-      ) {
-        const after = new Map(p.before_cart.filter((l) => l && l.sku).map((l) => [String(l.sku), Number(l.quantity || 0)]));
-        after.set(p.sku, (after.get(p.sku) || 0) + Number(p.add_quantity));
-        const cart = Array.from(after.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([k, q]) => `${k} x${q}`).join(", ");
-        const label = String(p.expected_name || p.sku);
-        return `${t("cart_account")}: ${p.account_id} | ${t("cart_address")}: ${p.address_id} | ${t("cart_item")}: ${label} x${Number(p.add_quantity)} @ Rs ${Number(p.expected_price_inr)} | ${t("cart_result")}: ${cart}`;
+    const p = parseDetailObject(text);
+    if (!p) return text;
+    const parts = [];
+    if (Array.isArray(p.display)) {
+      for (const row of p.display) {
+        if (row && typeof row === "object" && row.label && row.value !== undefined) {
+          parts.push(`${String(row.label)}: ${formatScalar(row.value)}`);
+        }
       }
-    } catch {}
-    return text;
+    }
+    const currency = typeof p.currency === "string" ? p.currency.trim() : "";
+    const keys = Object.keys(p).sort();
+    for (const k of keys) {
+      if (
+        k === "summary" || k === "display" || k === "required_fields" ||
+        k.startsWith("_") || k.endsWith("_digest")
+      ) {
+        continue;
+      }
+      const v = p[k];
+      if (v === "" || v === null || v === undefined) continue;
+      const isMoney = currency && typeof v === "number" && /(?:^|_)(?:price|amount|cost|total)$/.test(k);
+      parts.push(`${humanizeKey(k)}: ${isMoney ? `${currency} ${v}` : formatScalar(v)}`);
+    }
+    if (parts.length === 0 && typeof p.summary === "string" && p.summary.trim()) {
+      parts.push(p.summary.trim());
+    }
+    return parts.length > 0 ? parts.join(" | ") : text;
+  }
+
+  function isApprovalComplete(approval) {
+    if (!approval || !String(approval.title || "").trim()) return false;
+    const formatted = formatDetails(approval.details);
+    if (!String(formatted || "").trim()) return false;
+    const schema = approval.presentation_schema;
+    const hasSchema = schema !== undefined && schema !== null;
+    const p = parseDetailObject(approval.details);
+    if (hasSchema && !p) return false;
+    if (p) {
+      const envRecv = String(approval.receiver || "").trim();
+      if (typeof p.receiver === "string" && p.receiver.trim()) {
+        if (!envRecv || envRecv !== p.receiver.trim()) return false;
+      }
+      if (!schema || typeof schema !== "object" || Array.isArray(schema)) return false;
+      const entries = Object.entries(schema);
+      if (entries.length === 0) return false;
+      for (const [reqKey, expectedType] of entries) {
+        if (!String(reqKey || "").trim() || !matchesSchemaType(p[reqKey], expectedType)) {
+          return false;
+        }
+      }
+      if (Array.isArray(p.display)) {
+        const byNorm = new Map();
+        for (const [k, v] of Object.entries(p)) {
+          if (
+            k === "summary" || k === "display" || k === "required_fields" ||
+            k.startsWith("_") || k.endsWith("_digest")
+          ) {
+            continue;
+          }
+          byNorm.set(k.toLowerCase(), formatScalar(v).trim());
+          byNorm.set(humanizeKey(k).toLowerCase(), formatScalar(v).trim());
+        }
+        for (const row of p.display) {
+          if (!row || typeof row !== "object" || !row.label) continue;
+          const norm = String(row.label).trim().toLowerCase();
+          if (byNorm.has(norm) && formatScalar(row.value).trim() !== byNorm.get(norm)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
 
   function formatGrantTitle(grant) {
@@ -278,7 +376,14 @@
       const offers = Array.isArray(approval.offers) ? approval.offers : ["once"];
       let untilSelect = null;
       let untilPreview = null;
+      const complete = isApprovalComplete(approval);
       const controls = [title, details, receiver, undo, claimWrap];
+      if (!complete) {
+        const warn = document.createElement("p");
+        warn.setAttribute("data-role", "incomplete-warning");
+        warn.textContent = t("approval_incomplete");
+        controls.push(warn);
+      }
       if (offers.includes("until")) {
         const untilLabel = document.createElement("label");
         untilLabel.textContent = t("until_label");
@@ -317,7 +422,7 @@
         const key = lasts === "always" ? "yes_always" : lasts === "until" ? "yes_until" : "yes_once";
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.disabled = isSending;
+        btn.disabled = isSending || !complete;
         btn.textContent = t(key);
         btn.setAttribute("data-action", key);
         btn.setAttribute("aria-label", `${t(key)}: ${approval.title}`);
@@ -598,6 +703,8 @@
       client.connect();
     }
   }
+
+  globalScope.HomieScreens = { formatDetails, isApprovalComplete };
 
   if (typeof document !== "undefined") {
     document.addEventListener("DOMContentLoaded", start);
