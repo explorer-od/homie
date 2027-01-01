@@ -6,6 +6,7 @@ import json
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -18,6 +19,7 @@ from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
+from harness.adapters.web.lists_routes import handle_list_mutate, handle_lists_get
 from harness.adapters.web.page_files import (
     extract_bearer,
     extract_ws_auth,
@@ -67,6 +69,10 @@ class WebCallbacks:
     )
     on_activity: Callable[[object, str], tuple[int, dict[str, object]]] | None = None
     on_limits: Callable[[object, dict[str, object]], tuple[int, dict[str, object]]] | None = None
+    on_lists: Callable[[object], tuple[int, dict[str, object]]] | None = None
+    on_list_mutate: (
+        Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None
+    ) = None
     # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
     # That is a request's own id, or a name no request can have. The last two add the error's name.
     on_sent: Callable[[object, Answer, str], None] | None = None
@@ -360,34 +366,23 @@ def build_web_app(
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
 
-    async def session(request: web.Request) -> web.Response:
-        return await _handle_session(callbacks, request)
-
-    async def items_route(request: web.Request) -> web.Response:
-        return await _handle_items(callbacks, request)
-
-    async def activity(request: web.Request) -> web.Response:
-        return await _handle_activity(callbacks, request)
-
-    async def limits(request: web.Request) -> web.Response:
-        return await _handle_limits(callbacks, request)
-
-    async def pair(request: web.Request) -> web.Response:
-        return await _handle_pair(callbacks, request)
-
-    async def ws_route(request: web.Request) -> web.StreamResponse:
-        return await _handle_ws(callbacks, request, peers)
-
     async def on_shutdown(_app: web.Application) -> None:
         callbacks.on_stop()
 
     app.router.add_get("/health", health)
-    app.router.add_get("/session", session)
-    app.router.add_post("/items/{action}", items_route)
-    app.router.add_get("/activity", activity)
-    app.router.add_post("/limits", limits)
-    app.router.add_post("/pair", pair)
-    app.router.add_get("/ws", ws_route)
+    app.router.add_get("/session", partial(_handle_session, callbacks))
+    app.router.add_post("/items/{action}", partial(_handle_items, callbacks))
+    app.router.add_get("/activity", partial(_handle_activity, callbacks))
+    app.router.add_post("/limits", partial(_handle_limits, callbacks))
+    app.router.add_get(
+        "/lists", partial(handle_lists_get, callbacks.verify, callbacks.on_lists, HttpAuthError)
+    )
+    app.router.add_post(
+        "/lists/{collection}/mutate",
+        partial(handle_list_mutate, callbacks.verify, callbacks.on_list_mutate, HttpAuthError),
+    )
+    app.router.add_post("/pair", partial(_handle_pair, callbacks))
+    app.router.add_get("/ws", partial(_handle_ws, callbacks, peers=peers))
     if page_dir is not None:
         _register_page_routes(app, page_dir)
     app.on_shutdown.append(on_shutdown)
