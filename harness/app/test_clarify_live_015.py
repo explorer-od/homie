@@ -5,8 +5,6 @@ from pathlib import Path
 
 from contracts.generated.homie_item_1 import (
     Item,
-    ItemAbilitiesItem,
-    ItemAbilitiesItemPhrasesItem,
 )
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
@@ -23,31 +21,34 @@ MASTER = "test-master-secret-015-t06-live"
 
 
 def _notes_item() -> Item:
-    return Item(
-        format="homie.item/1",
-        id="demo.notes",
-        title="Demo Notes",
-        version="1.0.0",
-        kind="skill",
-        needs_parts=["mic"],
-        collections=["notes"],
-        abilities=[
-            ItemAbilitiesItem(
-                id="demo.notes.save",
-                action="collection.add",
-                collection="notes",
-                dedupe=True,
-                phrases=[
-                    ItemAbilitiesItemPhrasesItem(
-                        language="en",
-                        pattern=r"^save (?P<entry>.+)$",
-                        reply_done="Saved {entry}.",
-                        reply_exists="{entry} already saved.",
-                        reply_failed="Could not save.",
-                    )
-                ],
-            )
-        ],
+    return Item.model_validate(
+        {
+            "format": "homie.item/1",
+            "id": "demo.notes",
+            "title": "Demo Notes",
+            "version": "1.0.0",
+            "kind": "skill",
+            "needs_parts": ["mic"],
+            "collections": ["notes"],
+            "units": ["bottle", "bottles"],
+            "abilities": [
+                {
+                    "id": "demo.notes.save",
+                    "action": "collection.add",
+                    "collection": "notes",
+                    "dedupe": True,
+                    "phrases": [
+                        {
+                            "language": "en",
+                            "pattern": r"^save (?P<entry>.+)$",
+                            "reply_done": "Saved {entry}.",
+                            "reply_exists": "{entry} already saved.",
+                            "reply_failed": "Could not save.",
+                        }
+                    ],
+                }
+            ],
+        }
     )
 
 

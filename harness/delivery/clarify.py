@@ -1,15 +1,15 @@
 """Context-aware clarification across working outputs, claims and restart (DEL-1, DEL-2)."""
 
 import json
-import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from itertools import pairwise
 from typing import Literal
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_request_1 import Request
+from harness.delivery.clarify_units import matches_quantity, quantity_fields
 from harness.delivery.delivery import DeliveryTarget, deliver
 from harness.records.service import RecordsService
 
@@ -28,14 +28,6 @@ CLARIFY_NAMESPACE = "clarify"
 _CANCEL_WORDS = frozenset({"no", "cancel", "stop", "nevermind", "नहीं", "रद्द", "नाही", "नको"})
 _CANCEL_PHRASES = frozenset({("never", "mind"), ("forget", "it"), ("drop", "it")})
 _CONFIRM_WORDS = frozenset({"yes", "ok", "okay", "sure", "confirm", "हाँ", "हो"})
-_QTY_UNITS = (
-    "bottle|bottles|pack|packs|piece|pieces|unit|units|box|boxes|"
-    "bag|bags|can|cans|jar|jars|bar|bars|tube|tubes|sachet|sachets|dozen"
-)
-_QTY_RE = re.compile(
-    rf"\b\d+(?:\s*(?:ml|l|g|kg|pcs)|\s+(?:{_QTY_UNITS}))\b|\b\d+\b",
-    re.IGNORECASE,
-)
 _REPLY_TEXT: dict[str, dict[str, str]] = {
     "forbidden": {
         "en": "This question can only be answered where it was asked.",
@@ -79,27 +71,28 @@ def _is_confirm(clean: str, original_text: str = "") -> bool:
     return head in _CONFIRM_WORDS and bool(tail_words) and all(w in orig_words for w in tail_words)
 
 
-def _quantity_fields(text: str, reply_clean: str = "") -> list[re.Match[str]]:
-    ms = list(_QTY_RE.finditer(text))
-    return [m for m in ms if not m.group().isdigit()] or (ms if reply_clean.isdigit() else [])
-
-
-def is_valid_answer(text: str, options: tuple[str, ...], original_text: str = "") -> bool:
-    """Validate confirmation, option, or quantity reply."""
+def is_valid_answer(
+    text: str,
+    options: tuple[str, ...],
+    original_text: str = "",
+    *,
+    units: Sequence[str] = (),
+) -> bool:
+    """Validate confirmation, option, or quantity reply under declared ``units``."""
     clean = text.strip().lower().strip(" .!,?;:")
     if options:
         return clean in {opt.strip().lower() for opt in options}
     return _is_confirm(clean, original_text) or (
-        bool(_QTY_RE.fullmatch(clean)) and len(_quantity_fields(original_text, clean)) <= 1
+        matches_quantity(clean, units) and len(quantity_fields(original_text, clean, units)) <= 1
     )
 
 
-def bind_reply_text(original_text: str, reply_text: str) -> str:
-    """Apply validated reply to ``original_text``."""
+def bind_reply_text(original_text: str, reply_text: str, *, units: Sequence[str] = ()) -> str:
+    """Apply validated reply to ``original_text`` under declared ``units``."""
     clean, lower = reply_text.strip(), reply_text.strip().lower().strip(" .!,?;:")
     if _is_confirm(lower, original_text):
         return original_text
-    f = _quantity_fields(original_text, lower)
+    f = quantity_fields(original_text, lower, units)
     if len(f) == 1:
         return original_text[: f[0].start()] + clean + original_text[f[0].end() :]
     return f"{original_text} {clean}"
@@ -158,6 +151,7 @@ class Clarification:
     claimed_by: str = ""
     answered: bool = False
     cancelled: bool = False
+    units: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -181,6 +175,7 @@ class ReplyMatch:
     job_id: str = ""
     value: str = ""
     original_text: str = ""
+    units: tuple[str, ...] = ()
 
 
 def choose_channel(
@@ -202,6 +197,7 @@ def choose_channel(
 def _serialize(item: Clarification) -> str:
     data = asdict(item)
     data["options"] = list(item.options)
+    data["units"] = list(item.units)
     return json.dumps(data)
 
 
@@ -222,6 +218,7 @@ def _deserialize(raw: str) -> Clarification:
         claimed_by=str(data["claimed_by"]),
         answered=bool(data["answered"]),
         cancelled=bool(data["cancelled"]),
+        units=tuple(str(u) for u in data.get("units", ())),
     )
 
 
@@ -355,7 +352,9 @@ class ClarificationBook:
                     value=incoming.text,
                     original_text=item.original_text,
                 )
-            if not is_valid_answer(incoming.text, item.options, item.original_text):
+            if not is_valid_answer(
+                incoming.text, item.options, item.original_text, units=item.units
+            ):
                 return ReplyMatch(
                     "ambiguous",
                     job_id=item.job_id,
@@ -369,6 +368,7 @@ class ClarificationBook:
                 job_id=item.job_id,
                 value=incoming.text,
                 original_text=item.original_text,
+                units=item.units,
             )
 
     def ask_and_deliver(

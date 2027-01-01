@@ -4,8 +4,6 @@ from pathlib import Path
 
 from contracts.generated.homie_item_1 import (
     Item,
-    ItemAbilitiesItem,
-    ItemAbilitiesItemPhrasesItem,
 )
 from contracts.generated.homie_pair_1 import Pair
 from contracts.generated.homie_request_1 import Request
@@ -29,31 +27,34 @@ def _make_rt(tmp_path: Path) -> HomieRuntime:
         engine=EngineSettings(kind="off", config=JobConfig()),
     )
     rt = HomieRuntime(settings, store=FakeStore(), clock=FakeClock(1000.0))
-    item = Item(
-        format="homie.item/1",
-        id="demo.notes",
-        title="Demo Notes",
-        version="1.0.0",
-        kind="skill",
-        needs_parts=["mic"],
-        collections=["notes"],
-        abilities=[
-            ItemAbilitiesItem(
-                id="demo.notes.save",
-                action="collection.add",
-                collection="notes",
-                dedupe=True,
-                phrases=[
-                    ItemAbilitiesItemPhrasesItem(
-                        language="en",
-                        pattern=r"^save (?P<entry>.+)$",
-                        reply_done="Saved {entry}.",
-                        reply_exists="{entry} already saved.",
-                        reply_failed="Could not save.",
-                    )
-                ],
-            )
-        ],
+    item = Item.model_validate(
+        {
+            "format": "homie.item/1",
+            "id": "demo.notes",
+            "title": "Demo Notes",
+            "version": "1.0.0",
+            "kind": "skill",
+            "needs_parts": ["mic"],
+            "collections": ["notes"],
+            "units": ["bottle", "bottles", "bag", "bags", "box", "boxes"],
+            "abilities": [
+                {
+                    "id": "demo.notes.save",
+                    "action": "collection.add",
+                    "collection": "notes",
+                    "dedupe": True,
+                    "phrases": [
+                        {
+                            "language": "en",
+                            "pattern": r"^save (?P<entry>.+)$",
+                            "reply_done": "Saved {entry}.",
+                            "reply_exists": "{entry} already saved.",
+                            "reply_failed": "Could not save.",
+                        }
+                    ],
+                }
+            ],
+        }
     )
     rt.registry.install(HOME, item)
     rt.registry.switch_on(HOME, "demo.notes")
@@ -189,6 +190,7 @@ def test_del1_two_quantities_require_a_field_choice(tmp_path: Path) -> None:
 
 def test_del1_measured_reply_preserves_bare_identifier_number() -> None:
     """016 R5: Replying '2 bottles' to 'room 4' appends instead of overwriting '4'."""
-    assert is_valid_answer("2 bottles", (), "room 4") is True
-    assert bind_reply_text("room 4", "2 bottles") == "room 4 2 bottles"
+    units = ("bottle", "bottles")
+    assert is_valid_answer("2 bottles", (), "room 4", units=units) is True
+    assert bind_reply_text("room 4", "2 bottles", units=units) == "room 4 2 bottles"
     assert bind_reply_text("shampoo 1", "2") == "shampoo 2"
