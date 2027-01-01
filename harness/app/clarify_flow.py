@@ -111,3 +111,15 @@ def ask_clarification(
         original_text=request.text.rstrip("?").strip(),
     )
     return book.ask_and_deliver(item, caller.parts, now_s)
+
+
+def declared_units(
+    registry: object,
+    home_id: str,
+    parts: tuple[str, ...],
+    original_text: str = "",
+    *,
+    item_id: str = "",
+) -> tuple[str, ...]:
+    """Stub."""
+    raise NotImplementedError
