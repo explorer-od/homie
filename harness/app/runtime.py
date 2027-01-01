@@ -25,6 +25,7 @@ from harness.app.activity_api import ActivityService
 from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.arguments import make_parser
 from harness.app.clarify_flow import HandlerCrashError, error_answer, not_noted, run_handler
+from harness.app.clock_actions import due_answers, wire_clock
 from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
@@ -99,16 +100,17 @@ class HomieRuntime:
         self.environments = EnvironmentService(self.records, self.front_door, self._clock)
         tools = self.environments.wrap_tools(links.tools)
         self.runner = Runner(self.records, self.registry, self._clock, tools=tools)
+        engine = (links.engine if self._engine_on else None) or desk_mod.NoEngine()
         parts = JobParts(
-            records=self.records,
-            registry=self.registry,
-            gate=self.gate,
-            runner=self.runner,
-            engine=(links.engine if self._engine_on else None) or desk_mod.NoEngine(),
-            clock=self._clock,
-            log=self._told.job,
-            patch_present=self.front_door.has,
-            patch_owners=lambda h, p: desk_mod.patch_owners_of(self.front_door, h, p),
+            self.records,
+            self.registry,
+            self.gate,
+            self.runner,
+            engine,
+            self._clock,
+            self._told.job,
+            self.front_door.has,
+            partial(desk_mod.patch_owners_of, self.front_door),
         )
         self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
         self.clarifications = ClarificationBook(self.records)
@@ -116,13 +118,14 @@ class HomieRuntime:
             (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
         )
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
+        self.scheduler = wire_clock(self.records, self._clock, self.runner, self.web_door)
         self.items_api = ItemsService(self.registry, self._told)
         self.activity = ActivityService(self.records, self._clock, self._told)
         self.lists_api = ListsService(self.records, self.registry)
         self.members_api = MembersService(self.front_door)
 
     def make_trial(self) -> None:
-        """Mark this data folder as a trial home, which may use an online engine."""
+        """Mark this data folder as a trial home."""
         self.records.put_kv(SYSTEM_HOME, TRIAL_NAMESPACE, TRIAL_MARK, "1")
 
     def is_trial(self) -> bool:
@@ -135,12 +138,10 @@ class HomieRuntime:
 
     def held_answers(self, caller: VerifiedCaller, *, consume: bool = True) -> list[Answer]:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
-        if not (set(caller.parts) & OUTPUT_PARTS) or not (
-            queued := self.desk.held(caller, consume=consume)
-        ):
+        if not (set(caller.parts) & OUTPUT_PARTS):
             return []
-        target = DeliveryTarget(working_parts=caller.parts)
-        return [deliver(a, target).patch_answer for a in queued]
+        queued = self.desk.held(caller, consume=consume)
+        return [deliver(a, DeliveryTarget(working_parts=caller.parts)).patch_answer for a in queued]
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
@@ -152,8 +153,7 @@ class HomieRuntime:
     def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
         """Whether this patch's request already saved its entry, so it is a repeat."""
         own = receipt_for(caller.home_id, caller.patch_id, request_id)
-        entries = self.records.read(caller.home_id, collection)
-        return any(entry.receipt_id == own for entry in entries)
+        return any(e.receipt_id == own for e in self.records.read(caller.home_id, collection))
 
     def _run_noted(
         self,
@@ -322,8 +322,9 @@ class HomieRuntime:
 
     def _waiting_cb(self, caller: object) -> list[http_server.WaitingItem]:
         c = cast("VerifiedCaller", caller)
-        head = [*self.held_answers(c, consume=False), *self.waiting_approvals(c)]
-        return [*head, *self.desk.grants(c), *self.environments.wire_settings(c)]
+        a = [*self.held_answers(c, consume=False), *due_answers(self.scheduler, c)]
+        b = [*self.waiting_approvals(c), *self.desk.grants(c), *self.environments.wire_settings(c)]
+        return [*a, *b]
 
     def web_app(
         self, *, page_dir: Path | None = None, allowed_hosts: frozenset[str] = frozenset()
@@ -392,8 +393,7 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
         c = runtime.front_door.issue_code(home_id, approver=True)
         sys.stdout.write(f"APPROVER_CODE home={home_id} code={c}\n")
     sys.stdout.flush()
-    app = runtime.web_app()
     runtime.say_started()
-    (serve or web.run_app)(app, host=settings.host, port=settings.port)
+    (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)
     with suppress(PortError):
         runtime.log.flush(deadline_s=LAST_LINES_S)

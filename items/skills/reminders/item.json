@@ -1,0 +1,221 @@
+{
+  "format": "homie.item/1",
+  "id": "homie.reminders",
+  "kind": "skill",
+  "version": "1.0.0",
+  "title": "Clock, Timers, Reminders, and Notes",
+  "needs_parts": ["mic"],
+  "collections": ["notes"],
+  "abilities": [
+    {
+      "id": "homie.reminders.time",
+      "description": "Tell the current local time.",
+      "about": "home",
+      "effect": "looks",
+      "leaves": "no",
+      "undo": "no",
+      "action": "clock.now",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:what(?:'s| is) the time|what time is it|current time)\\??$",
+          "reply_done": "The time is",
+          "reply_failed": "I couldn't check the time."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?:किती वाजले|सध्याची वेळ काय आहे)\\??$",
+          "reply_done": "सध्याची वेळ आहे",
+          "reply_failed": "वेळ तपासता आली नाही."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?:कितने बजे हैं|समय क्या हुआ|अभी क्या समय है)\\??$",
+          "reply_done": "अभी समय है",
+          "reply_failed": "समय नहीं देखा जा सका."
+        }
+      ]
+    },
+    {
+      "id": "homie.reminders.schedule",
+      "description": "Schedule a validated timer or reminder with a duration.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "yes",
+      "action": "clock.schedule",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:set(?: a)? (?:timer|reminder)(?: for)?|remind me(?: in)?) (?P<entry>.+?)$",
+          "reply_done": "Scheduled: {entry}.",
+          "reply_failed": "Please give a valid duration like 10 minutes."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?P<entry>.+?) (?:साठी टायमर लाव|ची आठवण कर)$",
+          "reply_done": "वेळ नोंदवली: {entry}.",
+          "reply_failed": "कृपया 10 minutes सारखा योग्य वेळ द्या."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?P<entry>.+?) (?:का टाइमर लगाओ|की याद दिलाना)$",
+          "reply_done": "निर्धारित किया: {entry}.",
+          "reply_failed": "कृपया 10 minutes जैसा सही समय बताएं."
+        }
+      ]
+    },
+    {
+      "id": "homie.reminders.list",
+      "description": "List active timers and reminders.",
+      "about": "home",
+      "effect": "looks",
+      "leaves": "no",
+      "undo": "no",
+      "action": "clock.list",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:show|list|read)(?: my| the)? (?:reminders|timers)$",
+          "reply_done": "Active timers:",
+          "reply_failed": "I couldn't read the timers."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?:आठवणी|टायमर) दाखवा$",
+          "reply_done": "सक्रिय टायमर:",
+          "reply_failed": "टायमर वाचता आले नाहीत."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?:रिमाइंडर|टाइमर) दिखाओ$",
+          "reply_done": "सक्रिय टाइमर:",
+          "reply_failed": "टाइमर नहीं पढ़े जा सके."
+        }
+      ]
+    },
+    {
+      "id": "homie.reminders.cancel",
+      "description": "Cancel one active timer or reminder.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "no",
+      "action": "clock.cancel",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:cancel|remove|delete) (?:reminder|timer) (?P<entry>.+?)$",
+          "reply_done": "Cancelled: {entry}.",
+          "reply_failed": "I couldn't find that timer."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?P<entry>.+?) (?:आठवण|टायमर) काढून टाका$",
+          "reply_done": "रद्द केले: {entry}.",
+          "reply_failed": "तो टायमर सापडला नाही."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?P<entry>.+?) (?:रिमाइंडर|टाइमर) हटाओ$",
+          "reply_done": "रद्द किया: {entry}.",
+          "reply_failed": "वह टाइमर नहीं मिला."
+        }
+      ]
+    },
+    {
+      "id": "homie.notes.add",
+      "description": "Save a quick household note.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "yes",
+      "action": "collection.add",
+      "collection": "notes",
+      "dedupe": true,
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:take a note|save note|note) (?P<entry>.+?)$",
+          "reply_done": "Saved note: {entry}.",
+          "reply_exists": "Note already saved: {entry}.",
+          "reply_failed": "I couldn't save that note."
+        },
+        {
+          "language": "mr",
+          "pattern": "^टीप लिहा (?P<entry>.+?)$",
+          "reply_done": "टीप जतन केली: {entry}.",
+          "reply_exists": "टीप आधीच जतन आहे: {entry}.",
+          "reply_failed": "टीप जतन करता आली नाही."
+        },
+        {
+          "language": "hi",
+          "pattern": "^नोट लिखो (?P<entry>.+?)$",
+          "reply_done": "नोट सहेज दिया: {entry}.",
+          "reply_exists": "नोट पहले से सहेजा है: {entry}.",
+          "reply_failed": "नोट सहेजा नहीं जा सका."
+        }
+      ]
+    },
+    {
+      "id": "homie.notes.read",
+      "description": "Read the home's saved notes.",
+      "about": "home",
+      "effect": "looks",
+      "leaves": "no",
+      "undo": "no",
+      "action": "collection.list",
+      "collection": "notes",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:show|list|read)(?: my| the)? notes$",
+          "reply_done": "Here are the notes.",
+          "reply_failed": "I couldn't read the notes."
+        },
+        {
+          "language": "mr",
+          "pattern": "^टीपा दाखवा$",
+          "reply_done": "या टीपा आहेत.",
+          "reply_failed": "टीपा वाचता आल्या नाहीत."
+        },
+        {
+          "language": "hi",
+          "pattern": "^नोट्स दिखाओ$",
+          "reply_done": "ये रहे नोट्स.",
+          "reply_failed": "नोट्स नहीं पढ़े जा सके."
+        }
+      ]
+    },
+    {
+      "id": "homie.notes.remove",
+      "description": "Delete one saved note.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "no",
+      "action": "collection.remove",
+      "collection": "notes",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:delete|remove) note (?P<entry>.+?)$",
+          "reply_done": "Deleted note: {entry}.",
+          "reply_failed": "I couldn't find that note."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?P<entry>.+?) टीप काढून टाका$",
+          "reply_done": "टीप काढली: {entry}.",
+          "reply_failed": "ती टीप सापडली नाही."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?P<entry>.+?) नोट हटाओ$",
+          "reply_done": "नोट हटा दिया: {entry}.",
+          "reply_failed": "वह नोट नहीं मिला."
+        }
+      ]
+    }
+  ]
+}
