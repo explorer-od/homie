@@ -6,6 +6,11 @@
   "title": "Household Lists",
   "needs_parts": ["mic"],
   "collections": ["shopping"],
+  "units": [
+    "bottle", "bottles", "pack", "packs", "piece", "pieces", "unit", "units",
+    "box", "boxes", "bag", "bags", "can", "cans", "jar", "jars", "bar", "bars",
+    "tube", "tubes", "sachet", "sachets", "dozen", "ml", "l", "g", "kg", "pcs"
+  ],
   "abilities": [
     {
       "id": "homie.lists.add",

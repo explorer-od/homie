@@ -1,8 +1,12 @@
 """Routes live clarification asks/replies and request-handler error wrapping."""
 
+import re
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import cast
 
 from contracts.generated.homie_answer_1 import Answer
+from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_request_1 import Request
 from harness.app.answers import plain
 from harness.delivery.clarify import (
@@ -12,10 +16,12 @@ from harness.delivery.clarify import (
     bind_reply_text,
     reply_outcome_answer,
 )
+from harness.delivery.clarify_units import normalize_units
 from harness.front_door.door import VerifiedCaller
 from harness.gate.gate import GateRequest
 from harness.planner.planner import PlanOutcome
 from harness.ports.errors import PortError
+from harness.registry.registry import Registry
 from harness.runner.runner import RunResult
 
 DEFAULT_CLARIFY_TTL_S = 300.0
@@ -59,6 +65,46 @@ def build_gate_request(
     )
 
 
+def _item_matches_text(item: object, text: str) -> bool:
+    """Whether any phrase pattern of ``item`` matches ``text`` (stripping trailing '?')."""
+    clean = text.rstrip("?").strip()
+    if not clean:
+        return False
+    abilities = getattr(item, "abilities", ())
+    for ability in abilities:
+        for phrase in getattr(ability, "phrases", ()):
+            if re.fullmatch(phrase.pattern, clean, re.IGNORECASE):
+                return True
+    return False
+
+
+def _units_of(item: Item) -> tuple[str, ...]:
+    extra = cast("dict[str, object]", item.model_extra or {})
+    raw: object = extra.get("units")
+    if not isinstance(raw, list):
+        return ()
+    return normalize_units([u for u in cast("list[object]", raw) if isinstance(u, str)])
+
+
+def declared_units(
+    registry: Registry,
+    home_id: str,
+    parts: tuple[str, ...],
+    original_text: str = "",
+    *,
+    item_id: str = "",
+) -> tuple[str, ...]:
+    """Return unit tokens for ONLY the single selected or uniquely matching skill (never pooled)."""
+    offered = registry.offered_on(home_id, parts)
+    if item_id:
+        selected = next((it for it in offered if it.id == item_id), None)
+        return _units_of(selected) if selected is not None else ()
+    matched = [it for it in offered if _item_matches_text(it, original_text)]
+    if len(matched) != 1:
+        return ()
+    return _units_of(matched[0])
+
+
 def reply_if_clarification(
     book: ClarificationBook,
     caller: VerifiedCaller,
@@ -84,7 +130,7 @@ def reply_if_clarification(
         resumed = request.model_copy(
             update={
                 "request_id": match.job_id,
-                "text": bind_reply_text(match.original_text, match.value),
+                "text": bind_reply_text(match.original_text, match.value, units=match.units),
                 "conversation_id": "",
                 "question_id": "",
             }
@@ -93,33 +139,43 @@ def reply_if_clarification(
     return reply_outcome_answer(match.status, request, caller.parts)
 
 
-def ask_clarification(
-    book: ClarificationBook, caller: VerifiedCaller, request: Request, prompt: str, now_s: float
-) -> Answer:
+@dataclass(frozen=True)
+class ClarifyAsk:
+    """Inputs for opening a persisted clarification question."""
+
+    caller: VerifiedCaller
+    request: Request
+    prompt: str
+    now_s: float
+    units: tuple[str, ...] = ()
+
+
+def ask_clarification(book: ClarificationBook, ask: ClarifyAsk) -> Answer:
     """Persist and deliver a clarifying question fitted to the patch's live working outputs."""
-    conv_id = request.conversation_id or f"conv-{request.request_id}"
+    conv_id = ask.request.conversation_id or f"conv-{ask.request.request_id}"
     item = Clarification(
-        home_id=caller.home_id,
+        home_id=ask.caller.home_id,
         conversation_id=conv_id,
-        question_id=request.request_id,
-        job_id=request.request_id,
-        patch_id=caller.patch_id,
-        prompt=prompt,
+        question_id=ask.request.request_id,
+        job_id=ask.request.request_id,
+        patch_id=ask.caller.patch_id,
+        prompt=ask.prompt,
         options=(),
-        expires_at=now_s + DEFAULT_CLARIFY_TTL_S,
-        language=request.language,
-        original_text=request.text.rstrip("?").strip(),
+        expires_at=ask.now_s + DEFAULT_CLARIFY_TTL_S,
+        language=ask.request.language,
+        original_text=ask.request.text.rstrip("?").strip(),
+        units=normalize_units(ask.units),
     )
-    return book.ask_and_deliver(item, caller.parts, now_s)
+    return book.ask_and_deliver(item, ask.caller.parts, ask.now_s)
 
 
-def declared_units(
-    registry: object,
-    home_id: str,
-    parts: tuple[str, ...],
-    original_text: str = "",
-    *,
-    item_id: str = "",
-) -> tuple[str, ...]:
-    """Stub."""
-    raise NotImplementedError
+def ask_for_plan(
+    book: ClarificationBook, registry: Registry, ask: ClarifyAsk, item_id: str
+) -> Answer:
+    """Open a clarification bound to the single matched skill's declared units."""
+    u = declared_units(
+        registry, ask.caller.home_id, ask.caller.parts, ask.request.text, item_id=item_id
+    )
+    return ask_clarification(
+        book, ClarifyAsk(ask.caller, ask.request, ask.prompt, ask.now_s, units=u)
+    )

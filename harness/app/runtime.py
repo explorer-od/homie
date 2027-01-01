@@ -227,9 +227,8 @@ class HomieRuntime:
         if answer is not None:
             return deliver(answer, target).patch_answer
         if plan.kind == "ask":
-            return clarify_flow.ask_clarification(
-                self.clarifications, caller, request, plan.question, now_s
-            )
+            ask = clarify_flow.ClarifyAsk(caller, request, plan.question, now_s)
+            return clarify_flow.ask_for_plan(self.clarifications, self.registry, ask, plan.item_id)
         return self._run_matched(caller, request, plan, trail, target)
 
     def _run_matched(
