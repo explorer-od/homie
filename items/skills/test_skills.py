@@ -7,7 +7,14 @@ import pytest
 
 from items.skills.lists.loader import load_lists_item
 
-ALLOWED_ACTIONS = {"collection.add", "collection.list", "collection.undo"}
+ALLOWED_ACTIONS = {
+    "collection.add",
+    "collection.list",
+    "collection.undo",
+    "collection.remove",
+    "collection.update",
+    "collection.clear",
+}
 REQUIRED_LANGUAGES = {"en", "mr", "hi"}
 
 
