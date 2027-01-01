@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from harness.gate.gate import ApprovalGrant, GateRequest, compute_payload_digest
 from harness.gate.wider import Length
 from harness.runner.job_record import Ended, Job, Step, Waiting
@@ -23,10 +24,16 @@ WHY = {
 
 @dataclass(frozen=True)
 class GateScope:
-    """Approval id and shared-patch flag for one gate request."""
+    """Approval id, shared-patch flag, and optional bound entry target for one gate request."""
 
     approval_id: str = ""
     patch_shared: bool = True
+    target_ref: str = ""
+
+
+def _homie_can_undo(ability: ItemAbilitiesItem) -> bool:
+    """Only collection.add is genuinely undoable by Homie, regardless of manifest claims."""
+    return ability.action == "collection.add" and ability.undo == "yes"
 
 
 def gate_request(
@@ -38,20 +45,21 @@ def gate_request(
 ) -> GateRequest:
     """What the gate is told about one step of a job."""
     resolved = scope or GateScope()
+    digest = compute_payload_digest(choice.item.id, choice.ability.id, value, resolved.target_ref)
     return GateRequest(
         home_id=job.home_id,
         patch_parts=job.patch_parts,
         item_id=choice.item.id,
         ability_id=choice.ability.id,
-        payload_digest=compute_payload_digest(choice.item.id, choice.ability.id, value),
+        payload_digest=digest,
         now_s=now_s,
         private=choice.ability.about == "person",
         patch_shared=resolved.patch_shared,
         after_outside_text=job.after_outside_text,
         approval_id=resolved.approval_id,
         receiver=choice.ability.receiver or "home",
-        # Homie can take back only its own list changes, whatever a tool claims.
-        homie_can_undo=choice.ability.action != "tool.call",
+        # Derive undoability from what Homie actually implements, never trusting manifest claims.
+        homie_can_undo=_homie_can_undo(choice.ability),
     )
 
 
@@ -60,23 +68,33 @@ def waiting_for(
     value: str,
     *,
     approval_id: str,
-    digests: tuple[str, str],
+    digests: tuple[str, str, str],
     expires_at: float,
 ) -> Waiting:
     """What the job waits for: exactly this ability with exactly this value."""
-    item_digest, target_digest = digests
+    item_digest, target_digest, target_ref = digests
+    col = choice.ability.collection
+    if choice.ability.action == "collection.clear":
+        title = f"Clear all items in {col} list (including any added before approval)"
+    elif choice.ability.action == "collection.remove":
+        title = f"Remove {value} from {col} list"
+    elif choice.ability.action == "collection.update":
+        title = f"Update {value} on {col} list"
+    else:
+        title = f"{choice.item.title}: {choice.ability.id}"
     return Waiting(
         approval_id=approval_id,
         item_id=choice.item.id,
         ability_id=choice.ability.id,
         value=value,
-        title=f"{choice.item.title}: {choice.ability.id}"[:200],
+        title=title[:200],
         receiver=choice.ability.receiver,
-        # Homie can take back only its own list changes, whatever a tool claims.
-        undoable=choice.ability.action != "tool.call" and choice.ability.undo == "yes",
+        # Derive undoability from what Homie actually implements, never trusting manifest claims.
+        undoable=_homie_can_undo(choice.ability),
         item_digest=item_digest,
         expires_at=expires_at,
         target_digest=target_digest,
+        target_ref=target_ref,
     )
 
 
@@ -119,12 +137,15 @@ def refusal_reason(waiting: Waiting, checks: CarryChecks, now_s: float) -> str:
 
 def approval_grant_for(job: Job, waiting: Waiting, choice: Choice) -> ApprovalGrant:
     """Build the single-use ApprovalGrant for a confirmed waiting step."""
+    digest = compute_payload_digest(
+        waiting.item_id, waiting.ability_id, waiting.value, waiting.target_ref
+    )
     return ApprovalGrant(
         home_id=job.home_id,
         item_id=waiting.item_id,
         ability_id=waiting.ability_id,
         receiver=choice.ability.receiver or "home",
-        payload_digest=compute_payload_digest(waiting.item_id, waiting.ability_id, waiting.value),
+        payload_digest=digest,
         expires_at=waiting.expires_at,
     )
 
@@ -150,7 +171,7 @@ def record_step(job: Job, step: Step, result: RunResult, *, outside: bool) -> No
     step.detail = "; ".join(result.lines)[:MAX_DETAIL] if result.lines else result.reason
     step.receipt_id = result.receipt_id if result.added else ""
     if step.changes and step.status == "done" and not outside:
-        step.changes = result.added
+        step.changes = result.saved == "yes"
     if outside:
         job.after_outside_text = True
 

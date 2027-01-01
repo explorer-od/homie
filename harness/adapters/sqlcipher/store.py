@@ -38,6 +38,9 @@ from harness.adapters.sqlcipher.files import (
 )
 from harness.adapters.sqlcipher.opening import make_ready, open_with_or_without_room
 from harness.adapters.sqlcipher.rows import (
+    clear_rows,
+    delete_row,
+    edit_row,
     event_rows,
     insert_event,
     insert_raw_event,
@@ -64,6 +67,8 @@ from harness.ports.errors import (
 from harness.ports.storage import (
     AppendRequest,
     AuditEvent,
+    ClearRequest,
+    DeleteRequest,
     EditRequest,
     PutIfRequest,
     StoredEntry,
@@ -118,11 +123,8 @@ class SqlCipherStore:
         return self._mark_path(home_id).exists()
 
     def _home_key_hex(self, home_id: str) -> str:
-        return hmac.new(
-            self._master_key.encode("utf-8"),
-            home_id.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
+        key, msg = self._master_key.encode("utf-8"), home_id.encode("utf-8")
+        return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
     @contextmanager
     def _session(
@@ -196,9 +198,8 @@ class SqlCipherStore:
 
     @contextmanager
     def _read(self, home_id: str, deadline_s: float) -> Generator[sqlcipher3.Connection]:
-        with self._session(
-            self.db_path(home_id), self._home_key_hex(home_id), deadline_s, mode="rw"
-        ) as conn:
+        path, key = self.db_path(home_id), self._home_key_hex(home_id)
+        with self._session(path, key, deadline_s, mode="rw") as conn:
             upgrade(conn)
             yield conn
 
@@ -309,26 +310,34 @@ class SqlCipherStore:
 
     def edit_entry(self, home_id: str, request: EditRequest, *, deadline_s: float) -> bool:
         """Change one entry of this home and raise its revision; False if it is not there."""
-        check_deadline(deadline_s)
-        if not self._is_marked(home_id) and not self.db_path(home_id).exists():
+        if not self._readable(home_id, deadline_s):
             return False
         with self._write(home_id, deadline_s) as conn:
-            cur = conn.execute(
-                "UPDATE entries "
-                "SET value = ?, value_fold = ?, modified_at = ?, revision = revision + 1 "
-                "WHERE collection = ? AND entry_id = ?",
-                (
-                    request.new_value,
-                    normalize_fold(request.new_value),
-                    request.now_s,
-                    request.collection,
-                    request.entry_id,
-                ),
-            )
-            edited = int(cur.rowcount) > 0
-            result = "updated" if edited else "missing"
-            insert_event(conn, request.audit_event, result, request.now_s)
+            edited = edit_row(conn, request)
+            res = "updated" if edited else "missing"
+            insert_event(conn, request.audit_event, res, request.now_s)
             return edited
+
+    def delete_entry(self, home_id: str, request: DeleteRequest, *, deadline_s: float) -> bool:
+        """Remove one entry of this home; False if absent or its revision changed."""
+        if not self._readable(home_id, deadline_s):
+            return False
+        with self._write(home_id, deadline_s) as conn:
+            removed = delete_row(conn, request)
+            res = "removed" if removed else "missing"
+            insert_event(conn, request.audit_event, res, request.now_s)
+            return removed
+
+    def clear_collection(self, home_id: str, request: ClearRequest, *, deadline_s: float) -> int:
+        """Remove all entries in one collection atomically; return how many were removed."""
+        if not self._readable(home_id, deadline_s):
+            return 0
+        with self._write(home_id, deadline_s) as conn:
+            removed = clear_rows(conn, request)
+            insert_event(
+                conn, request.audit_event, "removed" if removed else "missing", request.now_s
+            )
+            return removed
 
     def undo_request(self, home_id: str, request: UndoRequest, *, deadline_s: float) -> UndoOutcome:
         """Remove the entry a receipt made, unless it changed, expired or is elsewhere."""
@@ -340,20 +349,11 @@ class SqlCipherStore:
             return outcome
 
     def undo_entry(
-        self,
-        home_id: str,
-        receipt_id: str,
-        *,
-        now_s: float,
-        max_age_s: float,
-        deadline_s: float,
+        self, home_id: str, receipt_id: str, *, now_s: float, max_age_s: float, deadline_s: float
     ) -> UndoOutcome:
         """Undo by receipt within max_age_s, as undo_request with no collection."""
-        return self.undo_request(
-            home_id,
-            UndoRequest(receipt_id=receipt_id, now_s=now_s, max_age_s=max_age_s),
-            deadline_s=deadline_s,
-        )
+        req = UndoRequest(receipt_id=receipt_id, now_s=now_s, max_age_s=max_age_s)
+        return self.undo_request(home_id, req, deadline_s=deadline_s)
 
     def put_kv(
         self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
@@ -379,10 +379,7 @@ class SqlCipherStore:
         if not self._readable(home_id, deadline_s):
             return False
         with self._write(home_id, deadline_s) as conn:
-            cur = conn.execute(
-                "DELETE FROM kv WHERE namespace = ? AND key = ?",
-                (namespace, key),
-            )
+            cur = conn.execute("DELETE FROM kv WHERE namespace = ? AND key = ?", (namespace, key))
             return int(cur.rowcount) > 0
 
     def log_event(

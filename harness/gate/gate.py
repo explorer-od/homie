@@ -25,7 +25,17 @@ from harness.registry.registry import Registry, ability_of, runs_if_chosen
 
 Verdict = Literal["yes", "no", "ask"]
 ToolEffect = Literal["looks", "changes", "forbidden"]
-SAFE_ACTIONS = frozenset({"collection.add", "collection.list", "collection.undo", "tool.call"})
+SAFE_ACTIONS = frozenset(
+    {
+        "collection.add",
+        "collection.list",
+        "collection.undo",
+        "collection.remove",
+        "collection.update",
+        "collection.clear",
+        "tool.call",
+    }
+)
 
 
 def compute_payload_digest(
@@ -197,6 +207,8 @@ class Gate:
         """Never after outside text, for another's private info, or irreversible outside writes."""
         if asked_from.owners is None or not asked_from.patch_id or not says_enough(ability):
             return False
+        if ability.action in ("collection.clear", "collection.remove", "collection.update"):
+            return False
         if ability.effect == "changes" and leaves(ability) and ability.undo != "yes":
             return False
         own = asked_from.owners.personal and not request.patch_shared
@@ -239,6 +251,8 @@ class Gate:
 
     def _needs_yes(self, req: GateRequest, ability: ItemAbilitiesItem) -> bool:
         if req.after_outside_text or _sends_or_unknown(ability):
+            return True
+        if ability.action in ("collection.clear", "collection.remove", "collection.update"):
             return True
         if self._chosen_to_run(req, ability):
             return False
