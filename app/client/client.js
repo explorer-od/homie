@@ -1,7 +1,54 @@
-// Phone page client: pairing, WebSocket subprotocol auth, one-shot approvals (CLI-1, CLI-2, R10).
-// Token is kept strictly in closure memory; never persisted or placed in a URL.
+// Phone page client: pairing, WebSocket subprotocol auth, one-shot approvals (CLI-1, CLI-2, 018 R1).
+// Token is persisted in same-origin localStorage and purged on Sign Out or server revocation.
 
 (function initHomieClient(globalScope) {
+  const TOKEN_STORAGE_KEY = "homie_phone_token";
+
+  function readStoredToken() {
+    try {
+      return globalScope.localStorage ? String(globalScope.localStorage.getItem(TOKEN_STORAGE_KEY) || "") : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function writeStoredToken(value) {
+    try {
+      if (!globalScope.localStorage) return false;
+      if (value) globalScope.localStorage.setItem(TOKEN_STORAGE_KEY, value);
+      else globalScope.localStorage.removeItem(TOKEN_STORAGE_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function clearStoredToken(expectedToken, { mustClear = false } = {}) {
+    let storage;
+    let current = "";
+    try {
+      storage = globalScope.localStorage;
+      if (!storage) return true;
+      current = String(storage.getItem(TOKEN_STORAGE_KEY) || "");
+    } catch {
+      return !mustClear;
+    }
+    if (!current || (expectedToken && current !== expectedToken)) {
+      return true;
+    }
+    try {
+      storage.removeItem(TOKEN_STORAGE_KEY);
+      return true;
+    } catch {
+      try {
+        storage.setItem(TOKEN_STORAGE_KEY, "");
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
   function createHomieClient({
     baseUrl = "",
     onEvent = () => {},
@@ -9,7 +56,8 @@
     maxReconnectFailures = Infinity,
     sessionProbeTimeoutMs = 5000,
   } = {}) {
-    let token = "";
+    let token = readStoredToken();
+    let tokenPersisted = Boolean(token);
     let state = "offline";
     let socket = null;
     let shouldReconnect = false;
@@ -69,12 +117,20 @@
       pairGeneration += 1;
       const attempt = pairGeneration;
       // Invalidate any previous phone session before attempting a new pairing (R10).
+      const previousToken = token;
+      const wasPersisted = tokenPersisted;
       token = "";
+      const cleared = clearStoredToken(previousToken, { mustClear: wasPersisted });
+      if (cleared) tokenPersisted = false;
       sentApprovals.clear();
       latestFamily = null;
       latestPersonal = null;
       consecutiveFailures = 0;
       disconnect();
+      if (!cleared) {
+        emit({ kind: "error", detail: "storage_clear_failed" });
+        return false;
+      }
       let resp;
       try {
         resp = await fetch(`${baseUrl}/pair`, {
@@ -106,6 +162,7 @@
       }
       const nextToken = String(data.token || "");
       token = nextToken;
+      tokenPersisted = Boolean(token) && writeStoredToken(token);
       consecutiveFailures = 0;
       return Boolean(token);
     }
@@ -128,6 +185,7 @@
         ? baseUrl.replace(/^http/, "ws") + "/ws"
         : `${proto}//${window.location.host}/ws`;
       const ws = new WebSocket(wsUrl, ["homie.v1", `homie.token.${token}`]);
+      const auth = token;
       let wasOpen = false;
       socket = ws;
       ws.addEventListener("open", () => {
@@ -153,13 +211,15 @@
         if (code === 1008) {
           shouldReconnect = false;
           token = "";
+          if (!clearStoredToken(auth)) {
+            emit({ kind: "error", detail: "storage_clear_failed" });
+          }
           setState("offline");
           emit({ kind: "error", detail: "revoked" });
           return;
         }
         if (!wasOpen) {
           const gen = pairGeneration;
-          const auth = token;
           let settled = false;
           setState("offline");
           let myTimer = null;
@@ -175,6 +235,9 @@
             if (isRevoked) {
               shouldReconnect = false;
               token = "";
+              if (!clearStoredToken(auth)) {
+                emit({ kind: "error", detail: "storage_clear_failed" });
+              }
               emit({ kind: "error", detail: "revoked" });
               return;
             }
@@ -307,17 +370,31 @@
       }
     }
 
+    function handleHttpRevocation(auth, gen) {
+      if (gen !== pairGeneration) return;
+      token = "";
+      if (!clearStoredToken(auth)) {
+        emit({ kind: "error", detail: "storage_clear_failed" });
+      }
+      sentApprovals.clear();
+      disconnect();
+      emit({ kind: "error", detail: "revoked" });
+    }
+
     async function fetchActivity(day = "") {
       if (!token) {
         return { ok: false, status: 401, data: { error: "not_paired" } };
       }
+      const auth = token;
+      const gen = pairGeneration;
       const query = day ? `?day=${encodeURIComponent(day)}` : "";
       try {
         const res = await fetch(`${baseUrl}/activity${query}`, {
           method: "GET",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${auth}` },
         });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
         return { ok: res.ok, status: res.status, data };
       } catch {
         return { ok: false, status: 0, data: { error: "network_error" } };
@@ -328,16 +405,19 @@
       if (!token) {
         return { ok: false, status: 401, data: { error: "not_paired" } };
       }
+      const auth = token;
+      const gen = pairGeneration;
       try {
         const res = await fetch(`${baseUrl}/limits`, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${token}`,
+            Authorization: `Bearer ${auth}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
         return { ok: res.ok, status: res.status, data };
       } catch {
         return { ok: false, status: 0, data: { error: "network_error" } };
@@ -358,6 +438,37 @@
       setState("offline");
     }
 
+    function signOut() {
+      pairGeneration += 1;
+      const prev = token;
+      token = "";
+      const cleared = clearStoredToken(prev, { mustClear: true });
+      if (cleared) tokenPersisted = false;
+      sentApprovals.clear();
+      disconnect();
+      if (!cleared) {
+        emit({ kind: "error", detail: "storage_clear_failed" });
+      }
+      return cleared;
+    }
+
+    if (typeof globalScope.addEventListener === "function") {
+      globalScope.addEventListener("storage", (evt) => {
+        if (!evt || (evt.key !== null && evt.key !== TOKEN_STORAGE_KEY)) return;
+        const nextVal = evt.newValue ? String(evt.newValue) : "";
+        if (!nextVal || (token && nextVal !== token)) {
+          pairGeneration += 1;
+          token = "";
+          sentApprovals.clear();
+          disconnect();
+        }
+      });
+    }
+
+    function hasStoredToken() {
+      return Boolean(token);
+    }
+
     return {
       pair,
       connect,
@@ -367,6 +478,8 @@
       savePreferences,
       fetchActivity,
       saveLimits,
+      signOut,
+      hasStoredToken,
       disconnect,
       getState: () => state,
     };

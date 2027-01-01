@@ -41,6 +41,7 @@ class Waiting:
     item_digest: str
     expires_at: float
     target_digest: str = ""
+    target_ref: str = ""
 
 
 @dataclass

@@ -168,11 +168,18 @@ def test_cli2_known_messages_parsed_and_unknown_format_leads_to_please_update() 
 
 
 def test_cli1_browser_client_js_keeps_token_in_memory_and_uses_subprotocols() -> None:
-    """The browser client script never persists tokens or uses innerHTML."""
+    """The browser client script never uses cookies/sessionStorage/innerHTML and purges tokens."""
     source = CLIENT_JS.read_text(encoding="utf-8")
-    for forbidden in ("localStorage", "sessionStorage", "document.cookie", "innerHTML"):
+    for forbidden in ("sessionStorage", "document.cookie", "innerHTML"):
         assert forbidden not in source
-    for required in ("homie.v1", "homie.token.", "/pair", "homie.approval/1", "please_update"):
+    for required in (
+        "homie.v1",
+        "homie.token.",
+        "/pair",
+        "homie.approval/1",
+        "please_update",
+        "removeItem",
+    ):
         assert required in source
 
 
