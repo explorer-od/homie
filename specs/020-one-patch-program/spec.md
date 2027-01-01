@@ -42,9 +42,10 @@ the harness, and the patch lets people talk to it.
 
 **Is Homie's doorway**
 
-- **R6 · Each patch has its own SOUL.md.** An admin writes it on the phone page for a shared patch, and
-  the assigned person for a personal one. It says what the patch is for, its manner, its languages and
-  what it leaves alone. The harness keeps it and uses it for each reply at that patch. The next request
+- **R6 · Each patch has its own SOUL.md.** An admin writes it on the phone page when setting up the
+  patch, and can change it later. It says what the patch is for, its manner, its languages and what it
+  leaves alone. On a personal patch the person's own choices from
+  [015](../015-family-and-personal/spec.md) still apply. The harness keeps it and uses it for each reply at that patch. The next request
   uses a change. It can only narrow what the patch does. It gives no permission, and it is never
   copied to the patch. This is the per-patch part of [016](../016-portable-capabilities/spec.md) R7.
 - **R7 · Hold to talk.** Pressing must show a sign within 0.1 seconds. Sound is recorded only while
@@ -53,8 +54,9 @@ the harness, and the patch lets people talk to it.
 - **R8 · The reply fits the patch.** With a speaker, Homie speaks. With a screen, it shows the reply or
   list as a picture drawn by the harness, so Marathi and Hindi letters join properly. With neither, a
   light or buzzer tells the result. Private answers still go to the phone.
-- **R9 · Settings from the phone.** Name, volume, brightness, language, quiet hours and what the screen
-  shows when idle must be changeable per patch, without loading the program again. The patch keeps the
+- **R9 · An admin configures each patch from the phone.** Name, SOUL.md, voice on or off, the speech
+  service, volume, brightness, language, quiet hours and what the screen shows when idle must be
+  changeable per patch, without loading the program again. Anybody else is refused by the server. The patch keeps the
   last good settings and ignores a setting it does not know or has no part for.
 - **R10 · Honest when alone.** Without the harness the patch must say so, keep mute, volume, the clock,
   running timers and its last shared list, and never look as if it is listening.
@@ -96,9 +98,11 @@ the harness, and the patch lets people talk to it.
 
 ## Privacy and safety
 
-- Spoken words leave the home: the harness sends the recording to Google's Gemini to be turned into
-  words, and the reply's words to be turned into speech. An admin must switch this on for the home first.
-  Until then the patch works without voice. Neither the patch nor the harness keeps recordings.
+- Voice is off until an admin switches it on for that patch and picks a speech service. The first one
+  offered is Google's Gemini, and the phone page says so before the yes: the recording leaves the home to
+  be turned into words, and the reply's words leave it to be turned into speech. Until then the patch
+  works without voice. Neither the patch nor the harness keeps recordings. Another service, also one
+  inside the home, can be added later without changing the patch.
 - SOUL.md is private home data: encrypted, per home, and never in logs.
 - The setup page accepts nothing once the patch has joined.
 - Tests use made-up homes, and voices made by a computer.
@@ -112,9 +116,12 @@ the harness, and the patch lets people talk to it.
 
 ## Questions for the owner
 
-1. May spoken words go to Gemini once an admin switches voice on?
-2. The [roadmap](../README.md) puts a speech test and two weeks with a phone patch before any board. Start now?
-3. Are the new tools above all right?
+1. Are the new tools above all right?
+
+Decided by the owner on 2 January 2027: an admin configures everything and sets up each patch, and the
+harness uses the patch to talk to people accordingly; one common program for all patches; several
+patches must be testable together on this computer; start now, ahead of the speech test and the two weeks
+with a phone patch in the [roadmap](../README.md). Voice quality is therefore still unproven.
 
 ## How we'll know
 
