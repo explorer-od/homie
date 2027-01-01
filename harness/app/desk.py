@@ -9,7 +9,8 @@ from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_request_1 import Request
-from harness.app.answers import job_answer, plain, undo_answer
+from harness.app.answers import cancel_answer, job_answer, plain, undo_answer
+from harness.app.cancel_words import is_cancel_request
 from harness.front_door.door import FrontDoor, VerifiedCaller
 from harness.front_door.owners import ADMIN, Ownership
 from harness.gate.wider import PatchOwners
@@ -140,6 +141,19 @@ class Desk:
             )
         )
         return job_answer(outcome, request.request_id), outcome.job_id
+
+    def unknown(
+        self, caller: VerifiedCaller, request: Request, engine: Callable[[], Answer] | None
+    ) -> Answer | None:
+        """Take words no phrase knows: cancel the waiting question, or else ask the engine.
+
+        Cancelling needs no model, so it works with the engine off or out of budget.
+        """
+        if is_cancel_request(request.text):
+            closed = self.jobs.cancel_waiting(caller.home_id, caller.patch_id, request.request_id)
+            if closed is not None:
+                return cancel_answer(request, closed)
+        return engine() if engine is not None and request.text.strip() else None
 
     def start_direct(
         self, caller: VerifiedCaller, request: Request, ability_id: str, value: str

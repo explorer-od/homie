@@ -424,6 +424,48 @@
       }
     }
 
+    async function fetchLists() {
+      if (!token) {
+        return { ok: false, status: 401, data: { error: "not_paired" } };
+      }
+      const auth = token;
+      const gen = pairGeneration;
+      try {
+        const res = await fetch(`${baseUrl}/lists`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${auth}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
+    async function mutateList(collection, payload) {
+      if (!token) {
+        return { ok: false, status: 401, data: { error: "not_paired" } };
+      }
+      const auth = token;
+      const gen = pairGeneration;
+      try {
+        const res = await fetch(`${baseUrl}/lists/${encodeURIComponent(collection)}/mutate`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${auth}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
     function disconnect() {
       shouldReconnect = false;
       clearReconnectTimer();
@@ -478,6 +520,8 @@
       savePreferences,
       fetchActivity,
       saveLimits,
+      fetchLists,
+      mutateList,
       signOut,
       hasStoredToken,
       disconnect,

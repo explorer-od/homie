@@ -1,5 +1,6 @@
 """The saved record of one job: what was asked, what was done and what waits (RUN-3, R2)."""
 
+import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
@@ -10,6 +11,7 @@ JobStatus = Literal["active", "waiting", "finished"]
 Ended = Literal["finished", "waiting", "limit", "failed", "busy", "reused"]
 StepStatus = Literal["running", "done", "refused", "failed", "uncertain"]
 JOBS, APPROVALS, PENDING, LAST, SPENT = "jobs", "approvals", "job_pending", "job_last", "job_spent"
+CANCELLED = "job_cancelled"
 ALL_HOMES, TOTAL = "_system", "total"
 
 
@@ -68,6 +70,11 @@ class Job:
     cost: float = 0.0
     claimed_by: str = ""
     claimed_membership: str = ""
+
+
+def digest_of(text: str) -> str:
+    """A fixed-length name for words that must not be kept."""
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def dump(job: Job) -> str:
@@ -133,6 +140,17 @@ class JobStore:
     def last(self, home_id: str, patch_id: str) -> str:
         """Return the last job from this patch that changed something, or ""."""
         return self._records.get_kv(home_id, LAST, patch_id) or ""
+
+    def note_cancel(self, job: Job, request_id: str) -> None:
+        """Remember which request took back this job's question, in case it is sent again."""
+        noted = json.dumps([request_id, job.job_id])
+        self._records.put_kv(job.home_id, CANCELLED, job.patch_id, noted)
+
+    def cancelled_by(self, home_id: str, patch_id: str, request_id: str) -> str:
+        """The job whose question this patch's request already took back, or ""."""
+        raw = self._records.get_kv(home_id, CANCELLED, patch_id)
+        noted, job_id = ("", "") if raw is None else json.loads(raw)
+        return str(job_id) if noted == request_id else ""
 
     def spent(self, home_id: str, day: int) -> tuple[float, float]:
         """Cost and engine seconds this home used on one day."""

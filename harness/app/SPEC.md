@@ -7,7 +7,7 @@ Joins the parts into one program.
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (settings, runtime, HTTP/WebSocket server, `python -m harness.app` CLI) |
+| State | Built (settings, runtime, HTTP/WebSocket server, `python -m harness.app` CLI; words that only mean cancel, said where a question was asked, close that question) |
 
 The rules of [harness](../SPEC.md) apply here too.
 

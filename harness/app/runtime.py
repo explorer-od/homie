@@ -29,6 +29,7 @@ from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
+from harness.app.lists_api import ListsService
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.read_log import show_log
 from harness.app.request_log import RequestLog, Trail
@@ -53,12 +54,10 @@ from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
 __all__ = ["KEY_MARK", "KEY_MARK_NAMESPACE", "HomieRuntime", "run_cli"]
 
-TRIAL_NAMESPACE, TRIAL_MARK = "trial", "home"
+TRIAL_NAMESPACE, TRIAL_MARK, MAX_CODES = "trial", "home", 20
+LOG_FOLDER, LAST_LINES_S, OUTPUT_PARTS = "logs", 2.0, {"screen", "speaker", "light", "buzzer"}
 RequestHandler = Callable[[VerifiedCaller, Request], Answer]
 ServeFn = Callable[..., None]
-MAX_CODES = 20
-LOG_FOLDER, LAST_LINES_S = "logs", 2.0
-OUTPUT_PARTS = {"screen", "speaker", "light", "buzzer"}
 
 
 class HomieRuntime:
@@ -121,6 +120,7 @@ class HomieRuntime:
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.items_api = ItemsService(self.registry, self._told)
         self.activity = ActivityService(self.records, self._clock, self._told)
+        self.lists_api = ListsService(self.records, self.registry)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -222,8 +222,8 @@ class HomieRuntime:
         plan = self.planner.plan(caller.home_id, caller.parts, request)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
-        engine_wanted = plan.kind == "unsupported" and self._engine_on and request.text.strip()
-        answer = self._start_job(caller, request) if engine_wanted else None
+        engine = partial(self._start_job, caller, request) if self._engine_on else None
+        answer = self.desk.unknown(caller, request, engine) if plan.kind == "unsupported" else None
         answer = self.desk.undo(caller, request) if undoing else answer
         if answer is not None:
             return deliver(answer, target).patch_answer
@@ -347,6 +347,8 @@ class HomieRuntime:
                 on_items=lambda c, a, b: self.items_api.handle(cast("VerifiedCaller", c), a, b),
                 on_activity=lambda c, d: self.activity.read_activity(cast("VerifiedCaller", c), d),
                 on_limits=lambda c, b: self.activity.edit_limits(cast("VerifiedCaller", c), b),
+                on_lists=self.lists_api.read_lists,
+                on_list_mutate=self.lists_api.mutate,
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
@@ -385,15 +387,14 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
     for home_id in filter(None, homes):
         switch_on(runtime.registry, home_id, settings.switch_on)
         for _ in range(args.codes):
-            sys.stdout.write(
-                f"PAIRING_CODE home={home_id} code={runtime.front_door.issue_code(home_id)}\n"
-            )
+            c = runtime.front_door.issue_code(home_id)
+            sys.stdout.write(f"PAIRING_CODE home={home_id} code={c}\n")
     for home_id in filter(None, (str(home).strip() for home in args.approver_codes)):
-        code = runtime.front_door.issue_code(home_id, approver=True)
-        sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")
+        c = runtime.front_door.issue_code(home_id, approver=True)
+        sys.stdout.write(f"APPROVER_CODE home={home_id} code={c}\n")
     sys.stdout.flush()
     app = runtime.web_app()
     runtime.say_started()
     (serve or web.run_app)(app, host=settings.host, port=settings.port)
-    with suppress(PortError):  # the log is stuck, and the server must still stop
+    with suppress(PortError):
         runtime.log.flush(deadline_s=LAST_LINES_S)
