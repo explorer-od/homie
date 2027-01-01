@@ -198,3 +198,8 @@ def clear_finished(job: Job, status: Ended) -> None:
     job.text = ""
     job.waiting = None
     job.steps = [replace(step, value="", detail="") for step in job.steps]
+
+
+def value_matches_schema(value: str, schema: object) -> bool:
+    """Stub."""
+    raise NotImplementedError
