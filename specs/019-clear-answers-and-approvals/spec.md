@@ -1,8 +1,8 @@
 ---
 id: 019
 title: Clear approvals, replies that follow the speaker, and details from the home's setup
-status: draft
-owner_approved:
+status: approved
+owner_approved: 2027-01-01
 folders: [contracts, harness, app, items, tests, specs, docs]
 contracts: adds optional patch name to homie.approval/1; adds optional country and emergency number to homie.preferences/1, family scope only
 risk: Critical
