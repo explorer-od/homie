@@ -144,3 +144,14 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Folder:** patch/boards, tests/bench, docs
 - **Needs:** T11, T12
 - **Test:** the examples on the real board, seen by a person; anything not tried is listed
+
+## T14 · Deliberate bugs in C files
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1, R4
+- **Folder:** tools
+- **Needs:** T05
+- **Test:** a planted mistake that no test notices lowers the score; patch/link reaches 90% in the nightly run and the other patch folders 70%
