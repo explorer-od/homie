@@ -83,6 +83,15 @@ class GrantStore:
         self._records.put_kv(home_id, GRANTS, grant.grant_id, stopped)
         return True
 
+    def stop_for_patch(self, home_id: str, patch_id: str) -> int:
+        """Stop every active wider yes belonging to ``patch_id`` (019 R3)."""
+        count = 0
+        for grant in self.list(home_id):
+            if grant.patch_id == patch_id:
+                self.stop(home_id, grant)
+                count += 1
+        return count
+
 
 def asked_from_for(
     job: Job, target_digest: str, owners: PatchOwners | None, grants: GrantStore

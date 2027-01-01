@@ -31,6 +31,7 @@ class LivePeer:
     token: str
     source: str
     seen: set[str]
+    grants: dict[str, Grant] = field(default_factory=dict[str, Grant])
     answered: set[str] = field(default_factory=set[str])
     """Questions this phone answered itself; it hears how they ended instead."""
     spoke: bool = False
@@ -67,6 +68,15 @@ def item_key(said: WaitingItem) -> str:
     return f"ask:{said.approval_id}"
 
 
+def record_seen(peer: LivePeer, item: WaitingItem) -> str:
+    """Record ``item`` as seen by ``peer`` (and cache active grants for close push)."""
+    key = item_key(item)
+    if isinstance(item, Grant):
+        peer.grants[key] = item
+    peer.seen.add(key)
+    return key
+
+
 def is_hello(raw: str) -> bool:
     """Whether this message is likely a hello; a wrong yes only makes a push wait its turn."""
     return '"homie.hello/1"' in raw
@@ -83,9 +93,10 @@ def answered_by_any(peers: list[LivePeer]) -> set[str]:
 
 
 def closed_questions(peer: LivePeer, shown: set[str], waiting: list[WaitingItem]) -> list[Reply]:
-    """Tell a phone, once, of each question in ``shown`` that closed without its answer."""
+    """Tell a phone, once, of each question or grant in ``shown`` that closed/ended."""
+    live_keys = {item_key(item) for item in waiting}
     asked = {key for key in (shown & peer.seen) - peer.answered if key.startswith("ask:")}
-    closed = asked - {item_key(item) for item in waiting}
+    closed = asked - live_keys
     peer.seen -= closed
     replies: list[Reply] = []
     for approval_id in sorted(key.removeprefix("ask:") for key in closed):
@@ -96,4 +107,15 @@ def closed_questions(peer: LivePeer, shown: set[str], waiting: list[WaitingItem]
             shown=QUESTION_CLOSED,
         )
         replies.append(Reply(said, name_of_approval(approval_id)))
+    ended_grants = {
+        key
+        for key in (shown & peer.seen)
+        if key.startswith("grant:") and key.endswith(":False") and key not in live_keys
+    }
+    peer.seen -= ended_grants
+    for key in sorted(ended_grants):
+        prev = peer.grants.pop(key, None)
+        if prev is not None:
+            stopped = prev.model_copy(update={"stopped": True})
+            replies.append(Reply(stopped, name_of_approval(prev.grant_id)))
     return replies
