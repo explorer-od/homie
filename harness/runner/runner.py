@@ -1,6 +1,7 @@
 """Ability runner: enforces fresh gate decisions, declared scope, and container policy."""
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -110,6 +111,7 @@ class Runner:
         self._max_decision_age_s = max_decision_age_s
         self._used_decisions: set[str] = set()
         self._tools = tools
+        self.clock_actions: Callable[[str, str, str, str], RunResult] | None = None
 
     def target_digest(self, connection: str) -> str:
         """Return the resolved destination digest for a tool connection, or '' if unbound."""
@@ -200,6 +202,8 @@ class Runner:
             )
         if ability.action == "tool.call":
             return self._call_tool(ability, run_input)
+        if ability.action.startswith("clock."):
+            return self._call_clock(ability, run_input)
         if ability.action == "collection.list":
             entries = self._records.read(run_input.home_id, ability.collection)
             return RunResult(status="done", reason="listed", lines=tuple(e.value for e in entries))
@@ -209,6 +213,13 @@ class Runner:
             run_input.home_id, run_input.target_receipt_id, collection=ability.collection
         )
         return RunResult(status="done" if undo.undone else "failed", reason=undo.reason)
+
+    def _call_clock(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
+        if self.clock_actions is None:
+            return RunResult(status="failed", reason="no_clock")
+        return self.clock_actions(
+            ability.action, run_input.home_id, run_input.value, run_input.patch_id
+        )
 
     def _call_tool(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
         if self._tools is None:
@@ -227,10 +238,11 @@ class Runner:
         ability that runs, so a replacement in between can never borrow the decision.
         """
         item = self._registry.find(run_input.home_id, run_input.item_id)
+        needs_col = ability.action != "tool.call" and not ability.action.startswith("clock.")
         if (
             item is None
             or not self._registry.is_enabled(run_input.home_id, run_input.item_id)
-            or (ability.action != "tool.call" and ability.collection not in item.collections)
+            or (needs_col and ability.collection not in item.collections)
         ):
             return "undeclared_collection"
         # Bind the decision to the item version the gate reviewed: a replacement

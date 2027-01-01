@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
-from aiohttp import WSCloseCode, web
+from aiohttp import WSCloseCode, WSMsgType, web
 
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
@@ -37,7 +37,7 @@ from harness.adapters.web.page_files import (
     extract_bearer,
     extract_ws_auth,
     origin_middleware,
-    serve_page_file,
+    register_page_routes,
 )
 from harness.ports.errors import PortError
 
@@ -257,7 +257,9 @@ async def _send(
         await asyncio.to_thread(callbacks.on_sent, caller, reply.said, reply.message)
 
 
-async def _push_waiting(callbacks: WebCallbacks, peers: list[LivePeer], sender: LivePeer) -> None:
+async def _push_waiting(
+    callbacks: WebCallbacks, peers: list[LivePeer], sender: LivePeer | None = None
+) -> None:
     """Push newly waiting approvals, grants, or held answers to other connected sockets."""
     # Only a card that showed before this message can have been closed by it, or before it. One
     # that a phone answers meanwhile is left to the message after that answer.
@@ -281,8 +283,8 @@ async def _push_waiting(callbacks: WebCallbacks, peers: list[LivePeer], sender: 
                 for item in waiting:
                     key = item_key(item)
                     if key not in peer.seen:
-                        peer.seen.add(key)
                         await _send(callbacks, peer.ws, caller, reply_of(item))
+                        peer.seen.add(key)
 
 
 async def _reply_to(callbacks: WebCallbacks, peer: LivePeer, caller: object, raw: str) -> None:
@@ -300,6 +302,22 @@ async def _reply_to(callbacks: WebCallbacks, peer: LivePeer, caller: object, raw
             await _send(callbacks, peer.ws, caller, reply)
 
 
+async def _push_self_waiting(callbacks: WebCallbacks, peer: LivePeer) -> None:
+    """Deliver newly due schedules or waiting answers to this peer during idle or active flow."""
+    if peer.ws.closed or not peer.spoke:
+        return
+    caller = await asyncio.to_thread(callbacks.verify, peer.token, peer.source)
+    async with peer.telling:
+        for item in await asyncio.to_thread(callbacks.waiting, caller):
+            key = item_key(item)
+            if isinstance(item, Answer) and key not in peer.seen:
+                await _send(callbacks, peer.ws, caller, reply_of(item))
+                peer.seen.add(key)
+
+
+_CLOSED_WS = (WSMsgType.CLOSE, WSMsgType.CLOSING, WSMsgType.CLOSED, WSMsgType.ERROR)
+
+
 async def _handle_ws(
     callbacks: WebCallbacks, request: web.Request, peers: list[LivePeer]
 ) -> web.StreamResponse:
@@ -314,7 +332,15 @@ async def _handle_ws(
     peer = LivePeer(ws=ws, token=token, source=source, seen=set())
     peers.append(peer)
     try:
-        async for message in ws:
+        while True:
+            try:
+                message = await asyncio.wait_for(ws.receive(), timeout=0.05)
+            except TimeoutError:
+                with suppress(Exception):
+                    await _push_self_waiting(callbacks, peer)
+                continue
+            if message.type in _CLOSED_WS:
+                break
             try:
                 caller = await asyncio.to_thread(callbacks.verify, token, source)
             except HttpAuthError:
@@ -326,20 +352,11 @@ async def _handle_ws(
                 await _reply_to(callbacks, peer, caller, str(message.data))
             finally:
                 await _push_waiting(callbacks, peers, peer)
+                with suppress(Exception):
+                    await _push_self_waiting(callbacks, peer)
     finally:
         peers.remove(peer)
     return ws
-
-
-def _register_page_routes(app: web.Application, page_dir: Path) -> None:
-    async def index(_request: web.Request) -> web.StreamResponse:
-        return serve_page_file(page_dir, "index.html")
-
-    async def asset(request: web.Request) -> web.StreamResponse:
-        return serve_page_file(page_dir, request.match_info["name"])
-
-    app.router.add_get("/", index)
-    app.router.add_get("/{name:.+}", asset)
 
 
 def build_web_app(
@@ -377,6 +394,6 @@ def build_web_app(
     app.router.add_post("/pair", partial(_handle_pair, callbacks))
     app.router.add_get("/ws", partial(_handle_ws, callbacks, peers=peers))
     if page_dir is not None:
-        _register_page_routes(app, page_dir)
+        register_page_routes(app, page_dir)
     app.on_shutdown.append(on_shutdown)
     return app

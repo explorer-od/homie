@@ -33,6 +33,10 @@ SAFE_ACTIONS = frozenset(
         "collection.remove",
         "collection.update",
         "collection.clear",
+        "clock.now",
+        "clock.schedule",
+        "clock.list",
+        "clock.cancel",
         "tool.call",
     }
 )
