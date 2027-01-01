@@ -18,6 +18,7 @@
   </header>
   <main id="app-main" aria-live="polite">
     <p id="status-banner" role="status"></p>
+    <section id="private-answers-list" aria-label="Private answers"></section>
     <section id="pair-section">
       <label id="pair-label" for="pair-code">Pairing code</label>
       <input id="pair-code" type="text" autocomplete="off" aria-label="Pairing code">
@@ -45,6 +46,9 @@
           <option value="mr">मराठी</option>
         </select>
         <input id="setting-session" type="number" min="0" placeholder="Session (seconds)" aria-label="Session duration">
+        <span id="emergency-setting-wrap" hidden>
+          <input id="setting-emergency" type="tel" placeholder="Emergency number" aria-label="Emergency number">
+        </span>
         <button id="setting-save-btn" type="button">Save</button>
         <button id="setting-reset-prefs-btn" type="button">Reset language &amp; session</button>
       </div>
