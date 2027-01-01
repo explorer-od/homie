@@ -310,6 +310,30 @@ class FrontDoor:
             return NOBODY
         return self._owners.ownership(home_id, patch_id, self._memberships(home_id))
 
+    def list_patches(self, home_id: str) -> list[dict[str, object]]:
+        """Return every live paired room patch in the home with its current ownership."""
+        known = self._memberships(home_id)
+        found: list[dict[str, object]] = []
+        for digest in self._keys.read(home_id):
+            index = self._records.get_kv(SYSTEM_HOME, KEY_LIST, digest)
+            if index is None:
+                continue
+            patch_id = str(json.loads(index)["patch_id"])
+            saved = self._saved(home_id, patch_id)
+            if saved is None or self._whose(saved)[0] != "patch":
+                continue
+            own = self._owners.ownership(home_id, patch_id, known)
+            found.append(
+                {
+                    "patch_id": patch_id,
+                    "label": str(saved["label"]),
+                    "parts": list(cast("list[str]", saved["parts"])),
+                    "personal": own.personal,
+                    "people": list(own.people),
+                }
+            )
+        return sorted(found, key=lambda row: (str(row["label"]), str(row["patch_id"])))
+
     def set_ownership(
         self, home_id: str, patch_id: str, people: Sequence[str], *, personal: bool
     ) -> None:

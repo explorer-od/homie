@@ -74,11 +74,23 @@
       <p id="limits-status" role="status"></p>
       <ul id="activity-list"></ul>
     </section>
+    <section id="members-section" aria-labelledby="members-heading" hidden>
+      <h2 id="members-heading">Family &amp; Patches</h2>
+      <div id="member-add-form">
+        <input id="member-name-input" type="text" placeholder="Member name" aria-label="Member name">
+        <button id="member-code-btn" type="button">Create pairing code</button>
+      </div>
+      <p id="member-code-output" role="status"></p>
+      <p id="members-status" role="status"></p>
+      <ul id="members-list"></ul>
+      <div id="patches-list"></div>
+    </section>
   </main>
   <script src="/client.js"></script>
   <script src="/strings.js"></script>
   <script src="/activity.js"></script>
   <script src="/lists.js"></script>
+  <script src="/members.js"></script>
   <script src="/screens.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ from harness.adapters.web.http_server import HttpAuthError
 from harness.app.members_api import MembersService
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import Settings
+from harness.front_door.keys import KEY_LIST, SYSTEM_HOME
 
 _KEY = "d" * 64
 _OK, _BAD, _UNAUTH, _FORBID, _NOT_FOUND, _LIMIT, _UNAVAIL = 200, 400, 401, 403, 404, 429, 503
@@ -190,3 +191,16 @@ def test_app_018_members_code_and_personal_patch_persist_across_restart(tmp_path
     p3 = cast("list[dict[str, object]]", snap3["patches"])[0]
     assert p3["personal"] is False
     assert p3["people"] == []
+
+
+def test_app_018_list_patches_skips_orphaned_records(tmp_path: Path) -> None:
+    """018 R4: Orphaned patch records or key-list entries are skipped safely by list_patches."""
+    rt = _rt(tmp_path, "home-o")
+    patch_id, _ = _pair(rt, "home-o", "nightstand")
+    raw_patch = rt.records.get_kv("home-o", "patches", patch_id)
+    assert raw_patch is not None
+    digest = str(json.loads(raw_patch)["digest"])
+    rt.records.delete_kv("home-o", "patches", patch_id)
+    assert rt.front_door.list_patches("home-o") == []
+    rt.records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
+    assert rt.front_door.list_patches("home-o") == []
