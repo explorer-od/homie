@@ -49,9 +49,22 @@
       </div>
       <div id="settings-list"></div>
     </section>
+    <section id="activity-section" aria-labelledby="activity-heading">
+      <h2 id="activity-heading">Money &amp; Activity</h2>
+      <p id="activity-summary" role="status"></p>
+      <div id="limits-edit">
+        <input id="limit-daily-input" type="number" min="0" step="1" placeholder="Daily limit (₹)" aria-label="Daily limit">
+        <input id="limit-total-input" type="number" min="0" step="1" placeholder="Total limit (₹)" aria-label="Total limit">
+        <button id="limit-save-btn" type="button">Save limits</button>
+        <button id="limit-topup-btn" type="button">Add ₹20 for today</button>
+      </div>
+      <p id="limits-status" role="status"></p>
+      <ul id="activity-list"></ul>
+    </section>
   </main>
   <script src="/client.js"></script>
   <script src="/strings.js"></script>
+  <script src="/activity.js"></script>
   <script src="/screens.js"></script>
 </body>
 </html>

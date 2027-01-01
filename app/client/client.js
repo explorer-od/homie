@@ -307,6 +307,43 @@
       }
     }
 
+    async function fetchActivity(day = "") {
+      if (!token) {
+        return { ok: false, status: 401, data: { error: "not_paired" } };
+      }
+      const query = day ? `?day=${encodeURIComponent(day)}` : "";
+      try {
+        const res = await fetch(`${baseUrl}/activity${query}`, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
+    async function saveLimits(payload) {
+      if (!token) {
+        return { ok: false, status: 401, data: { error: "not_paired" } };
+      }
+      try {
+        const res = await fetch(`${baseUrl}/limits`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
     function disconnect() {
       shouldReconnect = false;
       clearReconnectTimer();
@@ -321,7 +358,18 @@
       setState("offline");
     }
 
-    return { pair, connect, refresh, approve, stopGrant, savePreferences, disconnect, getState: () => state };
+    return {
+      pair,
+      connect,
+      refresh,
+      approve,
+      stopGrant,
+      savePreferences,
+      fetchActivity,
+      saveLimits,
+      disconnect,
+      getState: () => state,
+    };
   }
 
   globalScope.HomieClient = { createHomieClient };

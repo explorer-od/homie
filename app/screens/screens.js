@@ -386,7 +386,10 @@
     renderApprovals(client);
     renderGrants(client);
     renderSettings(client);
+    if (activityPanel) activityPanel.clear();
   }
+
+  let activityPanel = null;
 
   function start() {
     if (!globalScope.HomieClient) return;
@@ -403,6 +406,7 @@
           else {
             renderApprovals(client);
             renderGrants(client);
+            if (isOnline && activityPanel) void activityPanel.load();
           }
           if (status) {
             status.textContent =
@@ -465,6 +469,10 @@
         }
       },
     });
+    if (globalScope.HomieActivity) {
+      activityPanel = globalScope.HomieActivity.createActivityPanel({ client, t });
+      activityPanel.bind();
+    }
     if (langSelect) {
       langSelect.addEventListener("change", () => {
         lang = langSelect.value;
@@ -473,6 +481,7 @@
         renderApprovals(client);
         renderGrants(client);
         renderSettings(client);
+        if (activityPanel) activityPanel.render();
       });
     }
     if (pairBtn && pairCode) {
