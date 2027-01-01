@@ -393,10 +393,12 @@
     renderSettings(client);
     if (activityPanel) activityPanel.clear();
     if (listsPanel) listsPanel.clear();
+    if (membersPanel) membersPanel.clear();
   }
 
   let activityPanel = null;
   let listsPanel = null;
+  let membersPanel = null;
 
   function start() {
     if (!globalScope.HomieClient) return;
@@ -415,6 +417,7 @@
             renderGrants(client);
             if (isOnline && activityPanel) void activityPanel.load();
             if (isOnline && listsPanel) void listsPanel.load();
+            if (isOnline && membersPanel) void membersPanel.load();
           }
           if (status) {
             status.textContent =
@@ -486,6 +489,10 @@
       listsPanel = globalScope.HomieLists.createListsPanel({ client, t });
       listsPanel.bind();
     }
+    if (globalScope.HomieMembers) {
+      membersPanel = globalScope.HomieMembers.createMembersPanel({ client, t });
+      membersPanel.bind();
+    }
     if (langSelect) {
       langSelect.addEventListener("change", () => {
         lang = langSelect.value;
@@ -496,6 +503,7 @@
         renderSettings(client);
         if (activityPanel) activityPanel.render();
         if (listsPanel) listsPanel.render();
+        if (membersPanel) membersPanel.render();
       });
     }
     if (pairBtn && pairCode) {

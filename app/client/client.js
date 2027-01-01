@@ -466,6 +466,62 @@
       }
     }
 
+    async function fetchPatches() {
+      const auth = token;
+      const gen = pairGeneration;
+      if (!auth) return { ok: false, status: 401, data: { error: "unauthorized" } };
+      try {
+        const res = await fetch(`${baseUrl}/patches`, {
+          headers: { Authorization: `Bearer ${auth}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
+    async function createMemberCode(member) {
+      const auth = token;
+      const gen = pairGeneration;
+      if (!auth) return { ok: false, status: 401, data: { error: "unauthorized" } };
+      try {
+        const res = await fetch(`${baseUrl}/members/code`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}` },
+          body: JSON.stringify({ member: String(member || "") }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
+    async function setPatchOwnership(patchId, personal, people) {
+      const auth = token;
+      const gen = pairGeneration;
+      if (!auth) return { ok: false, status: 401, data: { error: "unauthorized" } };
+      try {
+        const res = await fetch(`${baseUrl}/patches/ownership`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}` },
+          body: JSON.stringify({
+            patch_id: String(patchId || ""),
+            personal: Boolean(personal),
+            people: Array.isArray(people) ? people.map(String) : [],
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
     function disconnect() {
       shouldReconnect = false;
       clearReconnectTimer();
@@ -522,6 +578,9 @@
       saveLimits,
       fetchLists,
       mutateList,
+      fetchPatches,
+      createMemberCode,
+      setPatchOwnership,
       signOut,
       hasStoredToken,
       disconnect,

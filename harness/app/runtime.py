@@ -30,6 +30,7 @@ from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
 from harness.app.keys import ConfigError
 from harness.app.lists_api import ListsService
+from harness.app.members_api import MembersService
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.read_log import show_log
 from harness.app.request_log import RequestLog, Trail
@@ -111,16 +112,14 @@ class HomieRuntime:
         )
         self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
         self.clarifications = ClarificationBook(self.records)
-        on_erase = (
-            self.desk.forget_home,
-            self.environments.forget_home,
-            self.clarifications.forget_home,
+        self.front_door.on_erase.extend(
+            (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
         )
-        self.front_door.on_erase.extend(on_erase)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.items_api = ItemsService(self.registry, self._told)
         self.activity = ActivityService(self.records, self._clock, self._told)
         self.lists_api = ListsService(self.records, self.registry)
+        self.members_api = MembersService(self.front_door)
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home, which may use an online engine."""
@@ -349,6 +348,7 @@ class HomieRuntime:
                 on_limits=lambda c, b: self.activity.edit_limits(cast("VerifiedCaller", c), b),
                 on_lists=self.lists_api.read_lists,
                 on_list_mutate=self.lists_api.mutate,
+                on_members=self.members_api.handle,
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,

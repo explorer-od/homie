@@ -32,6 +32,7 @@ from harness.adapters.web.live_items import (
     name_of_approval,
     reply_of,
 )
+from harness.adapters.web.members_routes import register_member_routes
 from harness.adapters.web.page_files import (
     extract_bearer,
     extract_ws_auth,
@@ -82,6 +83,9 @@ class WebCallbacks:
     on_list_mutate: (
         Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None
     ) = None
+    on_members: Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None = (
+        None
+    )
     # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
     # That is a request's own id, or a name no request can have. The last two add the error's name.
     on_sent: Callable[[object, Answer, str], None] | None = None
@@ -369,6 +373,7 @@ def build_web_app(
         "/lists/{collection}/mutate",
         partial(handle_list_mutate, callbacks.verify, callbacks.on_list_mutate, HttpAuthError),
     )
+    register_member_routes(app, callbacks.verify, callbacks.on_members, HttpAuthError)
     app.router.add_post("/pair", partial(_handle_pair, callbacks))
     app.router.add_get("/ws", partial(_handle_ws, callbacks, peers=peers))
     if page_dir is not None:
