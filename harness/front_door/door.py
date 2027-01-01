@@ -34,6 +34,10 @@ class FrontDoorUnavailableError(FrontDoorError):
     """Raised when the key store cannot be read."""
 
 
+class NameTakenError(FrontDoorError):
+    """Stub for red commit."""
+
+
 @dataclass(frozen=True)
 class VerifiedCaller:
     """Identity resolved strictly from a verified patch key."""
