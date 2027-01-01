@@ -249,3 +249,58 @@ def test_adp2_a_phone_hears_each_thing_once_while_others_speak(tmp_path: Path) -
     heard = asyncio.run(run())
     assert len(heard) == len(set(heard))
     assert sum('"homie.approval/1"' in raw for raw in heard) == 1
+
+
+def _cancel_a_known_phrase_question(trial: Trial) -> None:
+    trial.say("milk is over", request_id="r1")
+    trial.say("clear the list", request_id="r2")
+    [asked] = trial.runtime.waiting_approvals(trial.phone)
+    for _ in range(2):  # a repeat of the same request says the same again
+        answer = trial.say("never mind", request_id="r3")
+        assert (answer.status, answer.shown) == ("done", "Cancelled.")
+    assert trial.runtime.waiting_approvals(trial.phone) == []
+    late = trial.runtime.handle_approval(trial.phone, asked.model_copy(update={"decision": "yes"}))
+    assert late.status == "failed"
+    assert trial.listed() == ["milk"]
+    assert trial.engine.goals == []
+
+
+def test_har3_a_question_from_a_known_phrase_is_cancelled_with_the_engine_off(
+    tmp_path: Path,
+) -> None:
+    _cancel_a_known_phrase_question(Trial(tmp_path, kind="off"))
+
+
+def test_adp2_the_other_phone_is_told_even_if_the_answering_phone_goes_away(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path)
+    trial.engine.script = [[(FIND, "soap")], "Rs 120"]
+
+    async def run() -> None:
+        async with (
+            TestClient(TestServer(trial.runtime.web_app())) as client,
+            client.ws_connect("/ws", headers=_header(trial, approver=False)) as room,
+            client.ws_connect("/ws", headers=_header(trial, approver=True)) as one,
+            client.ws_connect("/ws", headers=_header(trial, approver=True)) as two,
+        ):
+            await _hello(one, ["screen"])
+            await _hello(two, ["screen"])
+            await room.send_str(trial.request("price of soap").model_dump_json())
+            card = Approval.model_validate_json(await _next(one))
+            await _next(two)
+            await one.send_str(card.model_copy(update={"decision": "yes"}).model_dump_json())
+            assert Answer.model_validate_json(await _next(one)).shown == "Rs 120"
+            await one.close()
+            closed = Answer.model_validate_json(await _next(two))
+            assert (closed.request_id, closed.shown) == (
+                card.approval_id,
+                "This question is closed.",
+            )
+            # It is told once, whatever that phone says next.
+            await _hello(two, ["screen"])
+            await room.send_str(trial.request("milk is over", "r3").model_dump_json())
+            await _next(room)
+            assert await _nothing_more(two)
+
+    asyncio.run(run())
