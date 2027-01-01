@@ -17,6 +17,9 @@ Secret files are refused by name (`.env`, `*.env`, `master_key`, `*.key`), whate
 - boundaries.json, made from the folder rules
 - planned.json: the demands that wait for the task building them. It can only shrink, can't be deleted, and a demand that is due stays due
 - Every check used in CI
+- Rules for C files: what a file may include, its size, a build without warnings, and the lines and branches that
+  the tests ran. Tests build C files into the folder that `HOMIE_C_OUT` names, with `--coverage`. This needs GNU
+  `gcc` and `gcov`, so on a Mac run the checks in Docker
 - Making Python types from the format files, and refusing changes that would break old messages
 
 ## Must never
