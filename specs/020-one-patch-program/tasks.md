@@ -121,7 +121,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R7, R8
 - **Folder:** tests, harness/app
 - **Needs:** T06, T07, T08, T09, T10
-- **Test:** every example of the spec in three languages with made voices, then by hand with this computer's microphone
+- **Test:** every example of the spec in three languages with made voices, then by hand with this computer's microphone. Run the whole flow against the real server, name the side at fault for each problem (patch, server, message format or phone page) and fix it there, not at the other end
 
 ## T12 · The program for the chip, in the emulator
 - **State:** planned
@@ -131,7 +131,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Merge receipt:**
 - **Rule:** R1, R3, R5
 - **Folder:** patch/shell, patch/parts, .github
-- **Needs:** T08
+- **Needs:** T08, T15
 - **Test:** the emulator starts the real file, joins, reconnects and refuses a false harness
 
 ## T13 · The fridge prototype
@@ -155,3 +155,14 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Folder:** tools
 - **Needs:** T05
 - **Test:** a planted mistake that no test notices lowers the score; patch/link reaches 90% in the nightly run and the other patch folders 70%
+
+## T15 · Checks for the chip's own files
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1, R12
+- **Folder:** tools
+- **Needs:** T01
+- **Test:** files that need Espressif's headers are built by its toolkit and tried in the emulator, and no other file can be excused from the host checks
