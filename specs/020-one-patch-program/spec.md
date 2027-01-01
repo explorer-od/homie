@@ -65,13 +65,17 @@ the harness, and the patch lets people talk to it.
 
 - **R11 · Many pretend patches.** One command must start a test harness and any number of pretend
   patches in Docker, on their own network and away from any running home. They run the same C code as the
-  board. Only the parts are pretend: a sound file for the microphone, an image file for the screen, a
-  command for the button. A test can break a part, cut the Wi-Fi or restart one patch.
+  board. Only the parts are pretend. A test can break a part, cut the network or restart one patch.
+  - **By hand:** a page on `localhost` shows every pretend patch side by side: its screen, lights and a
+    talk button. It uses this computer's own microphone and speaker. The page opens only on this
+    computer, and the microphone is on only while a talk button is held.
+  - **By itself:** the checks use sound and picture files instead, so they give the same result each time
+    and need no internet. A pretend speech service stands in for the real one.
 - **R12 · Three levels, named honestly.** Each result must say where it ran.
 
 | Level | What is real | What is pretend | When |
 |---|---|---|---|
-| Pretend patches in Docker | Our C code, encryption, harness | Chip, parts, Wi-Fi | Every check, several together |
+| Pretend patches in Docker | Our C code, encryption, harness, and by hand this computer's microphone and speaker | Chip, its parts, Wi-Fi | Every check, several together |
 | Espressif's emulator | The program file for the chip, its memory and storage | Screen, sound, buttons. A cable network replaces Wi-Fi | Before each merge that changes the patch |
 | A real board | Everything | Nothing | Before the owner is told that it works on a board |
 
@@ -116,11 +120,10 @@ the harness, and the patch lets people talk to it.
 
 ## Questions for the owner
 
-1. Are the new tools above all right?
-
-Decided by the owner on 2 January 2027: an admin configures everything and sets up each patch, and the
-harness uses the patch to talk to people accordingly; one common program for all patches; several
-patches must be testable together on this computer; start now, ahead of the speech test and the two weeks
+None open. Decided by the owner on 2 January 2027: an admin configures everything and sets up each
+patch, and the harness uses the patch to talk to people accordingly; one common program for all patches; several
+patches must be testable together on this computer, with its own microphone, speaker and network; the
+new tools above may be added; start now, ahead of the speech test and the two weeks
 with a phone patch in the [roadmap](../README.md). Voice quality is therefore still unproven.
 
 ## How we'll know
