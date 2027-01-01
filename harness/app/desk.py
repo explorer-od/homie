@@ -149,6 +149,21 @@ class Desk:
         )
         return job_answer(outcome, request.request_id), outcome.job_id
 
+    def start_direct(
+        self, caller: VerifiedCaller, request: Request, ability_id: str, value: str
+    ) -> Answer:
+        """Open a phone approval job for a matched phrase whose gate decision is ask."""
+        req = JobRequest(
+            home_id=caller.home_id,
+            patch_id=caller.patch_id,
+            patch_parts=caller.parts,
+            request_id=request.request_id,
+            language=request.language,
+            text=request.text,
+            direct=(ability_id, value),
+        )
+        return job_answer(self.jobs.start(req), request.request_id)
+
     def undo(self, caller: VerifiedCaller, request: Request) -> Answer | None:
         """Take back the last job of this patch, or None when the last change was not a job."""
         job_id = self.jobs.last_change(caller.home_id, caller.patch_id)

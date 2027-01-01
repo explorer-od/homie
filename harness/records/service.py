@@ -5,6 +5,8 @@ from harness.ports.errors import StorageError
 from harness.ports.storage import (
     AppendRequest,
     AuditEvent,
+    ClearRequest,
+    DeleteRequest,
     EditRequest,
     PutIfRequest,
     StoredEntry,
@@ -12,6 +14,7 @@ from harness.ports.storage import (
     UndoOutcome,
     UndoRequest,
     WriteOutcome,
+    normalize_fold,
 )
 
 
@@ -74,6 +77,108 @@ class RecordsService:
             audit_event=("collection.edit", f"collection={collection}"),
         )
         return self._store.edit_entry(home_id, req, deadline_s=self._deadline_s)
+
+    def remove_entry(
+        self, home_id: str, collection: str, entry_id: str, *, expected_revision: int
+    ) -> bool:
+        """Remove one specific entry only if its revision still matches."""
+        self._check_active(home_id)
+        now = self._clock.now(deadline_s=self._deadline_s)
+        req = DeleteRequest(
+            collection=collection,
+            entry_id=entry_id,
+            now_s=now,
+            audit_event=("collection.remove", f"collection={collection}"),
+            expected_revision=expected_revision,
+        )
+        return self._store.delete_entry(home_id, req, deadline_s=self._deadline_s)
+
+    def edit_entry_if(
+        self,
+        home_id: str,
+        collection: str,
+        entry_id: str,
+        new_value: str,
+        *,
+        expected_revision: int,
+    ) -> bool:
+        """Edit one specific entry only if its revision still matches."""
+        self._check_active(home_id)
+        now = self._clock.now(deadline_s=self._deadline_s)
+        req = EditRequest(
+            collection=collection,
+            entry_id=entry_id,
+            new_value=new_value,
+            now_s=now,
+            audit_event=("collection.edit", f"collection={collection}"),
+            expected_revision=expected_revision,
+        )
+        return self._store.edit_entry(home_id, req, deadline_s=self._deadline_s)
+
+    def find_target(self, home_id: str, collection: str, action: str, value: str) -> str:
+        """Return ``entry_id@revision`` for the first entry matching a remove/update, or ''."""
+        self._check_active(home_id)
+        lookup = value
+        if action == "collection.update":
+            if value.count(" => ") + value.count(" -> ") != 1:
+                return ""
+            sep = " => " if " => " in value else " -> "
+            lookup, new_val = (p.strip() for p in value.split(sep, 1))
+            if not (lookup and new_val):
+                return ""
+        elif action != "collection.remove":
+            return ""
+        target = normalize_fold(lookup)
+        for entry in self._store.list_entries(home_id, collection, deadline_s=self._deadline_s):
+            if normalize_fold(entry.value) == target:
+                return f"{entry.entry_id}@{entry.revision}"
+        return ""
+
+    def remove(self, home_id: str, collection: str, value: str) -> bool:
+        """Remove the first entry matching ``value`` (case/space folded); False if absent."""
+        self._check_active(home_id)
+        target = normalize_fold(value)
+        for entry in self._store.list_entries(home_id, collection, deadline_s=self._deadline_s):
+            if normalize_fold(entry.value) == target:
+                now = self._clock.now(deadline_s=self._deadline_s)
+                req = DeleteRequest(
+                    collection=collection,
+                    entry_id=entry.entry_id,
+                    now_s=now,
+                    audit_event=("collection.remove", f"collection={collection}"),
+                    expected_revision=entry.revision,
+                )
+                return self._store.delete_entry(home_id, req, deadline_s=self._deadline_s)
+        return False
+
+    def update(self, home_id: str, collection: str, old_value: str, new_value: str) -> bool:
+        """Update the first entry matching ``old_value`` to ``new_value``; False if absent."""
+        self._check_active(home_id)
+        target = normalize_fold(old_value)
+        for entry in self._store.list_entries(home_id, collection, deadline_s=self._deadline_s):
+            if normalize_fold(entry.value) == target:
+                now = self._clock.now(deadline_s=self._deadline_s)
+                req = EditRequest(
+                    collection=collection,
+                    entry_id=entry.entry_id,
+                    new_value=new_value,
+                    now_s=now,
+                    audit_event=("collection.edit", f"collection={collection}"),
+                    expected_revision=entry.revision,
+                )
+                return self._store.edit_entry(home_id, req, deadline_s=self._deadline_s)
+        return False
+
+    def clear(self, home_id: str, collection: str) -> int:
+        """Remove all entries in one collection atomically and return how many were removed."""
+        self._check_active(home_id)
+        now = self._clock.now(deadline_s=self._deadline_s)
+        req = ClearRequest(
+            collection=collection,
+            now_s=now,
+            audit_event=("collection.clear", f"collection={collection}"),
+        )
+        return self._store.clear_collection(home_id, req, deadline_s=self._deadline_s)
 
     def undo(self, home_id: str, receipt_id: str, *, collection: str = "") -> UndoOutcome:
         """Undo what a receipt added within the undo window, with its log line."""

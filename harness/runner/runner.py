@@ -54,7 +54,8 @@ class RunResult:
     @property
     def saved(self) -> Literal["unknown", "yes", "no"]:
         """Whether the run changed anything Homie keeps."""
-        done = "yes" if self.added or self.reason == "removed" else "no"
+        mutated = self.status == "done" and self.reason in ("removed", "changed")
+        done = "yes" if self.added or mutated else "no"
         return done if self.status != "uncertain" else "unknown"
 
     def repeats(self, own_receipt: str) -> bool:
@@ -135,6 +136,54 @@ class Runner:
             and 0 <= now - decision.decided_at <= self._max_decision_age_s
         )
 
+    def _execute_collection_mutate(
+        self, ability: ItemAbilitiesItem, run_input: RunInput
+    ) -> RunResult:
+        ref = run_input.target_receipt_id
+        bound = ref.rsplit("@", 1) if "@" in ref else None
+        if ability.action == "collection.remove":
+            if bound is not None:
+                removed = self._records.remove_entry(
+                    run_input.home_id, ability.collection, bound[0], expected_revision=int(bound[1])
+                )
+            else:
+                removed = self._records.remove(
+                    run_input.home_id, ability.collection, run_input.value
+                )
+            return RunResult(
+                status="done" if removed else "failed",
+                reason="removed" if removed else "missing",
+            )
+        if ability.action == "collection.update":
+            sep_count = run_input.value.count(" => ") + run_input.value.count(" -> ")
+            if sep_count != 1:
+                return RunResult(status="failed", reason="not_an_entry")
+            sep = " => " if " => " in run_input.value else " -> "
+            old_val, new_val = (p.strip() for p in run_input.value.split(sep, 1))
+            if not (old_val and new_val):
+                updated = False
+            elif bound is not None:
+                updated = self._records.edit_entry_if(
+                    run_input.home_id,
+                    ability.collection,
+                    bound[0],
+                    new_val,
+                    expected_revision=int(bound[1]),
+                )
+            else:
+                updated = self._records.update(
+                    run_input.home_id, ability.collection, old_val, new_val
+                )
+            return RunResult(
+                status="done" if updated else "failed",
+                reason="changed" if updated else "missing",
+            )
+        count = self._records.clear(run_input.home_id, ability.collection)
+        return RunResult(
+            status="done" if count > 0 else "failed",
+            reason="removed" if count > 0 else "missing",
+        )
+
     def _execute(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
         if ability.action == "collection.add":
             receipt_id = receipt_for(run_input.home_id, run_input.patch_id, run_input.request_id)
@@ -145,8 +194,6 @@ class Runner:
                 dedupe=ability.dedupe,
                 receipt_id=receipt_id,
             )
-            # A replayed request whose entry was undone comes back with no entry: it is not
-            # on the list, so it is reported as undone, never as already there.
             reason = "added" if out.added else "exists" if out.entry_id else "undone"
             return RunResult(
                 status="done", reason=reason, added=out.added, receipt_id=out.receipt_id
@@ -155,18 +202,13 @@ class Runner:
             return self._call_tool(ability, run_input)
         if ability.action == "collection.list":
             entries = self._records.read(run_input.home_id, ability.collection)
-            return RunResult(
-                status="done",
-                reason="listed",
-                lines=tuple(e.value for e in entries),
-            )
+            return RunResult(status="done", reason="listed", lines=tuple(e.value for e in entries))
+        if ability.action in ("collection.remove", "collection.update", "collection.clear"):
+            return self._execute_collection_mutate(ability, run_input)
         undo = self._records.undo(
             run_input.home_id, run_input.target_receipt_id, collection=ability.collection
         )
-        return RunResult(
-            status="done" if undo.undone else "failed",
-            reason=undo.reason,
-        )
+        return RunResult(status="done" if undo.undone else "failed", reason=undo.reason)
 
     def _call_tool(self, ability: ItemAbilitiesItem, run_input: RunInput) -> RunResult:
         if self._tools is None:

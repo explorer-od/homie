@@ -9,10 +9,14 @@ from typing import TYPE_CHECKING
 
 from harness.ports.storage import (
     AuditEvent,
+    ClearRequest,
+    DeleteRequest,
+    EditRequest,
     PutIfRequest,
     UndoOutcome,
     UndoRequest,
     audit_detail,
+    normalize_fold,
 )
 
 if TYPE_CHECKING:
@@ -34,6 +38,47 @@ def insert_raw_event(conn: "Connection", event_type: str, detail: str, now_s: fl
         "INSERT INTO events (event_id, event_type, detail, created_at) VALUES (?, ?, ?, ?)",
         (event_id, event_type, detail, now_s),
     )
+
+
+def edit_row(conn: "Connection", request: EditRequest) -> bool:
+    """Update one entry row in place and bump its revision; True if a row matched."""
+    params: tuple[object, ...] = (
+        request.new_value,
+        normalize_fold(request.new_value),
+        request.now_s,
+        request.collection,
+        request.entry_id,
+    )
+    sql = (
+        "UPDATE entries SET value = ?, value_fold = ?, modified_at = ?, revision = revision + 1 "
+        "WHERE collection = ? AND entry_id = ?"
+    )
+    if request.expected_revision is not None:
+        sql += " AND revision = ?"
+        params = (*params, request.expected_revision)
+    cur = conn.execute(sql, params)
+    return int(cur.rowcount) > 0
+
+
+def delete_row(conn: "Connection", request: DeleteRequest) -> bool:
+    """Delete one entry row from a collection if present and at expected revision."""
+    if request.expected_revision is not None:
+        cur = conn.execute(
+            "DELETE FROM entries WHERE collection = ? AND entry_id = ? AND revision = ?",
+            (request.collection, request.entry_id, request.expected_revision),
+        )
+    else:
+        cur = conn.execute(
+            "DELETE FROM entries WHERE collection = ? AND entry_id = ?",
+            (request.collection, request.entry_id),
+        )
+    return int(cur.rowcount) > 0
+
+
+def clear_rows(conn: "Connection", request: ClearRequest) -> int:
+    """Delete all entry rows in one collection; return how many rows matched."""
+    cur = conn.execute("DELETE FROM entries WHERE collection = ?", (request.collection,))
+    return int(cur.rowcount)
 
 
 def undo_row(conn: "Connection", request: UndoRequest) -> UndoOutcome:

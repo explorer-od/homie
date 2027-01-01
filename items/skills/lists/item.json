@@ -20,7 +20,7 @@
       "phrases": [
         {
           "language": "en",
-          "pattern": "^(?P<entry>.+?) (?:(?:is|are) (?:over|finished)|(?:has|have) run out)$",
+          "pattern": "^(?!.*\\b(?:meeting|party|dinner|lunch|movie|show|game|call|day)\\s+(?:is|are|has|have)\\b)(?!my (?:patience|energy|battery)\\b)(?P<entry>.+?) (?:(?:is|are) (?:over|finished)|(?:has|have) run out)$",
           "reply_done": "Added {entry} to the list.",
           "reply_exists": "{entry} is already on the list.",
           "reply_failed": "I couldn't save that."
@@ -98,6 +98,96 @@
           "pattern": "^वापस लो$",
           "reply_done": "वापस ले लिया.",
           "reply_failed": "वापस नहीं लिया जा सका."
+        }
+      ]
+    },
+    {
+      "id": "homie.lists.remove",
+      "description": "Remove or tick off one item from the home's shopping list.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "no",
+      "action": "collection.remove",
+      "collection": "shopping",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?:remove|delete|tick off|i bought|bought) (?P<entry>.+?)(?: from(?: the)? list)?$",
+          "reply_done": "Removed {entry} from the list.",
+          "reply_failed": "I couldn't find {entry} on the list."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?P<entry>.+?) काढून टाका$",
+          "reply_done": "{entry} यादीतून काढले.",
+          "reply_failed": "{entry} यादीत सापडले नाही."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?P<entry>.+?) हटाओ$",
+          "reply_done": "{entry} सूची से हटा दिया.",
+          "reply_failed": "{entry} सूची में नहीं मिला."
+        }
+      ]
+    },
+    {
+      "id": "homie.lists.update",
+      "description": "Rename or change the quantity of an item on the shopping list using 'old => new'.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "no",
+      "action": "collection.update",
+      "collection": "shopping",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^update (?P<entry>.+? => .+?)$",
+          "reply_done": "Updated {entry} on the list.",
+          "reply_failed": "I couldn't update {entry} on the list."
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?P<entry>.+? => .+?) बदला$",
+          "reply_done": "{entry} यादीत बदलले.",
+          "reply_failed": "{entry} यादीत बदलता आले नाही."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?P<entry>.+? => .+?) बदलो$",
+          "reply_done": "{entry} सूची में बदल दिया.",
+          "reply_failed": "{entry} सूची में नहीं बदला जा सका."
+        }
+      ]
+    },
+    {
+      "id": "homie.lists.clear",
+      "description": "Clear all items from the home's shopping list.",
+      "about": "home",
+      "effect": "changes",
+      "leaves": "no",
+      "undo": "no",
+      "action": "collection.clear",
+      "collection": "shopping",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^clear(?: the)?(?: shopping)? list$",
+          "reply_done": "Cleared the list.",
+          "reply_failed": "The list is already empty."
+        },
+        {
+          "language": "mr",
+          "pattern": "^यादी रिकामी करा$",
+          "reply_done": "यादी रिकामी केली.",
+          "reply_failed": "यादी आधीच रिकामी आहे."
+        },
+        {
+          "language": "hi",
+          "pattern": "^सूची साफ करो$",
+          "reply_done": "सूची साफ कर दी.",
+          "reply_failed": "सूची पहले से खाली है."
         }
       ]
     }

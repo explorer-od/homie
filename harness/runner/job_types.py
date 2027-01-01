@@ -66,6 +66,7 @@ class JobRequest:
     request_id: str
     language: str
     text: str
+    direct: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
