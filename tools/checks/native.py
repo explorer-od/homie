@@ -183,7 +183,8 @@ def measure(root: Path, out: Path) -> dict[str, Any]:
     """What the tests ran of each C file, in the shape that coverage.py uses."""
     totals: dict[str, dict[int, tuple[int, list[int]]]] = {}
     for notes in sorted(out.rglob("*.gcno")):
-        done = _run(root, [READER, "--json-format", "--stdout", "--branch-probabilities", str(notes)])
+        flags = ["--json-format", "--stdout", "--branch-probabilities"]
+        done = _run(root, [READER, *flags, str(notes)])
         if done.returncode:
             raise ToolMissingError(f"{READER}: {done.stderr.strip()[:200]}")
         for made in done.stdout.splitlines():

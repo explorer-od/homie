@@ -20,7 +20,7 @@ from pathlib import Path
 
 
 def test_gate1_adds() -> None:
-    out = Path(os.environ.get("HOMIE_C_OUT") or tempfile.mkdtemp())
+    out = Path(os.environ.get("NATIVE_C_OUT") or tempfile.mkdtemp())
     out.mkdir(parents=True, exist_ok=True)
     made, lib = str(out / "sum.o"), str(out / "sum.so")
     flags = ["-fPIC", "--coverage", "-I."]

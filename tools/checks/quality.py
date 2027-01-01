@@ -90,7 +90,7 @@ def _measure(root: Path, scratch: Path) -> tuple[int, str, dict[str, Any]]:
     tests = ["pytest", "-q", "-p", "no:cacheprovider", "--ignore=mutants", "."]
     # Tests of C files build them here, so that what they ran can be counted afterwards.
     made = scratch / "c"
-    done = run_module(root, *run, "-m", *tests, env={**os.environ, "HOMIE_C_OUT": str(made)})
+    done = run_module(root, *run, "-m", *tests, env={**os.environ, "NATIVE_C_OUT": str(made)})
     run_module(root, "coverage", "json", f"--data-file={data}", "-o", str(report))
     measured: dict[str, Any] = json.loads(report.read_text())["files"] if report.exists() else {}
     return done.returncode, done.stdout[-3000:], measured | native.measure(root, made)
