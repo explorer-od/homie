@@ -57,6 +57,8 @@ def memory_supplier(parts: JobParts, job: Job) -> MemorySupplier | None:
         now_s = int(parts.clock.now(deadline_s=1.0))
         owners = parts.patch_owners(job.home_id, job.patch_id)
         session_scope, owner_scope, owner, person, members = _patch_scope(owners)
+        if not job.accepted_scope or session_scope != job.accepted_scope:
+            return MemoryContext()
         # Only an explicitly verified local engine skips R9; unknown receiver fails closed.
         local = parts.local_engine
         receiver = parts.provider_receiver

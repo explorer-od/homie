@@ -133,6 +133,21 @@
     }
 
     function renderShares() {
+      const summaryEl = document.getElementById("memory-share-summary");
+      if (summaryEl) {
+        summaryEl.textContent = receiver
+          ? `${t("memory_share_summary")}: ${receiver} (${t("memory_share_until_revoked")})`
+          : t("memory_share_unavailable");
+      }
+      for (const btnId of [
+        "memory-grant-shared-facts-btn",
+        "memory-grant-shared-talk-btn",
+        "memory-grant-personal-facts-btn",
+        "memory-grant-personal-talk-btn",
+      ]) {
+        const btn = document.getElementById(btnId);
+        if (btn) btn.disabled = !receiver;
+      }
       const sharedWrap = document.getElementById("memory-share-shared-controls");
       if (sharedWrap) sharedWrap.hidden = !isAdmin;
       const list = document.getElementById("memory-share-list");
@@ -141,7 +156,7 @@
       for (const grant of shareGrants) {
         const li = document.createElement("li");
         const text = document.createElement("span");
-        text.textContent = `${String(grant.owner_scope)} ${String(grant.data_class)} → ${String(grant.provider_receiver)}`;
+        text.textContent = `${String(grant.owner_scope)} ${String(grant.data_class)} → ${String(grant.provider_receiver)} (${t("memory_share_until_revoked")})`;
         const revBtn = document.createElement("button");
         revBtn.type = "button";
         revBtn.dataset.action = "revoke";
@@ -170,6 +185,8 @@
       if (statusEl) statusEl.textContent = statusKey ? t(statusKey) : "";
       if (sec) sec.hidden = !loaded;
       if (!loaded) {
+        const summaryEl = document.getElementById("memory-share-summary");
+        if (summaryEl) summaryEl.textContent = "";
         for (const id of [
           "memory-pending-list",
           "memory-facts-list",
@@ -201,16 +218,15 @@
     }
 
     async function grantShare(ownerScope, dataClass) {
-      if (typeof client.updateMemoryShare !== "function") return;
+      if (typeof client.updateMemoryShare !== "function" || !receiver) return;
       const gen = generation;
       const owner = ownerScope === "shared" ? "shared" : actor;
-      const target = receiver || "online";
       const res = await client.updateMemoryShare({
         action: "grant",
         data_class: dataClass,
         owner_scope: ownerScope,
         owner,
-        provider_receiver: target,
+        provider_receiver: receiver,
       });
       if (gen !== generation) return;
       statusKey = res.ok ? "" : "error";
