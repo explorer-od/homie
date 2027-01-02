@@ -50,12 +50,13 @@ def test_gate_008_r9_export_requires_matching_grant_provider_class_and_active_du
     req_home_b = ExportCheck("home-b", "facts", "shared", "shared", "gemini", NOW)
     assert not check_memory_export(req_home_b, (_BASE,))
 
-    # Timed grant works before ends_at, withheld at/after ends_at.
+    # Timed grant works before ends_at, withheld at/after ends_at; negative ends_at is rejected.
     g_timed = replace(_BASE, ends_at=NOW + 60)
     assert check_memory_export(req, (g_timed,))
     assert not check_memory_export(
         ExportCheck("home-a", "facts", "shared", "shared", "gemini", NOW + 60), (g_timed,)
     )
+    assert not check_memory_export(req, (replace(_BASE, ends_at=-1),))
 
     # Revoked grant (stopped=True) is withheld immediately (revoke_during_wait).
     assert not check_memory_export(req, (replace(_BASE, stopped=True),))

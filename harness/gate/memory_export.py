@@ -41,6 +41,8 @@ def check_memory_export(req: ExportCheck, grants: Sequence[ExportGrant]) -> bool
             continue
         if req.now_s < grant.granted_at:
             continue
+        if grant.ends_at < 0:
+            continue
         if grant.ends_at > 0 and req.now_s >= grant.ends_at:
             continue
         if (
