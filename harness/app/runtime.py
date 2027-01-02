@@ -93,8 +93,7 @@ class HomieRuntime:
         self.check_master_key()
         self.registry = Registry(self.records)
         self.gate = Gate(self.registry, reviewed_tools=links.reviewed_tools)
-        self.planner = Planner(self.registry)
-        self.undo_notes = UndoNotes(self.records)
+        self.planner, self.undo_notes = Planner(self.registry), UndoNotes(self.records)
         self._engine_on = settings.engine.kind != "off"
         if self._engine_on and links.engine is None:
             raise ConfigError("HOMIE_ENGINE is on but this server has no engine to use")
@@ -113,7 +112,10 @@ class HomieRuntime:
             self.front_door.has,
             partial(desk_mod.patch_owners_of, self.front_door),
         )
-        self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
+        fd = self.front_door
+        self.desk = desk_mod.Desk(
+            Jobs(parts, settings.engine.config), fd.ownership, fd.patch_display_name
+        )
         self._init_services()
 
     def _init_services(self) -> None:
@@ -127,12 +129,15 @@ class HomieRuntime:
                 self.emergency.forget_home,
             ]
         )
+        self.front_door.on_remove.append(self.desk.forget_patch)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.scheduler = wire_clock(self.records, self._clock, self.runner, self.web_door)
         self.items_api = ItemsService(self.registry, self._told)
         self.activity = ActivityService(self.records, self._clock, self._told)
-        self.lists_api = ListsService(self.records, self.registry)
-        self.members_api = MembersService(self.front_door)
+        self.lists_api, self.members_api = (
+            ListsService(self.records, self.registry),
+            MembersService(self.front_door),
+        )
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home."""
@@ -163,11 +168,12 @@ class HomieRuntime:
     def _decide(
         self, caller: VerifiedCaller, plan: PlanOutcome, ability: ItemAbilitiesItem, digest: str
     ) -> GateDecision:
-        now_s = self._clock.now(deadline_s=1.0)
-        req = clarify_flow.build_gate_request(
-            caller, plan, digest, now_s, private=ability.about == "person"
+        now = self._clock.now(deadline_s=1.0)
+        return self.gate.decide(
+            clarify_flow.build_gate_request(
+                caller, plan, digest, now, private=ability.about == "person"
+            )
         )
-        return self.gate.decide(req)
 
     def _start_job(self, caller: VerifiedCaller, request: Request) -> Answer:
         raw = partial(self.desk.start_raw, caller, request)
@@ -235,9 +241,10 @@ class HomieRuntime:
         if ability.action in MUTATING_ACTIONS and not will_mutate(
             self.records, caller.home_id, ability.collection, ability.action, plan.value
         ):
-            missing = RunResult(status="failed", reason="missing")
-            raw = phrase_answer(request, plan.phrase, plan.value, missing, caller.parts)
-            return deliver(raw, target).patch_answer
+            res = RunResult(status="failed", reason="missing")
+            return deliver(
+                phrase_answer(request, plan.phrase, plan.value, res, caller.parts), target
+            ).patch_answer
         digest = compute_payload_digest(plan.item_id, plan.ability_id, plan.value, previous)
         decision = self._decide(caller, plan, ability, digest)
         trail.decided(decision)
@@ -352,8 +359,8 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     if args.log:
-        now_s = SystemClock().now(deadline_s=1.0)
-        sys.stdout.write(show_log(settings.data_dir / LOG_FOLDER, args.log, now_s))
+        now = SystemClock().now(deadline_s=1.0)
+        sys.stdout.write(show_log(settings.data_dir / LOG_FOLDER, args.log, now))
         return
     empty = not any(settings.data_dir.iterdir())
     homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
@@ -373,8 +380,8 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
             c = runtime.front_door.issue_code(home_id)
             sys.stdout.write(f"PAIRING_CODE home={home_id} code={c}\n")
     for home_id in filter(None, (str(home).strip() for home in args.approver_codes)):
-        c = runtime.front_door.issue_code(home_id, approver=True)
-        sys.stdout.write(f"APPROVER_CODE home={home_id} code={c}\n")
+        code = runtime.front_door.issue_code(home_id, approver=True)
+        sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")
     sys.stdout.flush()
     runtime.say_started()
     (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)

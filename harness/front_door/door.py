@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from typing import NoReturn, cast
 
 from contracts.generated.homie_pair_1 import Pair
-from harness.front_door.keys import KEY_LIST, SYSTEM_HOME, HomeKeys, Keys
+from harness.front_door.keys import KEY_LIST, SYSTEM_HOME, HomeKeys, Keys, unique_suffix
 from harness.front_door.owners import ADMIN, NOBODY, OwnerError, Owners, Ownership, check_member
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
@@ -32,6 +32,14 @@ class RateLimitedError(FrontDoorError):
 
 class FrontDoorUnavailableError(FrontDoorError):
     """Raised when the key store cannot be read."""
+
+
+class NameTakenError(FrontDoorError):
+    """Raised when a patch name is already used by another live patch in the same home (019 R2)."""
+
+
+def _norm_name(label: str) -> str:
+    return label.strip().casefold()
 
 
 @dataclass(frozen=True)
@@ -93,8 +101,9 @@ class FrontDoor:
         self._codes: dict[str, _CodeEntry] = {}
         self._failures: dict[str, tuple[int, float]] = {}
         self._codes_lock = threading.Lock()
-        # What else holds a home's words in memory is told when the home is erased.
+        self._pair_lock = threading.Lock()
         self.on_erase: list[Callable[[str], None]] = []
+        self.on_remove: list[Callable[[str, str], None]] = []
 
     @staticmethod
     def _digest(token: str) -> str:
@@ -203,26 +212,58 @@ class FrontDoor:
                 self._keys.undo(home_id, digest, was_empty=was_empty)
             raise
 
+    def _live_patch_labels(self, home_id: str) -> list[tuple[str, str]]:
+        found: list[tuple[str, str]] = []
+        for digest in self._keys.read(home_id):
+            index = self._records.get_kv(SYSTEM_HOME, KEY_LIST, digest)
+            if index is None:
+                continue
+            patch_id = str(json.loads(index)["patch_id"])
+            saved = self._saved(home_id, patch_id)
+            if saved is not None and self._whose(saved)[0] == "patch":
+                found.append((patch_id, str(saved["label"])))
+        return found
+
+    def patch_display_name(self, home_id: str, patch_id: str) -> str:
+        """Server-owned display name for ``patch_id``; disambiguates clashes (019 R1)."""
+        saved = self._saved(home_id, patch_id)
+        if saved is None:
+            return ""
+        label = str(saved["label"]).strip()
+        norm = _norm_name(label)
+        peers = [pid for pid, lbl in self._live_patch_labels(home_id) if _norm_name(lbl) == norm]
+        if len(peers) > 1:
+            suffix = unique_suffix(patch_id, peers)
+            return f"{label[: max(1, 60 - len(suffix))]} (#{suffix})"
+        return label[:64]
+
     def pair(self, msg: Pair, *, source: str = "default") -> PairingResult:
         """Trade a valid pairing code for a new patch and its token, or refuse the source."""
         now = self._clock.now(deadline_s=1.0)
         # A short code can be guessed, so a slowed source is refused before the code is read.
         self._refuse_if_limited(source, now)
-        entry = self._take_code(msg.code, now)
-        if entry is None:
-            self._fail_source(source, now)
-        patch_id = f"patch-{secrets.token_hex(6)}"
-        token = secrets.token_urlsafe(24)
-        digest = self._digest(token)
-        saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
-        whose = {"approver": entry.role == "admin", "role": entry.role, "person": entry.person}
-        payload = json.dumps(saved | whose)
-        index_val = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
-        try:
-            self._save_patch(patch_id, entry, payload, index_val)
-        except PortError:
-            self._put_code_back(msg.code, entry)
-            raise FrontDoorUnavailableError("harness needs attention") from None
+        with self._pair_lock:
+            entry = self._take_code(msg.code, now)
+            if entry is None:
+                self._fail_source(source, now)
+            try:
+                if entry.role == "patch":
+                    norm = _norm_name(msg.label)
+                    existing = self._live_patch_labels(entry.home_id)
+                    if any(_norm_name(lbl) == norm for _, lbl in existing):
+                        self._put_code_back(msg.code, entry)
+                        raise NameTakenError("that name is taken")
+                patch_id, token = f"patch-{secrets.token_hex(6)}", secrets.token_urlsafe(24)
+                digest = self._digest(token)
+                is_admin = entry.role == "admin"
+                saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
+                whose = {"approver": is_admin, "role": entry.role, "person": entry.person}
+                payload = json.dumps(saved | whose)
+                idx = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
+                self._save_patch(patch_id, entry, payload, idx)
+            except PortError:
+                self._put_code_back(msg.code, entry)
+                raise FrontDoorUnavailableError("harness needs attention") from None
         self._failures.pop(source, None)
         return PairingResult(patch_id=patch_id, token=token, home_id=entry.home_id)
 
@@ -260,7 +301,10 @@ class FrontDoor:
         self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
         self._keys.drop(home_id, digest)
         self._owners.forget(home_id, patch_id)
-        return self._records.delete_kv(home_id, PATCHES, patch_id)
+        deleted = self._records.delete_kv(home_id, PATCHES, patch_id)
+        for notify in self.on_remove:
+            notify(home_id, patch_id)
+        return deleted
 
     def has(self, home_id: str, patch_id: str) -> bool:
         """Whether that patch is still paired with the home."""

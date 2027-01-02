@@ -109,7 +109,7 @@ class UndoNotes:
 
 @dataclass(frozen=True)
 class NotedRun:
-    """Inputs for executing one ability with undo-note bookkeeping."""
+    """Inputs for running an ability with undo-note bookkeeping."""
 
     caller: VerifiedCaller
     decision: GateDecision
@@ -121,7 +121,7 @@ class NotedRun:
 def run_noted(
     records: RecordsService, undo_notes: UndoNotes, runner: Runner, job: NotedRun
 ) -> RunResult:
-    """Run an ability; note new adds, take undo targets, clear notes before mutations."""
+    """Run the ability; note new adds, take undo targets, clear notes before mutations."""
     home_id = job.caller.home_id
     try:
         undo_notes.prepare(
@@ -129,9 +129,10 @@ def run_noted(
         )
     except PortError as exc:
         return not_noted(exc)
+    if job.ability.action != "collection.add":
+        return runner.run(job.decision, job.ability, job.run_input)
     own = receipt_for(home_id, job.caller.patch_id, job.run_input.request_id)
-    replayed = any(e.receipt_id == own for e in records.read(home_id, job.ability.collection))
-    if job.ability.action != "collection.add" or replayed:
+    if any(e.receipt_id == own for e in records.read(home_id, job.ability.collection)):
         return runner.run(job.decision, job.ability, job.run_input)
     try:
         noted = undo_notes.note(home_id, job.undo_key, own)
