@@ -55,6 +55,7 @@ ban-relative-imports = "all"
 "tools/checks/__main__.py" = ["S603"]
 "tools/checks/formats.py" = ["S102", "S603"]
 "tools/checks/history.py" = ["S314"]
+"tools/checks/native.py" = ["S603"]
 "tools/checks/quality.py" = ["S603"]
 "tools/checks/repo.py" = ["S603", "S607"]
 "tools/tests/helpers.py" = ["S603"]
