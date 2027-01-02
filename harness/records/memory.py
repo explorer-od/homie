@@ -2,6 +2,7 @@
 
 import json
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
 
@@ -64,6 +65,10 @@ class MemoryStore:
     def _now(self) -> int:
         return int(self._clock.now(deadline_s=1.0))
 
+    def _index_list(self, home_id: str, namespace: str) -> list[str]:
+        raw = self._records.get_kv(home_id, namespace, _INDEX_KEY)
+        return cast("list[str]", json.loads(raw)) if raw else []
+
     def retention(self, home_id: str, patch_id: str) -> RetentionMode:
         """Return the configured recent-talk mode for ``patch_id`` (default ``10m``)."""
         raw = self._records.get_kv(home_id, _RETENTION_NS, patch_id)
@@ -77,6 +82,10 @@ class MemoryStore:
             raise ValueError(f"unsupported retention mode: {mode}")
         prev = self.retention(home_id, patch_id)
         self._records.put_kv(home_id, _RETENTION_NS, patch_id, mode)
+        patches = self._index_list(home_id, _RETENTION_NS)
+        if patch_id not in patches:
+            patches.append(patch_id)
+            self._records.put_kv(home_id, _RETENTION_NS, _INDEX_KEY, json.dumps(patches))
         if mode == "off" or (prev == "1d" and mode == "10m"):
             self._purge_patch_talk(home_id, patch_id)
 
@@ -84,8 +93,7 @@ class MemoryStore:
         with self._lock:
             for key in [k for k in self._mem_talk if k[0] == home_id and k[1] == patch_id]:
                 del self._mem_talk[key]
-        raw_idx = self._records.get_kv(home_id, _TALK_NS, _INDEX_KEY)
-        keys = cast("list[str]", json.loads(raw_idx)) if raw_idx else []
+        keys = self._index_list(home_id, _TALK_NS)
         prefix = f"{patch_id}|"
         kept: list[str] = []
         for k in keys:
@@ -95,6 +103,26 @@ class MemoryStore:
                 kept.append(k)
         if keys:
             self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(kept))
+
+    def purge_expired(self, home_id: str) -> int:
+        """Remove expired 1d encrypted talk for all patches in ``home_id``, even idle ones."""
+        cutoff = self._now() - _ONE_DAY_S
+        keys = self._index_list(home_id, _TALK_NS)
+        kept: list[str] = []
+        removed = 0
+        for key in keys:
+            turns = _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
+            live = [t for t in turns if t.timestamp > cutoff]
+            if live:
+                if len(live) != len(turns):
+                    self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(live))
+                kept.append(key)
+            else:
+                self._records.delete_kv(home_id, _TALK_NS, key)
+                removed += 1
+        if keys and len(kept) != len(keys):
+            self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(kept))
+        return removed
 
     def append_talk(self, home_id: str, patch_id: str, scope: str, turn: TalkTurn) -> None:
         """Record one turn according to the patch's current retention mode."""
@@ -121,8 +149,7 @@ class MemoryStore:
         ]
         cur.append(turn)
         self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(cur))
-        raw_idx = self._records.get_kv(home_id, _TALK_NS, _INDEX_KEY)
-        keys = cast("list[str]", json.loads(raw_idx)) if raw_idx else []
+        keys = self._index_list(home_id, _TALK_NS)
         if key not in keys:
             keys.append(key)
             self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(keys))
@@ -156,13 +183,11 @@ class MemoryStore:
                 self._records.delete_kv(home_id, _TALK_NS, key)
         return live
 
-    def _fact_ids(self, home_id: str) -> list[str]:
-        raw = self._records.get_kv(home_id, _FACTS_NS, _INDEX_KEY)
-        return cast("list[str]", json.loads(raw)) if raw else []
-
     def save_fact(self, home_id: str, fact: Fact) -> None:
-        """Persist one approved fact, enforcing the 200-fact per-home cap."""
-        ids = self._fact_ids(home_id)
+        """Persist one approved fact, enforcing single-owner personal facts and 200-fact cap."""
+        if fact.owner_scope == "personal" and len(fact.owners) != 1:
+            raise ValueError("personal fact must have exactly one owner")
+        ids = self._index_list(home_id, _FACTS_NS)
         if fact.fact_id not in ids and len(ids) >= MAX_FACTS_PER_HOME:
             raise MemoryLimitError(f"home already has {MAX_FACTS_PER_HOME} facts")
         self._records.put_kv(home_id, _FACTS_NS, fact.fact_id, fact.model_dump_json())
@@ -170,19 +195,49 @@ class MemoryStore:
             ids.append(fact.fact_id)
             self._records.put_kv(home_id, _FACTS_NS, _INDEX_KEY, json.dumps(ids))
 
-    def facts_for(self, home_id: str, *, scope: str, person: str) -> list[Fact]:
-        """Return facts visible for ``scope`` ('shared' or 'personal') and ``person``."""
+    def _all_facts(self, home_id: str) -> list[Fact]:
         found: list[Fact] = []
-        for fid in self._fact_ids(home_id):
+        for fid in self._index_list(home_id, _FACTS_NS):
             raw = self._records.get_kv(home_id, _FACTS_NS, fid)
-            if raw is None:
-                continue
-            fact = Fact.model_validate_json(raw)
-            shared_hit = scope == "shared" and fact.owner_scope == "shared"
-            pers_hit = (
-                scope == "personal" and fact.owner_scope == "personal" and person in fact.owners
-            )
-            if shared_hit or pers_hit:
+            if raw is not None:
+                found.append(Fact.model_validate_json(raw))
+        return found
+
+    def facts_for_person(self, home_id: str, person: str) -> list[Fact]:
+        """Phone-page view (008 R4/R5): only facts whose owners list includes ``person``."""
+        if not person:
+            return []
+        return [fact for fact in self._all_facts(home_id) if person in fact.owners]
+
+    def facts_for_patch(
+        self,
+        home_id: str,
+        patch_id: str,
+        *,
+        patch_owners: Sequence[str],
+        verified_person: str = "",
+    ) -> list[Fact]:
+        """Model context view (008 R4/R6): strict patch and speaker isolation."""
+        owner_set = set(patch_owners)
+        found: list[Fact] = []
+        for fact in self._all_facts(home_id):
+            if verified_person:
+                is_own_personal = fact.owner_scope == "personal" and fact.owners == [
+                    verified_person
+                ]
+                is_own_shared = (
+                    fact.owner_scope == "shared"
+                    and fact.source_patch_id == patch_id
+                    and verified_person in fact.owners
+                )
+                if is_own_personal or is_own_shared:
+                    found.append(fact)
+            elif (
+                fact.owner_scope == "shared"
+                and fact.source_patch_id == patch_id
+                and bool(owner_set)
+                and owner_set.issubset(set(fact.owners))
+            ):
                 found.append(fact)
         return found
 
@@ -198,19 +253,16 @@ class MemoryStore:
         if not allowed:
             return False
         self._records.delete_kv(home_id, _FACTS_NS, fact_id)
-        ids = [fid for fid in self._fact_ids(home_id) if fid != fact_id]
+        ids = [fid for fid in self._index_list(home_id, _FACTS_NS) if fid != fact_id]
         self._records.put_kv(home_id, _FACTS_NS, _INDEX_KEY, json.dumps(ids))
         return True
 
     def forget_home(self, home_id: str) -> None:
-        """Clear all in-memory talk and encrypted talk/facts/retention for an erased home (R6)."""
+        """Clear in-memory talk, encrypted talk, retention settings, and facts (008 R6)."""
         with self._lock:
             for key in [k for k in self._mem_talk if k[0] == home_id]:
                 del self._mem_talk[key]
-        raw_talk = self._records.get_kv(home_id, _TALK_NS, _INDEX_KEY)
-        for key in cast("list[str]", json.loads(raw_talk)) if raw_talk else []:
-            self._records.delete_kv(home_id, _TALK_NS, key)
-        self._records.delete_kv(home_id, _TALK_NS, _INDEX_KEY)
-        for fid in self._fact_ids(home_id):
-            self._records.delete_kv(home_id, _FACTS_NS, fid)
-        self._records.delete_kv(home_id, _FACTS_NS, _INDEX_KEY)
+        for ns in (_TALK_NS, _FACTS_NS, _RETENTION_NS):
+            for key in self._index_list(home_id, ns):
+                self._records.delete_kv(home_id, ns, key)
+            self._records.delete_kv(home_id, ns, _INDEX_KEY)
