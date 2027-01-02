@@ -57,3 +57,10 @@ def test_adp2_019_idle_grant_closure_does_not_drop_pending_approval_closure() ->
     assert len(closed) == 1
     assert closed[0].said.model_dump()["shown"] == QUESTION_CLOSED
     assert "ask:closed-fixture" not in peer.seen
+
+
+def test_adp2_019_closed_grants_skips_missing_cached_grant() -> None:
+    """019 R3: closed_grants ignores a grant key in seen with no cached Grant object."""
+    peer = _fake_peer({"grant:orphan-id:False"})
+    assert closed_grants(peer, set(peer.seen), []) == []
+    assert "grant:orphan-id:False" not in peer.seen
