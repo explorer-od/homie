@@ -28,13 +28,13 @@ def test_har3_hindi_is_answered_in_hindi(family: House) -> None:
 
 
 def test_har3_words_of_another_language_are_not_guessed(family: House) -> None:
-    """The patch says Hindi, but the words are English.
+    """The patch says Hindi, and the speaker uses English (023 R3 uses the matched phrase).
 
-    Kind: refused
+    Kind: works
     """
     answer = family.say("Sugar is over", "kitchen", language="hi")
-    assert answer.status == "unsupported"
-    assert family.kept("shopping") == []
+    assert (answer.status, answer.language) == ("done", "en")
+    assert family.kept("shopping") == ["Sugar"]
 
 
 def test_har3_too_long_a_thing_is_not_saved(family: House) -> None:

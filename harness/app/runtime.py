@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import replace
@@ -26,6 +27,7 @@ from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_ans
 from harness.app.arguments import make_parser
 from harness.app.clarify_flow import HandlerCrashError, error_answer, run_handler
 from harness.app.clock_actions import due_answers, wire_clock
+from harness.app.emergency import EmergencyDeps, check_emergency
 from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
@@ -118,8 +120,14 @@ class HomieRuntime:
 
     def _init_services(self) -> None:
         self.clarifications = ClarificationBook(self.records)
+        self.emergency = EmergencyDeps(self.registry, self.records, self.environments)
         self.front_door.on_erase.extend(
-            (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
+            [
+                self.desk.forget_home,
+                self.environments.forget_home,
+                self.clarifications.forget_home,
+                self.emergency.forget_home,
+            ]
         )
         self.front_door.on_remove.append(self.desk.forget_patch)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
@@ -147,8 +155,8 @@ class HomieRuntime:
         """Answers that became ready after the patch stopped listening, fitted to it now."""
         if not (set(caller.parts) & OUTPUT_PARTS):
             return []
-        queued = self.desk.held(caller, consume=consume)
-        return [deliver(a, DeliveryTarget(working_parts=caller.parts)).patch_answer for a in queued]
+        target = DeliveryTarget(working_parts=caller.parts)
+        return [deliver(a, target).patch_answer for a in self.desk.held(caller, consume=consume)]
 
     def handle_approval(self, caller: VerifiedCaller, approval: Approval) -> Answer:
         """Use a person's answer, and always answer the phone."""
@@ -174,11 +182,12 @@ class HomieRuntime:
         return self.activity.run_engine_job(caller, request, run, cost)
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
+        started_at = time.monotonic()
         target = DeliveryTarget(working_parts=caller.parts)
-        refused_reason, refused_text = desk_mod.refused_caller_reason(self.front_door, caller)
-        if refused_reason:
-            trail.say("request.refused", reason=refused_reason)
-            raw = plain(request.request_id, request.language, "refused", refused_text)
+        reason, text = desk_mod.refused_caller_reason(self.front_door, caller)
+        if reason:
+            trail.say("request.refused", reason=reason)
+            raw = plain(request.request_id, request.language, "refused", text)
             return deliver(raw, target).patch_answer if caller.role == "patch" else raw
         now_s = self._clock.now(deadline_s=1.0)
         replied = clarify_flow.reply_if_clarification(
@@ -190,10 +199,14 @@ class HomieRuntime:
         )
         if replied is not None:
             return replied
-        denied = self.environments.check_patch_request(caller, request.request_id, request.language)
-        if denied is not None:
-            return deliver(denied, target).patch_answer
+        early = check_emergency(
+            self.emergency, caller, request, started_at=started_at
+        ) or self.environments.check_patch_request(caller, request.request_id, request.language)
+        if early is not None:
+            return deliver(early, target).patch_answer
         plan = self.planner.plan(caller.home_id, caller.parts, request)
+        p, reg = self.planner, self.registry
+        request, plan = clarify_flow.plan_other_language(p, reg, caller, request, plan)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
         engine = partial(self._start_job, caller, request) if self._engine_on else None
@@ -261,10 +274,10 @@ class HomieRuntime:
 
     def handle_request(self, caller: VerifiedCaller, request: Request) -> Answer:
         """Answer every request once, with a failure answer when stopping or anything breaks."""
-        trail, handler = self._told.arrived(caller, request), self._custom_handler
+        trail, h = self._told.arrived(caller, request), self._custom_handler
         act = (
-            partial(handler, caller, request)
-            if handler
+            partial(h, caller, request)
+            if h
             else partial(self._run_pipeline, caller, request, trail)
         )
         return self._answered(trail, request.request_id, request.language, act)
