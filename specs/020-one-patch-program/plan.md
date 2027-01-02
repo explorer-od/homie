@@ -88,18 +88,22 @@ LNK-2, signed updates, stays unbuilt and says so. “Soul” and “pretend patc
   A picture that is late, short or of another size is dropped and the last one stays.
 - **Settings.** `homie.patch-settings/1` carries a revision. The patch saves it only when all of it is valid.
 
-## Consent before voice leaves
+## Whose words, and whose yes
 
-Decided by the owner on 2 January 2027, after review. The harness checks before the first byte goes to a
-speech service, in both directions, and refuses when it cannot tell.
+Decided by the owner on 2 January 2027, after review. A patch talking to its own harness needs no yes: both
+are in the home. What is said at a patch belongs to the environment in force, and only a key changes that
+(rule 3). The harness settles it before the first byte goes to a speech service, in both directions.
 
-| Patch | Whose yes | Notice |
+| In force at the patch | Whose words they are | Whose yes, before anything reaches a speech service |
 |---|---|---|
-| Shared | The household admin's wider yes, for that service. It covers whoever holds Talk | The patch and the phone page always show that voice goes to that service |
-| Personal | The owner of the patch, from their own phone. An admin's setting is not enough | The same |
+| Shared home, the default on a shared patch | The shared home's, whoever is speaking | The household admin's wider yes for that service |
+| A person's own, after their phone confirms it, or on their personal patch | That person's | Their own, from their phone. The admin's is not enough |
 
-The yes ends when the service or what is sent changes, and either person can stop it. Private answers are
-never turned into speech: they go to the phone. Nobody is recognised by voice.
+With no such yes, or when the environment cannot be told, nothing goes to the service. The patch and the
+phone page always show when voice goes to one. A yes ends when the service or what is sent changes, and
+its giver can stop it. Private answers are never turned into speech: they go to the phone. Nobody is
+recognised by voice. So somebody who says something private at a shared patch without confirming by phone
+is heard as the shared home; the owner accepts this.
 
 ## Memory
 
