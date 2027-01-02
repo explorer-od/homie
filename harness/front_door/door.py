@@ -246,19 +246,20 @@ class FrontDoor:
             entry = self._take_code(msg.code, now)
             if entry is None:
                 self._fail_source(source, now)
-            if entry.role == "patch":
-                norm = _norm_name(msg.label)
-                existing = self._live_patch_labels(entry.home_id)
-                if any(_norm_name(lbl) == norm for _, lbl in existing):
-                    self._put_code_back(msg.code, entry)
-                    raise NameTakenError("that name is taken")
-            patch_id, token = f"patch-{secrets.token_hex(6)}", secrets.token_urlsafe(24)
-            digest = self._digest(token)
-            saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
-            whose = {"approver": entry.role == "admin", "role": entry.role, "person": entry.person}
-            payload = json.dumps(saved | whose)
-            idx = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
             try:
+                if entry.role == "patch":
+                    norm = _norm_name(msg.label)
+                    existing = self._live_patch_labels(entry.home_id)
+                    if any(_norm_name(lbl) == norm for _, lbl in existing):
+                        self._put_code_back(msg.code, entry)
+                        raise NameTakenError("that name is taken")
+                patch_id, token = f"patch-{secrets.token_hex(6)}", secrets.token_urlsafe(24)
+                digest = self._digest(token)
+                is_admin = entry.role == "admin"
+                saved = {"label": msg.label, "parts": list(msg.parts), "digest": digest}
+                whose = {"approver": is_admin, "role": entry.role, "person": entry.person}
+                payload = json.dumps(saved | whose)
+                idx = json.dumps({"home_id": entry.home_id, "patch_id": patch_id, "digest": digest})
                 self._save_patch(patch_id, entry, payload, idx)
             except PortError:
                 self._put_code_back(msg.code, entry)
