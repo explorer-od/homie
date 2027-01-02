@@ -120,23 +120,30 @@ class MemoryStore:
 
     def purge_expired(self, home_id: str) -> int:
         """Remove expired 1d encrypted talk for all patches in ``home_id``, even idle ones."""
-        cutoff = self._now() - _ONE_DAY_S
-        keys = self._index_list(home_id, _TALK_NS)
-        kept: list[str] = []
-        removed = 0
-        for key in keys:
-            turns = _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
-            live = [t for t in turns if t.timestamp > cutoff]
-            if live:
-                if len(live) != len(turns):
-                    self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(live))
-                kept.append(key)
-            else:
-                self._records.delete_kv(home_id, _TALK_NS, key)
-                removed += 1
-        if keys and len(kept) != len(keys):
-            self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(kept))
-        return removed
+        with self._lock:
+            cutoff = self._now() - _ONE_DAY_S
+            keys = self._index_list(home_id, _TALK_NS)
+            kept: list[str] = []
+            removed = 0
+            for key in keys:
+                patch_id = key.partition("|")[0]
+                raw = self._records.get_kv(home_id, _TALK_NS, key)
+                if self._stored_retention(home_id, patch_id) != "1d":
+                    self._records.delete_kv(home_id, _TALK_NS, key)
+                    removed += 1
+                    continue
+                turns = _decode_turns(raw)
+                live = [t for t in turns if t.timestamp > cutoff]
+                if live:
+                    if len(live) != len(turns):
+                        self._records.put_kv_if(home_id, _TALK_NS, key, raw, _encode_turns(live))
+                    kept.append(key)
+                else:
+                    self._records.delete_kv(home_id, _TALK_NS, key)
+                    removed += 1
+            if keys and len(kept) != len(keys):
+                self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(kept))
+            return removed
 
     def append_talk(self, home_id: str, patch_id: str, scope: str, turn: TalkTurn) -> None:
         """Record one turn according to the patch's current retention mode."""
@@ -172,12 +179,12 @@ class MemoryStore:
 
     def recent_talk(self, home_id: str, patch_id: str, scope: str) -> list[TalkTurn]:
         """Return unexpired recent turns for ``(home_id, patch_id, scope)``."""
-        mode = self.retention(home_id, patch_id)
-        if mode == "off":
-            return []
-        if mode == "10m":
-            cutoff = self._now() - _TEN_MIN_S
-            with self._lock:
+        with self._lock:
+            mode = self.retention(home_id, patch_id)
+            if mode == "off":
+                return []
+            if mode == "10m":
+                cutoff = self._now() - _TEN_MIN_S
                 live = [
                     t
                     for t in self._mem_talk.get((home_id, patch_id, scope), [])
@@ -188,16 +195,19 @@ class MemoryStore:
                 else:
                     self._mem_talk.pop((home_id, patch_id, scope), None)
                 return list(live)
-        cutoff = self._now() - _ONE_DAY_S
-        key = _talk_key(patch_id, scope)
-        turns = _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
-        live = [t for t in turns if t.timestamp > cutoff]
-        if len(live) != len(turns):
-            if live:
-                self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(live))
-            else:
-                self._records.delete_kv(home_id, _TALK_NS, key)
-        return live
+            cutoff = self._now() - _ONE_DAY_S
+            key = _talk_key(patch_id, scope)
+            raw = self._records.get_kv(home_id, _TALK_NS, key)
+            if self._stored_retention(home_id, patch_id) != "1d":
+                return []
+            turns = _decode_turns(raw)
+            live = [t for t in turns if t.timestamp > cutoff]
+            if len(live) != len(turns):
+                if live:
+                    self._records.put_kv_if(home_id, _TALK_NS, key, raw, _encode_turns(live))
+                else:
+                    self._records.delete_kv(home_id, _TALK_NS, key)
+            return live
 
     def save_fact(self, home_id: str, fact: Fact) -> None:
         """Persist one approved fact, enforcing single-owner personal facts and 200-fact cap."""
