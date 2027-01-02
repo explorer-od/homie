@@ -14,6 +14,7 @@ from harness.app.runtime import HomieRuntime
 from harness.app.settings import Settings
 from harness.app.test_engine_support import FIND, Trial
 from harness.front_door.door import PATCHES, NameTakenError
+from harness.front_door.keys import HomeKeys
 from harness.ports.clock import FakeClock
 
 _HTTP_CONFLICT = 409
@@ -210,3 +211,38 @@ def test_app_019_removing_patch_ends_always_grant_after_restart_and_on_open_phon
         clock=FakeClock(1_700_000_010.0),
     )
     assert restarted.desk.grants(trial.phone) == []
+
+
+def test_app_019_display_name_missing_patch_dangling_key_and_other_patch_grants(
+    tmp_path: Path,
+) -> None:
+    """019 R1/R3: missing patch returns '', dangling key is skipped, other patch grants stay."""
+    trial = Trial(tmp_path)
+    home = trial.patch.home_id
+    door = trial.runtime.front_door
+    assert door.patch_display_name(home, "patch-missing") == ""
+    # Dangling key in home_keys with no KEY_LIST entry is skipped cleanly.
+    HomeKeys(trial.runtime.records).begin(home, "dangling-digest")
+    assert door.patch_display_name(home, trial.patch.patch_id) == trial.patch.label
+
+    # Removing one patch leaves another patch's active grant intact.
+    other_tok = door.pair(
+        Pair(
+            format="homie.pair/1",
+            code=door.issue_code(home),
+            label="Counter",
+            parts=["mic", "screen"],
+        ),
+        source="counter",
+    ).token
+    other = door.verify(other_tok, source="counter")
+    trial.engine.script = [[(FIND, "soap")], "Rs 120."]
+    assert trial.runtime.handle_request(other, trial.request("soap price", "r-o")).waiting
+    [asked] = trial.runtime.waiting_approvals(trial.phone)
+    trial.runtime.handle_approval(
+        trial.phone, asked.model_copy(update={"decision": "yes", "lasts": "always"})
+    )
+    assert door.remove(home, trial.patch.patch_id)
+    remaining = trial.runtime.desk.grants(trial.phone)
+    assert len(remaining) == 1
+    assert remaining[0].patch_id == other.patch_id
