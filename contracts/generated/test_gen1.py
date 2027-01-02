@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from contracts.generated.homie_activity_1 import Activity
 from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_approval_1 import Approval
+from contracts.generated.homie_fact_1 import Fact
 from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
@@ -28,6 +29,7 @@ CLASSES: dict[str, Any] = {
     "Answer": Answer,
     "Item": Item,
     "Approval": Approval,
+    "Fact": Fact,
     "Grant": Grant,
     "Preferences": Preferences,
     "Activity": Activity,
