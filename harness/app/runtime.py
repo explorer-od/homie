@@ -26,6 +26,7 @@ from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_ans
 from harness.app.arguments import make_parser
 from harness.app.clarify_flow import HandlerCrashError, error_answer, run_handler
 from harness.app.clock_actions import due_answers, wire_clock
+from harness.app.doors import serving
 from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
@@ -371,6 +372,6 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
         sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")
     sys.stdout.flush()
     runtime.say_started()
-    (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)
+    (serve or serving(settings))(runtime.web_app(), host=settings.host, port=settings.port)
     with suppress(PortError):
         runtime.log.flush(deadline_s=LAST_LINES_S)

@@ -81,6 +81,7 @@ Built from [spec 013](../../specs/013-request-log/spec.md). It covers known phra
 - A key file that is missing, readable by others, weak, an example or inside the data folder stops the start. So does a key the stored data was not written with. No message shows the key.
 - Settings come from defaults, then the settings file, then the environment. A secret is never read from the settings file.
 - The start command alone gives a home that works, with the items the owner's settings switch on.
+- `HOMIE_PATCH_PORT` opens a second, encrypted door for patches. The start prints its port and its fingerprint, which a patch checks before it sends anything. Without the setting there is no such door (020 R4)
 - `--codes N` prints N pairing codes for each home named. `--setup` makes the key file and stops.
 - The stored data is opened before the key's mark is first recorded, so a wrong key can't lock out the right one.
 

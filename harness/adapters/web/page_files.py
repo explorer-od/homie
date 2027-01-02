@@ -26,6 +26,8 @@ MEDIA_TYPES = {
     ".js": "text/javascript",
     ".css": "text/css",
 }
+# All that a patch needs. Everything else at its door does not exist.
+PATCH_PATHS = ("/health", "/pair", "/ws")
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
@@ -63,11 +65,27 @@ def _listening_hostnames(request: web.Request) -> frozenset[str]:
     return frozenset({str(sock[0]), "localhost", "127.0.0.1", "::1"})
 
 
+def _at_patch_door(request: web.Request) -> bool:
+    """Whether the request came through the encrypted door, which only patches use."""
+    return request.transport is not None and bool(request.transport.get_extra_info("ssl_object"))
+
+
+def _refused_at_patch_door(request: web.Request) -> web.Response | None:
+    """Only a browser names an origin. The host is whatever address the setup text gave."""
+    if "Origin" in request.headers:
+        return web.json_response({"error": "forbidden_origin"}, status=HTTP_FORBIDDEN)
+    if request.path not in PATCH_PATHS:
+        return web.json_response({"error": "not_found"}, status=HTTP_NOT_FOUND)
+    return None
+
+
 def origin_middleware(allowed_hosts: frozenset[str]) -> Middleware:
     """Refuse foreign Host or Origin headers while allowing devices on allowed hosts."""
 
     @web.middleware
     async def guard(request: web.Request, handler: Handler) -> web.StreamResponse:
+        if _at_patch_door(request):
+            return _refused_at_patch_door(request) or await handler(request)
         if allowed_hosts:
             allowed = request.host in allowed_hosts
         else:

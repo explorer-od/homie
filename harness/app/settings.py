@@ -15,6 +15,7 @@ BASE_KNOWN_KEYS = frozenset(
     {
         "HOMIE_HOST",
         "HOMIE_PORT",
+        "HOMIE_PATCH_PORT",
         "HOMIE_DATA_DIR",
         "HOMIE_MASTER_KEY",
         "HOMIE_MODE",
@@ -33,6 +34,7 @@ FILE_KEYS = (
     "host",
     "master_key_file",
     "mode",
+    "patch_port",
     "port",
     "switch_on",
     *ENGINE_KEYS,
@@ -56,6 +58,8 @@ class Settings:
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
     allowed_hosts: frozenset[str] = frozenset()
+    # The encrypted door for patches. 0 means that there is none.
+    patch_port: int = 0
     # The homes a start names, so a key can be proved on a folder with no key mark.
     named_homes: tuple[str, ...] = ()
     engine: EngineSettings = field(default_factory=EngineSettings)
@@ -88,10 +92,10 @@ def _as_text(key: str, value: object) -> str:
     """One settings file value as the environment would write it, refused if of the wrong type."""
     if key in AMOUNT_KEYS and type(value) in (int, float):
         return str(value)
-    if key == "port":
+    if key in ("port", "patch_port"):
         if type(value) is int:
             return str(value)
-        raise ConfigError("port in the settings file must be a whole number")
+        raise ConfigError(f"{key} in the settings file must be a whole number")
     if key == "switch_on" and isinstance(value, list):
         parts = cast("list[object]", value)
         if all(isinstance(part, str) and "," not in part for part in parts):
@@ -120,6 +124,16 @@ def _master_key(env: Mapping[str, str], data_dir: Path) -> str:
     if len(given) < MIN_MASTER_KEY_LEN:
         raise ConfigError("HOMIE_MASTER_KEY is required and must be at least 16 characters")
     return given
+
+
+def _patch_port(raw: str, port: int) -> int:
+    """The port of the encrypted door, or 0 when there is none."""
+    if not raw:
+        return 0
+    found = int(raw) if raw.isdecimal() else 0
+    if not MIN_PORT <= found <= MAX_PORT or found == port:
+        raise ConfigError(f"HOMIE_PATCH_PORT must be {MIN_PORT} to {MAX_PORT} and not HOMIE_PORT")
+    return found
 
 
 def _validate_data_dir(raw_dir: str) -> Path:
@@ -175,6 +189,7 @@ def load_settings(
     return Settings(
         host=host,
         port=port,
+        patch_port=_patch_port(env.get("HOMIE_PATCH_PORT", "").strip(), port),
         data_dir=data_dir,
         master_key=master_key,
         mode=mode,
