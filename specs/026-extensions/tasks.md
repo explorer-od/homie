@@ -12,7 +12,7 @@ ends with `./check all` passing in Docker. Limits and words are in the [plan](pl
 - **Rule:** CON-3 (from R1)
 - **Folder:** contracts
 - **Needs:** nothing. The owner merges it
-- [ ] Test written: `contracts/test_extension_format.py` › an entry without what it sends, with an unknown effect, or with an input that has no longest length is refused
+- [ ] Test written: `contracts/test_extension_format.py` › an entry without what it sends, with an unknown effect, with an input that has no longest length, or with a kind that isn't a short word is refused; a kind nobody has used before is accepted
 - [ ] Seen to fail, because:
 - [ ] Least code that passes
 - [ ] `./check all` passes
@@ -27,7 +27,7 @@ ends with `./check all` passing in Docker. Limits and words are in the [plan](pl
 - **Rule:** REG-1, REG-2 (from R1, R6)
 - **Folder:** harness/registry
 - **Needs:** T01
-- [ ] Test written: `harness/registry/test_extensions.py` › reading the list makes no call; two homes and two people never see each other's connection; a changed entry or tool list is off; removing deletes the sign-in
+- [ ] Test written: `harness/registry/test_extensions.py` › reading the list makes no call; two homes and two people never see each other's connection; a changed entry or tool list is off; removing deletes the sign-in; an entry added while Homie runs is on the list; an entry whose ability uses a blocked tool, leaves a fact unstated or has inputs for an unknown ability is refused
 - [ ] Seen to fail, because:
 - [ ] Least code that passes
 - [ ] `./check all` passes
@@ -42,7 +42,7 @@ ends with `./check all` passing in Docker. Limits and words are in the [plan](pl
 - **Rule:** GATE-4, ADP-1 (from R10, R11)
 - **Folder:** harness/gate, harness/adapters/mcp_client
 - **Needs:** T02
-- [ ] Test written: `harness/gate/test_extension_tools.py` › an unnamed or blocked tool is refused even with a yes; one changed input needs a new yes; a wrong input never reaches the server
+- [ ] Test written: `harness/gate/test_extension_tools.py` › a tool without an ability, or a blocked one, is refused even with a yes; `extension.json` can't change an effect; one changed input needs a new yes; a wrong input never reaches the server
 - [ ] Seen to fail, because:
 - [ ] Least code that passes
 - [ ] `./check all` passes
@@ -71,8 +71,8 @@ ends with `./check all` passing in Docker. Limits and words are in the [plan](pl
 - **Merge receipt:**
 - **Rule:** APP-1 (from R1, R6, R10, R12)
 - **Folder:** harness/app, app/screens
-- **Needs:** T03, T04, and spec 008's export yes
-- [ ] Test written: `harness/app/test_extensions_api.py` and a browser test › a member can't add for the home; no restart is needed; looking up needs one yes, a change asks; an app that is down is named and the rest works
+- **Needs:** T03, T04, T13, and spec 008's export yes
+- [ ] Test written: `harness/app/test_extensions_api.py` and a browser test › a member can't add for the home; no restart is needed; the four facts show before every switching on; off keeps the sign-in and removing deletes it; the admin can't give a wider yes for a personal patch or another person's account; a member can't for a shared patch; a made-up patch in the request is refused; a change always asks; an app that is down is named and the rest works
 - [ ] Seen to fail, because:
 - [ ] Least code that passes
 - [ ] `./check all` passes
@@ -87,7 +87,7 @@ ends with `./check all` passing in Docker. Limits and words are in the [plan](pl
 - **Rule:** a new RUN rule (from R2, R3, R4, R5)
 - **Folder:** harness/app, harness/runner
 - **Needs:** T05
-- [ ] Test written: `harness/app/test_proposals.py` › only what works at that patch is named; "play music" names Spotify; text from an app proposes nothing; no wording proposes a permission or a limit; "couldn't help" is logged without words
+- [ ] Test written: `harness/app/test_proposals.py` › only what works at that patch is named; "play music" names Spotify; text from an app proposes nothing; no wording proposes a permission or a limit; a kind from a new entry works without a change to the program; "couldn't help" is logged without words
 - [ ] Seen to fail, because:
 - [ ] Least code that passes
 - [ ] `./check all` passes
@@ -178,6 +178,21 @@ ends with `./check all` passing in Docker. Limits and words are in the [plan](pl
 - **Folder:** tests
 - **Needs:** T06 to T11
 - [ ] Test written: `tests/journeys/test_extensions.py` › add, use, change the default, lose the connection, restart and remove
+- [ ] Seen to fail, because:
+- [ ] Least code that passes
+- [ ] `./check all` passes
+- [ ] Folder's SPEC.md updated
+
+## T13 · Off reaches work in progress, and settings have a version
+- **State:** planned
+- **Holder:**
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** REG-2 and a new RUN rule (from R1, 009 R3 and R4, 016 R15)
+- **Folder:** harness/registry, harness/runner
+- **Needs:** T03
+- [ ] Test written: `harness/runner/test_switched_off.py` › off, removed, signed out and a changed digest each close a waiting question, end its yeses and refuse the next step of a started job, also after a restart; a change already sent is never sent again; each job records its settings version; of two changes at once one wins
 - [ ] Seen to fail, because:
 - [ ] Least code that passes
 - [ ] `./check all` passes
