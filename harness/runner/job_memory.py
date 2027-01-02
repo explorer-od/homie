@@ -52,7 +52,7 @@ def memory_supplier(parts: JobParts, job: Job) -> MemorySupplier | None:
         now_s = int(parts.clock.now(deadline_s=1.0))
         owners = parts.patch_owners(job.home_id, job.patch_id)
         session_scope, owner_scope, owner, person, members = _patch_scope(owners)
-        # Only an explicitly verified local engine may skip R9; unknown online receiver fails closed.
+        # Only an explicitly verified local engine skips R9; unknown receiver fails closed.
         local = parts.local_engine
         receiver = parts.provider_receiver
         grants = (
@@ -87,9 +87,9 @@ def memory_supplier(parts: JobParts, job: Job) -> MemorySupplier | None:
     return supply
 
 
-def record_finished_turn(parts: JobParts, job: Job, *, accepted_scope: str) -> None:
+def record_finished_turn(parts: JobParts, job: Job, status: str, accepted_scope: str) -> None:
     """Store the finished request only if the verified scope matches when the turn was accepted."""
-    if parts.memory is None or not accepted_scope:
+    if status != "finished" or parts.memory is None or not accepted_scope:
         return
     if current_session_scope(parts, job) != accepted_scope:
         return
