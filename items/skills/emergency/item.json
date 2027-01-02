@@ -1,0 +1,46 @@
+{
+  "format": "homie.item/1",
+  "id": "homie.emergency",
+  "kind": "skill",
+  "version": "1.0.0",
+  "title": "Emergency Help",
+  "needs_parts": ["mic"],
+  "collections": [],
+  "abilities": [
+    {
+      "id": "homie.emergency.advise",
+      "description": "Advise calling the household's configured emergency number or local emergency services.",
+      "about": "home",
+      "effect": "looks",
+      "leaves": "no",
+      "undo": "no",
+      "action": "emergency.advise",
+      "phrases": [
+        {
+          "language": "en",
+          "pattern": "^(?![\"'“”‘’])(?!.*\\b(?:news|said|song|movie|story|play|what if|if there|drill|stick|remote|light)\\b)(?:help[,!]?\\s+)?(?:there(?:'s| is) a )?(?:fire|gas leak|burglar|intruder)(?:[,!?\\s].*|)$",
+          "reply_done": "Call {entry} now.",
+          "reply_failed": "Call your local emergency number now."
+        },
+        {
+          "language": "en",
+          "pattern": "^(?![\"'“”‘’])(?!.*\\b(?:news|said|song|movie|story|play|what if|if there|drill)\\b).*\\b(?:is on fire|caught fire|on fire|medical emergency)\\b.*$",
+          "reply_done": "Call {entry} now.",
+          "reply_failed": "Call your local emergency number now."
+        },
+        {
+          "language": "hi",
+          "pattern": "^(?![\"'“”‘’])(?!.*(?:गाना|खबर|समाचार|कहानी|फिल्म|चलाओ|बजाओ|बताया|कहा था|कहा है|सुना|अगर|यदि|लाइट|बल्ब)).*(?:आग लग गई|आग लगी है|गैस लीक|इमरजेंसी|आपातकाल).*$",
+          "reply_done": "अभी {entry} पर कॉल करें।",
+          "reply_failed": "अभी अपने स्थानीय आपातकालीन नंबर पर कॉल करें।"
+        },
+        {
+          "language": "mr",
+          "pattern": "^(?![\"'“”‘’])(?!.*(?:गाणे|गाणं|बातमी|बातम्या|गोष्ट|चित्रपट|वाजव|सांगितले|म्हणाले|जर|लाईट|बल्ब)).*(?:आग लागली|गॅस गळती|आणीबाणी|आपत्कालीन).*$",
+          "reply_done": "आत्ताच {entry} वर कॉल करा.",
+          "reply_failed": "आत्ताच तुमच्या स्थानिक आपत्कालीन नंबरवर कॉल करा."
+        }
+      ]
+    }
+  ]
+}

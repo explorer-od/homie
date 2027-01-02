@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import replace
@@ -24,8 +25,9 @@ from harness.app import desk as desk_mod
 from harness.app.activity_api import ActivityService
 from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.arguments import make_parser
-from harness.app.clarify_flow import HandlerCrashError, error_answer, not_noted, run_handler
+from harness.app.clarify_flow import HandlerCrashError, error_answer, run_handler
 from harness.app.clock_actions import due_answers, wire_clock
+from harness.app.emergency import EmergencyDeps, check_emergency
 from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
@@ -36,7 +38,7 @@ from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.read_log import show_log
 from harness.app.request_log import RequestLog, Trail
 from harness.app.settings import Settings, load_settings
-from harness.app.undo_notes import MUTATING_ACTIONS, UndoNotes, will_mutate
+from harness.app.undo_notes import MUTATING_ACTIONS, NotedRun, UndoNotes, run_noted, will_mutate
 from harness.app.web_door import WebDoor
 from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.clarify import ClarificationBook
@@ -52,7 +54,7 @@ from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts
 from harness.runner.jobs import Jobs
-from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
+from harness.runner.runner import RunInput, Runner, RunResult
 
 __all__ = ["KEY_MARK", "KEY_MARK_NAMESPACE", "HomieRuntime", "run_cli"]
 
@@ -113,9 +115,18 @@ class HomieRuntime:
             partial(desk_mod.patch_owners_of, self.front_door),
         )
         self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
+        self._init_services()
+
+    def _init_services(self) -> None:
         self.clarifications = ClarificationBook(self.records)
+        self.emergency = EmergencyDeps(self.registry, self.records, self.environments)
         self.front_door.on_erase.extend(
-            (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
+            [
+                self.desk.forget_home,
+                self.environments.forget_home,
+                self.clarifications.forget_home,
+                self.emergency.forget_home,
+            ]
         )
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.scheduler = wire_clock(self.records, self._clock, self.runner, self.web_door)
@@ -150,39 +161,6 @@ class HomieRuntime:
         act = partial(self.environments.handle_approval, caller, approval, self.desk.decide_raw)
         return self._answered(trail, approval.approval_id, "en", act)
 
-    def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
-        """Whether this patch's request already saved its entry, so it is a repeat."""
-        own = receipt_for(caller.home_id, caller.patch_id, request_id)
-        return any(e.receipt_id == own for e in self.records.read(caller.home_id, collection))
-
-    def _run_noted(
-        self,
-        caller: VerifiedCaller,
-        decision: GateDecision,
-        ability: ItemAbilitiesItem,
-        run_input: RunInput,
-        undo_key: str,
-    ) -> RunResult:
-        """Run the ability; note new adds, take undo targets, clear notes before mutations."""
-        home_id = caller.home_id
-        try:
-            self.undo_notes.prepare(home_id, undo_key, ability.action, run_input.target_receipt_id)
-        except PortError as exc:
-            return not_noted(exc)
-        if ability.action != "collection.add" or self._is_replay(
-            caller, ability.collection, run_input.request_id
-        ):
-            return self.runner.run(decision, ability, run_input)
-        own = receipt_for(home_id, caller.patch_id, run_input.request_id)
-        try:
-            noted = self.undo_notes.note(home_id, undo_key, own)
-        except PortError as exc:
-            return not_noted(exc)
-        result = self.runner.run(decision, ability, run_input)
-        if noted and not result.added and result.status != "uncertain":
-            self.undo_notes.drop(home_id, undo_key, own)
-        return result
-
     def _decide(
         self, caller: VerifiedCaller, plan: PlanOutcome, ability: ItemAbilitiesItem, digest: str
     ) -> GateDecision:
@@ -199,6 +177,7 @@ class HomieRuntime:
         return self.activity.run_engine_job(caller, request, run, cost)
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
+        started_at = time.monotonic()
         target = DeliveryTarget(working_parts=caller.parts)
         refused_reason, refused_text = desk_mod.refused_caller_reason(self.front_door, caller)
         if refused_reason:
@@ -215,9 +194,11 @@ class HomieRuntime:
         )
         if replied is not None:
             return replied
-        denied = self.environments.check_patch_request(caller, request.request_id, request.language)
-        if denied is not None:
-            return deliver(denied, target).patch_answer
+        early = check_emergency(
+            self.emergency, caller, request, started_at=started_at
+        ) or self.environments.check_patch_request(caller, request.request_id, request.language)
+        if early is not None:
+            return deliver(early, target).patch_answer
         request, plan = clarify_flow.plan_for_request(self.planner, self.registry, caller, request)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
@@ -271,10 +252,11 @@ class HomieRuntime:
             target_receipt_id=previous,
             patch_id=caller.patch_id,
         )
+        job = NotedRun(caller, decision, ability, run_input, undo_key)
         result = trail.ran(
             run_input,
             ability.id,
-            lambda: self._run_noted(caller, decision, ability, run_input, undo_key),
+            lambda: run_noted(self.records, self.undo_notes, self.runner, job),
         )
         if result.saved == "yes":
             self.desk.changed_without_a_job(caller)

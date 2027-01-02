@@ -9,8 +9,15 @@ reaches back to an older change.
 import json
 import threading
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
+from contracts.generated.homie_item_1 import ItemAbilitiesItem
+from harness.app.clarify_flow import not_noted
+from harness.front_door.door import VerifiedCaller
+from harness.gate.gate import GateDecision
+from harness.ports.errors import PortError
 from harness.records.service import RecordsService
+from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
 
 MUTATING_ACTIONS = ("collection.remove", "collection.update", "collection.clear")
 
@@ -98,3 +105,39 @@ class UndoNotes:
             self.take(home_id, key, target_receipt_id)
         elif action in MUTATING_ACTIONS:
             self.clear(home_id, key)
+
+
+@dataclass(frozen=True)
+class NotedRun:
+    """Inputs for executing one ability with undo-note bookkeeping."""
+
+    caller: VerifiedCaller
+    decision: GateDecision
+    ability: ItemAbilitiesItem
+    run_input: RunInput
+    undo_key: str
+
+
+def run_noted(
+    records: RecordsService, undo_notes: UndoNotes, runner: Runner, job: NotedRun
+) -> RunResult:
+    """Run an ability; note new adds, take undo targets, clear notes before mutations."""
+    home_id = job.caller.home_id
+    try:
+        undo_notes.prepare(
+            home_id, job.undo_key, job.ability.action, job.run_input.target_receipt_id
+        )
+    except PortError as exc:
+        return not_noted(exc)
+    own = receipt_for(home_id, job.caller.patch_id, job.run_input.request_id)
+    replayed = any(e.receipt_id == own for e in records.read(home_id, job.ability.collection))
+    if job.ability.action != "collection.add" or replayed:
+        return runner.run(job.decision, job.ability, job.run_input)
+    try:
+        noted = undo_notes.note(home_id, job.undo_key, own)
+    except PortError as exc:
+        return not_noted(exc)
+    result = runner.run(job.decision, job.ability, job.run_input)
+    if noted and not result.added and result.status != "uncertain":
+        undo_notes.drop(home_id, job.undo_key, own)
+    return result
