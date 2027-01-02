@@ -1,6 +1,7 @@
 """Tests for 019 R1, R2, R3: unique patch names, disambiguation, and grant removal."""
 
 import asyncio
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -13,7 +14,7 @@ from contracts.generated.homie_pair_1 import Pair
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import Settings
 from harness.app.test_engine_support import FIND, Trial
-from harness.front_door.door import PATCHES, NameTakenError
+from harness.front_door.door import PATCHES, NameTakenError, VerifiedCaller
 from harness.front_door.keys import HomeKeys
 from harness.ports.clock import FakeClock
 
@@ -246,3 +247,43 @@ def test_app_019_display_name_missing_patch_dangling_key_and_other_patch_grants(
     remaining = trial.runtime.desk.grants(trial.phone)
     assert len(remaining) == 1
     assert remaining[0].patch_id == other.patch_id
+
+
+def test_app_019_legacy_clashing_patches_with_shared_id_prefix_stay_distinguishable(
+    tmp_path: Path,
+) -> None:
+    """019 R1: legacy same-name patches sharing a 4-char id prefix get distinct card/grant names."""
+    trial = Trial(tmp_path)
+    home = trial.patch.home_id
+    door = trial.runtime.front_door
+    ids = ("patch-abcd00000000", "patch-abcd11111111")
+    callers: list[VerifiedCaller] = []
+    for idx, pid in enumerate(ids):
+        token = f"legacy-tok-{idx}"
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        saved = {"label": "Kitchen", "parts": ["mic", "screen"], "digest": digest}
+        idx_val = json.dumps({"home_id": home, "patch_id": pid, "digest": digest})
+        trial.runtime.records.put_kv(home, PATCHES, pid, json.dumps(saved))
+        HomeKeys(trial.runtime.records).begin(home, digest)
+        trial.runtime.records.put_kv("_system", "token_index", digest, idx_val)
+        HomeKeys(trial.runtime.records).finish(home, digest, lambda _k: {})
+        callers.append(door.verify(token, source=pid))
+
+    n0 = door.patch_display_name(home, ids[0])
+    n1 = door.patch_display_name(home, ids[1])
+    assert n0 != n1
+    assert n0.startswith("Kitchen (#abcd0")
+    assert n1.startswith("Kitchen (#abcd1")
+
+    trial.engine.script = [[(FIND, "soap")], [(FIND, "tea")], "Rs 120.", "Rs 80."]
+    assert trial.runtime.handle_request(callers[0], trial.request("soap", "r-k0")).waiting
+    assert trial.runtime.handle_request(callers[1], trial.request("tea", "r-k1")).waiting
+    cards = trial.runtime.waiting_approvals(trial.phone)
+    card_names = {c.patch_name for c in cards}
+    assert card_names == {n0, n1}
+    for card in cards:
+        trial.runtime.handle_approval(
+            trial.phone, card.model_copy(update={"decision": "yes", "lasts": "always"})
+        )
+    grant_names = {g.patch_name for g in trial.runtime.desk.grants(trial.phone)}
+    assert grant_names == {n0, n1}
