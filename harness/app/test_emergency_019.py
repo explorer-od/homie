@@ -303,3 +303,27 @@ def test_app_019_emergency_delayed_and_failing_registry_stay_under_one_second(
     assert rt.handle_request(patch_err, _req("reg-err", "Fire in the kitchen")).status == "failed"
     rt.front_door.erase_home("home-a")
     assert engine.calls == 0
+
+
+def test_app_019_emergency_rejects_embedded_quotations_and_negations(tmp_path: Path) -> None:
+    """019 R6: embedded quotes and negations never trigger emergency; genuine control still does."""
+    rt, engine, _admin, _member, patch = _boot(tmp_path)
+    controls = (
+        "The book says “the kitchen is on fire”",
+        'The phrase "the kitchen is on fire" has five words',
+        "The book says 'the kitchen is on fire'",
+        "There is no medical emergency",
+        "There is no fire here",
+        "यहाँ कोई आग लग गई नहीं है",
+        "इथे आग लागली नाही",
+    )
+    for idx, text in enumerate(controls):
+        ans = rt.handle_request(patch, _req(f"neg-{idx}", text))
+        assert "emergency" not in ans.spoken.lower(), text
+    assert engine.calls == len(controls)
+    real = rt.handle_request(patch, _req("neg-real", "The kitchen is on fire."))
+    assert (real.status, real.spoken, engine.calls) == (
+        "done",
+        "Call your local emergency number now.",
+        len(controls),
+    )
