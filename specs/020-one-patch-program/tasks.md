@@ -176,7 +176,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R10
 - **Folder:** contracts, patch/shell, harness/app
 - **Needs:** T02, T08
-- **Test:** running timers and the last shared list, nothing private; cut off before a timer ends, cancelled elsewhere meanwhile, restarted, reconnected: no timer is lost and none announced twice; a timer that ends while cut off is announced once, and the harness's late reminder with the same ID is then not announced again
+- **Test:** none; see spec 024
 
 ## T17 · The emulator runs in the checks
 - **State:** planned
