@@ -7,7 +7,7 @@ from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_grant_1 import Grant
 from harness.gate.wider import Answer, AskedFrom
 from harness.ports.engine import Outcome
-from harness.runner import job_asking, job_grants, job_log
+from harness.runner import job_asking, job_grants, job_log, job_memory
 from harness.runner.job_budget import Budget, run_burst
 from harness.runner.job_cancel import cancel_question, job_to_cancel
 from harness.runner.job_grants import ClaimStatus, GrantStore
@@ -81,6 +81,7 @@ class Jobs:
                     created_at=self._now(),
                     said=digest_of(request.text),
                     profile="direct" if request.direct else self._config.version,
+                    accepted_scope=job_memory.scope_for(self._parts, home_id, request.patch_id),
                 )
                 self._store.save(job)
             elif job.said and job.said != digest_of(request.text):
@@ -93,42 +94,44 @@ class Jobs:
         return self._finish_burst(job, request.direct)
 
     def _finish_burst(self, job: Job, direct: tuple[str, str] | None = None) -> JobOutcome:
+        scope = job.accepted_scope
         try:
             if direct is None:
-                return self._work(job)
+                return self._work(job, scope)
             out = self._perform(job, direct[0], direct[1])
             if job.waiting is not None:
                 job.status = "waiting"
                 self._store.save(job)
                 return job_asking.job_outcome(job, "waiting")
-            return self._end(job, "finished" if out.status == "done" else "failed", "")
+            return self._end(job, "finished" if out.status == "done" else "failed", "", scope)
         finally:
             self._running.discard((job.home_id, job.job_id))
 
-    def _work(self, job: Job) -> JobOutcome:
+    def _work(self, job: Job, scope: str = "") -> JobOutcome:
         """One burst of the engine, then save what it cost and where the job stands."""
         hold = self._budget.reserve(job, int(self._now() // DAY_S))
         if hold is None:
             self._log(job_log.no_budget(job))
             return self._end(job, "limit", "")
-        result = run_burst(
+        res = run_burst(
             self._parts,
             self._budget,
             job,
             hold,
             perform=lambda ability_id, value: self._perform(job, ability_id, value),
         )
-        if result is None:
+        if res is None:
             return self._end(job, "failed", "")
         if job.waiting is not None:
             job.status = "waiting"
             self._note_changes(job)
             self._store.save(job)
             return job_asking.job_outcome(job, "waiting")
-        return self._end(job, "limit" if result.status == "limit" else "finished", result.text)
+        return self._end(job, "limit" if res.status == "limit" else "finished", res.text, scope)
 
-    def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
+    def _end(self, job: Job, status: Ended, text: str, scope: str = "") -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
+        job_memory.record_finished_turn(self._parts, job, status, scope)
         outcome = job_asking.job_outcome(job, status, text)
         self._note_changes(job)
         job_asking.clear_finished(job, status)

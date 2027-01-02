@@ -64,6 +64,17 @@ def _fits(allowance: Allowance | None, rounds: int, in_tokens: int, out_tokens: 
 
 
 @dataclass(frozen=True)
+class MemoryContext:
+    """Remembered talk and facts permitted for one outbound engine call (008 R1..R9)."""
+
+    recent_talk: tuple[str, ...] = ()
+    facts: tuple[str, ...] = ()
+
+
+MemorySupplier = Callable[[], MemoryContext]
+
+
+@dataclass(frozen=True)
 class Goal:
     """Everything the engine is given for one burst."""
 
@@ -72,6 +83,7 @@ class Goal:
     offers: tuple[Offer, ...]
     past: tuple[PastStep, ...] = ()
     allowance: Allowance | None = None
+    memory_for_call: MemorySupplier | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +126,7 @@ class FakeEngine:
     def __init__(self) -> None:
         self.script: list[list[tuple[str, str]] | str] = []
         self.goals: list[Goal] = []
+        self.call_memories: list[MemoryContext] = []
         self.fail: PortError | None = None
         # Input and output tokens each played turn uses.
         self.turn_tokens: tuple[int, int] = (0, 0)
@@ -127,7 +140,7 @@ class FakeEngine:
         if self.fail is not None:
             raise self.fail
         self.goals.append(goal)
-        result = self._play(goal.allowance, perform, max_rounds)
+        result = self._play(goal, perform, max_rounds)
         in_tokens, out_tokens = self.turn_tokens
         return replace(
             result,
@@ -135,12 +148,14 @@ class FakeEngine:
             output_tokens=result.rounds * out_tokens,
         )
 
-    def _play(self, allowance: Allowance | None, perform: Perform, max_rounds: int) -> BurstResult:
+    def _play(self, goal: Goal, perform: Perform, max_rounds: int) -> BurstResult:
         rounds = 0
         in_tokens, out_tokens = self.turn_tokens
         while self.script:
-            if rounds == max_rounds or not _fits(allowance, rounds, in_tokens, out_tokens):
+            if rounds == max_rounds or not _fits(goal.allowance, rounds, in_tokens, out_tokens):
                 return BurstResult("limit", rounds=rounds)
+            if goal.memory_for_call is not None:
+                self.call_memories.append(goal.memory_for_call())
             turn = self.script.pop(0)
             rounds += 1
             if isinstance(turn, str):
