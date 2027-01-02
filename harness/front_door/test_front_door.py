@@ -344,10 +344,10 @@ def test_dor2_a_home_erased_behind_the_front_doors_back_answers_as_unknown() -> 
 
 def test_rec4_erasing_a_home_leaves_no_trace_of_it_in_the_shared_key_list() -> None:
     door, _, store, records = _setup()
-    first = door.pair(_pair_msg(door.issue_code("home-alpha")))
-    second = door.pair(_pair_msg(door.issue_code("home-alpha")))
-    removed = door.pair(_pair_msg(door.issue_code("home-alpha")))
-    other = door.pair(_pair_msg(door.issue_code("home-beta")))
+    first = door.pair(_pair_msg(door.issue_code("home-alpha"), label="p1"))
+    second = door.pair(_pair_msg(door.issue_code("home-alpha"), label="p2"))
+    removed = door.pair(_pair_msg(door.issue_code("home-alpha"), label="p3"))
+    other = door.pair(_pair_msg(door.issue_code("home-beta"), label="p1"))
     assert door.remove("home-alpha", removed.patch_id)
 
     door.erase_home("home-alpha")

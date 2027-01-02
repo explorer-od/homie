@@ -9,10 +9,12 @@ from harness.front_door.door import VerifiedCaller
 OTHER = "home-other"
 
 
-def _pair(trial: Trial, home: str, parts: list[str], *, approver: bool = False) -> VerifiedCaller:
+def _pair(
+    trial: Trial, home: str, parts: list[str], *, approver: bool = False, label: str = "x"
+) -> VerifiedCaller:
     door = trial.runtime.front_door
     code = door.issue_code(home, approver=approver)
-    message = Pair(format="homie.pair/1", code=code, label="x", parts=parts)
+    message = Pair(format="homie.pair/1", code=code, label=label, parts=parts)
     return door.verify(door.pair(message).token)
 
 
@@ -21,7 +23,7 @@ def test_har3_held_answers_never_cross_homes_or_patches(tmp_path: Path) -> None:
     trial.runtime.registry.install(OTHER, SHOP)
     trial.runtime.registry.switch_on(OTHER, SHOP.id)
     home = trial.patch.home_id
-    bathroom = _pair(trial, home, ["mic", "speaker"])
+    bathroom = _pair(trial, home, ["mic", "speaker"], label="bathroom")
     theirs = _pair(trial, OTHER, ["mic", "screen"])
     their_phone = _pair(trial, OTHER, ["mic", "screen"], approver=True)
     patches = (trial.patch, bathroom, theirs)
