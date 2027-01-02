@@ -2,13 +2,14 @@
 
 import ast
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from tools.checks import repo
+from tools.checks import native, repo
 from tools.checks.result import Context, Finding, Result
 from tools.checks.runner import ToolMissingError
 
@@ -17,11 +18,15 @@ MAX_FILE, MAX_FUNCTION = 400, 60
 NO_TESTS = 5  # pytest's exit code
 
 
-def run_module(root: Path, *args: str) -> "subprocess.CompletedProcess[str]":
+def run_module(
+    root: Path, *args: str, env: dict[str, str] | None = None
+) -> "subprocess.CompletedProcess[str]":
     """Run a Python tool, and say clearly when it is missing."""
     command = [PYTHON, "-m", *args]
     try:
-        done = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            command, cwd=root, capture_output=True, text=True, check=False, env=env
+        )
     except FileNotFoundError as error:
         raise ToolMissingError(PYTHON) from error
     if "No module named" in done.stderr:
@@ -34,16 +39,18 @@ def _python(root: Path) -> list[str]:
 
 
 def check_tidy(context: Context) -> Result:
-    """Lint, format and types are clean."""
+    """Lint, format and types are clean, and C files follow their rules."""
     paths = _python(context.root)
-    if not paths:
-        return Result("tidy", not_applicable="no Python files")
-    findings: list[Finding] = []
-    for tool, args in [
+    c_files = native.check_native(context)
+    if not paths and c_files.not_applicable:
+        return Result("tidy", not_applicable="no code yet")
+    findings: list[Finding] = list(c_files.findings)
+    tools = [
         ("ruff check", ["ruff", "check", "--no-cache", *paths]),
         ("ruff format", ["ruff", "format", "--check", "--no-cache", *paths]),
         ("pyright", ["pyright", *paths]),
-    ]:
+    ]
+    for tool, args in tools if paths else []:
         done = run_module(context.root, *args)
         if done.returncode:
             detail = (done.stdout + done.stderr).strip()[:2000]
@@ -81,10 +88,12 @@ def _measure(root: Path, scratch: Path) -> tuple[int, str, dict[str, Any]]:
     run = ["coverage", "run", "--branch", f"--data-file={data}", "--source=."]
     # "." wins over a testpaths setting, so no folder's tests can be left out.
     tests = ["pytest", "-q", "-p", "no:cacheprovider", "--ignore=mutants", "."]
-    done = run_module(root, *run, "-m", *tests)
+    # Tests of C files build them here, so that what they ran can be counted afterwards.
+    made = scratch / "c"
+    done = run_module(root, *run, "-m", *tests, env={**os.environ, "NATIVE_C_OUT": str(made)})
     run_module(root, "coverage", "json", f"--data-file={data}", "-o", str(report))
     measured: dict[str, Any] = json.loads(report.read_text())["files"] if report.exists() else {}
-    return done.returncode, done.stdout[-3000:], measured
+    return done.returncode, done.stdout[-3000:], measured | native.measure(root, made)
 
 
 def _by_folder(
@@ -125,7 +134,7 @@ def check_tests(context: Context) -> Result:
     """Tests pass and run enough of each folder."""
     policy = repo.load_policy(context.root)
     paths = _python(context.root)
-    code = [p for p in paths if _counted(context.root, p)]
+    code = [p for p in paths if _counted(context.root, p)] + native.sources(context.root)
     if not code:
         return Result("tests and coverage", not_applicable="no code yet")
     with tempfile.TemporaryDirectory() as scratch:
