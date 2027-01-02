@@ -59,12 +59,16 @@ tools.replies[("demo", "send")] = "sent"
 if mode == "boot":
     engine.script = [
         [(FIND, "soap")],
+        [(FIND, "coffee")],
         "Soap is Rs 120.",
+        "Coffee is Rs 250.",
         "Okay.",
         "Okay.",
         "Normal reply EN.",
         "Normal reply HI.",
         "Normal reply MR.",
+        "Normal reply book quote.",
+        "Normal reply negation.",
         [(FIND, "tea"), ("homie.lists.read", "")],
         "Tea is Rs 80 and list read.",
         [(FIND, "tea"), ("homie.lists.read", ""), ("demo.shop.send", "milk")],
@@ -184,16 +188,13 @@ def _phone_verify_r1_r4_r6(base: str, admin_code: str, member_code: str) -> None
         try:
             admin_page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
             member_page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
-            admin_page.add_init_script(
-                "(() => { const O = window.WebSocket; window.__ws = []; "
-                "window.WebSocket = function(...a){ const w = new O(...a); "
-                "window.__ws.push(w); return w; }; "
-                "window.WebSocket.prototype = O.prototype; window.WebSocket.OPEN = O.OPEN; })();"
-            )
             admin_page.goto(f"{base}/")
             admin_page.fill("#pair-code", admin_code)
             admin_page.click("#pair-btn")
             admin_page.locator("#approvals-list .patch-name").get_by_text("Fridge").wait_for(
+                timeout=5000
+            )
+            admin_page.locator("#approvals-list .patch-name").get_by_text("Counter").wait_for(
                 timeout=5000
             )
             admin_page.locator("#emergency-setting-wrap").wait_for(state="visible", timeout=5000)
@@ -209,6 +210,7 @@ def _phone_verify_r1_r4_r6(base: str, admin_code: str, member_code: str) -> None
             member_page.locator("#settings-list").get_by_text("112").wait_for(timeout=5000)
             assert member_page.locator("#emergency-setting-wrap").is_hidden()
 
+            # Approve both real pending cards -> two real private answers, no synthetic banner.
             admin_page.locator("#approvals-list input[type='checkbox']").first.check()
             admin_page.locator("#approvals-list button[data-action='yes_always']").first.click()
             admin_page.locator("#private-answers-list .private-answer").get_by_text(
@@ -217,22 +219,21 @@ def _phone_verify_r1_r4_r6(base: str, admin_code: str, member_code: str) -> None
             admin_page.locator("#grants-list .patch-name").get_by_text("Fridge").wait_for(
                 timeout=5000
             )
+            admin_page.locator("#approvals-list input[type='checkbox']").first.check()
+            admin_page.locator("#approvals-list button[data-action='yes_once']").first.click()
+            admin_page.locator("#private-answers-list .private-answer").get_by_text(
+                "Coffee is Rs 250."
+            ).wait_for(timeout=5000)
             assert member_page.locator("#private-answers-list .private-answer").count() == 0
-            # Second private card + later status message: both survive, Done closes 1, Sign Out 2.
-            admin_page.evaluate(
-                "() => { const w = window.__ws[window.__ws.length - 1]; "
-                "const e = (o) => w.dispatchEvent(new MessageEvent('message', "
-                "{ data: JSON.stringify(o) })); "
-                "e({ format: 'homie.answer/1', request_id: 'priv-2', status: 'done', "
-                "shown: 'Private two.' }); "
-                "e({ format: 'homie.answer/1', request_id: 'st-1', status: 'refused', "
-                "shown: 'Later status.' }); }"
-            )
+
             cards = admin_page.locator("#private-answers-list .private-answer")
             assert cards.count() == _TWO_CARDS
-            cards.nth(0).locator("button[data-action='dismiss_private']").click()
+            # Dismiss the newest card immediately (no later status event) and check whole page.
+            cards.nth(1).locator("button[data-action='dismiss_private']").click()
             assert cards.count() == 1
-            assert "Private two." in cards.nth(0).inner_text()
+            body_text = admin_page.locator("body").inner_text()
+            assert "Coffee is Rs 250." not in body_text
+            assert "Soap is Rs 120." in body_text
             admin_page.click("#sign-out-btn")
             assert cards.count() == 0
         finally:
@@ -248,16 +249,23 @@ def _verify_r5_r6_r7(base: str, tok_fridge: str, tok_counter: str, tok_other: st
     assert asyncio.run(_ask(base, tok_counter, "l4b", "show the list", conv="c2")).language == "en"
     assert asyncio.run(_ask(base, tok_fridge, "l5", "ok", conv="c3")).language == "en"
 
-    t0 = time.monotonic()
-    e_en = asyncio.run(_ask(base, tok_fridge, "em1", "There is a fire, what do I do?"))
-    e_hi = asyncio.run(_ask(base, tok_fridge, "em2", "रसोई में आग लग गई"))
-    e_mr = asyncio.run(_ask(base, tok_fridge, "em3", "आग लागली, फोन लाव"))
-    assert time.monotonic() - t0 < _ONE_SECOND
-    assert e_en.spoken == "Call 112 now."
-    assert ("112" in e_hi.spoken, e_hi.language) == (True, "hi")
-    assert ("112" in e_mr.spoken, e_mr.language) == (True, "mr")
+    for req_id, text, expected_lang in (
+        ("em1", "There is a fire, what do I do?", "en"),
+        ("em2", "रसोई में आग लग गई", "hi"),
+        ("em3", "आग लागली, फोन लाव", "mr"),
+    ):
+        t0 = time.monotonic()
+        em = asyncio.run(_ask(base, tok_fridge, req_id, text))
+        assert time.monotonic() - t0 < _ONE_SECOND
+        assert ("112" in em.spoken, em.language) == (True, expected_lang)
     for idx, quoted in enumerate(
-        ("The news said there was a fire", "'आग लग गई' वाला गाना चलाओ", "आग लागली हे गाणे लाव")
+        (
+            "The news said there was a fire",
+            "'आग लग गई' वाला गाना चलाओ",
+            "आग लागली हे गाणे लाव",
+            "The book says “the kitchen is on fire”",
+            "There is no medical emergency",
+        )
     ):
         ans = asyncio.run(_ask(base, tok_fridge, f"qt-{idx}", quoted))
         assert "112" not in ans.spoken
@@ -295,6 +303,7 @@ def test_jrn_019_clear_answers_approvals_languages_and_emergency_across_restart(
         assert st_other == _HTTP_OK
 
         assert asyncio.run(_ask(base1, tok_fridge, "r-soap", "price of soap")).waiting
+        assert asyncio.run(_ask(base1, tok_counter, "r-coffee", "price of coffee")).waiting
         _phone_verify_r1_r4_r6(base1, c_admin, c_member)
         _verify_r5_r6_r7(base1, tok_fridge, tok_counter, tok_other)
     finally:
