@@ -211,16 +211,19 @@ def _phone_verify_r1_r4_r6(base: str, admin_code: str, member_code: str) -> None
             assert member_page.locator("#emergency-setting-wrap").is_hidden()
 
             # Approve both real pending cards -> two real private answers, no synthetic banner.
-            admin_page.locator("#approvals-list input[type='checkbox']").first.check()
-            admin_page.locator("#approvals-list button[data-action='yes_always']").first.click()
+            fridge_card = admin_page.locator("#approvals-list .card", has_text="Fridge")
+            fridge_card.locator("input[type='checkbox']").check()
+            fridge_card.locator("button[data-action='yes_always']").click()
             admin_page.locator("#private-answers-list .private-answer").get_by_text(
                 "Soap is Rs 120."
             ).wait_for(timeout=5000)
             admin_page.locator("#grants-list .patch-name").get_by_text("Fridge").wait_for(
                 timeout=5000
             )
-            admin_page.locator("#approvals-list input[type='checkbox']").first.check()
-            admin_page.locator("#approvals-list button[data-action='yes_once']").first.click()
+            fridge_card.wait_for(state="hidden", timeout=5000)
+            counter_card = admin_page.locator("#approvals-list .card", has_text="Counter")
+            counter_card.locator("input[type='checkbox']").check()
+            counter_card.locator("button[data-action='yes_once']").click()
             admin_page.locator("#private-answers-list .private-answer").get_by_text(
                 "Coffee is Rs 250."
             ).wait_for(timeout=5000)
@@ -251,6 +254,8 @@ def _verify_r5_r6_r7(base: str, tok_fridge: str, tok_counter: str, tok_other: st
 
     for req_id, text, expected_lang in (
         ("em1", "There is a fire, what do I do?", "en"),
+        ("em1b", "There is a fire and no one can get out", "en"),
+        ("em1c", "Help, there is a fire and I don\u2019t know if anyone is inside", "en"),
         ("em2", "रसोई में आग लग गई", "hi"),
         ("em3", "आग लागली, फोन लाव", "mr"),
     ):
