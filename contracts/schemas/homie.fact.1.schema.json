@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.fact/1",
+  "title": "Fact",
+  "description": "One lasting household or personal fact saved after an explicit yes.",
+  "type": "object",
+  "required": [
+    "format",
+    "fact_id",
+    "owner_scope",
+    "owners",
+    "text",
+    "created_at"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.fact/1"
+    },
+    "fact_id": {
+      "type": "string",
+      "description": "Unique identifier for this saved fact.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "owner_scope": {
+      "type": "string",
+      "description": "Whether this fact belongs to one person or to shared patch owners.",
+      "enum": [
+        "personal",
+        "shared"
+      ]
+    },
+    "owners": {
+      "type": "array",
+      "description": "Verified owners (exactly one for personal facts).",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "description": "One verified member name.",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "text": {
+      "type": "string",
+      "description": "The exact fact text approved by the owner, at most 200 characters.",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "created_at": {
+      "type": "integer",
+      "description": "Unix epoch seconds when the fact was approved and saved.",
+      "minimum": 0,
+      "maximum": 4102444800
+    },
+    "source_patch_id": {
+      "type": "string",
+      "description": "Patch identifier where the fact was suggested, or empty.",
+      "maxLength": 64,
+      "default": ""
+    },
+    "from_outside": {
+      "type": "boolean",
+      "description": "Whether the fact suggestion originated after outside text (008 R7).",
+      "default": false
+    }
+  }
+}
