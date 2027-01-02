@@ -19,7 +19,7 @@ from harness.delivery.clarify import (
 from harness.delivery.clarify_units import normalize_units
 from harness.front_door.door import VerifiedCaller
 from harness.gate.gate import GateRequest
-from harness.planner.planner import PlanOutcome
+from harness.planner.planner import Planner, PlanOutcome
 from harness.ports.errors import PortError
 from harness.registry.registry import Registry
 from harness.runner.runner import RunResult
@@ -179,3 +179,29 @@ def ask_for_plan(
     return ask_clarification(
         book, ClarifyAsk(ask.caller, ask.request, ask.prompt, ask.now_s, units=u)
     )
+
+
+def plan_other_language(
+    planner: Planner,
+    registry: Registry,
+    caller: VerifiedCaller,
+    request: Request,
+    fallback: PlanOutcome,
+) -> tuple[Request, PlanOutcome]:
+    """Try phrases in other declared languages when the request language had no match (023 R3)."""
+    if fallback.kind != "unsupported":
+        return request, fallback
+    req_base = request.language.split("-", maxsplit=1)[0].lower()
+    seen: list[str] = []
+    for item in registry.offered_on(caller.home_id, caller.parts):
+        for ability in item.abilities:
+            for phrase in ability.phrases:
+                lang = phrase.language
+                if lang.split("-", maxsplit=1)[0].lower() != req_base and lang not in seen:
+                    seen.append(lang)
+    for lang in seen:
+        alt_req = request.model_copy(update={"language": lang})
+        alt = planner.plan(caller.home_id, caller.parts, alt_req)
+        if alt.kind != "unsupported":
+            return alt_req, alt
+    return request, fallback

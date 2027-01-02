@@ -142,8 +142,8 @@ No format in spec 020 carries this copy. By the owner's decision a small success
 
 ## Order
 
-T01 alone first, because the base's checks refuse every C file until it is merged. Then T02, then T15 and
-T17, so the emulator can run from the first patch code. After that two lines can run at the same time: the
+T01 alone first, because the base's checks refuse every C file until it is merged. Then T18 and T02, then T15
+and T17, so the emulator can run from the first patch code. After that two lines can run at the same time: the
 harness (T03, T07, T09, T10) and the patch (T04, T05, T08, T06). T11 needs both. T12 needs the patch line
 and T03. T13 needs T11 and T12. One writer for each task, at most two at once. Each task is its own pull
 request and is tried with the real thing, not only with tests.
