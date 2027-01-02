@@ -152,6 +152,7 @@ class MemoryService:
             "export_grants": grants,
             "provider_receiver": self._receiver,
             "is_admin": is_admin,
+            "actor": actor,
         }
 
     def _delete_fact(
