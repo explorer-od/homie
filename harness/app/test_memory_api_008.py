@@ -8,12 +8,16 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from contracts.generated.homie_fact_1 import Fact
 from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_request_1 import Request
 from harness.app.memory_api import MemoryDeps, MemoryService
 from harness.app.runtime import HomieRuntime
-from harness.app.settings import Settings
+from harness.app.settings import EngineSettings, Settings
+from harness.app.wiring import EngineLinks
 from harness.ports.clock import FakeClock
+from harness.ports.engine import FakeEngine
 from harness.ports.storage import FakeStore
 from harness.records.memory import TalkTurn
+from harness.runner.job_types import JobConfig
 
 HOME_A, HOME_B = "home-a", "home-b"
 HTTP_OK, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_CONFLICT = 200, 400, 403, 404, 409
@@ -322,3 +326,70 @@ def test_app_008_memory_api_fact_cap_forget_home_and_provider_startup(tmp_path: 
     assert api.handle(ravi, "state", {})[1]["pending_facts"] == []
     deps = MemoryDeps(rt.front_door, rt.memory, rt.export_grants, rt.records, clk, "gemini")
     MemoryService(deps).startup((HOME_A,), system_home="_system")
+
+
+def test_app_008_server_lifecycle_purges_idle_talk_without_connected_clients(
+    tmp_path: Path,
+) -> None:
+    """008 R2: running server purges >24h encrypted talk with zero WebSockets, reads, or restart."""
+    rt, disk, clk = _make_runtime(tmp_path)
+    patch_id, _ = _pair_patch(rt, HOME_A, "Kitchen")
+    rt.memory.set_retention(HOME_A, patch_id, "1d")
+    rt.memory.append_talk(
+        HOME_A, patch_id, "shared", TalkTurn("user", "idle timer talk", int(clk.now(deadline_s=1)))
+    )
+    assert disk.get_kv(HOME_A, "recent_talk", f"{patch_id}|shared", deadline_s=1.0) is not None
+
+    async def scenario() -> None:
+        async with TestServer(rt.web_app()):
+            clk.advance(86_405.0)
+            await asyncio.sleep(0.15)
+
+    asyncio.run(scenario())
+    assert disk.get_kv(HOME_A, "recent_talk", f"{patch_id}|shared", deadline_s=1.0) is None
+
+
+def test_app_008_model_request_queues_fact_suggestion_and_phone_approves(tmp_path: Path) -> None:
+    """008 R3/R7: model REMEMBER: suggestion enters phone queue with verified scope and origin."""
+    disk = FakeStore()
+    clk = FakeClock(1_700_000_000.0)
+    eng = FakeEngine()
+    settings = Settings(
+        data_dir=tmp_path,
+        master_key="test-master-secret-008-t05",
+        host="127.0.0.1",
+        port=0,
+        bootstrap_home=HOME_A,
+        named_homes=(HOME_A, HOME_B),
+        engine=EngineSettings(kind="local", model="test", config=JobConfig()),
+    )
+    rt = HomieRuntime(settings, store=disk, clock=clk, links=EngineLinks(engine=eng))
+    admin_tok = _pair_phone(rt, HOME_A, "Admin", approver=True)
+    patch_id, patch_tok = _pair_patch(rt, HOME_A, "Kitchen")
+    patch_caller = rt.front_door.verify(patch_tok, source="127.0.0.1")
+    admin_caller = rt.front_door.verify(admin_tok, source="127.0.0.1")
+
+    def _req(rid: str, text: str) -> Request:
+        return Request(
+            format="homie.request/1", request_id=rid, text=text, held=True, language="en"
+        )
+
+    eng.script = ["Noted.\nREMEMBER: We buy oat milk", "REMEMBER: ", "Just a plain answer."]
+    r1 = rt.handle_request(patch_caller, _req("m1", "Remember oat milk"))
+    assert "REMEMBER:" not in r1.spoken
+    assert rt.memory.facts_for_person(HOME_A, "admin") == []
+    rt.handle_request(patch_caller, _req("m2", "Hi"))
+    rt.handle_request(patch_caller, _req("m3", "Hi2"))
+
+    _, state = rt.memory_api.handle(admin_caller, "state", {})
+    pending = cast("list[dict[str, object]]", state["pending_facts"])
+    assert len(pending) == 1
+    assert pending[0]["text"] == "We buy oat milk"
+    assert pending[0]["source_patch_id"] == patch_id
+    assert pending[0]["owner_scope"] == "shared"
+
+    dec_st, _ = rt.memory_api.handle(
+        admin_caller, "decide", {"suggestion_id": pending[0]["suggestion_id"], "yes": True}
+    )
+    assert dec_st == HTTP_OK
+    assert [f.text for f in rt.memory.facts_for_person(HOME_A, "admin")] == ["We buy oat milk"]

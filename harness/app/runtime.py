@@ -187,7 +187,8 @@ class HomieRuntime:
         raw = partial(self.desk.start_raw, caller, request)
         run = partial(self.environments.start_job, caller, request.request_id, raw)
         cost = partial(self.desk.jobs.cost_of, caller.home_id, caller.patch_id, request.request_id)
-        return self.activity.run_engine_job(caller, request, run, cost)
+        ans = self.activity.run_engine_job(caller, request, run, cost)
+        return self.memory_api.capture_engine_suggestion(caller, request.request_id, ans)
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
@@ -348,6 +349,7 @@ class HomieRuntime:
                 on_list_mutate=self.lists_api.mutate,
                 on_members=self.members_api.handle,
                 on_memory=self.memory_api.handle,
+                on_purge=lambda: self.memory_api.purge_all(self._homes),
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,

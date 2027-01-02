@@ -7,19 +7,16 @@ from contextlib import suppress
 from dataclasses import asdict, dataclass
 from typing import Literal, cast
 
+from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_fact_1 import Fact
 from harness.front_door.door import FrontDoor, VerifiedCaller
 from harness.gate.memory_export import can_manage_export
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
 from harness.records.export_grants import ExportGrantStore, StoredExportGrant
-from harness.records.memory import (
-    MAX_FACT_CHARS,
-    MemoryLimitError,
-    MemoryStore,
-    RetentionMode,
-)
+from harness.records.memory import MAX_FACT_CHARS, MemoryLimitError, MemoryStore, RetentionMode
 from harness.records.service import RecordsService
+from harness.runner.job_record import JobStore, digest_of
 
 HTTP_OK, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_CONFLICT = 200, 400, 403, 404, 409
 _SUGGEST_NS = "memory_suggestions"
@@ -120,6 +117,48 @@ class MemoryService:
                 if self._receiver:
                     self._grants.record_provider(home_id, self._receiver)
 
+    def purge_all(self, homes: tuple[str, ...], *, system_home: str = "_system") -> int:
+        """Purge expired 1d talk across all configured homes (used by background timer)."""
+        removed = 0
+        for home_id in homes:
+            if home_id != system_home:
+                with suppress(PortError):
+                    removed += self._memory.purge_expired(home_id)
+        return removed
+
+    def capture_engine_suggestion(
+        self, caller: VerifiedCaller, request_id: str, answer: Answer
+    ) -> Answer:
+        """Queue any REMEMBER: fact proposed by the model using verified job scope and origin."""
+        lines = answer.spoken.splitlines()
+        marker = next((line for line in lines if line.strip().startswith("REMEMBER:")), None)
+        if marker is None:
+            return answer
+        fact_text = marker.strip().removeprefix("REMEMBER:").strip()
+        if not fact_text or len(fact_text) > MAX_FACT_CHARS:
+            return answer
+        owners = self._door.ownership(caller.home_id, caller.patch_id)
+        scope: Literal["personal", "shared"] = (
+            "personal" if owners.personal and len(owners.people) == 1 else "shared"
+        )
+        owner_list = list(owners.people) if owners.people else ["admin"]
+        job_id = f"job-{digest_of(f'{caller.patch_id}\0{request_id}')[:32]}"
+        job = JobStore(self._records).load(caller.home_id, job_id)
+        from_outside = bool(job is not None and job.after_outside_text)
+        self._suggest(
+            caller.home_id,
+            {
+                "text": fact_text,
+                "owner_scope": scope,
+                "owners": owner_list,
+                "source_patch_id": caller.patch_id,
+                "from_outside": from_outside,
+            },
+        )
+        kept = "\n".join(line for line in lines if line is not marker).strip()
+        reply = kept or "I asked on the phone whether to remember that."
+        return answer.model_copy(update={"spoken": reply, "shown": reply})
+
     def forget_home(self, home_id: str) -> None:
         """Clear all pending fact suggestions for ``home_id``."""
         for sid in self._ids(home_id):
@@ -187,17 +226,18 @@ class MemoryService:
             return HTTP_BAD_REQUEST, {"error": "invalid_suggestion"}
         sid = f"sug-{secrets.token_hex(8)}"
         sug = _Suggestion(
-            suggestion_id=sid,
-            owner_scope=scope,
-            owners=tuple(str(o) for o in owners_list),
-            text=text,
-            source_patch_id=patch_id,
-            from_outside=from_outside,
-            created_at=int(self._clock.now(deadline_s=1.0)),
+            sid,
+            scope,
+            tuple(str(o) for o in owners_list),
+            text,
+            patch_id,
+            from_outside,
+            int(self._clock.now(deadline_s=1.0)),
         )
         self._records.put_kv(home_id, _SUGGEST_NS, sid, _encode_suggestion(sug))
-        ids = [*self._ids(home_id), sid]
-        self._records.put_kv(home_id, _SUGGEST_NS, _INDEX_KEY, json.dumps(ids))
+        self._records.put_kv(
+            home_id, _SUGGEST_NS, _INDEX_KEY, json.dumps([*self._ids(home_id), sid])
+        )
         return HTTP_OK, {"suggestion": {**asdict(sug), "owners": list(sug.owners)}}
 
     def _decide(self, who: _Actor, body: Mapping[str, object]) -> tuple[int, dict[str, object]]:
@@ -315,20 +355,20 @@ class MemoryService:
         if who is None:
             return HTTP_FORBIDDEN, {"error": "forbidden"}
 
-        def _facts_get() -> tuple[int, dict[str, object]]:
-            payload: dict[str, object] = {
-                "facts": [
-                    f.model_dump() for f in self._memory.facts_for_person(who.home_id, who.actor)
-                ]
-            }
-            return HTTP_OK, payload
-
         routes: dict[str, Callable[[], tuple[int, dict[str, object]]]] = {
             "state": lambda: (
                 HTTP_OK,
                 self._state(who.home_id, actor=who.actor, is_admin=who.is_admin),
             ),
-            "facts_get": _facts_get,
+            "facts_get": lambda: (
+                HTTP_OK,
+                {
+                    "facts": [
+                        f.model_dump()
+                        for f in self._memory.facts_for_person(who.home_id, who.actor)
+                    ]
+                },
+            ),
             "fact_delete": lambda: self._delete_fact(who.home_id, who.actor, body),
             "suggest": lambda: self._suggest(who.home_id, body),
             "decide": lambda: self._decide(who, body),

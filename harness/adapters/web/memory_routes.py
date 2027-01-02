@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from functools import partial
 from typing import cast
 
@@ -73,10 +74,19 @@ async def _handle_post(
     return web.json_response(payload, status=status)
 
 
+_PURGE_INTERVAL_S = 0.05
+_PURGE_TASK_KEY: web.AppKey[asyncio.Task[None]] = web.AppKey("memory_purge_task", asyncio.Task)
+
+
 def register_memory_routes(
-    app: web.Application, verify: VerifyFn, on_memory: MemoryFn | None, auth_err: type[Exception]
+    app: web.Application,
+    verify: VerifyFn,
+    on_memory: MemoryFn | None,
+    auth_err: type[Exception],
+    *,
+    on_purge: Callable[[], object] | None = None,
 ) -> None:
-    """Register authenticated Memory routes on the aiohttp application."""
+    """Register authenticated Memory routes and optional idle-expiry background task."""
     no_body = partial(_handle_no_body, verify, on_memory, auth_err)
     post = partial(_handle_post, verify, on_memory, auth_err)
     app.router.add_get("/memory", partial(no_body, "state"))
@@ -86,3 +96,24 @@ def register_memory_routes(
     app.router.add_post("/memory/suggestions/{suggestion_id}/decide", partial(post, "decide"))
     app.router.add_post("/memory/retention", partial(post, "retention"))
     app.router.add_post("/memory/export", partial(post, "export"))
+    if on_purge is None:
+        return
+
+    async def _loop() -> None:
+        while True:
+            await asyncio.sleep(_PURGE_INTERVAL_S)
+            with suppress(Exception):
+                await asyncio.to_thread(on_purge)
+
+    async def _start(target: web.Application) -> None:
+        target[_PURGE_TASK_KEY] = asyncio.create_task(_loop())
+
+    async def _stop(target: web.Application) -> None:
+        task = target.get(_PURGE_TASK_KEY)
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app.on_startup.append(_start)
+    app.on_cleanup.append(_stop)
