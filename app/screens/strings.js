@@ -102,6 +102,9 @@
       memory_decline_btn: "Decline",
       memory_delete_btn: "Delete",
       memory_revoke_btn: "Revoke",
+      memory_share_summary: "Ongoing sharing goes to",
+      memory_share_until_revoked: "until you revoke it",
+      memory_share_unavailable: "No online provider configured; sharing is disabled.",
     },
     hi: {
       language: "भाषा",
@@ -203,6 +206,9 @@
       memory_decline_btn: "अस्वीकार करें",
       memory_delete_btn: "हटाएं",
       memory_revoke_btn: "रद्द करें",
+      memory_share_summary: "निरंतर साझाकरण प्राप्तकर्ता",
+      memory_share_until_revoked: "जब तक आप रद्द न करें",
+      memory_share_unavailable: "कोई ऑनलाइन प्रदाता सेट नहीं है; साझाकरण बंद है।",
     },
     mr: {
       language: "भाषा",
@@ -304,6 +310,9 @@
       memory_decline_btn: "नाकारा",
       memory_delete_btn: "काढा",
       memory_revoke_btn: "रद्द करा",
+      memory_share_summary: "सतत शेअरिंग प्राप्तकर्ता",
+      memory_share_until_revoked: "तुम्ही रद्द करेपर्यंत",
+      memory_share_unavailable: "कोणताही ऑनलाइन प्रदाता सेट नाही; शेअरिंग बंद आहे.",
     },
   };
 })(window);

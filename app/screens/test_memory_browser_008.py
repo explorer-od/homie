@@ -23,17 +23,23 @@ from aiohttp import web
 from contracts.generated.homie_pair_1 import Pair
 from harness.app.runtime import HomieRuntime
 from harness.app.settings import EngineSettings, Settings
+from harness.app.wiring import EngineLinks
 from harness.ports.clock import FakeClock
+from harness.ports.engine import FakeEngine
 from harness.ports.storage import FakeStore
 from harness.runner.job_types import JobConfig
 
-data_dir, port, key = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+data_dir, port, key, kind = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4]
 data_dir.mkdir(exist_ok=True)
 settings = Settings(
     host="127.0.0.1", port=port, data_dir=data_dir, master_key=key,
-    bootstrap_home="home-mem", engine=EngineSettings(kind="off", config=JobConfig()),
+    bootstrap_home="home-mem",
+    engine=EngineSettings(kind=kind, model="m", config=JobConfig()),
 )
-rt = HomieRuntime(settings, store=FakeStore(), clock=FakeClock(1798718400.0))
+links = EngineLinks(engine=FakeEngine()) if kind != "off" else None
+rt = HomieRuntime(settings, store=FakeStore(), clock=FakeClock(1798718400.0), links=links)
+if kind != "off":
+    rt.records.put_kv("_system", "trial", "home", "1")
 patch_code = rt.front_door.issue_code("home-mem")
 kitchen = rt.front_door.pair(
     Pair(format="homie.pair/1", code=patch_code, label="kitchen", parts=["mic", "speaker"]),
@@ -94,9 +100,9 @@ def _wait_ready(port: int) -> None:
 
 
 @contextmanager
-def _running_home(tmp_path: Path) -> Generator[tuple[str, str, str, str]]:
+def _running_home(tmp_path: Path, kind: str = "gemini") -> Generator[tuple[str, str, str, str]]:
     port = _free_port()
-    cmd = [sys.executable, "-c", _MEMORY_SERVER, str(tmp_path / "data"), str(port), MASTER]
+    cmd = [sys.executable, "-c", _MEMORY_SERVER, str(tmp_path / "data"), str(port), MASTER, kind]
     proc = subprocess.Popen(
         cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
@@ -142,12 +148,17 @@ def test_scr_008_admin_approves_declines_deletes_and_manages_memory_in_browser(
         )
         assert "Do not keep this" not in page.inner_text("#memory-facts-list")
 
-        # Change retention to 1d and verify shared export controls work for admin.
+        # Change retention to 1d and verify recipient + duration are shown before clicking Allow.
         page.select_option(f"#memory-retention-list select[data-patch-id='{patch_id}']", "1d")
         page.click(f"#memory-retention-list button[data-patch-id='{patch_id}']")
         page.wait_for_selector("#memory-share-shared-controls:not([hidden])")
+        summary_before = page.inner_text("#memory-share-summary")
+        assert "gemini" in summary_before
+        assert "until you revoke it" in summary_before
+        assert page.locator("#memory-grant-shared-facts-btn").is_enabled()
         page.click("#memory-grant-shared-facts-btn")
         page.wait_for_selector("#memory-share-list li")
+        assert "gemini" in page.inner_text("#memory-share-list")
         page.locator("#memory-share-list button[data-action='revoke']").first.click()
         page.wait_for_function(
             "() => document.querySelectorAll('#memory-share-list li').length === 0"
@@ -186,6 +197,27 @@ def test_scr_008_member_sees_only_owned_facts_and_personal_export_controls(
         ravi_page.wait_for_selector("#memory-section:not([hidden])")
         assert "Allergic to peanuts" not in ravi_page.inner_text("#memory-section")
         assert ravi_page.locator("#memory-share-shared-controls").is_hidden()
+        ravi_summary = ravi_page.inner_text("#memory-share-summary")
+        assert "gemini" in ravi_summary
+        assert "until you revoke it" in ravi_summary
         ravi_page.click("#memory-grant-personal-facts-btn")
         ravi_page.wait_for_selector("#memory-share-list li")
+        browser.close()
+
+
+def test_scr_008_unknown_provider_disables_sharing_buttons_in_browser(tmp_path: Path) -> None:
+    """008 R9: when no online provider is configured, sharing buttons stay disabled."""
+    with (
+        _running_home(tmp_path, kind="off") as (url, admin_c, _ravi_c, _patch_id),
+        sync_playwright() as pw,
+    ):
+        browser = _launch_browser(pw)
+        page = browser.new_page()
+        page.goto(url)
+        page.fill("#pair-code", admin_c)
+        page.click("#pair-btn")
+        page.wait_for_selector("#memory-section:not([hidden])")
+        assert "disabled" in page.inner_text("#memory-share-summary").lower()
+        assert page.locator("#memory-grant-shared-facts-btn").is_disabled()
+        assert page.locator("#memory-grant-personal-facts-btn").is_disabled()
         browser.close()
