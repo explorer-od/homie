@@ -59,7 +59,7 @@ class MemoryStore:
     def __init__(self, records: RecordsService, clock: ClockPort) -> None:
         self._records = records
         self._clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._mem_talk: dict[tuple[str, str, str], list[TalkTurn]] = {}
 
     def _now(self) -> int:
@@ -69,33 +69,37 @@ class MemoryStore:
         raw = self._records.get_kv(home_id, namespace, _INDEX_KEY)
         return cast("list[str]", json.loads(raw)) if raw else []
 
-    def retention(self, home_id: str, patch_id: str) -> RetentionMode:
-        """Return the configured recent-talk mode for ``patch_id`` (default ``10m``)."""
+    def _stored_retention(self, home_id: str, patch_id: str) -> RetentionMode:
         raw = self._records.get_kv(home_id, _RETENTION_NS, patch_id)
         if raw in _RETENTION_MODES:
             return raw
         return "10m"
 
+    def retention(self, home_id: str, patch_id: str) -> RetentionMode:
+        """Return the configured recent-talk mode for ``patch_id`` (default ``10m``)."""
+        return self._stored_retention(home_id, patch_id)
+
     def set_retention(self, home_id: str, patch_id: str, mode: RetentionMode) -> None:
         """Update recent-talk mode; shortening or disabling purges already-saved talk at once."""
         if mode not in _RETENTION_MODES:
             raise ValueError(f"unsupported retention mode: {mode}")
-        prev = self.retention(home_id, patch_id)
-        if mode == "1d" and prev != "1d":
-            # Never resurrect stale on-disk talk left behind by an interrupted earlier downgrade.
-            self._purge_disk_talk(home_id, patch_id)
-        self._records.put_kv(home_id, _RETENTION_NS, patch_id, mode)
-        patches = self._index_list(home_id, _RETENTION_NS)
-        if patch_id not in patches:
-            patches.append(patch_id)
-            self._records.put_kv(home_id, _RETENTION_NS, _INDEX_KEY, json.dumps(patches))
-        if mode == "off":
-            self._purge_mem_talk(home_id, patch_id)
-            self._purge_disk_talk(home_id, patch_id)
-        elif mode == "10m":
-            if prev == "1d":
+        with self._lock:
+            prev = self._stored_retention(home_id, patch_id)
+            if mode == "1d" and prev != "1d":
+                # Never resurrect stale on-disk talk left behind by an interrupted downgrade.
+                self._purge_disk_talk(home_id, patch_id)
+            self._records.put_kv(home_id, _RETENTION_NS, patch_id, mode)
+            patches = self._index_list(home_id, _RETENTION_NS)
+            if patch_id not in patches:
+                patches.append(patch_id)
+                self._records.put_kv(home_id, _RETENTION_NS, _INDEX_KEY, json.dumps(patches))
+            if mode == "off":
                 self._purge_mem_talk(home_id, patch_id)
-            self._purge_disk_talk(home_id, patch_id)
+                self._purge_disk_talk(home_id, patch_id)
+            elif mode == "10m":
+                if prev == "1d":
+                    self._purge_mem_talk(home_id, patch_id)
+                self._purge_disk_talk(home_id, patch_id)
 
     def _purge_mem_talk(self, home_id: str, patch_id: str) -> None:
         with self._lock:
@@ -136,12 +140,12 @@ class MemoryStore:
 
     def append_talk(self, home_id: str, patch_id: str, scope: str, turn: TalkTurn) -> None:
         """Record one turn according to the patch's current retention mode."""
-        mode = self.retention(home_id, patch_id)
-        if mode == "off":
-            return
-        if mode == "10m":
-            cutoff = self._now() - _TEN_MIN_S
-            with self._lock:
+        with self._lock:
+            mode = self.retention(home_id, patch_id)
+            if mode == "off":
+                return
+            if mode == "10m":
+                cutoff = self._now() - _TEN_MIN_S
                 cur = [
                     t
                     for t in self._mem_talk.get((home_id, patch_id, scope), [])
@@ -149,20 +153,22 @@ class MemoryStore:
                 ]
                 cur.append(turn)
                 self._mem_talk[(home_id, patch_id, scope)] = cur
-            return
-        cutoff = self._now() - _ONE_DAY_S
-        key = _talk_key(patch_id, scope)
-        cur = [
-            t
-            for t in _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
-            if t.timestamp > cutoff
-        ]
-        cur.append(turn)
-        self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(cur))
-        keys = self._index_list(home_id, _TALK_NS)
-        if key not in keys:
-            keys.append(key)
-            self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(keys))
+                return
+            if self._stored_retention(home_id, patch_id) != "1d":
+                return
+            cutoff = self._now() - _ONE_DAY_S
+            key = _talk_key(patch_id, scope)
+            cur = [
+                t
+                for t in _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
+                if t.timestamp > cutoff
+            ]
+            cur.append(turn)
+            self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(cur))
+            keys = self._index_list(home_id, _TALK_NS)
+            if key not in keys:
+                keys.append(key)
+                self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(keys))
 
     def recent_talk(self, home_id: str, patch_id: str, scope: str) -> list[TalkTurn]:
         """Return unexpired recent turns for ``(home_id, patch_id, scope)``."""
