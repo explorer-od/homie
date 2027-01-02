@@ -81,6 +81,7 @@ class Jobs:
                     created_at=self._now(),
                     said=digest_of(request.text),
                     profile="direct" if request.direct else self._config.version,
+                    accepted_scope=job_memory.scope_for(self._parts, home_id, request.patch_id),
                 )
                 self._store.save(job)
             elif job.said and job.said != digest_of(request.text):
@@ -93,7 +94,7 @@ class Jobs:
         return self._finish_burst(job, request.direct)
 
     def _finish_burst(self, job: Job, direct: tuple[str, str] | None = None) -> JobOutcome:
-        scope = job_memory.current_session_scope(self._parts, job)
+        scope = job.accepted_scope
         try:
             if direct is None:
                 return self._work(job, scope)

@@ -18,13 +18,18 @@ def _patch_scope(owners: PatchOwners | None) -> tuple[str, str, str, str, tuple[
     return "shared", "shared", "shared", "", people
 
 
-def current_session_scope(parts: JobParts, job: Job) -> str:
-    """Return the verified session scope for ``job``'s patch right now."""
+def scope_for(parts: JobParts, home_id: str, patch_id: str) -> str:
+    """Return the verified session scope for ``(home_id, patch_id)`` right now."""
     if parts.memory is None:
         return ""
-    owners = parts.patch_owners(job.home_id, job.patch_id)
+    owners = parts.patch_owners(home_id, patch_id)
     session_scope, _, _, _, _ = _patch_scope(owners)
     return session_scope
+
+
+def current_session_scope(parts: JobParts, job: Job) -> str:
+    """Return the verified session scope for ``job``'s patch right now."""
+    return scope_for(parts, job.home_id, job.patch_id)
 
 
 def _to_gate_grant(stored: StoredExportGrant) -> ExportGrant:

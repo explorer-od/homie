@@ -71,6 +71,7 @@ class Job:
     cost: float = 0.0
     claimed_by: str = ""
     claimed_membership: str = ""
+    accepted_scope: str = ""
 
 
 def digest_of(text: str) -> str:

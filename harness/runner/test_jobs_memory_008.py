@@ -349,6 +349,33 @@ def test_run_008_overlapping_scope_transition_withholds_turn_storage() -> None:
     assert memory.recent_talk(HOME_A, "kitchen", "personal:asha") == []
 
 
+def test_run_008_wait_and_resume_across_scope_change_withholds_turn_storage() -> None:
+    """008 R6: a private job that waits and resumes after patch becomes shared is never saved."""
+    owners: dict[tuple[str, str], PatchOwners] = {
+        (HOME_A, "kitchen"): PatchOwners(personal=True, people=("asha",), admin="asha")
+    }
+    disk = FakeStore()
+    clock = FakeClock(1_700_000_000.0)
+    jobs, _, _, _, _, eng = _make_stack(
+        disk=disk, clock=clock, owners_map=owners, local_engine=True
+    )
+    eng.script = [[("demo.col.clear", "")]]
+    out = jobs.start(JobRequest(HOME_A, "kitchen", ("speaker",), "r-wait-scope", "en", "My secret"))
+    assert out.status == "waiting"
+
+    # Switch patch to shared (and simulate restart) before answering approval.
+    owners[(HOME_A, "kitchen")] = PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
+    jobs2, memory2, _, _, _, eng2 = _make_stack(
+        disk=disk, clock=clock, owners_map=owners, local_engine=True
+    )
+    eng2.script = ["Cleared."]
+    resumed = jobs2.answer(HOME_A, out.approval_id, yes=True, reply=ReplyOptions(person="asha"))
+    assert resumed is not None
+    assert resumed.status == "finished"
+    assert memory2.recent_talk(HOME_A, "kitchen", "shared") == []
+    assert memory2.recent_talk(HOME_A, "kitchen", "personal:asha") == []
+
+
 def test_run_008_unknown_online_receiver_fails_closed_without_local_flag() -> None:
     """008 R9: empty provider_receiver without explicit local_engine=True withholds all memory."""
     owners = {
