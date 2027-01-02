@@ -16,7 +16,7 @@ FROM base AS checks
 ENV HOME=/tmp \
     UV_CACHE_DIR=/tmp/uv
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git libatomic1 \
+    && apt-get install -y --no-install-recommends gcc git libatomic1 libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-cache \
     && .venv/bin/playwright install --with-deps chromium \
