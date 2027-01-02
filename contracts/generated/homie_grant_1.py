@@ -44,3 +44,8 @@ class Grant(BaseModel):
         ge=0,
     )
     stopped: bool = Field(description="Whether this wider yes has been stopped.")
+    patch_name: str = Field(
+        default="",
+        description="Server-filled name of the patch this grant covers; display only.",
+        max_length=64,
+    )

@@ -7,6 +7,7 @@ from contracts.generated.homie_answer_1 import Answer
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_pair_1 import Pair
 from harness.adapters.web.http_server import (
+    HTTP_CONFLICT,
     HTTP_SERVICE_UNAVAILABLE,
     HTTP_TOO_MANY_REQUESTS,
     HTTP_UNAUTHORIZED,
@@ -18,6 +19,7 @@ from harness.front_door.door import (
     FrontDoor,
     FrontDoorError,
     FrontDoorUnavailableError,
+    NameTakenError,
     RateLimitedError,
     VerifiedCaller,
 )
@@ -25,6 +27,8 @@ from harness.ports.errors import PortError
 
 
 def _translate_auth_error(exc: Exception) -> HttpAuthError:
+    if isinstance(exc, NameTakenError):
+        return HttpAuthError(HTTP_CONFLICT, "name_taken")
     if isinstance(exc, RateLimitedError):
         return HttpAuthError(HTTP_TOO_MANY_REQUESTS, "rate_limited")
     if isinstance(exc, FrontDoorUnavailableError):
