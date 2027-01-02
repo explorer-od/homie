@@ -213,5 +213,41 @@ def test_rec_008_durable_export_grants_and_provider_a_b_a_invalidation_across_re
 
     disk.put_kv(HOME_A, "memory_export_grants", "_index", '["eg-1", "eg-gone"]', deadline_s=1.0)
     assert [g.grant_id for g in restarted_grants.list_grants(HOME_A)] == ["eg-1"]
+    # Replaying/resaving an already-revoked grant_id NEVER un-stops it.
+    restarted_grants.save_grant(g1)
+    assert restarted_grants.list_grants(HOME_A)[0].stopped is True
     restarted_grants.forget_home(HOME_A)
     assert restarted_grants.list_grants(HOME_A) == []
+
+
+def test_rec_008_interrupted_provider_switch_completes_revocation_on_retry() -> None:
+    """008 R9: crashing mid-provider-switch still revokes every old grant on retry."""
+    fail_on_second = False
+    writes = 0
+
+    class _FlakyStore(FakeStore):
+        def put_kv(
+            self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
+        ) -> None:
+            nonlocal writes
+            if fail_on_second and namespace == "memory_export_grants":
+                writes += 1
+                if writes > 1:
+                    raise OSError("interrupted mid-switch")
+            super().put_kv(home_id, namespace, key, value, deadline_s=deadline_s)
+
+    disk = _FlakyStore()
+    clock = FakeClock(1_700_000_000.0)
+    grants = ExportGrantStore(RecordsService(disk, clock))
+    grants.record_provider(HOME_A, "gemini")
+    for gid in ("eg-a", "eg-b"):
+        grants.save_grant(
+            StoredExportGrant(gid, HOME_A, "facts", "shared", "shared", "gemini", "admin", 10, 0)
+        )
+    fail_on_second = True
+    with pytest.raises(OSError, match="interrupted"):
+        grants.record_provider(HOME_A, "openai")
+    fail_on_second = False
+    # Retry completes revocation of the remaining unstopped grant before updating provider.
+    assert grants.record_provider(HOME_A, "openai") == 1
+    assert all(g.stopped for g in grants.list_grants(HOME_A))
