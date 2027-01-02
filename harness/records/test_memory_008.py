@@ -6,7 +6,8 @@ import pytest
 
 from contracts.generated.homie_fact_1 import Fact
 from harness.ports.clock import FakeClock
-from harness.ports.storage import FakeStore
+from harness.ports.errors import StorageError
+from harness.ports.storage import FakeStore, PutIfRequest
 from harness.records.export_grants import ExportGrantStore, StoredExportGrant
 from harness.records.memory import (
     MAX_FACT_CHARS,
@@ -226,15 +227,13 @@ def test_rec_008_interrupted_provider_switch_completes_revocation_on_retry() -> 
     writes = 0
 
     class _FlakyStore(FakeStore):
-        def put_kv(
-            self, home_id: str, namespace: str, key: str, value: str, *, deadline_s: float
-        ) -> None:
+        def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
             nonlocal writes
-            if fail_on_second and namespace == "memory_export_grants":
+            if fail_on_second and request.namespace == "memory_export_grants":
                 writes += 1
                 if writes > 1:
                     raise OSError("interrupted mid-switch")
-            super().put_kv(home_id, namespace, key, value, deadline_s=deadline_s)
+            return super().put_kv_if(home_id, request, deadline_s=deadline_s)
 
     disk = _FlakyStore()
     clock = FakeClock(1_700_000_000.0)
@@ -251,3 +250,37 @@ def test_rec_008_interrupted_provider_switch_completes_revocation_on_retry() -> 
     # Retry completes revocation of the remaining unstopped grant before updating provider.
     assert grants.record_provider(HOME_A, "openai") == 1
     assert all(g.stopped for g in grants.list_grants(HOME_A))
+
+
+def test_rec_008_overlapping_save_never_undoes_revocation_and_retries_bound() -> None:
+    """008 R9: concurrent revoke between save's read and write always wins via put_kv_if."""
+    interleave = False
+    always_conflict = False
+
+    class _RaceStore(FakeStore):
+        def put_kv_if(self, home_id: str, request: PutIfRequest, *, deadline_s: float) -> bool:
+            nonlocal interleave
+            if always_conflict and request.namespace == "memory_export_grants":
+                return False
+            if interleave and request.namespace == "memory_export_grants":
+                interleave = False
+                grants.revoke_grant(home_id, request.key)
+            return super().put_kv_if(home_id, request, deadline_s=deadline_s)
+
+    disk = _RaceStore()
+    grants = ExportGrantStore(RecordsService(disk, FakeClock(1_700_000_000.0)))
+    g1 = StoredExportGrant("eg-race", HOME_A, "facts", "shared", "shared", "gemini", "admin", 10, 0)
+    grants.save_grant(g1)
+    # Trigger a concurrent revocation right before save_grant writes its conditional update.
+    interleave = True
+    grants.save_grant(g1)
+    assert grants.list_grants(HOME_A)[0].stopped is True
+
+    # Persistent contention exhausts retries cleanly with StorageError on both save and revoke.
+    g2 = StoredExportGrant("eg-live", HOME_A, "facts", "shared", "shared", "gemini", "admin", 10, 0)
+    grants.save_grant(g2)
+    always_conflict = True
+    with pytest.raises(StorageError):
+        grants.save_grant(g2)
+    with pytest.raises(StorageError):
+        grants.revoke_grant(HOME_A, "eg-live")

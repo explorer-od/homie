@@ -4,11 +4,13 @@ import json
 from dataclasses import asdict, dataclass
 from typing import cast
 
+from harness.ports.errors import StorageError
 from harness.records.service import RecordsService
 
 _EXPORT_NS = "memory_export_grants"
 _INDEX_KEY = "_index"
 _PROVIDER_KEY = "_active_provider"
+_TRIES = 20
 
 
 @dataclass(frozen=True)
@@ -54,15 +56,21 @@ class ExportGrantStore:
         return cast("list[str]", json.loads(raw)) if raw else []
 
     def save_grant(self, grant: StoredExportGrant) -> None:
-        """Persist one export grant; an already-revoked grant_id stays permanently stopped."""
-        existing = self._records.get_kv(grant.home_id, _EXPORT_NS, grant.grant_id)
-        if existing is not None and _decode_grant(existing).stopped:
-            return
-        self._records.put_kv(grant.home_id, _EXPORT_NS, grant.grant_id, json.dumps(asdict(grant)))
-        ids = self._ids(grant.home_id)
-        if grant.grant_id not in ids:
-            ids.append(grant.grant_id)
-            self._records.put_kv(grant.home_id, _EXPORT_NS, _INDEX_KEY, json.dumps(ids))
+        """Persist one export grant atomically; a concurrent revocation always wins (008 R9)."""
+        payload = json.dumps(asdict(grant))
+        for _ in range(_TRIES):
+            existing = self._records.get_kv(grant.home_id, _EXPORT_NS, grant.grant_id)
+            if existing is not None and _decode_grant(existing).stopped:
+                return
+            if self._records.put_kv_if(
+                grant.home_id, _EXPORT_NS, grant.grant_id, existing, payload
+            ):
+                ids = self._ids(grant.home_id)
+                if grant.grant_id not in ids:
+                    ids.append(grant.grant_id)
+                    self._records.put_kv(grant.home_id, _EXPORT_NS, _INDEX_KEY, json.dumps(ids))
+                return
+        raise StorageError("export grant kept changing during save")
 
     def list_grants(self, home_id: str) -> list[StoredExportGrant]:
         """Return every stored export grant for ``home_id``."""
@@ -74,14 +82,16 @@ class ExportGrantStore:
         return found
 
     def revoke_grant(self, home_id: str, grant_id: str) -> bool:
-        """Permanently stop ``grant_id`` in encrypted storage."""
-        raw = self._records.get_kv(home_id, _EXPORT_NS, grant_id)
-        if raw is None:
-            return False
-        data = cast("dict[str, object]", json.loads(raw))
-        data["stopped"] = True
-        self._records.put_kv(home_id, _EXPORT_NS, grant_id, json.dumps(data))
-        return True
+        """Permanently stop ``grant_id`` atomically in encrypted storage."""
+        for _ in range(_TRIES):
+            raw = self._records.get_kv(home_id, _EXPORT_NS, grant_id)
+            if raw is None:
+                return False
+            data = cast("dict[str, object]", json.loads(raw))
+            data["stopped"] = True
+            if self._records.put_kv_if(home_id, _EXPORT_NS, grant_id, raw, json.dumps(data)):
+                return True
+        raise StorageError("export grant kept changing during revoke")
 
     def record_provider(self, home_id: str, provider_receiver: str) -> int:
         """Revoke prior grants BEFORE updating active provider so retries finish safely (R9)."""
