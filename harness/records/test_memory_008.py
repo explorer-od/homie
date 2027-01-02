@@ -1,6 +1,6 @@
 """Tests for 008/T02: recent talk, facts isolation, idle expiry, and durable R9 export grants."""
 
-from typing import cast
+from typing import Literal, cast
 
 import pytest
 
@@ -320,3 +320,27 @@ def test_rec_008_interrupted_retention_downgrade_never_resurrects_old_talk() -> 
     fail_delete = False
     mem.set_retention(HOME_A, "kitchen", "1d")
     assert mem.recent_talk(HOME_A, "kitchen", "shared") == []
+
+
+def test_rec_008_inflight_append_cannot_write_after_switch_to_off() -> None:
+    """008 R2: an append that read 1d before retention switched off never writes talk to disk."""
+    disk = FakeStore()
+    clock = FakeClock(1_700_000_000.0)
+    records = RecordsService(disk, clock)
+    switch_now = False
+
+    class _RacingMemory(MemoryStore):
+        def retention(self, home_id: str, patch_id: str) -> Literal["off", "10m", "1d"]:
+            nonlocal switch_now
+            mode = super().retention(home_id, patch_id)
+            if switch_now:
+                switch_now = False
+                self.set_retention(home_id, patch_id, "off")
+            return mode
+
+    mem = _RacingMemory(records, clock)
+    mem.set_retention(HOME_A, "kitchen", "1d")
+    switch_now = True
+    mem.append_talk(HOME_A, "kitchen", "shared", TalkTurn("user", "secret turn", 1_700_000_000))
+    assert mem.retention(HOME_A, "kitchen") == "off"
+    assert disk.get_kv(HOME_A, "recent_talk", "kitchen|shared", deadline_s=1.0) is None
