@@ -90,6 +90,12 @@
       patch_assign_label: "Owner",
       patch_assign_btn: "Assign personal",
       patch_shared_btn: "Make shared",
+      patch_label: "Patch",
+      private_answers_aria: "Private answers",
+      done_btn: "Done",
+      emergency_label: "Emergency number",
+      setting_emergency: "Emergency number",
+      clear_emergency: "Clear emergency number",
     },
     hi: {
       language: "भाषा",
@@ -179,6 +185,12 @@
       patch_assign_label: "मालिक",
       patch_assign_btn: "निजी बनाएं",
       patch_shared_btn: "साझा बनाएं",
+      patch_label: "पैच",
+      private_answers_aria: "निजी उत्तर",
+      done_btn: "हो गया",
+      emergency_label: "आपातकालीन नंबर",
+      setting_emergency: "आपातकालीन नंबर",
+      clear_emergency: "आपातकालीन नंबर हटाएं",
     },
     mr: {
       language: "भाषा",
@@ -268,6 +280,12 @@
       patch_assign_label: "मालक",
       patch_assign_btn: "वैयक्तिक करा",
       patch_shared_btn: "सामायिक करा",
+      patch_label: "पॅच",
+      private_answers_aria: "खाजगी उत्तरे",
+      done_btn: "झाले",
+      emergency_label: "आपत्कालीन नंबर",
+      setting_emergency: "आपत्कालीन नंबर",
+      clear_emergency: "आपत्कालीन नंबर काढा",
     },
   };
 })(window);
