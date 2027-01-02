@@ -1,0 +1,216 @@
+"""Recent talk (off/10m/1d) and lasting facts store per home and patch (Spec 008 T02)."""
+
+import json
+import threading
+from dataclasses import dataclass
+from typing import Literal, cast
+
+from contracts.generated.homie_fact_1 import Fact
+from harness.ports.clock import ClockPort
+from harness.records.service import RecordsService
+
+RetentionMode = Literal["off", "10m", "1d"]
+_RETENTION_MODES = ("off", "10m", "1d")
+_TEN_MIN_S = 600
+_ONE_DAY_S = 86_400
+MAX_FACTS_PER_HOME = 200
+MAX_FACT_CHARS = 200
+_RETENTION_NS = "memory_retention"
+_TALK_NS = "recent_talk"
+_FACTS_NS = "facts"
+_INDEX_KEY = "_index"
+
+
+class MemoryLimitError(Exception):
+    """Raised when saving a fact would exceed the home's 200-fact cap."""
+
+
+@dataclass(frozen=True)
+class TalkTurn:
+    """One spoken or answered turn kept in recent talk."""
+
+    role: str
+    text: str
+    timestamp: int
+
+
+def _talk_key(patch_id: str, scope: str) -> str:
+    return f"{patch_id}|{scope}"
+
+
+def _encode_turns(turns: list[TalkTurn]) -> str:
+    return json.dumps([{"role": t.role, "text": t.text, "timestamp": t.timestamp} for t in turns])
+
+
+def _decode_turns(raw: str | None) -> list[TalkTurn]:
+    if not raw:
+        return []
+    rows = cast("list[dict[str, object]]", json.loads(raw))
+    return [
+        TalkTurn(str(row["role"]), str(row["text"]), int(cast("int", row["timestamp"])))
+        for row in rows
+    ]
+
+
+class MemoryStore:
+    """Keeps per-patch recent talk (off/10m in-memory/1d encrypted) and encrypted facts."""
+
+    def __init__(self, records: RecordsService, clock: ClockPort) -> None:
+        self._records = records
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._mem_talk: dict[tuple[str, str, str], list[TalkTurn]] = {}
+
+    def _now(self) -> int:
+        return int(self._clock.now(deadline_s=1.0))
+
+    def retention(self, home_id: str, patch_id: str) -> RetentionMode:
+        """Return the configured recent-talk mode for ``patch_id`` (default ``10m``)."""
+        raw = self._records.get_kv(home_id, _RETENTION_NS, patch_id)
+        if raw in _RETENTION_MODES:
+            return raw
+        return "10m"
+
+    def set_retention(self, home_id: str, patch_id: str, mode: RetentionMode) -> None:
+        """Update recent-talk mode; shortening or disabling purges already-saved talk at once."""
+        if mode not in _RETENTION_MODES:
+            raise ValueError(f"unsupported retention mode: {mode}")
+        prev = self.retention(home_id, patch_id)
+        self._records.put_kv(home_id, _RETENTION_NS, patch_id, mode)
+        if mode == "off" or (prev == "1d" and mode == "10m"):
+            self._purge_patch_talk(home_id, patch_id)
+
+    def _purge_patch_talk(self, home_id: str, patch_id: str) -> None:
+        with self._lock:
+            for key in [k for k in self._mem_talk if k[0] == home_id and k[1] == patch_id]:
+                del self._mem_talk[key]
+        raw_idx = self._records.get_kv(home_id, _TALK_NS, _INDEX_KEY)
+        keys = cast("list[str]", json.loads(raw_idx)) if raw_idx else []
+        prefix = f"{patch_id}|"
+        kept: list[str] = []
+        for k in keys:
+            if k.startswith(prefix):
+                self._records.delete_kv(home_id, _TALK_NS, k)
+            else:
+                kept.append(k)
+        if keys:
+            self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(kept))
+
+    def append_talk(self, home_id: str, patch_id: str, scope: str, turn: TalkTurn) -> None:
+        """Record one turn according to the patch's current retention mode."""
+        mode = self.retention(home_id, patch_id)
+        if mode == "off":
+            return
+        if mode == "10m":
+            cutoff = self._now() - _TEN_MIN_S
+            with self._lock:
+                cur = [
+                    t
+                    for t in self._mem_talk.get((home_id, patch_id, scope), [])
+                    if t.timestamp > cutoff
+                ]
+                cur.append(turn)
+                self._mem_talk[(home_id, patch_id, scope)] = cur
+            return
+        cutoff = self._now() - _ONE_DAY_S
+        key = _talk_key(patch_id, scope)
+        cur = [
+            t
+            for t in _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
+            if t.timestamp > cutoff
+        ]
+        cur.append(turn)
+        self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(cur))
+        raw_idx = self._records.get_kv(home_id, _TALK_NS, _INDEX_KEY)
+        keys = cast("list[str]", json.loads(raw_idx)) if raw_idx else []
+        if key not in keys:
+            keys.append(key)
+            self._records.put_kv(home_id, _TALK_NS, _INDEX_KEY, json.dumps(keys))
+
+    def recent_talk(self, home_id: str, patch_id: str, scope: str) -> list[TalkTurn]:
+        """Return unexpired recent turns for ``(home_id, patch_id, scope)``."""
+        mode = self.retention(home_id, patch_id)
+        if mode == "off":
+            return []
+        if mode == "10m":
+            cutoff = self._now() - _TEN_MIN_S
+            with self._lock:
+                live = [
+                    t
+                    for t in self._mem_talk.get((home_id, patch_id, scope), [])
+                    if t.timestamp > cutoff
+                ]
+                if live:
+                    self._mem_talk[(home_id, patch_id, scope)] = live
+                else:
+                    self._mem_talk.pop((home_id, patch_id, scope), None)
+                return list(live)
+        cutoff = self._now() - _ONE_DAY_S
+        key = _talk_key(patch_id, scope)
+        turns = _decode_turns(self._records.get_kv(home_id, _TALK_NS, key))
+        live = [t for t in turns if t.timestamp > cutoff]
+        if len(live) != len(turns):
+            if live:
+                self._records.put_kv(home_id, _TALK_NS, key, _encode_turns(live))
+            else:
+                self._records.delete_kv(home_id, _TALK_NS, key)
+        return live
+
+    def _fact_ids(self, home_id: str) -> list[str]:
+        raw = self._records.get_kv(home_id, _FACTS_NS, _INDEX_KEY)
+        return cast("list[str]", json.loads(raw)) if raw else []
+
+    def save_fact(self, home_id: str, fact: Fact) -> None:
+        """Persist one approved fact, enforcing the 200-fact per-home cap."""
+        ids = self._fact_ids(home_id)
+        if fact.fact_id not in ids and len(ids) >= MAX_FACTS_PER_HOME:
+            raise MemoryLimitError(f"home already has {MAX_FACTS_PER_HOME} facts")
+        self._records.put_kv(home_id, _FACTS_NS, fact.fact_id, fact.model_dump_json())
+        if fact.fact_id not in ids:
+            ids.append(fact.fact_id)
+            self._records.put_kv(home_id, _FACTS_NS, _INDEX_KEY, json.dumps(ids))
+
+    def facts_for(self, home_id: str, *, scope: str, person: str) -> list[Fact]:
+        """Return facts visible for ``scope`` ('shared' or 'personal') and ``person``."""
+        found: list[Fact] = []
+        for fid in self._fact_ids(home_id):
+            raw = self._records.get_kv(home_id, _FACTS_NS, fid)
+            if raw is None:
+                continue
+            fact = Fact.model_validate_json(raw)
+            shared_hit = scope == "shared" and fact.owner_scope == "shared"
+            pers_hit = (
+                scope == "personal" and fact.owner_scope == "personal" and person in fact.owners
+            )
+            if shared_hit or pers_hit:
+                found.append(fact)
+        return found
+
+    def delete_fact(
+        self, home_id: str, fact_id: str, *, actor: str, is_admin: bool = False
+    ) -> bool:
+        """Delete a fact when ``actor`` owns it (or is admin for a shared fact)."""
+        raw = self._records.get_kv(home_id, _FACTS_NS, fact_id)
+        if raw is None:
+            return False
+        fact = Fact.model_validate_json(raw)
+        allowed = actor in fact.owners or (fact.owner_scope == "shared" and is_admin)
+        if not allowed:
+            return False
+        self._records.delete_kv(home_id, _FACTS_NS, fact_id)
+        ids = [fid for fid in self._fact_ids(home_id) if fid != fact_id]
+        self._records.put_kv(home_id, _FACTS_NS, _INDEX_KEY, json.dumps(ids))
+        return True
+
+    def forget_home(self, home_id: str) -> None:
+        """Clear all in-memory talk and encrypted talk/facts/retention for an erased home (R6)."""
+        with self._lock:
+            for key in [k for k in self._mem_talk if k[0] == home_id]:
+                del self._mem_talk[key]
+        raw_talk = self._records.get_kv(home_id, _TALK_NS, _INDEX_KEY)
+        for key in cast("list[str]", json.loads(raw_talk)) if raw_talk else []:
+            self._records.delete_kv(home_id, _TALK_NS, key)
+        self._records.delete_kv(home_id, _TALK_NS, _INDEX_KEY)
+        for fid in self._fact_ids(home_id):
+            self._records.delete_kv(home_id, _FACTS_NS, fid)
+        self._records.delete_kv(home_id, _FACTS_NS, _INDEX_KEY)
