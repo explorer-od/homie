@@ -370,3 +370,25 @@ def test_app_019_emergency_ordinary_mentions_and_hi_mr_trapped_reports(tmp_path:
     ):
         ans = rt.handle_request(patch, _req(f"trap-{idx}", text, lang="en"))
         assert (ans.status, ans.language, engine.calls) == ("done", lang, len(ordinary)), text
+
+
+def test_app_019_emergency_gas_leak_with_alarm_and_hindi_indirect_reports(tmp_path: Path) -> None:
+    """019 R6: gas leak mentioning alarm still fires; Hindi indirect reports stay normal."""
+    rt, engine, _admin, _member, patch = _boot(tmp_path)
+    leak = rt.handle_request(
+        patch, _req("gl-alarm", "There is a gas leak and the alarm is going off")
+    )
+    assert (leak.status, leak.spoken, engine.calls) == (
+        "done",
+        "Call your local emergency number now.",
+        0,
+    )
+    indirect = (
+        "मैंने सुना कि आग लग गई",
+        "उसने कहा था कि आग लगी है",
+    )
+    for idx, text in enumerate(indirect):
+        ans = rt.handle_request(patch, _req(f"hi-ind-{idx}", text))
+        assert "emergency" not in ans.spoken.lower(), text
+        assert "आपातकालीन" not in ans.spoken, text
+    assert engine.calls == len(indirect)

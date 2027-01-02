@@ -24,7 +24,7 @@
         },
         {
           "language": "en",
-          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*\\b(?:says?|said|book|news|song|story|what if|if there|alarm|battery|drill)\\b)(?:help[,!]?\\s+)?(?:there(?:['’]s| is) a )?(?:gas leak|burglar|intruder)(?:[,!?\\s].*|)$",
+          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*\\b(?:says?|said|book|news|song|story|what if|if there|battery|drill)\\b)(?:help[,!]?\\s+)?(?:there(?:['’]s| is) a )?(?:gas leak|burglar|intruder)(?:[,!?\\s].*|)$",
           "reply_done": "Call {entry} now.",
           "reply_failed": "Call your local emergency number now."
         },
@@ -42,7 +42,7 @@
         },
         {
           "language": "hi",
-          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*(?:गाना|खबर|समाचार|कहानी|फिल्म|चलाओ|बजाओ|बताया|अगर|यदि|लाइट|बल्ब|(?:आग|गैस लीक|इमरजेंसी)[^,।.]{0,10}नहीं)).*(?:आग लग गई|आग लगी है|गैस लीक|इमरजेंसी|आपातकाल).*$",
+          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*(?:गाना|खबर|समाचार|कहानी|फिल्म|चलाओ|बजाओ|बताया|कहा |सुना|अगर|यदि|लाइट|बल्ब|(?:आग|लीक|इमरजेंसी).{0,10}नहीं)).*(?:आग लग गई|आग लगी है|गैस लीक|इमरजेंसी|आपातकाल).*$",
           "reply_done": "अभी {entry} पर कॉल करें।",
           "reply_failed": "अभी अपने स्थानीय आपातकालीन नंबर पर कॉल करें।"
         },
