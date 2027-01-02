@@ -88,18 +88,32 @@ LNK-2, signed updates, stays unbuilt and says so. “Soul” and “pretend patc
   A picture that is late, short or of another size is dropped and the last one stays.
 - **Settings.** `homie.patch-settings/1` carries a revision. The patch saves it only when all of it is valid.
 
-## Consent before voice leaves
+## Whose words, and whose yes
 
-Decided by the owner on 2 January 2027, after review. The harness checks before the first byte goes to a
-speech service, in both directions, and refuses when it cannot tell.
+A patch talking to its own harness needs no yes: both are in the home. Sending sound to a speech service
+outside does (rule 5), and the harness settles it before the first byte goes, in both directions.
 
-| Patch | Whose yes | Notice |
+| At the patch | Whose words they are | What may go to a speech service |
 |---|---|---|
-| Shared | The household admin's wider yes, for that service. It covers whoever holds Talk | The patch and the phone page always show that voice goes to that service |
-| Personal | The owner of the patch, from their own phone. An admin's setting is not enough | The same |
+| A person's phone has confirmed them, or it is their personal patch | That person's | Only with their own yes, from their phone. The admin's is not enough |
+| A shared patch, nobody confirmed | Unknown. They could be somebody's private words | Nothing. The patch says so and offers the phone and its buttons |
+| The environment cannot be told | Unknown | Nothing |
 
-The yes ends when the service or what is sent changes, and either person can stop it. Private answers are
-never turned into speech: they go to the phone. Nobody is recognised by voice.
+Rule 5 lets the admin say yes for the shared home and never for another person's private things. Sound must
+leave before anybody can know what is in it, so the admin's yes cannot cover an unconfirmed speaker.
+
+**What the owner wants, and what it waits for.** On 2 January 2027 the owner said that an unconfirmed person at a
+shared patch should be heard as the shared home. That needs a change of rule 5, which only the owner makes, in a
+change that does nothing else. Until it is merged, the second row stands. The check for it is one function with
+one test, so that change is small.
+
+**Asking for something private.** The owner also decided: when somebody who is not confirmed asks for private
+things at a shared patch, by voice or otherwise, Homie says that they are not in their own space and must
+confirm on their phone first. It says nothing about whether such things exist, and does nothing.
+
+The patch and the phone page always show when voice goes to a service. A yes ends when the service or what is
+sent changes, and its giver can stop it. Private answers are never turned into speech: they go to the phone.
+Nobody is recognised by voice.
 
 ## Memory
 
