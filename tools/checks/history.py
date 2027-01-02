@@ -101,7 +101,7 @@ def check_red(context: Context) -> Result:
         for sha, subject in commits
         if not subject.startswith(("red:", "tidy:", "docs:"))
         for path in _own_changes(root, sha)
-        if path.endswith(".py") and not repo.is_test(path)
+        if path.endswith((".py", ".c", ".h")) and not repo.is_test(path)
     ]
     if behaviour and not reds:
         problem = "code changed but there is no red: commit"
