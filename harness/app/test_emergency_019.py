@@ -327,3 +327,21 @@ def test_app_019_emergency_rejects_embedded_quotations_and_negations(tmp_path: P
         "Call your local emergency number now.",
         len(controls),
     )
+
+
+def test_app_019_emergency_keeps_real_fire_with_no_one_and_curly_apostrophe(tmp_path: Path) -> None:
+    """019 R6: 'no one' and curly apostrophes in contractions still trigger emergency advice."""
+    rt, engine, _admin, _member, patch = _boot(tmp_path)
+    for idx, text in enumerate(
+        (
+            "There is a fire and no one can get out",
+            "Help, there is a fire and I don\u2019t know if anyone is inside",
+            "Help, there\u2019s a fire in the kitchen",
+        )
+    ):
+        ans = rt.handle_request(patch, _req(f"real-fire-{idx}", text))
+        assert (ans.status, ans.spoken, engine.calls) == (
+            "done",
+            "Call your local emergency number now.",
+            0,
+        )
