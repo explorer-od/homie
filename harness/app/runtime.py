@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import replace
@@ -26,6 +27,7 @@ from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_ans
 from harness.app.arguments import make_parser
 from harness.app.clarify_flow import HandlerCrashError, error_answer, run_handler
 from harness.app.clock_actions import due_answers, wire_clock
+from harness.app.emergency import EmergencyDeps, check_emergency
 from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
 from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_key_mark
@@ -118,8 +120,14 @@ class HomieRuntime:
 
     def _init_services(self) -> None:
         self.clarifications = ClarificationBook(self.records)
+        self.emergency = EmergencyDeps(self.registry, self.records, self.environments)
         self.front_door.on_erase.extend(
-            (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
+            [
+                self.desk.forget_home,
+                self.environments.forget_home,
+                self.clarifications.forget_home,
+                self.emergency.forget_home,
+            ]
         )
         self.front_door.on_remove.append(self.desk.forget_patch)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
@@ -174,6 +182,7 @@ class HomieRuntime:
         return self.activity.run_engine_job(caller, request, run, cost)
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
+        started_at = time.monotonic()
         target = DeliveryTarget(working_parts=caller.parts)
         reason, text = desk_mod.refused_caller_reason(self.front_door, caller)
         if reason:
@@ -190,9 +199,11 @@ class HomieRuntime:
         )
         if replied is not None:
             return replied
-        denied = self.environments.check_patch_request(caller, request.request_id, request.language)
-        if denied is not None:
-            return deliver(denied, target).patch_answer
+        early = check_emergency(
+            self.emergency, caller, request, started_at=started_at
+        ) or self.environments.check_patch_request(caller, request.request_id, request.language)
+        if early is not None:
+            return deliver(early, target).patch_answer
         plan = self.planner.plan(caller.home_id, caller.parts, request)
         p, reg = self.planner, self.registry
         request, plan = clarify_flow.plan_other_language(p, reg, caller, request, plan)
