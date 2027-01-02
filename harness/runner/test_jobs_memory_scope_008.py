@@ -11,7 +11,7 @@ from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts, JobRequest, PatchOwners, ReplyOptions
 from harness.runner.jobs import Jobs
 from harness.runner.runner import RunInput, Runner, RunResult
-from harness.runner.test_jobs_memory_008 import HOME_A, _demo_item, _fact, _make_stack
+from harness.runner.test_jobs_memory_008 import HOME_A, demo_item, make_fact, make_stack
 
 
 def test_run_008_scope_change_before_call_and_on_resume_withholds_context() -> None:
@@ -24,14 +24,16 @@ def test_run_008_scope_change_before_call_and_on_resume_withholds_context() -> N
     records = RecordsService(disk, clock)
     memory = MemoryStore(records, clock)
     registry = Registry(records)
-    item = _demo_item()
+    item = demo_item()
     registry.install(HOME_A, item)
     registry.switch_on(HOME_A, item.id)
     memory.save_fact(
         HOME_A,
-        _fact("f-p", "Asha personal secret", scope="personal", owners=["asha"], patch_id="kitchen"),
+        make_fact(
+            "f-p", "Asha personal secret", scope="personal", owners=["asha"], patch_id="kitchen"
+        ),
     )
-    memory.save_fact(HOME_A, _fact("f-s", "Kitchen shared fact", patch_id="kitchen"))
+    memory.save_fact(HOME_A, make_fact("f-s", "Kitchen shared fact", patch_id="kitchen"))
 
     class _PreCallSwitchEngine(FakeEngine):
         def burst(
@@ -57,7 +59,7 @@ def test_run_008_scope_change_before_call_and_on_resume_withholds_context() -> N
     assert eng1.call_memories[0].facts == ()
 
     owners[(HOME_A, "kitchen")] = PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
-    jobs3, _, _, _, _, eng3 = _make_stack(
+    jobs3, _, _, _, _, eng3 = make_stack(
         disk=disk, clock=clock, owners_map=owners, local_engine=True
     )
     eng3.script = [[("demo.col.clear", "")], "Cleared."]
@@ -78,14 +80,16 @@ def test_run_008_scope_change_between_calls_withholds_call_two_context() -> None
     records = RecordsService(disk, clock)
     memory = MemoryStore(records, clock)
     registry = Registry(records)
-    item = _demo_item()
+    item = demo_item()
     registry.install(HOME_A, item)
     registry.switch_on(HOME_A, item.id)
     memory.save_fact(
         HOME_A,
-        _fact("f-p", "Asha personal secret", scope="personal", owners=["asha"], patch_id="kitchen"),
+        make_fact(
+            "f-p", "Asha personal secret", scope="personal", owners=["asha"], patch_id="kitchen"
+        ),
     )
-    memory.save_fact(HOME_A, _fact("f-s", "Kitchen shared fact", patch_id="kitchen"))
+    memory.save_fact(HOME_A, make_fact("f-s", "Kitchen shared fact", patch_id="kitchen"))
 
     class _MidSwitchRunner(Runner):
         def run(
@@ -118,10 +122,10 @@ def test_run_008_unknown_online_receiver_fails_closed_without_local_flag() -> No
     owners = {
         (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
     }
-    jobs, memory, _, _, _, eng = _make_stack(
+    jobs, memory, _, _, _, eng = make_stack(
         owners_map=owners, provider_receiver="", local_engine=False
     )
-    memory.save_fact(HOME_A, _fact("f1", "Allergic to peanuts"))
+    memory.save_fact(HOME_A, make_fact("f1", "Allergic to peanuts"))
     memory.append_talk(
         HOME_A, "kitchen", "shared", TalkTurn("user", "We are out of oat milk", 1_700_000_000)
     )
