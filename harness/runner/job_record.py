@@ -44,6 +44,7 @@ class Waiting:
     expires_at: float
     target_digest: str = ""
     target_ref: str = ""
+    presentation_schema: dict[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass
