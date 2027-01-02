@@ -253,8 +253,25 @@ class Gate:
             and self._registry.runs_unasked(req.home_id, req.item_id, req.ability_id)
         )
 
-    def _needs_yes(self, req: GateRequest, ability: ItemAbilitiesItem) -> bool:
-        if req.after_outside_text or _sends_or_unknown(ability):
+    def _is_local_shared_list_read(
+        self, req: GateRequest, item: Item, ability: ItemAbilitiesItem
+    ) -> bool:
+        """019 R7: Local, switched-on, non-private shared list read with no receiver."""
+        return (
+            ability.action == "collection.list"
+            and bool(ability.collection)
+            and ability.collection in item.collections
+            and ability.about == "home"
+            and ability.leaves != "yes"
+            and not ability.receiver
+            and req.receiver in ("", "home")
+            and req.private is False
+        )
+
+    def _needs_yes(self, req: GateRequest, item: Item, ability: ItemAbilitiesItem) -> bool:
+        if req.after_outside_text and not self._is_local_shared_list_read(req, item, ability):
+            return True
+        if _sends_or_unknown(ability):
             return True
         if ability.action in ("collection.clear", "collection.remove", "collection.update"):
             return True
@@ -333,7 +350,7 @@ class Gate:
             else ability.action == "collection.list"
         ):
             verdict, reason = "no", "private_to_phone"
-        elif self._needs_yes(request, ability):
+        elif self._needs_yes(request, item, ability):
             if self._covered(request, asked_from, item):
                 reason = "wider_yes"
             elif not self._consume_approval(request, item_digest(item)):

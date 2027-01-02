@@ -14,12 +14,15 @@
   let switching = false;
   const pending = new Map();
   const sending = new Set();
+  const claimedApprovals = new Set();
+  const privateAnswers = new Map();
   const selectedUntil = new Map();
   const grants = new Map();
   const stoppingGrants = new Set();
   let familyPrefs = null;
   let personalPrefs = null;
   let savingSettings = false;
+  let isAdmin = false;
   let pairProblem = "offline";
   let closedNote = false;
 
@@ -221,6 +224,8 @@
       signOutBtn.setAttribute("aria-label", t("sign_out_btn"));
     }
     if (approvals) approvals.setAttribute("aria-label", t("waiting_aria"));
+    const privateList = document.getElementById("private-answers-list");
+    if (privateList) privateList.setAttribute("aria-label", t("private_answers_aria"));
     if (grantsHeading) grantsHeading.textContent = t("grants_heading");
     if (settingsHeading) settingsHeading.textContent = t("settings_heading");
     const scopeSel = document.getElementById("setting-scope");
@@ -239,6 +244,13 @@
       sessIn.setAttribute("aria-label", t("setting_session"));
       sessIn.placeholder = t("setting_session");
     }
+    const emergencyIn = document.getElementById("setting-emergency");
+    if (emergencyIn) {
+      emergencyIn.setAttribute("aria-label", t("setting_emergency"));
+      emergencyIn.placeholder = t("setting_emergency");
+    }
+    const clearEmBtn = document.getElementById("setting-clear-emergency-btn");
+    if (clearEmBtn) clearEmBtn.textContent = t("clear_emergency");
     if (slotIn) {
       slotIn.setAttribute("aria-label", t("setting_slot"));
       slotIn.placeholder = t("setting_slot");
@@ -252,6 +264,8 @@
   }
 
   function renderSettings(client) {
+    const emWrap = document.getElementById("emergency-setting-wrap");
+    if (emWrap) emWrap.hidden = !isAdmin;
     const list = document.getElementById("settings-list");
     if (!list) return;
     clearChildren(list);
@@ -260,9 +274,12 @@
     const langSrc = personalPrefs?.language ? "source_personal" : "source_family";
     const effSess = personalPrefs?.session_seconds || familyPrefs?.session_seconds || 300;
     const sessSrc = personalPrefs?.session_seconds ? "source_personal" : "source_family";
+    const effEm = personalPrefs?.emergency_number || familyPrefs?.emergency_number || "";
+    const emSrc = personalPrefs?.emergency_number ? "source_personal" : "source_family";
     const meta = document.createElement("p");
+    const emPart = effEm ? ` | ${t("emergency_label")}: ${effEm} (${t(emSrc)})` : "";
     meta.textContent =
-      `${t("language")}: ${effLang} (${t(langSrc)}) | ${t("session_label")}: ${effSess}s (${t(sessSrc)})`;
+      `${t("language")}: ${effLang} (${t(langSrc)}) | ${t("session_label")}: ${effSess}s (${t(sessSrc)})${emPart}`;
     list.appendChild(meta);
     const famMap = new Map((familyPrefs?.bindings || []).map((b) => [b.slot, b.reference]));
     const persMap = new Map((personalPrefs?.bindings || []).map((b) => [b.slot, b.reference]));
@@ -313,6 +330,11 @@
       card.className = "card";
       const title = document.createElement("h3");
       title.textContent = formatGrantTitle(grant);
+      const patchEl = document.createElement("p");
+      patchEl.className = "patch-name";
+      patchEl.textContent = grant.patch_name
+        ? `${t("patch_label")}: ${String(grant.patch_name)}`
+        : "";
       const receiver = document.createElement("p");
       receiver.textContent = grant.receiver
         ? `${t("receiver_label")}: ${String(grant.receiver)}`
@@ -334,7 +356,40 @@
           renderGrants(client);
         }
       });
-      card.append(title, receiver, who, ends, stopBtn);
+      card.append(title, patchEl, receiver, who, ends, stopBtn);
+      list.appendChild(card);
+    }
+  }
+
+  function renderPrivateAnswers() {
+    const list = document.getElementById("private-answers-list");
+    if (!list) return;
+    clearChildren(list);
+    for (const [id, ans] of privateAnswers.entries()) {
+      const card = document.createElement("article");
+      card.className = "card private-answer";
+      card.setAttribute("data-private-answer-id", String(id));
+      const body = document.createElement("p");
+      body.textContent = String(ans.shown || ans.spoken || "");
+      card.appendChild(body);
+      if (Array.isArray(ans.lines) && ans.lines.length > 0) {
+        const ul = document.createElement("ul");
+        for (const line of ans.lines) {
+          const li = document.createElement("li");
+          li.textContent = String(line);
+          ul.appendChild(li);
+        }
+        card.appendChild(ul);
+      }
+      const doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.setAttribute("data-action", "dismiss_private");
+      doneBtn.textContent = t("done_btn");
+      doneBtn.addEventListener("click", () => {
+        privateAnswers.delete(id);
+        renderPrivateAnswers();
+      });
+      card.appendChild(doneBtn);
       list.appendChild(card);
     }
   }
@@ -355,6 +410,11 @@
       card.className = "card";
       const title = document.createElement("h2");
       title.textContent = formatTitle(approval.title);
+      const patchEl = document.createElement("p");
+      patchEl.className = "patch-name";
+      patchEl.textContent = approval.patch_name
+        ? `${t("patch_label")}: ${String(approval.patch_name)}`
+        : "";
       const details = document.createElement("p");
       details.textContent = formatDetails(approval.details);
       const receiver = document.createElement("p");
@@ -377,7 +437,7 @@
       let untilSelect = null;
       let untilPreview = null;
       const complete = isApprovalComplete(approval);
-      const controls = [title, details, receiver, undo, claimWrap];
+      const controls = [title, patchEl, details, receiver, undo, claimWrap];
       if (!complete) {
         const warn = document.createElement("p");
         warn.setAttribute("data-role", "incomplete-warning");
@@ -439,6 +499,7 @@
           }
           if (client.approve(approval, { decision: "yes", lasts, until, claim: Boolean(claimBox.checked) })) {
             sending.add(approval.approval_id);
+            if (claimBox.checked) claimedApprovals.add(approval.approval_id);
             renderApprovals(client);
           }
         });
@@ -468,8 +529,8 @@
     }
   }
 
-  function settingProblem(slot, ref, language, session) {
-    if (!slot && !ref && !language && !session) return "nothing_to_save";
+  function settingProblem(slot, ref, language, session, emergency) {
+    if (!slot && !ref && !language && !session && !emergency) return "nothing_to_save";
     if (Boolean(slot) !== Boolean(ref)) return "setting_incomplete";
     const secs = Number(session || 0);
     const possible = Number.isInteger(secs) && secs >= 0 && secs <= MAX_SESSION_SECONDS;
@@ -477,7 +538,7 @@
   }
 
   function clearSettingInputs() {
-    for (const id of ["setting-slot", "setting-ref", "setting-lang", "setting-session"]) {
+    for (const id of ["setting-slot", "setting-ref", "setting-lang", "setting-session", "setting-emergency"]) {
       const el = document.getElementById(id);
       if (el) el.value = "";
     }
@@ -486,13 +547,17 @@
   function clearPrivateState(client) {
     pending.clear();
     sending.clear();
+    claimedApprovals.clear();
+    privateAnswers.clear();
     selectedUntil.clear();
     grants.clear();
     stoppingGrants.clear();
     familyPrefs = null;
     personalPrefs = null;
     savingSettings = false;
+    isAdmin = false;
     clearSettingInputs();
+    renderPrivateAnswers();
     renderApprovals(client);
     renderGrants(client);
     renderSettings(client);
@@ -544,14 +609,25 @@
             if (evt.answer.status === "done") clearSettingInputs();
             renderSettings(client);
           }
+          const wasClaimed = claimedApprovals.delete(rid);
           const wasGrant = stoppingGrants.delete(rid) || grants.has(rid);
           if (wasGrant) {
             if (evt.answer.status === "done") grants.delete(rid);
             renderGrants(client);
           }
+          const said = String(evt.answer.shown || evt.answer.spoken || "");
+          const isPrivateCard =
+            evt.answer.status === "done" &&
+            Boolean(said) &&
+            !wasGrant &&
+            !String(rid).startsWith("pref-") &&
+            (wasClaimed || !wasPending);
+          if (isPrivateCard) {
+            privateAnswers.set(rid, evt.answer);
+            renderPrivateAnswers();
+          }
           renderApprovals(client);
-          if (status) {
-            const said = String(evt.answer.shown || evt.answer.spoken || "");
+          if (status && !isPrivateCard) {
             status.textContent = closedNote ? t("question_closed") : said;
           }
           if (wasPending && typeof client.refresh === "function") client.refresh();
@@ -564,12 +640,16 @@
           for (const g of evt.grants) grants.set(g.grant_id, g);
           renderGrants(client);
         } else if (evt.kind === "settings") {
-          const hasDraft = ["setting-slot", "setting-ref", "setting-lang", "setting-session"].some(
-            (id) => {
-              const el = document.getElementById(id);
-              return Boolean(el && String(el.value || "").trim());
-            }
-          );
+          const hasDraft = [
+            "setting-slot",
+            "setting-ref",
+            "setting-lang",
+            "setting-session",
+            "setting-emergency",
+          ].some((id) => {
+            const el = document.getElementById(id);
+            return Boolean(el && String(el.value || "").trim());
+          });
           if (!hasDraft || savingSettings || !familyPrefs) {
             familyPrefs = evt.family || null;
             personalPrefs = evt.personal || null;
@@ -595,7 +675,15 @@
       listsPanel.bind();
     }
     if (globalScope.HomieMembers) {
-      membersPanel = globalScope.HomieMembers.createMembersPanel({ client, t });
+      membersPanel = globalScope.HomieMembers.createMembersPanel({
+        client,
+        t,
+        onAdminChange(allowed) {
+          isAdmin = Boolean(allowed);
+          const emWrap = document.getElementById("emergency-setting-wrap");
+          if (emWrap) emWrap.hidden = !isAdmin;
+        },
+      });
       membersPanel.bind();
     }
     if (langSelect) {
@@ -603,6 +691,7 @@
         lang = langSelect.value;
         document.documentElement.lang = lang;
         applyStaticLabels();
+        renderPrivateAnswers();
         renderApprovals(client);
         renderGrants(client);
         renderSettings(client);
@@ -649,6 +738,7 @@
     const refIn = document.getElementById("setting-ref");
     const langIn = document.getElementById("setting-lang");
     const sessIn = document.getElementById("setting-session");
+    const emergencyIn = document.getElementById("setting-emergency");
     if (saveBtn) {
       saveBtn.addEventListener("click", () => {
         const scope = scopeSel && scopeSel.value === "family" ? "family" : "personal";
@@ -657,7 +747,8 @@
         const slot = slotIn ? String(slotIn.value || "").trim() : "";
         const ref = refIn ? String(refIn.value || "").trim() : "";
         const rawSess = sessIn ? String(sessIn.value || "").trim() : "";
-        const problem = settingProblem(slot, ref, langIn ? langIn.value : "", rawSess);
+        const rawEm = isAdmin && emergencyIn ? String(emergencyIn.value || "").trim() : "";
+        const problem = settingProblem(slot, ref, langIn ? langIn.value : "", rawSess, rawEm);
         if (problem) {
           if (status) status.textContent = t(problem);
           return;
@@ -668,11 +759,13 @@
         }
         const nextLang = langIn && langIn.value ? String(langIn.value) : (base.language || "");
         const nextSess = rawSess !== "" ? Number(rawSess) : Number(base.session_seconds || 0);
+        const nextEm = rawEm !== "" ? rawEm : String(base.emergency_number || "");
         const next = {
           ...base,
           format: "homie.preferences/1",
           language: nextLang,
           session_seconds: nextSess,
+          emergency_number: nextEm,
           bindings,
         };
         if (typeof client.savePreferences === "function" && client.savePreferences(next, scope)) {
@@ -691,6 +784,21 @@
           session_seconds: 0,
         };
         if (typeof client.savePreferences === "function" && client.savePreferences(next, "personal")) {
+          savingSettings = true;
+          renderSettings(client);
+        }
+      });
+    }
+    const clearEmBtn = document.getElementById("setting-clear-emergency-btn");
+    if (clearEmBtn) {
+      clearEmBtn.addEventListener("click", () => {
+        if (!isAdmin) return;
+        const scope = scopeSel && scopeSel.value === "family" ? "family" : "personal";
+        const base = scope === "family" ? familyPrefs : personalPrefs;
+        if (!base) return;
+        const next = { ...base, format: "homie.preferences/1", emergency_number: "" };
+        if (emergencyIn) emergencyIn.value = "";
+        if (typeof client.savePreferences === "function" && client.savePreferences(next, scope)) {
           savingSettings = true;
           renderSettings(client);
         }
