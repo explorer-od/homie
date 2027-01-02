@@ -7,7 +7,7 @@ The formats themselves, as JSON Schema files.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (eight formats) |
+| State | Built (13 formats) |
 
 The rules of [contracts](../SPEC.md) apply here too.
 
@@ -20,6 +20,10 @@ The rules of [contracts](../SPEC.md) apply here too.
 - homie.grant/1: one wider yes bound to a patch, installed item digest, resolved target digest, ability, receiver, giver, timestamps, and stop flag
 
 - homie.preferences/1 contains a revision and preferred references only. A server authenticates the scope and rejects unknown edit fields before applying a change. Conversation and question references on requests and answers are optional and carry no authority.
+
+- homie.talk/1 and homie.sound/1: the start and end of one recording or spoken reply. The sound itself is 16 kHz, 16 bit, one channel, in binary messages of at most 8 KB
+- homie.picture/1: the size of one picture. Its dots follow in binary messages
+- homie.patch-settings/1: everything an admin chose for one patch, always complete. Its files are named `patch_settings`, because Python can't import a name with a hyphen
 
 ## Must never
 

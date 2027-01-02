@@ -1,0 +1,19 @@
+{
+  "format": "homie.hello/1",
+  "working_parts": [
+    "mic",
+    "speaker",
+    "screen",
+    "light"
+  ],
+  "language": "mr",
+  "screen_width": 240,
+  "screen_height": 320,
+  "program": "0.1.0",
+  "part_results": [
+    {
+      "part": "mic",
+      "result": "maybe"
+    }
+  ]
+}

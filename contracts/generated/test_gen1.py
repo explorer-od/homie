@@ -13,8 +13,12 @@ from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_patch_settings_1 import PatchSettings
+from contracts.generated.homie_picture_1 import Picture
 from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
+from contracts.generated.homie_sound_1 import Sound
+from contracts.generated.homie_talk_1 import Talk
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SCHEMAS = ROOT / "contracts" / "schemas"
@@ -31,6 +35,10 @@ CLASSES: dict[str, Any] = {
     "Grant": Grant,
     "Preferences": Preferences,
     "Activity": Activity,
+    "Talk": Talk,
+    "Sound": Sound,
+    "Picture": Picture,
+    "PatchSettings": PatchSettings,
 }
 
 

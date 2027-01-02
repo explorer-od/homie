@@ -49,7 +49,7 @@ LNK-2, signed updates, stays unbuilt and says so. “Soul” and “pretend patc
 | File | Create or change | Its one job |
 |---|---|---|
 | `tools/checks/native.py` | create | Rules for C files: what they include, size, no switched-off checks, lines and branches run |
-| `contracts/schemas/homie.{talk,picture,sound,patch-settings}.1.schema.json` | create | The four new messages |
+| `contracts/schemas/homie.{talk,picture,sound,patch_settings}.1.schema.json` | create | The four new messages |
 | `contracts/schemas/homie.hello.1.schema.json` | change | Optional screen size, program version, part results |
 | `contracts/generated/*.h` | create | Limits and field names for C, made from the format files |
 | `patch/boards/boards.{h,c}` | create | One pin table for each board, and the pretend one |

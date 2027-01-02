@@ -7,13 +7,13 @@ Types made from the schemas for each language.
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (eight formats) |
+| State | Built (13 formats) |
 
 The rules of [contracts](../SPEC.md) apply here too.
 
 ## Owns
 
-- Python, TypeScript and C types
+- Python, TypeScript and C types. A format that a patch uses also has a C header with its names, limits and fixed values
 
 ## Must never
 
