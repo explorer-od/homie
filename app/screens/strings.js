@@ -99,6 +99,7 @@
       done_btn: "Done",
       emergency_label: "Emergency number",
       setting_emergency: "Emergency number",
+      clear_emergency: "Clear emergency number",
     },
     hi: {
       language: "भाषा",
@@ -197,6 +198,7 @@
       done_btn: "हो गया",
       emergency_label: "आपातकालीन नंबर",
       setting_emergency: "आपातकालीन नंबर",
+      clear_emergency: "आपातकालीन नंबर हटाएं",
     },
     mr: {
       language: "भाषा",
@@ -295,6 +297,7 @@
       done_btn: "झाले",
       emergency_label: "आपत्कालीन नंबर",
       setting_emergency: "आपत्कालीन नंबर",
+      clear_emergency: "आपत्कालीन नंबर काढा",
     },
   };
 })(window);

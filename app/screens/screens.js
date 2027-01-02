@@ -151,6 +151,8 @@
       emergencyIn.setAttribute("aria-label", t("setting_emergency"));
       emergencyIn.placeholder = t("setting_emergency");
     }
+    const clearEmBtn = document.getElementById("setting-clear-emergency-btn");
+    if (clearEmBtn) clearEmBtn.textContent = t("clear_emergency");
     if (slotIn) {
       slotIn.setAttribute("aria-label", t("setting_slot"));
       slotIn.placeholder = t("setting_slot");
@@ -677,6 +679,21 @@
           session_seconds: 0,
         };
         if (typeof client.savePreferences === "function" && client.savePreferences(next, "personal")) {
+          savingSettings = true;
+          renderSettings(client);
+        }
+      });
+    }
+    const clearEmBtn = document.getElementById("setting-clear-emergency-btn");
+    if (clearEmBtn) {
+      clearEmBtn.addEventListener("click", () => {
+        if (!isAdmin) return;
+        const scope = scopeSel && scopeSel.value === "family" ? "family" : "personal";
+        const base = scope === "family" ? familyPrefs : personalPrefs;
+        if (!base) return;
+        const next = { ...base, format: "homie.preferences/1", emergency_number: "" };
+        if (emergencyIn) emergencyIn.value = "";
+        if (typeof client.savePreferences === "function" && client.savePreferences(next, scope)) {
           savingSettings = true;
           renderSettings(client);
         }

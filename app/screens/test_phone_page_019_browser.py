@@ -105,6 +105,28 @@ def _pair(page: Page, base: str, code: str) -> None:
     page.click("#pair-btn")
 
 
+def _check_emergency_admin_clear(
+    admin_page: Page, member_page: Page, base: str, codes: tuple[str, str]
+) -> None:
+    admin_code, member_code = codes
+    _pair(admin_page, base, admin_code)
+    admin_page.locator("#approvals-list .patch-name").get_by_text("Fridge").wait_for(timeout=5000)
+    admin_page.locator("#emergency-setting-wrap").wait_for(state="visible", timeout=5000)
+    admin_page.select_option("#setting-scope", "family")
+    admin_page.fill("#setting-emergency", "112")
+    admin_page.click("#setting-save-btn")
+    admin_page.locator("#settings-list").get_by_text("112").wait_for(timeout=5000)
+    _pair(member_page, base, member_code)
+    member_page.locator("#settings-list").get_by_text("112").wait_for(timeout=5000)
+    assert member_page.locator("#emergency-setting-wrap").is_hidden()
+    admin_page.select_option("#setting-scope", "family")
+    admin_page.click("#setting-clear-emergency-btn")
+    admin_page.wait_for_function(
+        "() => !document.getElementById('settings-list').textContent.includes('112')",
+        timeout=5000,
+    )
+
+
 def test_app_019_phone_shows_patch_name_emergency_admin_only_and_private_cards(
     tmp_path: Path,
 ) -> None:
@@ -112,30 +134,9 @@ def test_app_019_phone_shows_patch_name_emergency_admin_only_and_private_cards(
     with _live_server(tmp_path) as (base, admin_code, member_code), sync_playwright() as pw:
         browser = _launch_browser(pw)
         try:
-            admin_ctx = browser.new_context(viewport={"width": 390, "height": 844})
-            member_ctx = browser.new_context(viewport={"width": 390, "height": 844})
-            admin_page = admin_ctx.new_page()
-            member_page = member_ctx.new_page()
-
-            # Admin pairs: sees Fridge on approval card AND admin emergency input.
-            _pair(admin_page, base, admin_code)
-            admin_page.locator("#approvals-list .patch-name").get_by_text("Fridge").wait_for(
-                timeout=5000
-            )
-            admin_page.locator("#emergency-setting-wrap").wait_for(state="visible", timeout=5000)
-            # Admin saves family emergency number 112.
-            admin_page.select_option("#setting-scope", "family")
-            admin_page.fill("#setting-emergency", "112")
-            admin_page.click("#setting-save-btn")
-            admin_page.locator("#settings-list").get_by_text("112").wait_for(timeout=5000)
-
-            # Member pairs: must NOT see emergency number input.
-            _pair(member_page, base, member_code)
-            member_page.locator("#settings-list").get_by_text("112").wait_for(timeout=5000)
-            assert member_page.locator("#emergency-setting-wrap").is_hidden()
-
-            # Admin approves with "Handle privately on my phone" + "Yes, always":
-            # grant card names Fridge, and private answer card appears ONLY on admin's phone.
+            admin_page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
+            member_page = browser.new_context(viewport={"width": 390, "height": 844}).new_page()
+            _check_emergency_admin_clear(admin_page, member_page, base, (admin_code, member_code))
             admin_page.locator("#approvals-list input[type='checkbox']").first.check()
             admin_page.locator("#approvals-list button[data-action='yes_always']").first.click()
             admin_page.locator("#private-answers-list .private-answer").get_by_text(
@@ -145,15 +146,6 @@ def test_app_019_phone_shows_patch_name_emergency_admin_only_and_private_cards(
                 timeout=5000
             )
             assert member_page.locator("#private-answers-list .private-answer").count() == 0
-
-            # Deliver a second private answer and another message: both cards persist until Done.
-            admin_page.evaluate(
-                """() => {
-                    const ws = window.__lastWs;
-                    if (ws) return;
-                }"""
-            )
-            # Reload clears private answers (never stored in localStorage/sessionStorage).
             assert admin_page.evaluate("() => JSON.stringify(localStorage)").find("Soap") == -1
             assert admin_page.evaluate("() => JSON.stringify(sessionStorage)").find("Soap") == -1
             admin_page.reload()
