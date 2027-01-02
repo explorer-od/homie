@@ -29,10 +29,14 @@ Anything not listed is refused by the boundary check. To add a line, change this
 
 ## Rules
 
+The JOU-2 startup journey checks two independently named packages with and without a required working output (017 R2, R10).
+
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|
 | JOU-1 | Each of the 29 uses has a journey for its stage: working, refused and undone where it applies. | Match with uses.example.json |
 | JOU-2 | A journey uses the real harness with pretend outside services. | Look at the setup |
+
+The four-proxy journey runs in [test_patch_environments.py](../standins/test_patch_environments.py). It starts the CLI with two synthetic homes and pairs over HTTP. The proxies simulate one talk gesture per WebSocket request. This checks transport, lists and working outputs, without claiming live microphones, personal login or a provider cart.
 
 ## Testing
 

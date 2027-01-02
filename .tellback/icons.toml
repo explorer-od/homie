@@ -11,3 +11,11 @@ delivery = "M4 10v4h3.500L13 18.500v-13L7.500 10z|M16.500 9a4 4 0 0 1 0 6|M19 6.
 devices = "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z|M12 14a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"
 checks = "M9 4h6v3H9z|M9 5.500H6V21h12V5.500h-3|M9 14l2 2 4-4.500"
 documents = "M6 3h8l4 4v14H6z|M14 3v4h4|M9 12h6|M9 16h6"
+# Drawings for single parts. .tellback/marks.toml says which part gets which.
+patch = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M12 12h.1"
+runtime = "M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z|M12 2v4|M12 18v4|M2 12h4|M18 12h4|M7 4.500l1.800 3|M17 19.500l-1.800-3"
+pack = "M4 8h16v12H4z|M8 8V5h8v3|M4 13h16"
+kitchen = "M7 3v7a2.500 2.500 0 0 0 5 0V3|M9.500 12.500V21|M17 3c-2 2-2.500 5-2.500 9H17v9"
+fridge = "M7 3h10v18H7z|M7 10h10|M9.500 6v2|M9.500 13v3"
+bath = "M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z|M7 12V6a2 2 0 0 1 4 0|M7 19v2|M17 19v2"
+lamp = "M9 3h6l3 8H6z|M12 11v8|M8 21h8"

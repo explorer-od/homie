@@ -13,7 +13,10 @@ Shows a person what the code of this repository does, from the code itself and f
 
 - The map, the scenarios, the health view and the review page
 - The program that watches a test run, and the one that breaks copies of the code on purpose
+- The view of the plan, and the list of tests with what each rests on
 - What a project may say about itself in `.tellback/`
+- The picture of which part uses which, read from the code, and the list of what can't be read
+- The toolkits: colours, drawings and marks that a project chooses, tries and shares
 
 ## Must never
 
@@ -47,7 +50,11 @@ files of the repository and starts its tests as programs of their own, but never
 |---|---|
 | A test can’t be played | Say why, and never show it as passed |
 | Something can’t be read | List it as a gap, and show the rest |
+| A result was measured with older code | Call it out of date, never “no test” |
 | Files change during a run | Throw the result away |
+| New tests stop early, or a walkthrough fails on both versions | Say it first. Never show it as fine |
+| Git doesn't know the main branch | Say that nobody knows what was built |
+| A line in `.tellback/` is wrong | Name it, and use the usual value |
 
 ## Testing
 
@@ -56,3 +63,9 @@ A small shop that has nothing to do with Homie, played for real, and Homie’s o
 ## Changing this file
 
 Add a rule with the next free number. Never reuse or renumber one, because tests name them. A rule that no longer applies stays, marked "withdrawn", with the spec that withdrew it.
+
+### Reading a component's state (TEL-1)
+
+The map and run comparison read the leading status in the State row. “Not built”
+and “Designed, not built” conflict with recorded execution. A sentence about
+unfinished features after “Built” does not change the status of the whole component.

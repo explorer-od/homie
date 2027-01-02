@@ -7,7 +7,7 @@ Talks to the harness.
 | Level | **Core** |
 | Proof needed | 95% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Designed, not built |
+| State | Built (in-memory pairing, WebSocket subprotocol auth, one-shot approvals, unknown-format please-update handling) |
 
 The rules of [app](../SPEC.md) apply here too.
 

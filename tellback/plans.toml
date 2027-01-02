@@ -1,0 +1,28 @@
+# How a project writes down what it plans. Copy only the lines you want to change to .tellback/plans.toml.
+# Without "asks" there, Tellback shows no plan. Each pattern is a regular expression, and its named groups are what is read.
+asks = ""                    # the files that say what should be built, such as "specs/*/spec.md"
+work = "tasks.md"            # the list of tasks beside each of them
+main = "main"                # the branch where finished work lands, such as "origin/main"
+head = '^(?P<key>\w+):[ \t]*(?P<value>.*)$'                                        # a line above the text, between two ---
+want = '^- \*\*(?P<id>[A-Z]+\d+\w?)\*\*\s+(?P<says>.+(?:\n[ \t]+\S.*)*)'            # one thing that must be true afterwards
+task = '^## (?P<id>[A-Z]+\d+)\W+(?P<says>.+)$'                                     # one task
+field = '^- \*\*(?P<key>[^*:]+):\*\*[ \t]*(?P<value>.*(?:\n[ \t]+\S.*)*)'           # one fact about a task
+rule = '\b[A-Z]{2,}-\d+\b'                                                         # the name of a rule in a part's document
+branch = '(?P<plan>\d+)/(?P<task>[A-Z]+\d+)(?!\d)'                                 # which task a branch is for
+merge = '#(?P<number>\d+) from \S+?/(?P<plan>\d+)/(?P<task>[A-Z]+\d+)(?!\d)'       # which task a merge finished
+
+commit = '\b[0-9a-f]{7,40}\b'                                                      # a commit that a receipt names
+
+[says]                       # what each fact is called above the text, and at a task
+id = "id"
+title = "title"
+status = "status"
+state = "State"
+names = "Rule"
+receipt = "Merge receipt"    # it counts only when git finds its commit in the main branch
+open = ["Blocker", "Owner question"]
+
+[words]                      # what is written there, in small letters
+approved = ["approved"]
+waiting = ["planned"]
+done = ["done", "merged"]

@@ -7,10 +7,11 @@ import tomllib
 from pathlib import Path
 
 from tellback.data import Data, is_table
+from tellback.own import layers
 
 DEFAULTS = Path(__file__).with_name("look.toml")
 CHOICES = {"base": ("light", "dark")}
-LIMITS = {"text.size": (12, 24)}
+LIMITS = {"text.size": (12, 24), "shape.round": (0, 24)}
 FONT = re.compile(r"[\w ,-]+")
 COLOUR = re.compile(r"#[0-9a-f]{6}")
 READ_ON = [
@@ -27,9 +28,12 @@ READ_ON = [
     ("bad", "bad_wash"),
     ("ink", "good_wash"),
     ("ink", "warn_wash"),
+    ("on_main", "main"),
 ]
+SEEN_ON = [(f"tone_{n}", "box") for n in range(1, 7)]
 DARK = 0.04045
 ENOUGH = 4.5  # the contrast that WCAG 2 asks for between text and what is behind it
+SEEN = 3  # the contrast that it asks for between a drawing and what is behind it
 
 
 def _light(colour: str) -> float:
@@ -70,39 +74,39 @@ def _wrong(key: str, value: object) -> str:
     )
 
 
-def look(path: Path) -> tuple[Data, list[str]]:
-    """The whole look, and what is wrong in the project's own file. A wrong line changes nothing."""
-    whole = tomllib.loads(DEFAULTS.read_text(encoding="utf-8"))
-    if not path.is_file():
-        return whole, []
-    try:
-        own = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as error:
-        return whole, [f"{path.name} can't be read: {error}"]
+def _mix(file: str, into: Data, given: Data, before: str = "") -> list[str]:
+    """Put these settings over the ones that are there, and say which are wrong."""
     bad: list[str] = []
+    for name, value in given.items():
+        key = before + name
+        if name not in into:
+            bad.append(f"{file}: there is no setting {key}. Choose from: {', '.join(into)}")
+        elif is_table(into[name]) and is_table(value):
+            bad += _mix(file, into[name], value, key + ".")
+        elif (why := _wrong(key, value)) or is_table(into[name]):
+            bad.append(f"{file}: {key} is {value!r}. Fix: {why or 'it holds settings of its own'}")
+        else:
+            into[name] = value
+    return bad
 
-    def mix(into: Data, given: Data, before: str) -> None:
-        for name, value in given.items():
-            key = before + name
-            if name not in into:
-                bad.append(
-                    f"{path.name}: there is no setting {key}. Choose from: {', '.join(into)}"
-                )
-            elif is_table(into[name]) and is_table(value):
-                mix(into[name], value, key + ".")
-            elif (why := _wrong(key, value)) or is_table(into[name]):
-                bad.append(
-                    f"{path.name}: {key} is {value!r}. Fix: {why or 'it holds settings of its own'}"
-                )
-            else:
-                into[name] = value
 
-    mix(whole, own, "")
+def look(path: Path, kit: Data | None = None) -> tuple[Data, list[str]]:
+    """The whole look: the usual one, the toolkit's and the project's own on top, and what is wrong.
+
+    A wrong line changes nothing.
+    """
+    whole = tomllib.loads(DEFAULTS.read_text(encoding="utf-8"))
+    given, bad = layers(path, kit or {}, "look")
+    for file, own in given:
+        bad += _mix(file, whole, own)
     colours = whole["colours"][whole["base"]]
-    for text, behind in READ_ON:
-        if (got := contrast(colours[text], colours[behind])) < ENOUGH:
+    for text, behind, least, how in [
+        *((*pair, ENOUGH, "read") for pair in READ_ON),
+        *((*pair, SEEN, "see") for pair in SEEN_ON),
+    ]:
+        if (got := contrast(colours[text], colours[behind])) < least:
             bad.append(
-                f"{path.name}: {text} on {behind} is hard to read ({got:.1f}, needs {ENOUGH}). "
+                f"{path.name}: {text} on {behind} is hard to {how} ({got:.1f}, needs {least}). "
                 "Fix: move the two colours further apart"
             )
     return whole, bad
@@ -115,6 +119,7 @@ def css(whole: Data) -> str:
         "font": whole["text"]["font"],
         "code": whole["text"]["code"],
         "size": f"{whole['text']['size']}px",
+        "round": f"{whole['shape']['round']}px",
     }
     return f"color-scheme: {whole['base']}; " + "; ".join(
         f"--{k.replace('_', '-')}: {v}" for k, v in own.items()

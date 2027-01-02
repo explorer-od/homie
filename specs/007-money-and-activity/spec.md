@@ -3,7 +3,7 @@ id: 007
 title: See what Homie did and cost, and decide what happens at the limit
 status: approved
 owner_approved: 2026-12-26
-folders: [contracts, harness, tests, docs, specs, compose.yaml, README.md]
+folders: [app, contracts, harness, tests, docs, specs, compose.yaml, README.md]
 contracts: adds homie.activity/1
 risk: Critical
 ---

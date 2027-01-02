@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate
+from harness.gate.wider import Length, PatchOwners
 from harness.ports.clock import ClockPort
 from harness.ports.engine import EnginePort
 from harness.ports.log import Value
@@ -17,6 +18,11 @@ from harness.runner.runner import Runner
 def always(_home_id: str, _patch_id: str) -> bool:
     """A job's patch, when nobody keeps a list of patches."""
     return True
+
+
+def no_owners(_home_id: str, _patch_id: str) -> PatchOwners | None:
+    """Patch ownership when nobody supplies it."""
+    return None
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,7 @@ class JobParts:
     clock: ClockPort
     log: Callable[[JobFact], None] = quiet
     patch_present: Callable[[str, str], bool] = always
+    patch_owners: Callable[[str, str], PatchOwners | None] = no_owners
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,7 @@ class JobRequest:
     request_id: str
     language: str
     text: str
+    direct: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -104,3 +112,15 @@ class JobOutcome:
     request_id: str = ""
     language: str = "en"
     patch_id: str = ""
+    claimed_by: str = ""
+
+
+@dataclass(frozen=True)
+class ReplyOptions:
+    """Verified phone caller details attached to an approval reply (006 T05)."""
+
+    person: str = ""
+    lasts: Length = "once"
+    until: int = 0
+    claim: bool = False
+    membership: str = ""

@@ -1,3 +1,7 @@
-# Your own look. Copy a line from tellback/look.toml and change it, for example:
-# [text]
-# size = 17
+# Homie's own look, on top of its toolkit. Every other line comes from there.
+[text]
+font = "Anek Devanagari, Avenir Next, Segoe UI, system-ui, sans-serif"
+size = 15
+
+[shape]
+round = 14

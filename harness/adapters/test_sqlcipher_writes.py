@@ -12,6 +12,7 @@ import pytest
 
 from harness.adapters.sqlcipher import store as store_mod
 from harness.adapters.sqlcipher.store import SqlCipherStore
+from harness.ports import storage as storage_mod
 from harness.ports.errors import HomeErasedError, PortError, PortTimeoutError, StorageError
 from harness.ports.storage import AppendRequest, EditRequest, UndoRequest
 
@@ -265,3 +266,74 @@ def test_rec4_writes_racing_an_erase_leave_no_data_file(tmp_path: Path) -> None:
             path = Path(f"{store.db_path('home-1')}{suffix}")
             assert not path.exists(), f"round {round_no}: {path.name} left behind"
         _assert_erased(store)
+
+
+def test_adp1_delete_entry_enforces_revision_across_restart(tmp_path: Path) -> None:
+    """018 R2: delete_entry checks expected_revision and removes matching rows durably."""
+    store1 = SqlCipherStore(tmp_path, MASTER_A)
+    missing = storage_mod.DeleteRequest(
+        "c1", "no-such", now_s=10.0, audit_event=("collection.remove", "s")
+    )
+    assert store1.delete_entry("home-1", missing, deadline_s=ON_TIME_S) is False
+
+    made = store1.append_entry(
+        "home-1",
+        AppendRequest("c1", "milk", dedupe=False, receipt_id="r1", now_s=10.0),
+        deadline_s=ON_TIME_S,
+    )
+    # Concurrent edit bumps revision 1 -> 2; stale expected_revision=1 must not mutate.
+    assert store1.edit_entry(
+        "home-1", EditRequest("c1", made.entry_id, "2L milk", now_s=11.0), deadline_s=ON_TIME_S
+    )
+    stale_edit = storage_mod.EditRequest(
+        "c1", made.entry_id, "stale milk", now_s=11.5, expected_revision=1
+    )
+    assert store1.edit_entry("home-1", stale_edit, deadline_s=ON_TIME_S) is False
+    stale = storage_mod.DeleteRequest(
+        "c1", made.entry_id, now_s=12.0, audit_event=("collection.remove", "s"), expected_revision=1
+    )
+    assert store1.delete_entry("home-1", stale, deadline_s=ON_TIME_S) is False
+    assert _values(store1) == ["2L milk"]
+
+    # Matching revision=2 deletes durably; second delete returns False.
+    fresh = storage_mod.DeleteRequest(
+        "c1", made.entry_id, now_s=13.0, audit_event=("collection.remove", "s"), expected_revision=2
+    )
+    assert store1.delete_entry("home-1", fresh, deadline_s=ON_TIME_S) is True
+    assert store1.delete_entry("home-1", fresh, deadline_s=ON_TIME_S) is False
+    uncond = store1.append_entry(
+        "home-1",
+        AppendRequest("c1", "butter", dedupe=False, receipt_id="r1b", now_s=13.5),
+        deadline_s=ON_TIME_S,
+    )
+    uncond_req = storage_mod.DeleteRequest("c1", uncond.entry_id, now_s=13.6)
+    assert store1.delete_entry("home-1", uncond_req, deadline_s=ON_TIME_S) is True
+    assert _values(SqlCipherStore(tmp_path, MASTER_A)) == []
+
+
+def test_adp1_clear_collection_is_atomic_across_restart(tmp_path: Path) -> None:
+    """018 R2: clear_collection removes all entries in one collection atomically across restart."""
+    store1 = SqlCipherStore(tmp_path, MASTER_A)
+    req = storage_mod.ClearRequest("c1", now_s=10.0, audit_event=("collection.clear", "s"))
+    assert store1.clear_collection("home-1", req, deadline_s=ON_TIME_S) == 0
+    store1.append_entry(
+        "home-1",
+        AppendRequest("c1", "eggs", dedupe=False, receipt_id="r2", now_s=14.0),
+        deadline_s=ON_TIME_S,
+    )
+    store1.append_entry(
+        "home-1",
+        AppendRequest("c1", "bread", dedupe=False, receipt_id="r3", now_s=14.0),
+        deadline_s=ON_TIME_S,
+    )
+    store1.append_entry(
+        "home-1",
+        AppendRequest("c2", "notes", dedupe=False, receipt_id="r4", now_s=14.0),
+        deadline_s=ON_TIME_S,
+    )
+    two = 2
+    assert store1.clear_collection("home-1", req, deadline_s=ON_TIME_S) == two
+    assert store1.clear_collection("home-1", req, deadline_s=ON_TIME_S) == 0
+    store2 = SqlCipherStore(tmp_path, MASTER_A)
+    assert _values(store2) == []
+    assert [e.value for e in store2.list_entries("home-1", "c2", deadline_s=ON_TIME_S)] == ["notes"]

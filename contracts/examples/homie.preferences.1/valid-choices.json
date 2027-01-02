@@ -1,0 +1,15 @@
+{
+  "format": "homie.preferences/1",
+  "revision": 0,
+  "language": "mr",
+  "outputs": [
+    "speaker"
+  ],
+  "bindings": [
+    {
+      "slot": "destination",
+      "reference": "ref_1"
+    }
+  ],
+  "session_seconds": 120
+}

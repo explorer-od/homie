@@ -7,7 +7,9 @@ Fits the answer to the place: speech, screen, light, sound or the person’s pho
 | Level | **Critical** |
 | Proof needed | 100% of lines run, 90% of deliberate bugs caught |
 | Who approves a change | Another agent, and the owner |
-| State | Built (fits an answer to the screen, speaker, light and sound of a patch, and keeps a private answer off a shared one). Pictures of Marathi and Hindi text are not built |
+| State | Built (fits an answer to the screen, speaker, light and sound of a patch, persists context-aware clarifications across restart, and enforces private phone claim ownership) |
+
+Pictures of Marathi and Hindi text are not built. See DEL-4 below.
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -34,6 +36,8 @@ The rules of [harness](../SPEC.md) apply here too.
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 
 ## Rules
+
+For a quantity correction, prefer a single measured field over bare numbers. Ask again when multiple candidate quantities remain (016 R5).
 
 | Rule | What must hold | How the test tries to break it |
 |---|---|---|

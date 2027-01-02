@@ -31,6 +31,7 @@ A job tells the log each step it takes or does not take, and how each turn of th
 - A change sent before a restart is marked uncertain before anything else is asked or sent.
 - The job's record is the truth about a waiting approval, so a crash never leaves one nobody can answer.
 - An unanswered approval closes its job once it expires: no answer means no.
+- The patch that asked can take back its newest open question. Its job closes as cancelled, no later yes counts, and the same message sent again cancels nothing else. A question someone claimed on a phone is theirs, not the room's.
 - One job is worked on by one caller at a time. Each burst sets its share of the limits aside first.
 - A tool call is never shown as undoable: Homie has no way to take one back.
 - A burst is told what it may still spend, and stops before a turn that would go over.
@@ -45,7 +46,7 @@ A job tells the log each step it takes or does not take, and how each turn of th
 
 - **May use:** [contracts/generated](../../contracts/generated/SPEC.md), [harness/ports](../ports/SPEC.md), [harness/records](../records/SPEC.md), [harness/registry](../registry/SPEC.md), [harness/gate](../gate/SPEC.md)
 - **Used by:** [harness/app](../app/SPEC.md)
-- **What others see:** run(decision, ability, input) → result; Jobs: start, answer, pending, undo
+- **What others see:** run(decision, ability, input) → result; Jobs: start, answer, cancel_waiting, pending, claim, deliverable_to, grants, stop_grant, undo
 
 Anything not listed is refused by the boundary check. To add a line, change this file in an approved spec.
 

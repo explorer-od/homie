@@ -17,13 +17,14 @@ class AppendRequest:
 
 @dataclass(frozen=True)
 class EditRequest:
-    """Parameters for editing an existing entry."""
+    """Parameters for editing an existing entry with optional revision guard."""
 
     collection: str
     entry_id: str
     new_value: str
     now_s: float
     audit_event: tuple[str, str] | None = None
+    expected_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,26 @@ class UndoRequest:
     now_s: float
     max_age_s: float
     collection: str = ""
+    audit_event: tuple[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class DeleteRequest:
+    """One entry deletion with optional revision guard and atomic audit line."""
+
+    collection: str
+    entry_id: str
+    now_s: float
+    audit_event: tuple[str, str] | None = None
+    expected_revision: int | None = None
+
+
+@dataclass(frozen=True)
+class ClearRequest:
+    """Clear all entries in one collection in one atomic write with its audit line."""
+
+    collection: str
+    now_s: float
     audit_event: tuple[str, str] | None = None
 
 

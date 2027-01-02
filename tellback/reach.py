@@ -59,6 +59,7 @@ class Reach:
     def pytest_runtest_setup(self) -> None:
         """Give the programs that this test starts a place to write to."""
         self.now = Path(tempfile.mkdtemp(dir=self.folder))
+        self.watch.clear()
 
     def pytest_runtest_call(self) -> None:
         """Begin right before the test itself."""
@@ -90,6 +91,7 @@ class Reach:
                     failed.add((path, more[0], more[1]))
         return {
             "test": report.nodeid,
+            "tags": sorted(k for k in report.keywords if k.isidentifier()),
             "result": report.outcome,
             "took": round(report.duration, 3),
             "ran": {path: ranges(lines) for path, lines in here.lines.items()},

@@ -143,6 +143,16 @@ class StandInPatch:
         self.token = str(body["token"])
         return self.patch_id, self.token
 
+    async def say_once(
+        self, base_url: str, request_id: str, text: str, *, session: aiohttp.ClientSession
+    ) -> Answer:
+        """Simulate one talk gesture for a synthetic utterance."""
+        self.hold_talk()
+        try:
+            return await self.send_over_ws(base_url, request_id, text, session=session)
+        finally:
+            self.release_talk()
+
     async def send_over_ws(
         self,
         base_url: str,

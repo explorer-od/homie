@@ -31,8 +31,8 @@
 - **Needs:** T01
 
 ## T04 · The gate decides who may answer and accepts a current grant or choice
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** builder
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -41,8 +41,8 @@
 - **Needs:** T01, T03
 
 ## T05 · Grants are kept, stopped and jobs claimed
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -51,8 +51,8 @@
 - **Needs:** T02, T04
 
 ## T06 · Serve the page with the origin rules
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -61,8 +61,8 @@
 - **Needs:** T01
 
 ## T07 · Wire the caller, the gate, the set-up question and the page
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -73,8 +73,8 @@
 - **Needs:** T05, T06
 
 ## T08 · The page's client
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -83,8 +83,8 @@
 - **Needs:** T07
 
 ## T09 · The screens and wording
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
@@ -93,8 +93,8 @@
 - **Needs:** T08
 
 ## T10 · Trial and Docker journey
-- **State:** planned
-- **Holder:**
+- **State:** review
+- **Holder:** agent
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

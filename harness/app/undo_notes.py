@@ -12,6 +12,18 @@ from collections.abc import Callable, Iterable
 
 from harness.records.service import RecordsService
 
+MUTATING_ACTIONS = ("collection.remove", "collection.update", "collection.clear")
+
+
+def will_mutate(
+    records: RecordsService, home_id: str, collection: str, action: str, value: str
+) -> bool:
+    """Whether a collection mutation has a matching target entry to change."""
+    if action == "collection.clear":
+        return bool(records.read(home_id, collection))
+    return bool(records.find_target(home_id, collection, action, value))
+
+
 UNDO_NAMESPACE = "undo_target"
 NOTES_MAX = 20
 Notes = list[tuple[str, bool]]
@@ -75,3 +87,14 @@ class UndoNotes:
     def take(self, home_id: str, key: str, receipt: str) -> None:
         """Mark the undo target taken before it is undone."""
         self._change(home_id, key, lambda notes: [(r, t or r == receipt) for r, t in notes])
+
+    def clear(self, home_id: str, key: str) -> None:
+        """Stop undo from reaching past a non-undoable collection change."""
+        self._change(home_id, key, lambda _notes: [])
+
+    def prepare(self, home_id: str, key: str, action: str, target_receipt_id: str) -> None:
+        """Take an undo target or clear prior notes before a non-undoable collection mutation."""
+        if action == "collection.undo" and target_receipt_id:
+            self.take(home_id, key, target_receipt_id)
+        elif action in MUTATING_ACTIONS:
+            self.clear(home_id, key)

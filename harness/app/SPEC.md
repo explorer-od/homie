@@ -7,7 +7,7 @@ Joins the parts into one program.
 | Level | **Core** |
 | Proof needed | 100% of lines run, 80% of deliberate bugs caught |
 | Who approves a change | Another agent |
-| State | Built (settings, runtime, HTTP/WebSocket server, `python -m harness.app` CLI) |
+| State | Built (settings, runtime, HTTP/WebSocket server, `python -m harness.app` CLI; words that only mean cancel, said where a question was asked, close that question) |
 
 The rules of [harness](../SPEC.md) apply here too.
 
@@ -47,6 +47,7 @@ Anything not listed is refused by the boundary check. To add a line, change this
 - Undo takes back the last change of that patch, whether a phrase made it or a job. For a job it takes back every change that can be, and names what stays.
 - An online engine serves only a trial home: a data folder that was empty when `--make-trial` marked it (APP-1). Prices are required so the cost limits work.
 - Settings: `HOMIE_ENGINE` (`off` or a provider listed in `harness/adapters/engine_metadata.py`, passed via `load_settings(..., engine_kinds=...)` / `load_engine(..., kinds=...)`), `HOMIE_ENGINE_MODEL`, each selected provider's own required keys, `HOMIE_ENGINE_PRICE_IN` and `_OUT` (rupees for a million tokens), `HOMIE_ENGINE_DAY_COST`, `HOMIE_ENGINE_TOTAL_COST`, `HOMIE_ENGINE_PROFILE`. `HOMIE_MCP_SERVERS` (`name=http://address`, comma separated, each name once, with no user, query or space; a wrong one stops the start even while the engine is off).
+- Validate all startup manifests before installing any. Refuse repeated item IDs and repeated ability IDs within one item (016 R13).
 - Switching on an item prints, for each tool ability, the facts the owner is accepting.
 - Each step of a job, and each turn of the engine with its rounds, tokens, cost and time, is in [the log of requests](#the-log-of-requests), with no words anyone said.
 

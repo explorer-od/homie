@@ -16,9 +16,10 @@ FROM base AS checks
 ENV HOME=/tmp \
     UV_CACHE_DIR=/tmp/uv
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git \
+    && apt-get install -y --no-install-recommends gcc git libatomic1 libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-cache \
+    && .venv/bin/playwright install --with-deps chromium \
     && chmod -R a+rwX /app
 COPY --chmod=a+rwX . .
 USER homie
@@ -26,6 +27,7 @@ CMD ["./check"]
 
 FROM base AS server
 RUN uv sync --frozen --no-dev --no-cache
+COPY app ./app
 COPY contracts ./contracts
 COPY harness ./harness
 COPY items ./items

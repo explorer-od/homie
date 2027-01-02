@@ -27,6 +27,12 @@ from harness.ports.engine import Allowance, BurstResult, EnginePort, Goal, Offer
 from harness.ports.errors import EngineError, PortError, PortTimeoutError
 
 APP = "homie"
+_THINKING_LEVELS: dict[str, types.ThinkingLevel] = {
+    "minimal": types.ThinkingLevel.MINIMAL,
+    "low": types.ThinkingLevel.LOW,
+    "medium": types.ThinkingLevel.MEDIUM,
+    "high": types.ThinkingLevel.HIGH,
+}
 INSTRUCTION = (
     "You are Homie's helper for one household request. Act only through the tools. "
     "Each tool result has a status: done, refused, waiting, failed or uncertain. "
@@ -181,14 +187,18 @@ class AdkEngine:
 
     ERRORS: tuple[type[PortError], ...] = EnginePort.ERRORS
 
-    def __init__(self, model: Callable[[], BaseLlm]) -> None:
+    def __init__(self, model: Callable[[], BaseLlm], *, thinking_level: str = "low") -> None:
+        clean = thinking_level.strip().lower()
+        if clean not in _THINKING_LEVELS:
+            raise ValueError(f"unsupported thinking_level: {thinking_level!r}")
         self._model = model
+        self._thinking_level = _THINKING_LEVELS[clean]
 
     @classmethod
-    def google(cls, model: str, project: str) -> "AdkEngine":
+    def google(cls, model: str, project: str, *, thinking_level: str = "low") -> "AdkEngine":
         """A Gemini model in the owner's Google project, with their own sign-in."""
         where = {"vertexai": True, "project": project, "location": "global"}
-        return cls(lambda: Gemini(model=model, client_kwargs=where))
+        return cls(lambda: Gemini(model=model, client_kwargs=where), thinking_level=thinking_level)
 
     def burst(
         self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
@@ -224,6 +234,9 @@ class AdkEngine:
             instruction=INSTRUCTION + goal.language,
             tools=[*_tools(goal.offers, burst)],
             before_model_callback=burst.before_call,
+            generate_content_config=types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(thinking_level=self._thinking_level)
+            ),
         )
         runner = InMemoryRunner(agent=agent, app_name=APP)
         session = await runner.session_service.create_session(app_name=APP, user_id=APP)

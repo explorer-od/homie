@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homie</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="heading">Homie</h1>
+    <label id="lang-label" for="lang-select" class="sr-only">Language</label>
+    <select id="lang-select" aria-label="Language">
+      <option value="en">English</option>
+      <option value="hi">हिन्दी</option>
+      <option value="mr">मराठी</option>
+    </select>
+  </header>
+  <main id="app-main" aria-live="polite">
+    <p id="status-banner" role="status"></p>
+    <section id="pair-section">
+      <label id="pair-label" for="pair-code">Pairing code</label>
+      <input id="pair-code" type="text" autocomplete="off" aria-label="Pairing code">
+      <button id="pair-btn" type="button" aria-label="Pair phone">Pair</button>
+      <button id="sign-out-btn" type="button" aria-label="Sign out">Sign out</button>
+    </section>
+    <section id="approvals-list" aria-label="Waiting approvals"></section>
+    <section id="grants-section" aria-labelledby="grants-heading">
+      <h2 id="grants-heading">Active permissions</h2>
+      <div id="grants-list"></div>
+    </section>
+    <section id="settings-section" aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Settings</h2>
+      <div id="settings-edit">
+        <select id="setting-scope" aria-label="Settings scope">
+          <option value="personal">Personal</option>
+          <option value="family">Family</option>
+        </select>
+        <input id="setting-slot" type="text" placeholder="Slot" aria-label="Setting slot">
+        <input id="setting-ref" type="text" placeholder="Value" aria-label="Setting value">
+        <select id="setting-lang" aria-label="Preferred language">
+          <option value="">Same as family</option>
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="mr">मराठी</option>
+        </select>
+        <input id="setting-session" type="number" min="0" placeholder="Session (seconds)" aria-label="Session duration">
+        <button id="setting-save-btn" type="button">Save</button>
+        <button id="setting-reset-prefs-btn" type="button">Reset language &amp; session</button>
+      </div>
+      <div id="settings-list"></div>
+    </section>
+    <section id="lists-section" aria-labelledby="lists-heading">
+      <h2 id="lists-heading">Household Lists</h2>
+      <select id="lists-collection-select" aria-label="List" hidden></select>
+      <div id="lists-controls">
+        <input id="list-add-input" type="text" placeholder="Add item" aria-label="Add item">
+        <button id="list-add-btn" type="button">Add</button>
+        <button id="list-clear-btn" type="button">Clear list</button>
+        <button id="list-clear-confirm-btn" type="button" hidden>Confirm clear</button>
+      </div>
+      <p id="lists-status" role="status"></p>
+      <ul id="lists-items"></ul>
+    </section>
+    <section id="activity-section" aria-labelledby="activity-heading">
+      <h2 id="activity-heading">Money &amp; Activity</h2>
+      <p id="activity-summary" role="status"></p>
+      <div id="limits-edit">
+        <input id="limit-daily-input" type="number" min="0" step="1" placeholder="Daily limit (₹)" aria-label="Daily limit">
+        <input id="limit-total-input" type="number" min="0" step="1" placeholder="Total limit (₹)" aria-label="Total limit">
+        <button id="limit-save-btn" type="button">Save limits</button>
+        <button id="limit-topup-btn" type="button">Add ₹20 for today</button>
+      </div>
+      <p id="limits-status" role="status"></p>
+      <ul id="activity-list"></ul>
+    </section>
+    <section id="members-section" aria-labelledby="members-heading" hidden>
+      <h2 id="members-heading">Family &amp; Patches</h2>
+      <div id="member-add-form">
+        <input id="member-name-input" type="text" placeholder="Member name" aria-label="Member name">
+        <button id="member-code-btn" type="button">Create pairing code</button>
+      </div>
+      <p id="member-code-output" role="status"></p>
+      <p id="members-status" role="status"></p>
+      <ul id="members-list"></ul>
+      <div id="patches-list"></div>
+    </section>
+  </main>
+  <script src="/client.js"></script>
+  <script src="/strings.js"></script>
+  <script src="/activity.js"></script>
+  <script src="/lists.js"></script>
+  <script src="/members.js"></script>
+  <script src="/screens.js"></script>
+</body>
+</html>

@@ -18,6 +18,7 @@ from typing import Any
 from tellback.data import Data
 from tellback.faults import Faults
 from tellback.health import Health
+from tellback.links import connections
 from tellback.measure import Measure
 from tellback.programs import git, start
 from tellback.reader import FUNCTIONS, names
@@ -100,8 +101,17 @@ class Live:
             {**r, "old": self.old(r)}
             for r in sorted(self.runs.values(), key=lambda r: order[r["test"].split("[")[0]])
         ]
-        told = {**self.story.tell(runs), "name": self.name, "state": "Live, watching this folder"}
-        return {**told, "health": Health(self.story.parts).tell(self.measure.true())}
+        told: Data = {
+            **self.story.tell(runs),
+            "name": self.name,
+            "state": "Live, watching this folder",
+        }
+        links = connections(self.story.parts, told["inventory"])
+        return {
+            **told,
+            "links": links,
+            "health": Health(self.story.parts).tell(self.measure.true()),
+        }
 
     def print_of(self, files: Iterable[str]) -> str:
         """A fingerprint of what these files do. New comments and new texts change nothing."""
@@ -171,9 +181,9 @@ class Live:
         draft.chmod(0o600)
         draft.replace(self.kept)
 
-    def command(self, does: str, tests: list[str]) -> list[str]:
+    def command(self, does: str, tests: list[str], *, suffix: str = "") -> list[str]:
         """The command that the project wrote down. Nothing from the page is ever part of it."""
-        language = self.languages()[self.end(tests[0])]
+        language = self.languages()[suffix or self.end(tests[0])]
         words = shlex.split(language[does])
         words[0] = sys.executable if words[0] == "python" else words[0]
         return [x for word in words for x in (tests if word == "{tests}" else [word])]
@@ -211,14 +221,22 @@ class Live:
                                      lambda says: self.tell("run", {"says": says}))  # fmt: skip
         return ""
 
-    def reach(self, tests: list[str]) -> list[Data]:
+    def reach(self, tests: list[str], *, suffix: str = "") -> list[Data]:
         """Where these tests go. Nothing of it is kept."""
         kept, self.measure = self.measure, Measure(self.kept.with_suffix(".once"), self.print_of)
         with self.playing:
             self.measure.begin(version(self.root))
-            self.run(self.command("reach", tests), len(tests))
+            self.reach_error = self.run(
+                self.command("reach", tests, suffix=suffix), self.expected(tests)
+            )
             runs, self.measure = self.measure.all["runs"], kept
         return runs
+
+    def expected(self, paths: list[str]) -> int:
+        """About how many tests are in these files and folders, for the progress line."""
+        under = tuple(f"{p.rstrip('/')}/" for p in paths) + tuple(f"{p}::" for p in paths)
+        many = sum(t["id"].startswith(under) for t in self.story.tests)
+        return many or len(self.story.tests)
 
     def probe(self, places: list[Data]) -> None:
         """Break each of these places in a copy, and note for it which test noticed."""
@@ -334,7 +352,7 @@ class Live:
             self.waiting |= changed
             try:
                 self.story, self.unread = Story(self.root), ""
-            except (SyntaxError, StopIteration, KeyError, ValueError) as error:
+            except (SyntaxError, StopIteration, KeyError, ValueError, OSError) as error:
                 self.unread = f"{shorter(changed)} changed, but it can't be read yet: {error}"
             return self.unread or f"{shorter(changed)} changed."
         if not self.waiting or self.unread:

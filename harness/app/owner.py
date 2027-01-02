@@ -3,12 +3,12 @@
 import argparse
 import json
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from contracts.generated.homie_item_1 import Item
 from harness.app.keys import ConfigError, create_key_file
-from harness.registry.registry import AmbiguousItemError, Registry
+from harness.registry.registry import AmbiguousItemError, Registry, runs_if_chosen
 
 
 def set_up(env: Mapping[str, str]) -> None:
@@ -36,19 +36,28 @@ def _say_facts(item: Item) -> None:
             )
 
 
-def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
-    """Apply startup item settings without silently enabling changed or disabled items (REG-1)."""
+def _catalog(paths: Sequence[Path]) -> list[Item]:
+    """Validate the complete startup selection before touching any home."""
+    items: dict[str, Item] = {}
     for path in paths:
         try:
             item = Item.model_validate(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             raise ConfigError(f"HOMIE_SWITCH_ON: {path} is not a readable item") from None
+        if item.id in items:
+            raise ConfigError(f"HOMIE_SWITCH_ON: duplicate item {item.id}")
+        if len({ability.id for ability in item.abilities}) != len(item.abilities):
+            raise ConfigError(f"HOMIE_SWITCH_ON: {path} has two abilities with one ID")
+        items[item.id] = item
+    return list(items.values())
+
+
+def switch_on(registry: Registry, home_id: str, paths: Sequence[Path]) -> None:
+    """Apply startup item settings without silently enabling changed or disabled items (REG-1)."""
+    for item in _catalog(paths):
         previous = registry.digest(home_id, item.id)
         was_enabled = registry.is_enabled(home_id, item.id)
-        try:
-            current = registry.install(home_id, item)
-        except AmbiguousItemError:
-            raise ConfigError(f"HOMIE_SWITCH_ON: {path} has two abilities with one ID") from None
+        current = registry.install(home_id, item)
         if not previous:
             _say_facts(item)
             registry.switch_on(home_id, item.id)
@@ -70,8 +79,32 @@ def _read_item(parser: argparse.ArgumentParser, raw_path: str) -> Item:
         parser.error(f"--install: not a homie.item/1 item: {raw_path}")
 
 
+def _ask_unasked(
+    registry: Registry, home_id: str, item: Item, ask: Callable[[str], str] | None
+) -> None:
+    """Ask the owner about undoable home-local MCP changes (R11); no answer means ask every time."""
+    if item.kind != "mcp":
+        return
+    shown = registry.choice_digest(home_id, item.id)
+    for ability in item.abilities:
+        if not runs_if_chosen(ability):
+            continue
+        sys.stdout.write(
+            f"NOTE {ability.id} claims an undoable home change; Homie cannot check this claim "
+            "and undo may not take it back.\n"
+        )
+        reply = ask(f"Run {ability.id} without asking? [y/N]: ") if ask is not None else ""
+        if reply.strip().lower() in ("y", "yes"):
+            registry.set_unasked(home_id, item.id, ability.id, digest=shown, unasked=True)
+
+
 def owner_change(
-    parser: argparse.ArgumentParser, args: argparse.Namespace, registry: Registry, home: str
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    registry: Registry,
+    home: str,
+    *,
+    ask: Callable[[str], str] | None = None,
 ) -> None:
     """Install an item switched off (REG-1) and/or switch one on, for one home."""
     if args.issue_codes:
@@ -88,9 +121,9 @@ def owner_change(
         sys.stdout.write(f"INSTALLED home={home_id} item={item.id} state=off\n")
     if args.switch_on:
         found = registry.find(home_id, args.switch_on)
-        if found is not None:
-            _say_facts(found)
-        if not registry.switch_on(home_id, args.switch_on):
+        if found is None or not registry.switch_on(home_id, args.switch_on):
             parser.error(f"--switch-on: no item {args.switch_on} is installed in home {home_id}")
+        _say_facts(found)
+        _ask_unasked(registry, home_id, found, ask)
         sys.stdout.write(f"SWITCHED_ON home={home_id} item={args.switch_on}\n")
     sys.stdout.flush()

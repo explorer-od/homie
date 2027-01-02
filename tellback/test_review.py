@@ -9,7 +9,9 @@ import pytest
 from tellback import __main__ as command
 from tellback.data import Data
 from tellback.reader import git
+from tellback.rerun import rerun
 from tellback.review import Review, told, worst
+from tellback.serve import Server
 from tellback.test_support import change
 from tellback.truth import body
 
@@ -121,11 +123,13 @@ def changed(shop: Path) -> Path:
     return shop
 
 
-def heard(root: Path, base: str = "HEAD", head: str = "") -> tuple[Data, list[str]]:
+def heard(
+    root: Path, base: str = "HEAD", head: str = "", *, quick: bool = False, fresh: bool = False
+) -> tuple[Data, list[str]]:
     """What a review tells, and what it says while it works."""
     said: list[str] = []
     whole = Review(root, base, head, said.append)
-    _, told = whole.tell()
+    _, told = whole.tell(quick=quick, fresh=fresh)
     whole.close()
     assert not whole.folder.exists()
     return told, said
@@ -133,6 +137,11 @@ def heard(root: Path, base: str = "HEAD", head: str = "") -> tuple[Data, list[st
 
 def test_every_changed_file_is_counted(changed: Path) -> None:
     told, _ = heard(changed)
+    proof = told["evidence"]
+    for side in ("base", "head"):
+        assert proof[side]["complete"]
+        assert proof[side]["cases"]
+    assert any(x["hits"] for x in proof["head"]["cases"])
     files = {f["file"]: (f["more"], f["less"]) for f in told["files"]}
     assert files["new.txt"] == (0, 0)  # it only has another name
     assert files["tea.png"] == (0, 0)  # nobody can count its lines
@@ -264,3 +273,75 @@ def test_what_was_named_and_noticed_needs_no_second_look(changed: Path) -> None:
     look = [x["says"] for x in heard(changed)[0]["look"]]
     assert not any("Touches" in x for x in look)
     assert not any("checks that cups is 4" in x for x in look)
+
+
+def test_two_named_commits_are_compared_from_the_command(
+    shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(shop, "A shop")
+    change(shop / "prices.json", "2", "3")
+    commit(shop, "Another price")
+    file = shop.parent / "quick.html"
+    words = ("HEAD~1", "HEAD", "--quick", "--save", str(file))
+    assert review(shop, monkeypatch, *words) == 0
+    assert "walkthroughs: 1 fails" in capsys.readouterr().out
+    assert body(file.read_text("utf-8"))["review"]["quick"]
+
+
+def test_an_older_commit_without_lists_borrows_todays_and_says_so(shop: Path) -> None:
+    lists = shop.parent / "lists"
+    (shop / ".tellback").rename(lists)
+    commit(shop, "A shop without lists")
+    lists.rename(shop / ".tellback")
+    commit(shop, "Now with lists")
+    _, heard_back = Review(shop, "HEAD~1", "HEAD", lambda _: None).tell()
+    assert heard_back["evidence"]["borrowed"] == ["base"]
+
+
+def test_a_reviewers_own_file_runs_on_the_new_code(shop: Path) -> None:
+    commit(shop, "A shop")
+    extra = shop.parent / "test_mine.py"
+    extra.write_text("def test_mine():\n    assert False\n", "utf-8")
+    whole = Review(shop, "HEAD", "", lambda _: None)
+    _, heard_back = whole.tell(extra)
+    whole.close()
+    assert [c["status"] for c in heard_back["evidence"]["probe"]["cases"]] == ["failed"]
+
+
+def test_a_saved_review_and_a_live_one_are_not_asked_together(
+    shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    refused = 2
+    assert review(shop, monkeypatch, "HEAD", "--interactive", "--save", "x.html") == refused
+    assert "Use --save for a snapshot or --interactive" in capsys.readouterr().err
+
+
+def test_the_live_review_runs_once_before_it_is_opened(
+    shop: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(shop, "A shop")
+
+    def stop(_: Server) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Server, "serve_forever", stop)
+    words = ("HEAD", "--interactive", "--quick", "--no-browser", "--port", "0")
+    assert review(shop, monkeypatch, *words) == 0
+    assert capsys.readouterr().out.endswith("\nStopped.\n")
+
+
+def test_a_test_runs_as_each_version_has_it_and_a_walkthrough_the_same_on_both(
+    shop: Path,
+) -> None:
+    commit(shop, "A shop")
+    added = 'def test_new():\n    """New."""\n\n\ndef test_two():'
+    change(shop / "test_shop.py", "def test_two():", added)
+    whole = Review(shop, "HEAD", "", lambda _: None)
+    ran, says = rerun(whole, ["test_shop.py::test_new"])
+    whole.close()
+    assert set(ran["test_shop.py::test_new"]) == {"head"}
+    assert says == "Ran 1 test: all passed on the new code."
+    whole = Review(shop, "HEAD", "", lambda _: None)
+    ran, _ = rerun(whole, ["test_shop.py::test_new"], walk=True)
+    whole.close()
+    assert set(ran["test_shop.py::test_new"]) == {"base", "head"}

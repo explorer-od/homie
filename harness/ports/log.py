@@ -68,13 +68,13 @@ WORDS: Mapping[str, frozenset[str]] = {
         # The front door and the runtime, then the gate, the runner and the store.
         {"unauthorized", "rate_limited", "unavailable", "only_approves", "too_long", "stopping"}
         | {"allowed", "changed_item", "forbidden_action", "missing_fact", "missing_parts"}
-        | {"needs_approval", "not_allowed", "private_to_phone", "unclassified_tool"}
+        | {"needs_approval", "not_allowed", "private_to_phone", "unclassified_tool", "wider_yes"}
         | {"unknown_ability", "added", "called", "changed_ability", "execution_error", "exists"}
         | {"invalid_decision", "listed", "no_tools", "timeout", "undeclared_collection", "undone"}
         | {"changed", "expired", "missing", "removed", "wrong_collection"}
         # The jobs of the engine: why a step was not taken, or the engine not asked.
         | {"not_available", "not_an_entry", "declined", "removed_patch", "cut_off", "no_undo"}
-        | {"no_budget"}
+        | {"no_budget", "no_clock"}
     ),
 }
 # Fields whose value has a fixed shape: ids Homie made, ids from an installed item, and code.
