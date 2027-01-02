@@ -90,12 +90,30 @@
       <ul id="members-list"></ul>
       <div id="patches-list"></div>
     </section>
+    <section id="memory-section" aria-labelledby="memory-heading" hidden>
+      <h2 id="memory-heading">Memory</h2>
+      <p id="memory-status" role="status"></p>
+      <div id="memory-pending-list"></div>
+      <ul id="memory-facts-list"></ul>
+      <div id="memory-retention-list"></div>
+      <p id="memory-share-summary"></p>
+      <div id="memory-share-shared-controls" hidden>
+        <button id="memory-grant-shared-facts-btn" type="button">Allow shared facts sharing</button>
+        <button id="memory-grant-shared-talk-btn" type="button">Allow shared talk sharing</button>
+      </div>
+      <div id="memory-share-personal-controls">
+        <button id="memory-grant-personal-facts-btn" type="button">Allow my facts sharing</button>
+        <button id="memory-grant-personal-talk-btn" type="button">Allow my talk sharing</button>
+      </div>
+      <ul id="memory-share-list"></ul>
+    </section>
   </main>
   <script src="/client.js"></script>
   <script src="/strings.js"></script>
   <script src="/activity.js"></script>
   <script src="/lists.js"></script>
   <script src="/members.js"></script>
+  <script src="/memory.js"></script>
   <script src="/screens.js"></script>
 </body>
 </html>
