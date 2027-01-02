@@ -25,9 +25,7 @@ from harness.runner.job_types import (
 from harness.runner.job_undo import undo_job
 from harness.runner.runner import RunInput
 
-DAY_S = 86400
-MAX_VALUE = 1500
-MAX_ENTRY = 200  # one list line of homie.answer/1
+DAY_S, MAX_VALUE, MAX_ENTRY = 86400, 1500, 200
 
 
 class Jobs:
@@ -35,14 +33,10 @@ class Jobs:
 
     def __init__(self, parts: JobParts, config: JobConfig | None = None) -> None:
         self._parts = parts
-        self._store = JobStore(parts.records)
-        self._grants = GrantStore(parts.records)
-        self._registry = parts.registry
-        self._gate = parts.gate
-        self._runner = parts.runner
-        self._engine = parts.engine
-        self._clock = parts.clock
-        self._log = parts.log
+        self._store, self._grants = JobStore(parts.records), GrantStore(parts.records)
+        self._registry, self._gate = parts.registry, parts.gate
+        self._runner, self._engine = parts.runner, parts.engine
+        self._clock, self._log = parts.clock, parts.log
         self._config = config or JobConfig()
         self._locks: dict[str, threading.RLock] = {}
         self._job_locks: dict[tuple[str, str], threading.RLock] = {}
@@ -50,11 +44,9 @@ class Jobs:
         self._running: set[tuple[str, str]] = set()
 
     def _lock(self, home_id: str) -> threading.RLock:
-        """One lock for each home, so jobs that change the same home take turns."""
         return self._locks.setdefault(home_id, threading.RLock())
 
     def _job_lock(self, home_id: str, job_id: str) -> threading.RLock:
-        """Held while one job is worked on; always taken before the home's lock."""
         return self._job_locks.setdefault((home_id, job_id), threading.RLock())
 
     def _now(self) -> float:
@@ -67,7 +59,6 @@ class Jobs:
         said = f"{request.patch_id}\0{request.request_id}"
         job_id = f"job-{digest_of(said)[:32]}"
         with self._lock(home_id):
-            # A repeat of a request still being worked on is told so, and does not wait.
             job = self._store.load(home_id, job_id)
             if job is not None and (home_id, job_id) in self._running:
                 return job_asking.job_outcome(job, "busy")
@@ -302,6 +293,17 @@ class Jobs:
             return job_grants.stop_grant_checked(
                 self._parts, self._grants, home_id, grant_id, person=person
             )
+
+    def stop_grants_for_patch(self, home_id: str, patch_id: str) -> int:
+        """End every wider yes belonging to a removed patch at once (019 R3)."""
+        with self._lock(home_id):
+            return self._grants.stop_for_patch(home_id, patch_id)
+
+    def patch_id_of_job(self, home_id: str, job_id: str) -> str:
+        """Return the originating patch id for ``job_id``, or ''."""
+        with self._lock(home_id):
+            job = self._store.load(home_id, job_id)
+            return "" if job is None else job.patch_id
 
     def answer(
         self,
