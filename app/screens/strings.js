@@ -96,6 +96,12 @@
       emergency_label: "Emergency number",
       setting_emergency: "Emergency number",
       clear_emergency: "Clear emergency number",
+      memory_heading: "Memory",
+      memory_from_outside: "Suggested from outside text",
+      memory_approve_btn: "Approve",
+      memory_decline_btn: "Decline",
+      memory_delete_btn: "Delete",
+      memory_revoke_btn: "Revoke",
     },
     hi: {
       language: "भाषा",
@@ -191,6 +197,12 @@
       emergency_label: "आपातकालीन नंबर",
       setting_emergency: "आपातकालीन नंबर",
       clear_emergency: "आपातकालीन नंबर हटाएं",
+      memory_heading: "स्मृति",
+      memory_from_outside: "बाहरी पाठ से सुझाव",
+      memory_approve_btn: "मंज़ूर करें",
+      memory_decline_btn: "अस्वीकार करें",
+      memory_delete_btn: "हटाएं",
+      memory_revoke_btn: "रद्द करें",
     },
     mr: {
       language: "भाषा",
@@ -286,6 +298,12 @@
       emergency_label: "आपत्कालीन नंबर",
       setting_emergency: "आपत्कालीन नंबर",
       clear_emergency: "आपत्कालीन नंबर काढा",
+      memory_heading: "स्मृती",
+      memory_from_outside: "बाहेरील मजकुरातून सूचना",
+      memory_approve_btn: "मंजूर करा",
+      memory_decline_btn: "नाकारा",
+      memory_delete_btn: "काढा",
+      memory_revoke_btn: "रद्द करा",
     },
   };
 })(window);

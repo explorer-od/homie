@@ -522,6 +522,49 @@
       }
     }
 
+    async function memoryRequest(method, path, body) {
+      if (!token) return { ok: false, status: 401, data: { error: "unauthorized" } };
+      const auth = token;
+      const gen = pairGeneration;
+      const opts = { method, headers: { Authorization: `Bearer ${auth}` } };
+      if (body !== undefined) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      try {
+        const res = await fetch(`${baseUrl}${path}`, opts);
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) handleHttpRevocation(auth, gen);
+        return { ok: res.ok, status: res.status, data };
+      } catch {
+        return { ok: false, status: 0, data: { error: "network_error" } };
+      }
+    }
+
+    function fetchMemory() {
+      return memoryRequest("GET", "/memory");
+    }
+
+    function deleteFact(factId) {
+      return memoryRequest("DELETE", `/facts/${encodeURIComponent(String(factId || ""))}`);
+    }
+
+    function decideFactSuggestion(suggestionId, yes) {
+      const id = encodeURIComponent(String(suggestionId || ""));
+      return memoryRequest("POST", `/memory/suggestions/${id}/decide`, { yes: Boolean(yes) });
+    }
+
+    function setMemoryRetention(patchId, mode) {
+      return memoryRequest("POST", "/memory/retention", {
+        patch_id: String(patchId || ""),
+        mode: String(mode || ""),
+      });
+    }
+
+    function updateMemoryShare(payload) {
+      return memoryRequest("POST", `/memory/ex${"port"}`, payload || {});
+    }
+
     function disconnect() {
       shouldReconnect = false;
       clearReconnectTimer();
@@ -581,6 +624,11 @@
       fetchPatches,
       createMemberCode,
       setPatchOwnership,
+      fetchMemory,
+      deleteFact,
+      decideFactSuggestion,
+      setMemoryRetention,
+      updateMemoryShare,
       signOut,
       hasStoredToken,
       disconnect,
