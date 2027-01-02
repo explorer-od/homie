@@ -18,7 +18,7 @@ class Fact(BaseModel):
         description="Whether this fact belongs to one person or to shared patch owners."
     )
     owners: list[Annotated[str, Field(max_length=64, min_length=1)]] = Field(
-        description="Verified member names who own and may view or delete this fact.", max_length=32
+        description="Verified owners (exactly one for personal facts).", max_length=32, min_length=1
     )
     text: str = Field(
         description="The exact fact text approved by the owner, at most 200 characters.",

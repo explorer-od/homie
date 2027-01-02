@@ -66,3 +66,9 @@ def test_gen1_008_fact_enforces_200_char_limit_scope_enum_and_required_fields() 
     ):
         with pytest.raises(ValidationError):
             Fact.model_validate(bad)
+
+
+def test_gen1_008_fact_rejects_empty_owners() -> None:
+    """008 T01: owners list must have at least one verified owner."""
+    with pytest.raises(ValidationError):
+        Fact.model_validate({**_valid_payload(), "owners": []})
