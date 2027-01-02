@@ -27,7 +27,6 @@ from harness.ports.errors import StorageCorruptError, StorageError
 
 IDENTITY_FILE = "patch_door.pem"
 KEY_PURPOSE = b"homie patch door key"
-LOCKED_KEY = b"-----BEGIN ENCRYPTED PRIVATE KEY-----"
 STARTS = datetime(2020, 1, 1, tzinfo=UTC)
 NEVER_ENDS = datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC)
 
@@ -83,6 +82,15 @@ def _write_once(path: Path, content: bytes) -> None:
         draft.unlink(missing_ok=True)
 
 
+def _refuse_a_bare_key(content: bytes) -> None:
+    """A key that opens without the password was not written by this door."""
+    try:
+        serialization.load_pem_private_key(content, password=None)
+    except TypeError:  # it asks for a password, so it is encrypted
+        return
+    raise StorageCorruptError("the patch door's key is not encrypted")
+
+
 def open_identity(data_dir: Path, master_key: str) -> DoorIdentity:
     """Read the door's identity, or make it at the first start.
 
@@ -95,8 +103,7 @@ def open_identity(data_dir: Path, master_key: str) -> DoorIdentity:
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         content = path.read_bytes()
-        if LOCKED_KEY not in content:
-            raise StorageCorruptError("the patch door's key is not encrypted")
+        _refuse_a_bare_key(content)
         certificate = x509.load_pem_x509_certificate(content)
         context.load_cert_chain(path, password=password)
     except (OSError, ValueError):  # a wrong password is an ssl.SSLError, which is an OSError
