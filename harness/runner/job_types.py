@@ -9,6 +9,8 @@ from harness.gate.wider import Length, PatchOwners
 from harness.ports.clock import ClockPort
 from harness.ports.engine import EnginePort
 from harness.ports.log import Value
+from harness.records.export_grants import ExportGrantStore
+from harness.records.memory import MemoryStore
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_record import Ended, Job, Step
@@ -54,6 +56,9 @@ class JobParts:
     log: Callable[[JobFact], None] = quiet
     patch_present: Callable[[str, str], bool] = always
     patch_owners: Callable[[str, str], PatchOwners | None] = no_owners
+    memory: MemoryStore | None = None
+    export_grants: ExportGrantStore | None = None
+    provider_receiver: str = ""
 
 
 @dataclass(frozen=True)

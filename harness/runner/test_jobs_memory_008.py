@@ -1,32 +1,48 @@
 """Runner per-call memory and R9 export consent enforcement (Spec 008 T04)."""
 
 import logging
-from pathlib import Path
+from typing import Literal
 
 from contracts.generated.homie_fact_1 import Fact
-from harness.gate.gate import Gate
+from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
+from harness.gate.gate import Gate, GateDecision
 from harness.gate.wider import PatchOwners
 from harness.ports.clock import FakeClock
 from harness.ports.engine import FakeEngine
 from harness.ports.storage import FakeStore
 from harness.records.export_grants import ExportGrantStore, StoredExportGrant
-from harness.records.memory import MemoryStore
+from harness.records.memory import MemoryStore, TalkTurn
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobFact, JobParts, JobRequest, ReplyOptions
 from harness.runner.jobs import Jobs
-from harness.runner.runner import Runner
+from harness.runner.runner import RunInput, Runner, RunResult
 
-PACK_DIR = Path(__file__).resolve().parents[2] / "packs" / "shopping"
 HOME_A = "home-a"
 HOME_B = "home-b"
+
+
+def _demo_item() -> Item:
+    return Item(
+        format="homie.item/1",
+        id="demo.col",
+        kind="skill",
+        version="1",
+        title="Lists",
+        collections=["col-a"],
+        abilities=[
+            ItemAbilitiesItem(
+                id="demo.col.add", action="collection.add", collection="col-a", dedupe=True
+            ),
+            ItemAbilitiesItem(id="demo.col.clear", action="collection.clear", collection="col-a"),
+        ],
+    )
 
 
 def _make_stack(
     *,
     disk: FakeStore | None = None,
     clock: FakeClock | None = None,
-    engine: FakeEngine | None = None,
     provider_receiver: str = "",
     owners_map: dict[tuple[str, str], PatchOwners] | None = None,
     logs: list[JobFact] | None = None,
@@ -37,9 +53,11 @@ def _make_stack(
     memory = MemoryStore(records, clk)
     export_grants = ExportGrantStore(records)
     registry = Registry(records)
-    registry.load_from_folder(HOME_A, PACK_DIR)
-    registry.load_from_folder(HOME_B, PACK_DIR)
-    eng = engine or FakeEngine()
+    item = _demo_item()
+    for home in (HOME_A, HOME_B):
+        registry.install(home, item)
+        registry.switch_on(home, item.id)
+    eng = FakeEngine()
     runner = Runner(records, registry, clk)
     owners = owners_map if owners_map is not None else {}
 
@@ -49,7 +67,7 @@ def _make_stack(
     parts = JobParts(
         records=records,
         registry=registry,
-        gate=Gate(),
+        gate=Gate(registry),
         runner=runner,
         engine=eng,
         clock=clk,
@@ -66,12 +84,12 @@ def _fact(
     fid: str,
     text: str,
     *,
-    scope: str = "shared",
+    scope: Literal["personal", "shared"] = "shared",
     owners: list[str] | None = None,
     patch_id: str = "kitchen",
 ) -> Fact:
     return Fact(
-        schema="homie.fact/1",
+        format="homie.fact/1",
         fact_id=fid,
         owner_scope=scope,
         owners=owners if owners is not None else ["asha", "ravi"],
@@ -84,7 +102,9 @@ def _fact(
 
 def test_run_008_followup_within_10m_uses_talk_and_at_11m_forgets_it() -> None:
     """008 R1: follow-up at 1m receives prior talk; at 11m recent talk is gone."""
-    owners = {(HOME_A, "kitchen"): PatchOwners(personal=False, members=("asha", "ravi"))}
+    owners = {
+        (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
+    }
     jobs, _, _, _, clock, eng = _make_stack(owners_map=owners)
     assert isinstance(eng, FakeEngine)
     eng.script = ["Noted.", "Added two oat milk.", "What would you like to add?"]
@@ -102,9 +122,9 @@ def test_run_008_followup_within_10m_uses_talk_and_at_11m_forgets_it() -> None:
 def test_run_008_same_home_two_patch_fact_isolation() -> None:
     """008 R4: shared facts stay bound to their source patch; personal facts stay on personal."""
     owners = {
-        (HOME_A, "kitchen"): PatchOwners(personal=False, members=("asha", "ravi")),
-        (HOME_A, "bedroom"): PatchOwners(personal=False, members=("asha", "ravi")),
-        (HOME_A, "asha-desk"): PatchOwners(personal=True, members=("asha",)),
+        (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha"),
+        (HOME_A, "bedroom"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha"),
+        (HOME_A, "asha-desk"): PatchOwners(personal=True, people=("asha",), admin="asha"),
     }
     jobs, memory, _, _, _, eng = _make_stack(owners_map=owners)
     assert isinstance(eng, FakeEngine)
@@ -126,7 +146,9 @@ def test_run_008_same_home_two_patch_fact_isolation() -> None:
 
 def test_run_008_remember_without_export_and_provider_change_a_b_a_across_restart() -> None:
     """008 R9: local save never grants online export; A->B->A across restart needs fresh consent."""
-    owners = {(HOME_A, "kitchen"): PatchOwners(personal=False, members=("asha", "ravi"))}
+    owners = {
+        (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
+    }
     disk = FakeStore()
     clock = FakeClock(1_700_000_000.0)
     jobs, memory, grants, _, _, eng = _make_stack(
@@ -134,7 +156,9 @@ def test_run_008_remember_without_export_and_provider_change_a_b_a_across_restar
     )
     assert isinstance(eng, FakeEngine)
     memory.save_fact(HOME_A, _fact("f1", "Allergic to peanuts"))
-    memory.record_talk(HOME_A, "kitchen", "shared", "We are out of oat milk")
+    memory.append_talk(
+        HOME_A, "kitchen", "shared", TalkTurn("user", "We are out of oat milk", 1_700_000_000)
+    )
 
     # No R9 grant -> online provider receives zero talk and zero facts.
     eng.script = ["Done."]
@@ -168,7 +192,7 @@ def test_run_008_remember_without_export_and_provider_change_a_b_a_across_restar
 def test_run_008_claim_then_return_to_shared_never_leaks_personal_talk() -> None:
     """008 R4/R9: personal talk from a claimed session never leaks when patch returns to shared."""
     owners: dict[tuple[str, str], PatchOwners] = {
-        (HOME_A, "kitchen"): PatchOwners(personal=True, members=("asha",))
+        (HOME_A, "kitchen"): PatchOwners(personal=True, people=("asha",), admin="asha")
     }
     jobs, _, _, _, _, eng = _make_stack(owners_map=owners)
     assert isinstance(eng, FakeEngine)
@@ -176,14 +200,16 @@ def test_run_008_claim_then_return_to_shared_never_leaks_personal_talk() -> None
     jobs.start(JobRequest(HOME_A, "kitchen", ("speaker",), "r1", "en", "My secret medical note"))
 
     # Return patch to shared household use.
-    owners[(HOME_A, "kitchen")] = PatchOwners(personal=False, members=("asha", "ravi"))
+    owners[(HOME_A, "kitchen")] = PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
     jobs.start(JobRequest(HOME_A, "kitchen", ("speaker",), "r2", "en", "What did I say?"))
     assert eng.call_memories[1].recent_talk == ()
 
 
 def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object) -> None:
-    """008 R8/R9: revoking export while waiting (across restart) blocks export on resume; no logs."""
-    owners = {(HOME_A, "kitchen"): PatchOwners(personal=False, members=("asha", "ravi"))}
+    """008 R8/R9: revoking export while waiting (across restart) blocks export on resume."""
+    owners = {
+        (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
+    }
     disk = FakeStore()
     clock = FakeClock(1_700_000_000.0)
     logs: list[JobFact] = []
@@ -192,7 +218,9 @@ def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object)
     )
     assert isinstance(eng, FakeEngine)
     memory.set_retention(HOME_A, "kitchen", "1d")
-    memory.record_talk(HOME_A, "kitchen", "shared", "We are out of oat milk")
+    memory.append_talk(
+        HOME_A, "kitchen", "shared", TalkTurn("user", "We are out of oat milk", 1_700_000_000)
+    )
     memory.save_fact(HOME_A, _fact("f1", "Allergic to peanuts"))
     grants.record_provider(HOME_A, "gemini")
     grants.save_grant(
@@ -205,7 +233,7 @@ def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object)
     )
 
     # Start a job that asks phone approval (collection.clear asks on shared patch).
-    eng.script = [[("shopping.clear", "")]]
+    eng.script = [[("demo.col.clear", "")]]
     out = jobs.start(JobRequest(HOME_A, "kitchen", ("speaker",), "r-wait", "en", "Clear list"))
     assert out.status == "waiting"
     assert eng.call_memories[0].facts == ("Allergic to peanuts",)
@@ -219,7 +247,7 @@ def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object)
     )
     assert isinstance(eng2, FakeEngine)
     eng2.script = ["Cleared."]
-    resumed = jobs2.reply(HOME_A, out.approval_id, True, ReplyOptions(person="asha"))
+    resumed = jobs2.answer(HOME_A, out.approval_id, yes=True, reply=ReplyOptions(person="asha"))
     assert resumed is not None
     assert eng2.call_memories[0].facts == ()
     assert eng2.call_memories[0].recent_talk == ()
@@ -229,3 +257,51 @@ def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object)
     assert "oat milk" not in log_dump
     assert "peanuts" not in log_dump
     assert logging.getLogger("harness").level <= logging.CRITICAL
+
+
+def test_run_008_mid_burst_revocation_rechecks_consent_before_call_two() -> None:
+    """008 R9: revoking export during a tool call blocks export on the next call in the burst."""
+    owners = {
+        (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
+    }
+    disk = FakeStore()
+    clock = FakeClock(1_700_000_000.0)
+    records = RecordsService(disk, clock)
+    memory = MemoryStore(records, clock)
+    grants = ExportGrantStore(records)
+    registry = Registry(records)
+    item = _demo_item()
+    registry.install(HOME_A, item)
+    registry.switch_on(HOME_A, item.id)
+
+    class _RevokingRunner(Runner):
+        def run(
+            self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
+        ) -> RunResult:
+            res = super().run(decision, ability, run_input)
+            grants.revoke_grant(HOME_A, "eg-f")
+            return res
+
+    eng = FakeEngine()
+    eng.script = [[("demo.col.add", "oat milk")], "Added."]
+    parts = JobParts(
+        records=records,
+        registry=registry,
+        gate=Gate(registry),
+        runner=_RevokingRunner(records, registry, clock),
+        engine=eng,
+        clock=clock,
+        patch_owners=lambda h, p: owners.get((h, p)),
+        memory=memory,
+        export_grants=grants,
+        provider_receiver="gemini",
+    )
+    memory.save_fact(HOME_A, _fact("f1", "Allergic to peanuts"))
+    grants.record_provider(HOME_A, "gemini")
+    grants.save_grant(
+        StoredExportGrant("eg-f", HOME_A, "facts", "shared", "shared", "gemini", "admin", 10, 0)
+    )
+    out = Jobs(parts).start(JobRequest(HOME_A, "kitchen", ("speaker",), "r-mid", "en", "Add milk"))
+    assert out.status == "finished"
+    assert eng.call_memories[0].facts == ("Allergic to peanuts",)
+    assert eng.call_memories[1].facts == ()

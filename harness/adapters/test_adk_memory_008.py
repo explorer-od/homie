@@ -1,8 +1,6 @@
 """ADK engine per-call R9 memory enforcement and mid-burst revocation (Spec 008 T04)."""
 
-import logging
 from collections.abc import AsyncGenerator
-from pathlib import Path
 from typing import override
 
 from google.adk.models import BaseLlm
@@ -11,26 +9,14 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import Field
 
-from contracts.generated.homie_fact_1 import Fact
-from contracts.generated.homie_item_1 import ItemAbilitiesItem
 from harness.adapters.adk.engine import AdkEngine
-from harness.gate.gate import Gate, GateDecision
-from harness.gate.wider import PatchOwners
-from harness.ports.clock import FakeClock
 from harness.ports.engine import Goal, MemoryContext, Offer, Outcome
-from harness.ports.storage import FakeStore
-from harness.records.export_grants import ExportGrantStore, StoredExportGrant
-from harness.records.memory import MemoryStore
-from harness.records.service import RecordsService
-from harness.registry.registry import Registry
-from harness.runner.job_types import JobParts, JobRequest
-from harness.runner.jobs import Jobs
-from harness.runner.runner import RunInput, Runner, RunResult
 
 USAGE = types.GenerateContentResponseUsageMetadata(
     prompt_token_count=7, candidates_token_count=2, thoughts_token_count=1
 )
 OFFERS = (Offer("demo.lists.add", "Add one thing."),)
+TWO_TURNS = 2
 
 
 class _RecordingLlm(BaseLlm):
@@ -65,12 +51,12 @@ class _RecordingLlm(BaseLlm):
 def test_adk_008_revoking_consent_mid_burst_starts_clean_session_without_revoked_text() -> None:
     """008 R9: revoking export consent between call 1 and call 2 removes revoked text on call 2."""
     allowed = {"ok": True}
-    secret_talk = "We are out of oat milk"
-    secret_fact = "Allergic to peanuts"
+    recent_line = "We are out of oat milk"
+    fact_line = "Allergic to peanuts"
 
     def supplier() -> MemoryContext:
         if allowed["ok"]:
-            return MemoryContext(recent_talk=(secret_talk,), facts=(secret_fact,))
+            return MemoryContext(recent_talk=(recent_line,), facts=(fact_line,))
         return MemoryContext()
 
     def perform(_ability_id: str, _value: str) -> Outcome:
@@ -84,15 +70,15 @@ def test_adk_008_revoking_consent_mid_burst_starts_clean_session_without_revoked
 
     assert result.status == "finished"
     assert result.text == "Added oat milk."
-    assert model.turns == 2
+    assert model.turns == TWO_TURNS
     # Call 1 had consent and received both recent talk and lasting fact.
-    assert secret_talk in model.seen_instructions[0]
-    assert secret_fact in model.seen_instructions[0]
+    assert recent_line in model.seen_instructions[0]
+    assert fact_line in model.seen_instructions[0]
     # Call 2 ran in a fresh session after revocation: zero revoked text in prompt OR history.
-    assert secret_talk not in model.seen_instructions[1]
-    assert secret_fact not in model.seen_instructions[1]
-    assert secret_talk not in model.seen_contents[1]
-    assert secret_fact not in model.seen_contents[1]
+    assert recent_line not in model.seen_instructions[1]
+    assert fact_line not in model.seen_instructions[1]
+    assert recent_line not in model.seen_contents[1]
+    assert fact_line not in model.seen_contents[1]
     assert "peanut" not in model.seen_contents[1].lower()
     # Factual completed step from call 1 is preserved in the fresh session.
     assert "demo.lists.add(oat milk): done added" in model.seen_contents[1]
@@ -115,65 +101,3 @@ def test_adk_008_mid_burst_revocation_respects_max_rounds_limit() -> None:
 
     assert result.status == "limit"
     assert model.turns == 1
-
-
-def test_adk_008_jobs_mid_burst_revocation_with_recording_provider() -> None:
-    """008 R9: Jobs + AdkEngine enforces revocation between call 1 and call 2 inside one burst."""
-    home_id = "home-a"
-    pack_dir = Path(__file__).resolve().parents[2] / "packs" / "shopping"
-    owners = {(home_id, "kitchen"): PatchOwners(personal=False, members=("asha", "ravi"))}
-    model = _RecordingLlm()
-    disk = FakeStore()
-    clock = FakeClock(1_700_000_000.0)
-    records = RecordsService(disk, clock)
-    memory = MemoryStore(records, clock)
-    grants = ExportGrantStore(records)
-    registry = Registry(records)
-    registry.load_from_folder(home_id, pack_dir)
-
-    class _RevokingRunner(Runner):
-        def run(
-            self, decision: GateDecision, ability: ItemAbilitiesItem, run_input: RunInput
-        ) -> RunResult:
-            res = super().run(decision, ability, run_input)
-            grants.revoke_grant(home_id, "eg-f")
-            return res
-
-    parts = JobParts(
-        records=records,
-        registry=registry,
-        gate=Gate(),
-        runner=_RevokingRunner(records, registry, clock),
-        engine=AdkEngine(lambda: model),
-        clock=clock,
-        patch_owners=lambda h, p: owners.get((h, p)),
-        memory=memory,
-        export_grants=grants,
-        provider_receiver="gemini",
-    )
-    jobs = Jobs(parts)
-    memory.save_fact(
-        home_id,
-        Fact(
-            schema="homie.fact/1",
-            fact_id="f1",
-            owner_scope="shared",
-            owners=["asha", "ravi"],
-            text="Allergic to peanuts",
-            created_at=1_700_000_000,
-            source_patch_id="kitchen",
-            from_outside=False,
-        ),
-    )
-    grants.record_provider(home_id, "gemini")
-    grants.save_grant(
-        StoredExportGrant("eg-f", home_id, "facts", "shared", "shared", "gemini", "admin", 10, 0)
-    )
-
-    out = jobs.start(JobRequest(home_id, "kitchen", ("speaker",), "r-mid", "en", "Add oat milk"))
-    assert out.status == "finished"
-    assert model.turns == 2
-    assert "Allergic to peanuts" in model.seen_instructions[0]
-    assert "Allergic to peanuts" not in model.seen_instructions[1]
-    assert "Allergic to peanuts" not in model.seen_contents[1]
-    assert logging.getLogger("google_adk").level > logging.CRITICAL

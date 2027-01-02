@@ -11,6 +11,7 @@ from harness.runner import job_asking, job_grants, job_log
 from harness.runner.job_budget import Budget, run_burst
 from harness.runner.job_cancel import cancel_question, job_to_cancel
 from harness.runner.job_grants import ClaimStatus, GrantStore
+from harness.runner.job_memory import record_finished_turn
 from harness.runner.job_record import Job, JobStore, Step, Waiting, digest_of
 from harness.runner.job_types import (
     Choice,
@@ -129,6 +130,8 @@ class Jobs:
 
     def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
+        if status == "finished":
+            record_finished_turn(self._parts, job)
         outcome = job_asking.job_outcome(job, status, text)
         self._note_changes(job)
         job_asking.clear_finished(job, status)

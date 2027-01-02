@@ -8,6 +8,7 @@ from harness.ports.engine import Allowance, BurstResult, Goal, Offer, Outcome, P
 from harness.ports.errors import PortError
 from harness.runner import job_log
 from harness.runner.job_asking import told
+from harness.runner.job_memory import memory_supplier
 from harness.runner.job_record import Job, JobStore
 from harness.runner.job_types import JobConfig, JobParts, choices
 
@@ -88,7 +89,14 @@ def run_burst(
         PastStep(s.ability_id, s.value, Outcome(told(s.status), s.detail)) for s in job.steps
     )
     allowance = Allowance(hold.cost, config.price_in_per_million, config.price_out_per_million)
-    goal = Goal(job.text, job.language, offers, past, allowance)
+    goal = Goal(
+        job.text,
+        job.language,
+        offers,
+        past,
+        allowance,
+        memory_for_call=memory_supplier(parts, job),
+    )
     started = parts.clock.now(deadline_s=1.0)
     used, error = BurstResult("limit"), ""
     try:
