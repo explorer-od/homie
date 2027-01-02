@@ -181,13 +181,16 @@ def ask_for_plan(
     )
 
 
-def plan_for_request(
-    planner: Planner, registry: Registry, caller: VerifiedCaller, request: Request
+def plan_other_language(
+    planner: Planner,
+    registry: Registry,
+    caller: VerifiedCaller,
+    request: Request,
+    fallback: PlanOutcome,
 ) -> tuple[Request, PlanOutcome]:
-    """Match a known phrase in the request language first, else any phrase language (023 R3)."""
-    plan = planner.plan(caller.home_id, caller.parts, request)
-    if plan.kind != "unsupported":
-        return request, plan
+    """Try phrases in other declared languages when the request language had no match (023 R3)."""
+    if fallback.kind != "unsupported":
+        return request, fallback
     req_base = request.language.split("-", maxsplit=1)[0].lower()
     seen: list[str] = []
     for item in registry.offered_on(caller.home_id, caller.parts):
@@ -201,4 +204,4 @@ def plan_for_request(
         alt = planner.plan(caller.home_id, caller.parts, alt_req)
         if alt.kind != "unsupported":
             return alt_req, alt
-    return request, plan
+    return request, fallback
