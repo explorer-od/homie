@@ -32,7 +32,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Merge receipt:**
 - **Rule:** R4
 - **Folder:** harness/adapters
-- **Needs:** T02
+- **Needs:** T02, T19
 - **Test:** a copy with the same name and another certificate; the same fingerprint after a restart; a wrong main key; plain HTTP on the door; two homes
 
 ## T04 · Board list and self-tests
@@ -199,3 +199,14 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Folder:** tools
 - **Needs:** T01
 - **Test:** names, limits and fixed values of each kind of field; two that would get one name; a word that C can't hold; a header changed by hand, out of date or without a format; the compiler accepts it
+
+## T19 · Name the library that makes the certificate
+- **State:** active
+- **Holder:** Claude
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R4
+- **Folder:** pyproject.toml, uv.lock
+- **Needs:** T02
+- **Test:** the locked version and its files are the ones that were there before; the server image still starts

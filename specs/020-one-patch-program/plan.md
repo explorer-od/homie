@@ -152,6 +152,9 @@ request and is tried with the real thing, not only with tests.
 
 - **The chip behaves unlike this computer.** The emulator and the fridge prototype exist for that. Only T13
   may say that something works on a board.
+- **The certificate needs a library.** Python can't make one. The owner agreed on 2 January 2027 to use
+  `cryptography` 51.0.1, which the server image already holds because Google's login library needs it. T19 names
+  it, so that it can't disappear or change by itself.
 - **Certificate lost or data moved.** The fingerprint changes and every patch refuses the harness. The
   certificate is kept with the data and its key is encrypted with the main key, so a backup carries both.
 - **Sound fills the memory.** 30 seconds are 960,000 bytes, so sound is streamed and not kept. See Memory.
