@@ -25,6 +25,12 @@ def set_up(env: Mapping[str, str]) -> None:
         sys.stdout.write(f"A main key already exists at {path}. It was not changed.\n")
 
 
+def say_patch_door(port: int, fingerprint: str) -> None:
+    """Show what a patch must be told to know its own Homie (020 R4)."""
+    sys.stdout.write(f"PATCH_DOOR port={port} fingerprint={fingerprint}\n")
+    sys.stdout.flush()
+
+
 def _say_facts(item: Item) -> None:
     """Show the owner what each tool may do, as they switch it on (R5)."""
     for ability in item.abilities:
