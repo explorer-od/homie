@@ -22,12 +22,14 @@ def test_con2_accept_exact_settings_limits_and_refuse_one_more() -> None:
         "outputs": ["screen", "speaker"],
         "bindings": choices,
         "session_seconds": 3600,
+        "emergency_number": "1" * 32,
     }
     assert Preferences.model_validate(valid).model_dump() == valid
     for field, too_much in (
         ("bindings", [*choices, {"slot": "more", "reference": "r"}]),
         ("outputs", ["speaker", "screen", "speaker"]),
         ("session_seconds", 3601),
+        ("emergency_number", "1" * 33),
     ):
         with pytest.raises(ValidationError, match=field):
             Preferences.model_validate({**valid, field: too_much})
