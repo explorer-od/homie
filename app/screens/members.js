@@ -5,7 +5,7 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function createMembersPanel({ client, t }) {
+  function createMembersPanel({ client, t, onAdminChange }) {
     let members = [];
     let patches = [];
     let allowed = false;
@@ -26,6 +26,7 @@
       if (nameInput) nameInput.placeholder = t("member_name_placeholder");
       if (codeBtn) codeBtn.textContent = t("member_code_btn");
       if (sec) sec.hidden = !allowed;
+      if (typeof onAdminChange === "function") onAdminChange(allowed);
       if (codeOut) codeOut.textContent = lastCode ? `${t("member_code_label")}: ${lastCode}` : "";
       if (statusEl) statusEl.textContent = statusKey ? t(statusKey) : "";
       if (!allowed) {
