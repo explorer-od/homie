@@ -21,6 +21,8 @@ Secret files are refused by name (`.env`, `*.env`, `master_key`, `*.key`), whate
   the tests ran. Tests build C files into the folder that `NATIVE_C_OUT` names, with `--coverage`. This needs GNU
   `gcc` and `gcov`, so on a Mac run the checks in Docker
 - Making Python types from the format files, and refusing changes that would break old messages
+- Making a C header for each format that a patch uses. To ask for one, add an empty file with its name
+  (`contracts/generated/homie_hello_1.h`) and run `uv run python -m tools.checks.formats`
 
 ## Must never
 
