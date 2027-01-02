@@ -284,3 +284,39 @@ def test_rec_008_overlapping_save_never_undoes_revocation_and_retries_bound() ->
         grants.save_grant(g2)
     with pytest.raises(StorageError):
         grants.revoke_grant(HOME_A, "eg-live")
+
+
+def test_rec_008_interrupted_retention_downgrade_never_resurrects_old_talk() -> None:
+    """008 R2: interrupted 1d -> 10m purge fails closed and never resurrects talk on retry or 1d."""
+    fail_delete = False
+
+    class _FlakyDeleteStore(FakeStore):
+        def delete_kv(self, home_id: str, namespace: str, key: str, *, deadline_s: float) -> bool:
+            if fail_delete and namespace == "recent_talk":
+                raise StorageError("interrupted delete")
+            return super().delete_kv(home_id, namespace, key, deadline_s=deadline_s)
+
+    disk = _FlakyDeleteStore()
+    clock = FakeClock(1_700_000_000.0)
+    mem = MemoryStore(RecordsService(disk, clock), clock)
+    mem.set_retention(HOME_A, "kitchen", "1d")
+    mem.append_talk(HOME_A, "kitchen", "shared", TalkTurn("user", "secret oat milk", 1_700_000_000))
+
+    fail_delete = True
+    with pytest.raises(StorageError):
+        mem.set_retention(HOME_A, "kitchen", "10m")
+    fail_delete = False
+    # Fail closed immediately under 10m; retrying 10m deletes the leftover row.
+    assert mem.recent_talk(HOME_A, "kitchen", "shared") == []
+    mem.set_retention(HOME_A, "kitchen", "10m")
+    mem.set_retention(HOME_A, "kitchen", "1d")
+    assert mem.recent_talk(HOME_A, "kitchen", "shared") == []
+
+    # Even without retrying 10m, switching directly back to 1d purges stale on-disk talk first.
+    mem.append_talk(HOME_A, "kitchen", "shared", TalkTurn("user", "second secret", 1_700_000_001))
+    fail_delete = True
+    with pytest.raises(StorageError):
+        mem.set_retention(HOME_A, "kitchen", "10m")
+    fail_delete = False
+    mem.set_retention(HOME_A, "kitchen", "1d")
+    assert mem.recent_talk(HOME_A, "kitchen", "shared") == []
