@@ -1,0 +1,7 @@
+{
+  "format": "homie.picture/1",
+  "width": 0,
+  "height": 320,
+  "kind": "rgb565",
+  "byte_count": 153600
+}

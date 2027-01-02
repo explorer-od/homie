@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.sound/1",
+  "title": "Sound",
+  "description": "One spoken reply. Its sound follows as binary messages.",
+  "type": "object",
+  "required": [
+    "format",
+    "request_id",
+    "step"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.sound/1"
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Request that this reply answers.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "step": {
+      "type": "string",
+      "description": "Whether the sound starts, ends or must stop at once.",
+      "enum": [
+        "start",
+        "end",
+        "stop"
+      ]
+    }
+  }
+}

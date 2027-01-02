@@ -14,8 +14,8 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Test:** bad samples for each rule: a forbidden include, a hidden include, a function that is too long, a switched-off check, lines that no test runs, a missing compiler
 
 ## T02 · Message formats, also for C
-- **State:** planned
-- **Holder:**
+- **State:** active
+- **Holder:** Claude
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**

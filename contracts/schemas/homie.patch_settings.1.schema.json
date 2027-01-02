@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.patch-settings/1",
+  "title": "PatchSettings",
+  "description": "All settings of one patch, as an admin chose them.",
+  "type": "object",
+  "required": [
+    "format",
+    "revision",
+    "name",
+    "voice",
+    "voice_leaves",
+    "volume",
+    "brightness",
+    "language",
+    "quiet_from",
+    "quiet_until",
+    "idle"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.patch-settings/1"
+    },
+    "revision": {
+      "type": "integer",
+      "description": "Goes up with each change. An older one is ignored.",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "name": {
+      "type": "string",
+      "description": "Name of the patch.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "voice": {
+      "type": "boolean",
+      "description": "Whether the patch may record and speak."
+    },
+    "voice_leaves": {
+      "type": "boolean",
+      "description": "Whether voice goes to a service outside. The patch shows it."
+    },
+    "volume": {
+      "type": "integer",
+      "description": "How loud, in percent.",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "brightness": {
+      "type": "integer",
+      "description": "How bright the screen is, in percent.",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "language": {
+      "type": "string",
+      "description": "Language tag for the patch's own words.",
+      "minLength": 2,
+      "maxLength": 8,
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$"
+    },
+    "quiet_from": {
+      "type": "integer",
+      "description": "Minute of the day when quiet hours start.",
+      "minimum": 0,
+      "maximum": 1439
+    },
+    "quiet_until": {
+      "type": "integer",
+      "description": "Minute when they end. The same as the start means none.",
+      "minimum": 0,
+      "maximum": 1439
+    },
+    "idle": {
+      "type": "string",
+      "description": "What the screen shows when nobody uses it.",
+      "enum": [
+        "name",
+        "clock",
+        "list",
+        "off"
+      ]
+    },
+    "now": {
+      "type": "integer",
+      "description": "Seconds since 1970 when sent, to set the clock. 0 is unknown.",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0
+    },
+    "utc_offset": {
+      "type": "integer",
+      "description": "Minutes that local time is ahead of UTC.",
+      "minimum": -840,
+      "maximum": 840,
+      "default": 0
+    }
+  }
+}

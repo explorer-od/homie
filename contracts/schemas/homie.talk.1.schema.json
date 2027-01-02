@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.talk/1",
+  "title": "Talk",
+  "description": "One recording from a patch. Its sound follows as binary messages.",
+  "type": "object",
+  "required": [
+    "format",
+    "request_id",
+    "step",
+    "held"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.talk/1"
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Identifier the patch chose for this recording.",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "step": {
+      "type": "string",
+      "description": "Whether the recording starts, ends or is thrown away.",
+      "enum": [
+        "start",
+        "end",
+        "drop"
+      ]
+    },
+    "held": {
+      "type": "boolean",
+      "description": "Confirms the talk control was held while recording.",
+      "const": true
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Opaque conversation reference. It grants no access.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": ""
+    },
+    "question_id": {
+      "type": "string",
+      "description": "Question being answered. Empty for ordinary turns.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]*$",
+      "default": ""
+    }
+  }
+}

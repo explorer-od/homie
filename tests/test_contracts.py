@@ -14,8 +14,12 @@ from contracts.generated.homie_grant_1 import Grant
 from contracts.generated.homie_hello_1 import Hello
 from contracts.generated.homie_item_1 import Item
 from contracts.generated.homie_pair_1 import Pair
+from contracts.generated.homie_patch_settings_1 import PatchSettings
+from contracts.generated.homie_picture_1 import Picture
 from contracts.generated.homie_preferences_1 import Preferences
 from contracts.generated.homie_request_1 import Request
+from contracts.generated.homie_sound_1 import Sound
+from contracts.generated.homie_talk_1 import Talk
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS = ROOT / "contracts" / "schemas"
@@ -30,9 +34,19 @@ MODELS: dict[str, Any] = {
     "homie.approval.1": Approval,
     "homie.grant.1": Grant,
     "homie.preferences.1": Preferences,
+    "homie.talk.1": Talk,
+    "homie.sound.1": Sound,
+    "homie.picture.1": Picture,
+    "homie.patch_settings.1": PatchSettings,
 }
 
-INBOUND = ("homie.pair.1", "homie.hello.1", "homie.request.1", "homie.preferences.1")
+INBOUND = (
+    "homie.pair.1",
+    "homie.hello.1",
+    "homie.request.1",
+    "homie.preferences.1",
+    "homie.talk.1",
+)
 FORBIDDEN_SEGMENTS = {
     "home",
     "household",
@@ -78,6 +92,18 @@ EXPECTED_ERRORS: dict[str, tuple[str, str]] = {
     "invalid-bad-lasts": ("lasts", "literal_error"),
     "invalid-negative-until": ("until", "greater_than_equal"),
     "invalid-bad-offer": ("offers", "literal_error"),
+    "invalid-bad-step": ("step", "literal_error"),
+    "invalid-bad-picture-kind": ("kind", "literal_error"),
+    "invalid-no-width": ("width", "greater_than_equal"),
+    "invalid-missing-byte-count": ("byte_count", "missing"),
+    "invalid-huge-picture": ("byte_count", "less_than_equal"),
+    "invalid-zero-revision": ("revision", "greater_than_equal"),
+    "invalid-loud-volume": ("volume", "less_than_equal"),
+    "invalid-missing-voice": ("voice", "missing"),
+    "invalid-bad-idle": ("idle", "literal_error"),
+    "invalid-late-quiet-hour": ("quiet_from", "less_than_equal"),
+    "invalid-bad-part-result": ("result", "literal_error"),
+    "invalid-wide-screen": ("screen_width", "less_than_equal"),
 }
 
 
@@ -170,6 +196,33 @@ def test_con1_extensible_languages_parts_and_actions() -> None:
     assert "scale" in hello.working_parts
     item_schema = json.loads((SCHEMAS / "homie.item.1.schema.json").read_text())
     assert "forbidden_domains" not in item_schema["properties"]
+
+
+def test_con1_a_hello_from_an_older_patch_still_passes() -> None:
+    old = {"format": "homie.hello/1", "working_parts": ["mic"]}
+    hello = Hello.model_validate(old)
+    assert hello.model_dump(exclude_unset=True) == old
+    assert (hello.screen_width, hello.screen_height, hello.program) == (0, 0, "")
+    assert hello.part_results == []
+
+
+def test_con1_settings_leave_out_only_the_time() -> None:
+    """A forgotten setting is refused, so a default never changes what an admin chose."""
+    full = json.loads((EXAMPLES / "homie.patch_settings.1" / "valid-with-time.json").read_text())
+    optional = {name for name in full if not PatchSettings.model_fields[name].is_required()}
+    assert optional == {"now", "utc_offset"}
+    assert set(full) == set(PatchSettings.model_fields)
+
+
+# What a patch sends or reads, so its C code needs the names and limits.
+SPOKEN_BY_PATCHES = ("pair", "hello", "talk", "answer", "sound", "picture", "patch_settings")
+
+
+@pytest.mark.parametrize("name", SPOKEN_BY_PATCHES)
+def test_con1_a_message_of_a_patch_has_a_c_header(name: str) -> None:
+    """What is inside is compared by GEN-1. This one notices a header that is gone."""
+    header = ROOT / "contracts" / "generated" / f"homie_{name}_1.h"
+    assert f"#define HOMIE_{name.upper()}_1_FORMAT_IS " in header.read_text()
 
 
 FACTS = ("about", "effect", "leaves", "undo")

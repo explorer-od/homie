@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homie.picture/1",
+  "title": "Picture",
+  "description": "One picture for a screen. Its dots follow as binary messages.",
+  "type": "object",
+  "required": [
+    "format",
+    "width",
+    "height",
+    "kind",
+    "byte_count"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Message format identifier.",
+      "const": "homie.picture/1"
+    },
+    "width": {
+      "type": "integer",
+      "description": "Dots across.",
+      "minimum": 1,
+      "maximum": 1024
+    },
+    "height": {
+      "type": "integer",
+      "description": "Dots down.",
+      "minimum": 1,
+      "maximum": 1024
+    },
+    "kind": {
+      "type": "string",
+      "description": "Two bytes for each dot, the high byte first.",
+      "enum": [
+        "rgb565"
+      ]
+    },
+    "byte_count": {
+      "type": "integer",
+      "description": "Bytes that follow: width times height times two.",
+      "minimum": 2,
+      "maximum": 2097152
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Request that it answers. Empty when nobody asked.",
+      "maxLength": 64,
+      "default": ""
+    }
+  }
+}

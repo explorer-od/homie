@@ -1,0 +1,15 @@
+{
+  "format": "homie.patch-settings/1",
+  "revision": 3,
+  "name": "रसोई",
+  "voice": false,
+  "voice_leaves": false,
+  "volume": 60,
+  "brightness": 80,
+  "language": "mr",
+  "quiet_from": 1320,
+  "quiet_until": 390,
+  "idle": "list",
+  "now": 1798900000,
+  "utc_offset": 330
+}
