@@ -120,7 +120,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Merge receipt:**
 - **Rule:** R7, R8
 - **Folder:** tests, harness/app
-- **Needs:** T06, T07, T08, T09, T10, T16
+- **Needs:** T06, T07, T08, T09, T10
 - **Test:** every example of the spec in three languages with made voices, then by hand with this computer's microphone. Made voices prove only the pretend level. Run the whole flow against the real server, name the side at fault for each problem (patch, server, message format or phone page) and fix it there, not at the other end
 
 ## T12 · The program for the chip, in the emulator
@@ -142,7 +142,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Merge receipt:**
 - **Rule:** R2, R12
 - **Folder:** patch/boards, tests/bench, docs
-- **Needs:** T11, T12, T16
+- **Needs:** T11, T12
 - **Test:** continuity of every pin measured and signed by a named person (patch/boards); the examples on the real board, seen by that person, with the time from press to sign; anything not tried is listed
 
 ## T14 · Deliberate bugs in C files
@@ -168,15 +168,15 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Test:** chip-only files are those under patch/shell/chip/ and no others. Refused: an Espressif header anywhere else, nested folders too; an include of chip/ from outside it; a link that leads into or out of it. Chip files keep the boundary and size checks. A change to chip files with no toolkit or emulator is a failure, not a pass. Made-up samples prove each, with no toolkit needed
 
 ## T16 · What a patch keeps when it is alone
-- **State:** planned
+- **State:** cancelled
 - **Holder:**
 - **Owner question:**
-- **Blocker:** the successor spec that adds the message is not yet drafted or approved
+- **Blocker:** replaced by [spec 024](../024-a-patch-without-a-connection/spec.md): nothing is kept
 - **Merge receipt:**
 - **Rule:** R10
 - **Folder:** contracts, patch/shell, harness/app
 - **Needs:** T02, T08
-- **Test:** running timers and the last shared list, nothing private; cut off before a timer ends, cancelled elsewhere meanwhile, restarted, reconnected: no timer is lost and none announced twice; a timer that ends while cut off is announced once, and the harness's late reminder with the same ID is then not announced again
+- **Test:** none; see spec 024
 
 ## T17 · The emulator runs in the checks
 - **State:** planned
