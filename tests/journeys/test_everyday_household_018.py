@@ -19,6 +19,7 @@ from contracts.generated.homie_request_1 import Request
 ROOT = Path(__file__).resolve().parent.parent.parent
 MASTER = "journey-everyday-household-key-018"
 HTTP_OK = 200
+HTTP_UNAUTHORIZED = 401
 HTTP_FORBIDDEN = 403
 MIN_TOKEN_LEN = 16
 HEALTH_TIMEOUT_S = 10.0
@@ -58,10 +59,14 @@ if mode == "boot":
     p_kitchen = rt.front_door.issue_code("home-main")
     p_night = rt.front_door.issue_code("home-main")
     a_main = rt.front_door.issue_code("home-main", approver=True)
+    m_rev = rt.front_door.issue_code("home-main", member="revoked-user")
     p_other = rt.front_door.issue_code("home-other")
-    print(f"CODES {p_kitchen} {p_night} {a_main} {p_other}", flush=True)
+    print(f"CODES {p_kitchen} {p_night} {a_main} {m_rev} {p_other}", flush=True)
 else:
-    print("CODES READY", flush=True)
+    if len(sys.argv) > 6 and sys.argv[6]:
+        rt.front_door.remove("home-main", sys.argv[6])
+    a_restart = rt.front_door.issue_code("home-main", approver=True)
+    print(f"CODES {a_restart}", flush=True)
 web.run_app(rt.web_app(), host="127.0.0.1", port=port, print=None)
 """
 
@@ -80,19 +85,22 @@ def _free_port() -> int:
 
 
 def _start_server(
-    data_dir: Path, port: int, mode: str, clock_s: float
+    data_dir: Path, port: int, mode: str, clock_s: float, *, revoke_id: str = ""
 ) -> tuple[subprocess.Popen[str], list[str]]:
+    cmd = [
+        sys.executable,
+        "-c",
+        _SERVER_SCRIPT,
+        str(data_dir),
+        str(port),
+        MASTER,
+        mode,
+        str(clock_s),
+    ]
+    if revoke_id:
+        cmd.append(revoke_id)
     proc = subprocess.Popen(
-        [
-            sys.executable,
-            "-c",
-            _SERVER_SCRIPT,
-            str(data_dir),
-            str(port),
-            MASTER,
-            mode,
-            str(clock_s),
-        ],
+        cmd,
         cwd=ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -114,14 +122,15 @@ def _start_server(
     return proc, line.split()[1:]
 
 
-async def _pair_patch(base: str, code: str, label: str, parts: list[str]) -> str:
+async def _pair_patch(base: str, code: str, label: str, parts: list[str]) -> tuple[str, str]:
     payload = Pair(format="homie.pair/1", code=code, label=label, parts=parts).model_dump()
     async with (
         aiohttp.ClientSession() as session,
         session.post(f"{base}/pair", json=payload) as resp,
     ):
         assert resp.status == HTTP_OK
-        return str((await resp.json())["token"])
+        data = await resp.json()
+        return str(data["patch_id"]), str(data["token"])
 
 
 async def _ask_patch(base: str, token: str, req_id: str, text: str) -> Answer:
@@ -192,13 +201,36 @@ def _verify_phone_flow(base: str, admin_code: str) -> str:
             page.locator("#patches-list select").last.select_option("asha")
             page.locator("#patches-list").get_by_role("button", name="Assign personal").last.click()
             page.locator("#patches-list").get_by_text("Personal: asha").wait_for(timeout=5000)
-            # R1: Sign Out clears private lists and localStorage.
+            # R1: Sign Out clears private lists and the real localStorage key (homie_phone_token).
+            before_tok = page.evaluate("() => localStorage.getItem('homie_phone_token')")
+            assert isinstance(before_tok, str)
+            assert len(before_tok) >= MIN_TOKEN_LEN
             page.click("#sign-out-btn")
             assert page.locator("#lists-items").inner_text().strip() == ""
-            assert page.evaluate("() => localStorage.getItem('homie.phone.token')") is None
+            assert page.evaluate("() => localStorage.getItem('homie_phone_token')") is None
+            page.reload()
+            assert page.evaluate("() => localStorage.getItem('homie_phone_token')") is None
+            assert page.locator("#lists-items").inner_text().strip() == ""
             return asha_tok
         finally:
             browser.close()
+
+
+async def _verify_restart_auth(base: str, admin_code: str, asha_tok: str, revoked_tok: str) -> None:
+    _, admin_tok = await _pair_patch(base, admin_code, "admin-restart", ["screen"])
+    async with aiohttp.ClientSession() as s:
+        async with s.get(f"{base}/patches", headers={"Authorization": f"Bearer {admin_tok}"}) as r:
+            assert r.status == HTTP_OK
+            data = await r.json()
+            night = next(p for p in data["patches"] if p["label"] == "nightstand")
+            assert night["personal"] is True
+            assert night["people"] == ["asha"]
+        async with s.get(f"{base}/patches", headers={"Authorization": f"Bearer {asha_tok}"}) as r:
+            assert r.status == HTTP_FORBIDDEN
+        async with s.get(
+            f"{base}/session", headers={"Authorization": f"Bearer {revoked_tok}"}
+        ) as r:
+            assert r.status == HTTP_UNAUTHORIZED
 
 
 def test_jrn_018_everyday_household_end_to_end_across_restart_and_two_homes(
@@ -211,10 +243,11 @@ def test_jrn_018_everyday_household_end_to_end_across_restart_and_two_homes(
     t0 = 1_798_718_400.0
     proc1, codes = _start_server(data_dir, port1, "boot", t0)
     try:
-        p_kitchen, p_night, a_main, p_other = codes
-        tok_kitchen = asyncio.run(_pair_patch(base1, p_kitchen, "kitchen", ["mic", "speaker"]))
+        p_kitchen, p_night, a_main, m_rev, p_other = codes
+        _, tok_kitchen = asyncio.run(_pair_patch(base1, p_kitchen, "kitchen", ["mic", "speaker"]))
         asyncio.run(_pair_patch(base1, p_night, "nightstand", ["mic", "speaker"]))
-        tok_other = asyncio.run(_pair_patch(base1, p_other, "other-kitchen", ["mic", "speaker"]))
+        rev_id, rev_tok = asyncio.run(_pair_patch(base1, m_rev, "revoked-phone", ["screen"]))
+        _, tok_other = asyncio.run(_pair_patch(base1, p_other, "other-kitchen", ["mic", "speaker"]))
 
         # R2 + R5: Patch adds list items, sets timer, and second home writes isolated item.
         assert asyncio.run(_ask_patch(base1, tok_kitchen, "r1", "milk is over")).status == "done"
@@ -229,31 +262,20 @@ def test_jrn_018_everyday_household_end_to_end_across_restart_and_two_homes(
         proc1.terminate()
         proc1.wait(timeout=5)
 
-    # Restart server 60s later: persisted list, personal patch, and due reminder all survive.
+    # Restart server 60s later: persisted list, personal patch, due reminder, and revocation hold.
     port2 = _free_port()
     base2 = f"http://127.0.0.1:{port2}"
-    proc2, _ = _start_server(data_dir, port2, "restart", t0 + 60.0)
+    proc2, restart_codes = _start_server(data_dir, port2, "restart", t0 + 60.0, revoke_id=rev_id)
     try:
-        # R5: Due reminder fires automatically after SQLCipher restart.
         due = asyncio.run(_wait_due_reminder(base2, tok_kitchen))
         assert due.status == "done"
         assert "Reminder due: tea." in due.spoken
-        # R2 + R3: Persisted list has milk + eggs (and NOT other home's rice).
         listed = asyncio.run(_ask_patch(base2, tok_kitchen, "r3", "show the list"))
         assert listed.status == "done"
         assert "milk" in listed.spoken
         assert "eggs" in listed.spoken
         assert "rice" not in listed.spoken
-
-        # R4: Member asha's token survives restart and still gets 403 on admin /patches.
-        async def _check_non_admin_forbidden() -> int:
-            async with (
-                aiohttp.ClientSession() as s,
-                s.get(f"{base2}/patches", headers={"Authorization": f"Bearer {asha_tok}"}) as resp,
-            ):
-                return resp.status
-
-        assert asyncio.run(_check_non_admin_forbidden()) == HTTP_FORBIDDEN
+        asyncio.run(_verify_restart_auth(base2, restart_codes[0], asha_tok, rev_tok))
     finally:
         proc2.terminate()
         proc2.wait(timeout=5)
