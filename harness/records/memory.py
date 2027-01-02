@@ -81,18 +81,28 @@ class MemoryStore:
         if mode not in _RETENTION_MODES:
             raise ValueError(f"unsupported retention mode: {mode}")
         prev = self.retention(home_id, patch_id)
+        if mode == "1d" and prev != "1d":
+            # Never resurrect stale on-disk talk left behind by an interrupted earlier downgrade.
+            self._purge_disk_talk(home_id, patch_id)
         self._records.put_kv(home_id, _RETENTION_NS, patch_id, mode)
         patches = self._index_list(home_id, _RETENTION_NS)
         if patch_id not in patches:
             patches.append(patch_id)
             self._records.put_kv(home_id, _RETENTION_NS, _INDEX_KEY, json.dumps(patches))
-        if mode == "off" or (prev == "1d" and mode == "10m"):
-            self._purge_patch_talk(home_id, patch_id)
+        if mode == "off":
+            self._purge_mem_talk(home_id, patch_id)
+            self._purge_disk_talk(home_id, patch_id)
+        elif mode == "10m":
+            if prev == "1d":
+                self._purge_mem_talk(home_id, patch_id)
+            self._purge_disk_talk(home_id, patch_id)
 
-    def _purge_patch_talk(self, home_id: str, patch_id: str) -> None:
+    def _purge_mem_talk(self, home_id: str, patch_id: str) -> None:
         with self._lock:
             for key in [k for k in self._mem_talk if k[0] == home_id and k[1] == patch_id]:
                 del self._mem_talk[key]
+
+    def _purge_disk_talk(self, home_id: str, patch_id: str) -> None:
         keys = self._index_list(home_id, _TALK_NS)
         prefix = f"{patch_id}|"
         kept: list[str] = []
