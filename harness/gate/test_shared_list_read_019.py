@@ -117,7 +117,6 @@ def _setup() -> Gate:
     )
     registry.install("home-1", item)
     registry.switch_on("home-1", item.id)
-    registry.install("home-2", item)
     return Gate(
         registry,
         reviewed_tools={("shop", "read_price"): "looks", ("shop", "send_list"): "changes"},
@@ -146,12 +145,6 @@ def test_gate_019_shared_list_read_runs_after_outside_text_while_other_actions_k
     ok = gate.decide(_req("shopping.read"))
     assert ok.verdict == "yes"
     assert ok.reason == "allowed"
-    # Constitution rule 17: same list installed in home-2 (switched off) stays refused.
-    h2_refused = gate.decide(replace(_req("shopping.read"), home_id="home-2"))
-    assert h2_refused.verdict == "no"
-    assert h2_refused.reason == "not_allowed"
-    assert gate.decide(_req("shopping.read")).verdict == "yes"
-    assert gate.decide(replace(_req("shopping.read"), home_id="home-2")).verdict == "no"
 
     for aid in (
         "ext.look",
@@ -184,3 +177,34 @@ def test_gate_019_shared_list_read_runs_after_outside_text_while_other_actions_k
     dec = gate.decide(req, covered)
     assert dec.verdict == "yes"
     assert dec.reason == "wider_yes"
+
+
+def test_gate_019_shared_list_read_stays_isolated_across_two_homes() -> None:
+    """Constitution rule 17: list enabled in home-1 only stays refused in home-2."""
+    clock = FakeClock(1_700_000_000.0)
+    registry = Registry(RecordsService(FakeStore(), clock))
+    item = Item.model_validate(
+        {
+            "format": "homie.item/1",
+            "id": "home.lists",
+            "title": "Lists",
+            "version": "1.0.0",
+            "kind": "skill",
+            "needs_parts": ["mic"],
+            "collections": ["shopping"],
+            "abilities": _ABILITIES,
+        }
+    )
+    registry.install("home-1", item)
+    registry.switch_on("home-1", item.id)
+    registry.install("home-2", item)
+    gate = Gate(
+        registry,
+        reviewed_tools={("shop", "read_price"): "looks", ("shop", "send_list"): "changes"},
+    )
+    assert gate.decide(_req("shopping.read")).verdict == "yes"
+    h2_refused = gate.decide(replace(_req("shopping.read"), home_id="home-2"))
+    assert h2_refused.verdict == "no"
+    assert h2_refused.reason == "not_allowed"
+    assert gate.decide(_req("shopping.read")).verdict == "yes"
+    assert gate.decide(replace(_req("shopping.read"), home_id="home-2")).verdict == "no"
