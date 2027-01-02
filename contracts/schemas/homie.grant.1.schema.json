@@ -85,6 +85,12 @@
     "stopped": {
       "type": "boolean",
       "description": "Whether this wider yes has been stopped."
+    },
+    "patch_name": {
+      "type": "string",
+      "description": "Server-filled name of the patch this grant covers; display only.",
+      "maxLength": 64,
+      "default": ""
     }
   }
 }

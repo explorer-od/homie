@@ -2,7 +2,7 @@
 
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import cast
 
 from harness.ports.errors import StorageError
@@ -84,3 +84,13 @@ class HomeKeys:
             for digest in self.read(home_id):
                 self._records.delete_kv(SYSTEM_HOME, KEY_LIST, digest)
             self._records.delete_kv(SYSTEM_HOME, HOME_KEYS, home_id)
+
+
+def unique_suffix(patch_id: str, peer_ids: Sequence[str]) -> str:
+    """Return the shortest >=4-char suffix of ``patch_id`` unique among ``peer_ids`` (019 R1)."""
+    mine = patch_id.removeprefix("patch-")
+    others = [pid.removeprefix("patch-") for pid in peer_ids if pid != patch_id]
+    return next(
+        (mine[:w] for w in range(4, len(mine)) if all(not o.startswith(mine[:w]) for o in others)),
+        mine,
+    )
