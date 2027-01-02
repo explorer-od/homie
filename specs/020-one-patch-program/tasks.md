@@ -77,7 +77,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R6, R9
 - **Folder:** harness/records, harness/app, app (the existing members and patches page)
 - **Needs:** T03
-- **Test:** SOUL.md and settings are kept encrypted per home and survive a restart; SOUL.md is in nothing sent to a patch, in no log and in no speech service call, and the gate decides the same with and without it; two patches with different souls; a soul that asks for rights; a member who is not an admin; an edit made twice at once; restart; two homes
+- **Test:** somebody unconfirmed who asks for private things at a shared patch is told to confirm on their phone, with the same words whether or not such things exist, and nothing is done; SOUL.md and settings are kept encrypted per home and survive a restart; SOUL.md is in nothing sent to a patch, in no log and in no speech service call, and the gate decides the same with and without it; two patches with different souls; a soul that asks for rights; a member who is not an admin; an edit made twice at once; restart; two homes
 
 ## T08 · What a person sees and feels
 - **State:** planned
@@ -110,7 +110,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Rule:** R7, R8
 - **Folder:** harness/ports, harness/adapters, harness/records, harness/app, app
 - **Needs:** T03, T07
-- **Test:** consent in both directions with a pretend service that counts calls: none without a yes, somebody unconfirmed at a shared patch is the shared home and needs the admin's yes, a member confirmed by phone without their own yes makes no call even with the admin's, an environment that cannot be told, a personal patch without its owner's, a changed service, a stopped yes, a private reply for another member, two homes; silence, noise, too short and too long; service down; voice off; the recording is in no file, log or database afterwards
+- **Test:** consent in both directions with a pretend service that counts calls: none without a yes, zero calls for somebody unconfirmed at a shared patch (a guest, and a member saying private words) even with the admin's yes, a member confirmed by phone without their own yes makes no call even with the admin's, an environment that cannot be told, a confirmation that ends while the button is held, a personal patch without its owner's, a changed service, a stopped yes, a private reply for another member, two homes; silence, noise, too short and too long; service down; voice off; the recording is in no file, log or database afterwards
 
 ## T11 · Talking through a pretend patch
 - **State:** planned
