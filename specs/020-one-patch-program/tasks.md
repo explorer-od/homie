@@ -25,13 +25,13 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Test:** old messages still pass; each new field is optional; the C header is made again and compared
 
 ## T03 · The harness's encrypted door and fingerprint
-- **State:** planned
-- **Holder:**
+- **State:** active
+- **Holder:** Claude
 - **Owner question:**
 - **Blocker:**
 - **Merge receipt:**
 - **Rule:** R4
-- **Folder:** harness/adapters
+- **Folder:** harness/adapters, harness/app
 - **Needs:** T02, T19
 - **Test:** a copy with the same name and another certificate; the same fingerprint after a restart; a wrong main key; plain HTTP on the door; two homes
 

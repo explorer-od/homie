@@ -56,6 +56,8 @@ class Settings:
     bootstrap_home: str = ""
     switch_on: tuple[Path, ...] = ()
     allowed_hosts: frozenset[str] = frozenset()
+    # The encrypted door for patches. 0 means that there is none.
+    patch_port: int = -1
     # The homes a start names, so a key can be proved on a folder with no key mark.
     named_homes: tuple[str, ...] = ()
     engine: EngineSettings = field(default_factory=EngineSettings)
