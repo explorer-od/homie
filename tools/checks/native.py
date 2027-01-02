@@ -24,6 +24,8 @@ SKIPPED = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n
 INCLUDE = re.compile(r"^\s*#\s*include\b(.*)$")
 DIRECTIVE = re.compile(r"^\s*#\s*(?!(?:include|define)\b|pragma\s+once\s*$)\S")
 # What only works on one computer, or takes code out of the count or away from the compiler.
+# A macro that holds a body makes functions that nobody can find by reading.
+BODY = re.compile(r"^\s*#\s*define\b.*(?:[{}]|<%|%>)")
 HIDES = re.compile(r"%:|\?\?|\b(?:_Pragma|asm|__asm|__asm__|__attribute__)\b")
 UNCOUNTED = re.compile(r"\b[GL]COV_EXCL")
 NAME = re.compile(r"(\w+)\s*\([^;{}]*\)\s*$")
@@ -75,30 +77,39 @@ def _functions(source: str) -> Iterator[tuple[str, int, int]]:
 
 
 def sources(root: Path) -> list[str]:
-    """Every C file that holds code of its own."""
-    files = (p for p in _files(root) if p.endswith(".c"))
-    return [p for p in files if any(_functions((root / p).read_text()))]
+    """Every file that the compiler made code from, however it is written."""
+    return sorted(_compiled(root))
 
 
-def _target(policy: repo.Policy, wanted: str, known: set[str]) -> str | None:
+def _ours(root: Path, path: str, near: Path) -> bool:
+    """Whether this is the one plain spelling of a header here, and the one the compiler takes."""
+    beside = near / path  # in quotes, the compiler looks there first
+    whole = root.resolve() / path
+    plain = path == Path(path).as_posix() and whole.resolve() == whole
+    return plain and path.endswith(".h") and not (beside.exists() and beside.resolve() != whole)
+
+
+def _target(policy: repo.Policy, root: Path, path: str, wanted: str) -> str | None:
     """The folder that an include names, nothing for the system, or None if it can't be told."""
-    if found := re.fullmatch(r"<([^<>]+)>", wanted):
-        top = found[1].split("/")[0]
-        mine = any(folder.split("/")[0] == top for folder in policy.folders)
-        return (policy.owner(found[1]) or None) if mine else ""
-    found = re.fullmatch(r'"([^"]+)"', wanted)
-    return policy.owner(found[1]) if found and found[1] in known else None
+    if not (found := re.fullmatch(r'<([^<>]+)>|"([^"]+)"', wanted)):
+        return None
+    name = found[1] or found[2]
+    top = name.split("/")[0]
+    here = any(folder.split("/")[0] == top for folder in policy.folders)
+    if found[1] and not here and not (root / name).exists():
+        return None if top in ("", ".", "..") or ".." in Path(name).parts else ""
+    known = name in repo.files(root) and _ours(root, name, (root / path).parent)
+    return (policy.owner(name) or None) if known else None
 
 
 def includes(policy: repo.Policy, root: Path, path: str, owner: str) -> list[Finding]:
     """A C file uses only what its folder's SPEC.md lists."""
-    known = set(repo.files(root))
     found: list[Finding] = []
     code = _plain(_joined((root / path).read_text()), texts=True)
     for number, line in enumerate(code.splitlines(), 1):
         if not (match := INCLUDE.match(line)):
             continue
-        where, target = f"{path}:{number}", _target(policy, match[1].strip(), known)
+        where, target = f"{path}:{number}", _target(policy, root, path, match[1].strip())
         if target is None:
             fix = "write the whole path from the top of the repository, in quotes"
             found.append(Finding("CON-11", where, "includes something that can't be followed", fix))
@@ -115,20 +126,22 @@ def _hidden(path: str, source: str) -> list[Finding]:
     found: list[Finding] = []
     for number, (raw, line) in enumerate(zip(whole.split("\n"), code, strict=True), 1):
         outside = path.endswith(".c") and re.search(r"\bextern\b", line)
-        if DIRECTIVE.search(line) or HIDES.search(line) or UNCOUNTED.search(raw) or outside:
+        hides = DIRECTIVE.search(line) or HIDES.search(line) or BODY.search(line)
+        if hides or UNCOUNTED.search(raw) or outside:
             fix = "remove it: every patch and every check must see the same code"
             found.append(Finding("CON-10", f"{path}:{number}", "hides code from the checks", fix))
     return found
 
 
-def _size(path: str, source: str) -> list[Finding]:
+def _size(path: str, source: str, compiled: dict[str, int]) -> list[Finding]:
+    """Long files and functions, and code in headers, both as written and as the compiler saw it."""
     found: list[Finding] = []
     length = len(source.splitlines())
     if length > MAX_FILE:
         problem = f"{length} lines, over {MAX_FILE}"
         found.append(Finding("HOW-tidy", path, problem, "split it by job"))
-    for name, first, last in _functions(source):
-        size = last - first + 1
+    written = {name: last - first + 1 for name, first, last in _functions(source)}
+    for name, size in (compiled | written).items():
         if size > MAX_FUNCTION:
             problem = f"{name} is {size} lines, over {MAX_FUNCTION}"
             found.append(Finding("HOW-tidy", path, problem, "split the function"))
@@ -179,19 +192,38 @@ def _add(total: dict[int, tuple[int, list[int]]], line: dict[str, Any]) -> None:
     total[line["line_number"]] = count + int(line["count"]), both
 
 
-def measure(root: Path, out: Path) -> dict[str, Any]:
-    """What the tests ran of each C file, in the shape that coverage.py uses."""
-    totals: dict[str, dict[int, tuple[int, list[int]]]] = {}
+def _read_notes(root: Path, out: Path) -> Iterator[dict[str, Any]]:
+    """Every file that the compiler made code from, in each build it left notes of."""
     for notes in sorted(out.rglob("*.gcno")):
         flags = ["--json-format", "--stdout", "--branch-probabilities"]
         done = _run(root, [READER, *flags, str(notes)])
         if done.returncode:
             raise ToolMissingError(f"{READER}: {done.stderr.strip()[:200]}")
         for made in done.stdout.splitlines():
-            for file in json.loads(made)["files"]:
-                total = totals.setdefault(file["file"], {})
-                for line in file["lines"]:
-                    _add(total, line)
+            yield from json.loads(made)["files"]
+
+
+def _compiled(root: Path) -> dict[str, dict[str, int]]:
+    """Each file here with code in it, and its functions with their length in lines."""
+    found: dict[str, dict[str, int]] = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        for number, path in enumerate(p for p in _files(root) if p.endswith(".c")):
+            flags = ["-std=c17", "-I.", "--coverage", "-c", "-o", f"{scratch}/{number}.o"]
+            if _run(root, [COMPILER, *flags, path]).returncode:
+                found[path] = {}  # nobody can tell, so it counts as code
+        for file in _read_notes(root, Path(scratch)):
+            sizes = {f["name"]: f["end_line"] - f["start_line"] + 1 for f in file["functions"]}
+            found.setdefault(file["file"], {}).update(sizes)
+    return found
+
+
+def measure(root: Path, out: Path) -> dict[str, Any]:
+    """What the tests ran of each C file, in the shape that coverage.py uses."""
+    totals: dict[str, dict[int, tuple[int, list[int]]]] = {}
+    for file in _read_notes(root, out):
+        total = totals.setdefault(file["file"], {})
+        for line in file["lines"]:
+            _add(total, line)
     return {path: {"summary": _summary(lines)} for path, lines in totals.items()}
 
 
@@ -211,8 +243,9 @@ def check_native(context: Context) -> Result:
     if not paths:
         return Result("C files", not_applicable="no C files")
     findings: list[Finding] = []
+    compiled = _compiled(root)
     for path in paths:
         source = (root / path).read_text()
-        findings += _hidden(path, source) + _size(path, source)
+        findings += _hidden(path, source) + _size(path, source, compiled.get(path, {}))
     findings += _builds(repo.load_policy(root), root, paths)
     return Result("C files", tuple(findings), f"{len(paths)} files")

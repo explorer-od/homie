@@ -325,6 +325,18 @@ def test_tol1_a_macro_may_not_hold_code(tmp_path: Path, line: str) -> None:
     assert "gate/bad.c:1: hides code from the checks" in found
 
 
+def test_tol1_braces_in_the_text_of_a_macro_hide_nothing(tmp_path: Path) -> None:
+    line = '#define GATE_EMPTY "{}"\n'
+
+    assert problems(project(tmp_path, gate__empty_dot_h="#pragma once\n" + line)) == ""
+
+
+def test_tol1_a_c_file_that_does_not_compile_still_needs_a_test(tmp_path: Path) -> None:
+    context = project(tmp_path, gate__broken_dot_c="int gate_broken(void) { return }\n")
+
+    assert "gate/broken.c" in native.sources(context.root)
+
+
 def test_tol1_the_same_c_file_built_twice_is_counted_together(tmp_path: Path) -> None:
     both = CODE.replace("return a + b;", "if (a > 0) b = b + a;\n    return b;")
     second = (
