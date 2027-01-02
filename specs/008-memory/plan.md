@@ -10,8 +10,8 @@ flowchart LR
   Patch -->|request| Door[Front door]
   Door -->|verified home, patch, actor| App[Harness app]
   App -->|recent talk + owned facts| Gate[Export gate R9]
-  Store[(In-memory 10m / Encrypted 1d + Facts)] <--> App
-  Gate -->|covered by grant only| Engine[AI engine]
+  Store[(In-memory 10m / Encrypted 1d + Facts + Export grants)] <--> App
+  Gate -->|checked before every outbound call| Engine[AI engine]
   Engine -->|fact suggestion| Phone[Phone page approval]
   Phone -->|yes / no / delete / export grant| Door
 ```
@@ -19,40 +19,67 @@ flowchart LR
 ## Order and ownership
 
 One writer per task. Follow [tasks](tasks.md). Add `homie.fact/1` in `contracts` first,
-then implement storage (`harness/records`), export-consent enforcement (`harness/gate` and
-`harness/runner`), runtime and HTTP/WebSocket routes (`harness/app` and `harness/adapters`),
-the phone-page Memory screen (`app`), and the two-home Docker journey (`tests/journeys`).
+then implement storage (`harness/records`), export-consent policy (`harness/gate`),
+per-call runner and engine enforcement (`harness/ports`, `harness/runner`,
+`harness/adapters/adk`), runtime and HTTP/WebSocket routes (`harness/app` and
+`harness/adapters/web`), the phone-page Memory screen (`app`), and the two-home Docker
+journey (`tests/journeys`).
 
 ## Files and interfaces
 
 - `contracts/schemas/homie.fact.1.schema.json` and `contracts/generated/homie_fact_1.py`:
-  versioned `homie.fact/1` contract (`fact_id`, `home_id`, `owner_scope`, `owners`, `text`
-  max 200 chars, `created_at`, `source_patch_id`, `from_outside`), preserving unknown fields
-  on read (`CON-3`).
-- `harness/records/memory.py` (`MemoryStore`):
-  - Recent talk per `(home_id, patch_id, session_scope)` with setup mode `off`, `10m`
-    (default, in-memory only, cleared on restart), or `1d` (encrypted in `SQLCipher`,
-    expired after 86,400 s). Changing a patch's setting to `off` or shortening from `1d` to
-    `10m` immediately deletes already-saved recent talk for that patch (owner decision,
-    2 Jan 2027).
-  - Lasting facts per home (at most 200 facts per home, each at most 200 characters),
-    strictly scoped to either one person (`personal`) or the patch's shared owners (`shared`),
-    with immediate deletion and full cleanup on `erase_home` (R4, R5, R6).
-- `harness/gate/memory_export.py` (`ExportConsent` / `check_memory_export`):
-  evaluates R9 before model dispatch — requires an active grant matching `(home_id,
-  data_class, provider_receiver, owner)` with valid expiry (`until` or `always` until
-  stopped). Only the household admin may approve exporting shared talk or shared facts;
-  each person approves exporting their own personal talk or facts (owner decision,
-  2 Jan 2027). Provider change or revocation invalidates prior export consent immediately,
-  including across restarts and waiting approvals.
-- `harness/runner/jobs.py` and `harness/runner/job_prompt.py`:
-  attaches only the verified patch/asker's recent talk and owned facts that pass the R9
-  export check (withholding uncovered context before dispatch), rechecks consent after
-  restart or waiting approval, and ensures personal talk from a claimed session never leaks
-  after returning a patch to shared (`claim_then_return_to_shared`).
+  versioned `homie.fact/1` contract (`fact_id`, `owner_scope` in `personal | shared`,
+  `owners` non-empty array, `text` max 200 chars, `created_at`, `source_patch_id`,
+  `from_outside`), preserving unknown fields on read (`CON-3`). `home_id` is server-bound
+  from the verified caller and store (never taken from the wire, matching `homie.grant/1`).
+  Personal facts must have exactly one owner (`len(owners) == 1`), enforced on write.
+- `harness/records/memory.py` (`MemoryStore` and `ExportGrantStore`):
+  - **Recent talk (R1, R2):** per `(home_id, patch_id, session_scope)` with setup mode
+    `off`, `10m` (default, in-memory only, gone on restart), or `1d` (encrypted in
+    `SQLCipher`, removed after 86,400 s). Shortening from `1d` to `10m` or turning `off`
+    purges already-saved talk for that patch immediately (owner decision, 2 Jan 2027).
+    `purge_expired(home_id)` removes expired `1d` talk from encrypted storage even for
+    idle, unread patches. `forget_home(home_id)` clears in-memory talk, encrypted talk,
+    retention settings, facts, and export grants.
+  - **Lasting facts (R4, R5, R6):** at most 200 facts per home, each at most 200 chars,
+    strictly enforcing single-owner `personal` facts. Two distinct retrieval rules:
+    1. **Phone view (`facts_for_person(home_id, person)`):** returns only facts where
+       `person in fact.owners` (personal facts of `person` and shared facts owned by
+       `person`). A shared fact from `kitchen` with `owners=["asha"]` is never shown on
+       `ravi`'s phone.
+    2. **Patch model context (`facts_for_patch(home_id, patch_id, *, patch_owners, verified_person)`):**
+       on a personal patch or claimed session (`verified_person != ""`), returns `personal`
+       facts where `fact.owners == [verified_person]` plus `shared` facts of `patch_id`
+       where `verified_person in fact.owners`; on an unclaimed shared patch
+       (`verified_person == ""`), returns only `shared` facts where
+       `fact.source_patch_id == patch_id` and `set(patch_owners) <= set(fact.owners)`
+       (never personal facts, and never shared facts from another unclaimed patch).
+  - **Durable R9 export grants (`ExportGrantStore`):** stores encrypted export grants per
+    home and tracks the home's active provider receiver. Switching provider (`A -> B`)
+    permanently revokes all prior grants for `A` in encrypted storage so switching back
+    (`B -> A`, including across restart) requires fresh consent.
+- `harness/gate/memory_export.py` (`ExportGrant`, `ExportCheck`, `check_memory_export`,
+  `can_manage_export`):
+  pure stateless R9 policy (no storage, time supplied as `now_s`). Requires a non-stopped
+  grant with `grant.granted_at <= now_s` and (`ends_at == 0` or `now_s < ends_at`) matching
+  `(home_id, data_class, owner_scope, owner, provider_receiver)`. Only the household admin
+  may approve exporting shared talk or shared facts; each person approves exporting their
+  own personal talk or facts (owner decision, 2 Jan 2027).
+- `harness/ports/engine.py`, `harness/runner/jobs.py`, `harness/runner/job_budget.py`,
+  and `harness/adapters/adk/engine.py`:
+  - `Goal` accepts a per-call memory context supplier (`memory_for_call`) invoked by the
+    engine adapter immediately before **every** outbound provider request inside a burst
+    (including after a tool runs between call 1 and call 2).
+  - If an export grant is revoked mid-burst while a tool runs, call 2 rebuilds its request
+    from the fresh `memory_for_call()` output (withholding revoked talk/facts, and starting
+    a fresh provider session without prior memory-bearing history so revoked text is never
+    re-transmitted).
+  - On restart or waiting approval resume, consent is rechecked before dispatch. Personal
+    talk from a claimed session never leaks after returning a patch to shared
+    (`claim_then_return_to_shared`).
 - `harness/app/memory_api.py`, `harness/app/runtime.py`, and
   `harness/adapters/web/http_server.py`:
-  authenticated endpoints to read/delete facts (`GET /facts`, `DELETE /facts/{id}`),
+  authenticated routes to read/delete owned facts (`GET /facts`, `DELETE /facts/{id}`),
   approve/decline fact suggestions (always showing exact words, including outside-text
   origin for R7), edit recent-talk retention (`off` / `10m` / `1d`), and manage R9
   provider export grants; zero talk or facts in logs (R8).
@@ -67,7 +94,8 @@ the phone-page Memory screen (`app`), and the two-home Docker journey (`tests/jo
 - Saying `yes` to save a fact locally or to call a shop tool never grants R9 provider export.
 - A fact suggested from outside text requires explicit phone approval displaying the exact
   words before saving (R7).
-- Erasing a home clears all in-memory talk, encrypted 1-day talk, facts, and export grants.
+- Erasing a home clears all in-memory talk, encrypted 1-day talk, retention settings, facts,
+  and export grants.
 - Every task follows `red:` then `green:` commits, 100% line and branch coverage on
   Critical/Core folders, `./check fast`, and offline Docker checks with two differently
   configured homes and restart.
