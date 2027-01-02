@@ -212,3 +212,52 @@ def test_app_019_private_answer_cards_outlive_messages_dismiss_one_and_clear_on_
             assert cards.count() == 0
         finally:
             browser.close()
+
+
+def test_app_019_done_removes_private_answer_from_entire_page_without_later_messages(
+    tmp_path: Path,
+) -> None:
+    """019 R4: pressing Done removes private answer from the whole page, even with no new status."""
+    with _live_server(tmp_path) as (base, admin_code, _member_code), sync_playwright() as pw:
+        browser = _launch_browser(pw)
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.add_init_script(
+                """(() => {
+                    const OrigWS = window.WebSocket;
+                    window.__homieSockets = [];
+                    window.WebSocket = function(...args) {
+                        const ws = new OrigWS(...args);
+                        window.__homieSockets.push(ws);
+                        return ws;
+                    };
+                    window.WebSocket.prototype = OrigWS.prototype;
+                    window.WebSocket.OPEN = OrigWS.OPEN;
+                })();"""
+            )
+            _pair(page, base, admin_code)
+            page.locator("#approvals-list .patch-name").get_by_text("Fridge").wait_for(timeout=5000)
+
+            page.evaluate(
+                """() => {
+                    const ws = window.__homieSockets[window.__homieSockets.length - 1];
+                    const emit = (obj) => ws.dispatchEvent(
+                        new MessageEvent("message", { data: JSON.stringify(obj) })
+                    );
+                    const f = "homie.answer/1";
+                    emit({ format: f, request_id: "priv-1", status: "done",
+                           shown: "Private note one." });
+                    emit({ format: f, request_id: "priv-2", status: "done",
+                           shown: "Private note two." });
+                }"""
+            )
+            cards = page.locator("#private-answers-list .private-answer")
+            assert cards.count() == _TWO_CARDS
+            # Dismiss card two immediately with NO intervening status messages.
+            cards.nth(1).locator("button[data-action='dismiss_private']").click()
+            assert cards.count() == 1
+            body_text = page.locator("body").inner_text()
+            assert "Private note two." not in body_text
+            assert "Private note one." in body_text
+        finally:
+            browser.close()
