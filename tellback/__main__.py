@@ -5,7 +5,7 @@ python -m tellback export FILE.html  one page with recordings, which opens witho
 python -m tellback check             plays every scenario, and fails if anything doesn't fit
 python -m tellback health [PART...]  runs all tests, breaks parts on purpose, tells what is proven
 python -m tellback review [BASE] [HEAD]   plays the same tests on both, and shows before and after
-python -m tellback claims            which rules the tests say they try, and which nobody does
+python -m tellback claims [--run]    which rules the tests say they try, and what their runs show
 """
 
 import argparse
@@ -25,6 +25,7 @@ from tellback.overview import overview
 from tellback.page import page
 from tellback.review import Review, base_of
 from tellback.serve import ADDRESS, Comparison, Server
+from tellback.shown import shown
 from tellback.truth import body, leaks, made_up
 
 ABOUT = (
@@ -60,6 +61,7 @@ def main() -> int:
     ask.add_argument("--interactive", action="store_true", help="serve a rerunnable review locally")
     ask.add_argument("--quick", action="store_true", help="review the walkthroughs, run no suite")
     ask.add_argument("--fresh", action="store_true", help="review: run the old tests again too")
+    ask.add_argument("--run", action="store_true", help="play the tests that claim something")
     ask.add_argument("--save", type=Path, help="where review saves its page, instead of showing it")
     said = ask.parse_args()
     root = said.project.resolve()
@@ -70,7 +72,7 @@ def main() -> int:
     if said.do == "health":
         return health(root, said.what)
     if said.do == "claims":
-        told, wrong = claims(root)
+        told, wrong = shown(root) if said.run else claims(root)
         for line in told + wrong:
             say(line)
         return bool(wrong)

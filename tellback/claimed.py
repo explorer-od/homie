@@ -36,6 +36,7 @@ class Claimed:
         # A test with many cases was tagged once.
         named = [{**t, "test": t["test"].split("[")[0]} for t in tags]
         self.tags = [t for i, t in enumerate(named) if t not in named[:i]]
+        self.parts, self.shows = parts, dict[tuple[str, str], str]()
 
     def wrong(self) -> Iterator[str]:
         """What can't be right, whatever the tests do."""
@@ -75,7 +76,10 @@ class Claimed:
             yield f"{part}: {claimed} of {asked} claimed, {len(found) - claimed} not tested"
             for (rule, kind), tests in found.items():
                 if tests:
-                    yield f"  {rule}, {kind}: claimed by {', '.join(tests)}"
+                    shows = [f". In its run, {s}" if (s := self.shows.get((t, kind))) else ""
+                             for t in tests]  # fmt: skip
+                    said = ", ".join(t + s for t, s in zip(tests, shows, strict=True))
+                    yield f"  {rule}, {kind}: claimed by {said}"
             for rule in rules:
                 if unasked := [k for k in KINDS if not found[rule, k]]:
                     yield f"  {rule}: not tested for {', '.join(unasked)}"
@@ -103,23 +107,35 @@ def unread(parts: Parts, languages: Data) -> str:
     return ""
 
 
-def claims(root: Path) -> tuple[list[str], list[str]]:
-    """What is claimed in this project, and what is wrong with it."""
+def play(root: Path, command: str, tests: list[str]) -> tuple[list[Data], list[str], int]:
+    """Start one of the project's own commands: what it told, its other lines, and how it ended."""
+    words = shlex.split(command)
+    words[0] = sys.executable if words[0] == "python" else words[0]
+    words = [x for w in words for x in (tests if w == "{tests}" else [w])]
+    here = os.pathsep.join(filter(None, [str(HERE.parent), os.getenv("PYTHONPATH")]))
+    done = start(words, root, {**os.environ, "PYTHONPATH": here})
+    lines = done.communicate()[0].splitlines()
+    told = [json.loads(x.removeprefix(MARK)) for x in lines if x.startswith(MARK)]
+    return told, [x for x in lines if not x.startswith(MARK)], done.returncode
+
+
+def gather(root: Path) -> tuple[Claimed | None, str]:
+    """Every claim in this project, or why nobody can tell."""
     parts, tags = Parts(root), list[Data]()
     languages = parts.table(LANGUAGES)
     if missing := unread(parts, languages):
-        return [], [f"No claim could be collected. {LANGUAGES}: {missing}"]
+        return None, f"No claim could be collected. {LANGUAGES}: {missing}"
     for language in languages.values():
-        words = shlex.split(language["tags"])
-        words[0] = sys.executable if words[0] == "python" else words[0]
-        words = [x for w in words for x in (language["suite"] if w == "{tests}" else [w])]
-        here = os.pathsep.join(filter(None, [str(HERE.parent), os.getenv("PYTHONPATH")]))
-        done = start(words, root, {**os.environ, "PYTHONPATH": here})
-        lines = done.communicate()[0].splitlines()
-        if done.returncode:
+        told, lines, code = play(root, language["tags"], language["suite"])
+        if code:
             ended = [x.partition("Exit: ")[2].rstrip("! ") + "." for x in lines if "Exit: " in x]
             said = [x.lstrip("E ") for x in lines if x.startswith("E  ")] or ended + lines[-1:]
-            return [], [f"The tags could not be read: {' '.join(said)}"]
-        tags += [json.loads(x.removeprefix(MARK))["tag"] for x in lines if x.startswith(MARK)]
-    found = Claimed(parts, tags)
-    return list(found.told()), list(found.wrong())
+            return None, f"The tags could not be read: {' '.join(said)}"
+        tags += [x["tag"] for x in told]
+    return Claimed(parts, tags), ""
+
+
+def claims(root: Path) -> tuple[list[str], list[str]]:
+    """What is claimed in this project, and what is wrong with it."""
+    found, why = gather(root)
+    return (list(found.told()), list(found.wrong())) if found else ([], [why])

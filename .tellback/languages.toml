@@ -6,4 +6,5 @@ record = "python -m tellback.record . {tests}"                  # a few tests, w
 reach = "python -m tellback.reach . {tests}"                    # all tests, only where they went
 test = "python -m pytest -x -q -p no:cacheprovider --tb=no {tests}"   # tests in a copy that was broken on purpose
 tags = "python -m tellback.tags . {tests}"                      # what the tests say about themselves, without running them
+happened = "python -m tellback.happened . {tests}"              # which trouble the tests with a tag really made
 suite = ["harness", "tests", "patch", "items", "contracts"]   # where the tests of the project's parts are

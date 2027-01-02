@@ -1,0 +1,5 @@
+# What Tellback has to know to see in a run what a test really did. It keeps only counts of these, never a value.
+owner = ["home_id"]                                        # the names under which a call is told whose data it is
+ids = ["receipt_id", "request_id", "entry_id", "approval_id"]   # and which message or entry it is about
+limit = ["deadline_s"]                                     # and how many seconds it may take
+breaks = ["socket.gaierror", "sqlcipher3.dbapi2.OperationalError", "sqlcipher3.dbapi2.DatabaseError"]   # errors that say that something outside is broken, besides those of the disk and the line itself
