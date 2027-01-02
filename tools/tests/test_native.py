@@ -93,6 +93,42 @@ def test_tol1_an_include_that_cannot_be_followed_is_refused(tmp_path: Path, line
     assert "gate/bad.c:1: includes something that can't be followed" in boundaries(context)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "#include <./planner/plan.h>",
+        "#include <gate/../planner/plan.h>",
+        "#include <planner/./plan.h>",
+        "#include <HERE/planner/plan.h>",
+        "#include <planner/gone.h>",
+        "#include <gate/link.h>",
+        '#include "gate/link.h"',
+        '#include "gate/body.inc"',
+    ],
+)
+def test_tol1_another_spelling_of_a_path_is_refused(tmp_path: Path, line: str) -> None:
+    context = project(
+        tmp_path,
+        planner__plan_dot_h="#pragma once\n",
+        gate__body_dot_inc="int gate_body;\n",
+        gate__bad_dot_c=line.replace("HERE", str(tmp_path)) + "\n",
+    )
+    (tmp_path / "gate/link.h").symlink_to(tmp_path / "planner/plan.h")
+
+    assert "gate/bad.c:1: includes something that can't be followed" in boundaries(context)
+
+
+def test_tol1_a_path_that_the_compiler_finds_nearer_is_refused(tmp_path: Path) -> None:
+    """In quotes, the compiler looks beside the file first."""
+    context = project(
+        tmp_path,
+        gate__gate__sum_dot_h="#pragma once\n",
+        gate__near_dot_c='#include "gate/sum.h"\n',
+    )
+
+    assert "gate/near.c:1: includes something that can't be followed" in boundaries(context)
+
+
 def test_tol1_an_include_in_a_comment_is_not_an_include(tmp_path: Path) -> None:
     line = '/* #include "planner/plan.h" */\n// #include "planner/plan.h"\n'
 
@@ -243,6 +279,50 @@ def test_tol1_a_c_file_with_only_a_table_has_nothing_to_prove(tmp_path: Path) ->
 
     assert native.sources(context.root) == ["gate/sum.c"]
     assert text(quality.check_tests(context).findings) == ""
+
+
+SIGNED = "int gate_hidden(void);\n#define SIGN int gate_hidden(void)\nSIGN { return 7; }\n"
+
+
+def test_tol1_a_function_that_only_the_compiler_sees_needs_a_test(tmp_path: Path) -> None:
+    context = project(tmp_path, gate__hidden_dot_c=SIGNED)
+
+    assert native.sources(context.root) == ["gate/hidden.c", "gate/sum.c"]
+    found = text(quality.check_tests(context).findings)
+    assert "gate/hidden.c: no test loads this file" in found
+
+
+def test_tol1_a_function_that_only_the_compiler_sees_has_a_size_too(tmp_path: Path) -> None:
+    long = SIGNED.replace("return 7;", "int a = 0;\n" + "    a += 1;\n" * 60 + "    return a;\n")
+
+    found = problems(project(tmp_path, gate__hidden_dot_c=long))
+
+    assert "gate_hidden is 63 lines, over 60" in found
+
+
+def test_tol1_code_that_a_header_makes_through_a_macro_is_refused(tmp_path: Path) -> None:
+    header = "#pragma once\n\n#define SIGN static inline int gate_sly(void)\nSIGN { return 7; }\n"
+    user = (
+        '#include "gate/sly.h"\n\nint gate_use(void);\nint gate_use(void) { return gate_sly(); }\n'
+    )
+
+    found = problems(project(tmp_path, gate__sly_dot_h=header, gate__use_dot_c=user))
+
+    assert "gate/sly.h: gate_sly is code in a header" in found
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "#define BODY {return 7;}",
+        "#define BODY \\\n    { return 7; }",
+        "#define BODY <%return 7;%>",
+    ],
+)
+def test_tol1_a_macro_may_not_hold_code(tmp_path: Path, line: str) -> None:
+    found = problems(project(tmp_path, gate__bad_dot_c=line + "\n"))
+
+    assert "gate/bad.c:1: hides code from the checks" in found
 
 
 def test_tol1_the_same_c_file_built_twice_is_counted_together(tmp_path: Path) -> None:
