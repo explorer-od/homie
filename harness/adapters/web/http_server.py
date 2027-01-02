@@ -25,6 +25,7 @@ from harness.adapters.web.live_items import (
     Reply,
     WaitingItem,
     answered_by_any,
+    closed_grants,
     closed_questions,
     is_answering,
     is_hello,
@@ -278,8 +279,9 @@ async def _push_waiting(
         async with peer.telling:
             with suppress(ConnectionError):
                 waiting = await asyncio.to_thread(callbacks.waiting, caller)
-                for closed in closed_questions(
-                    peer, shown - (answered_by_any(peers) - before), waiting
+                still = shown - (answered_by_any(peers) - before)
+                for closed in closed_questions(peer, still, waiting) + closed_grants(
+                    peer, shown, waiting
                 ):
                     await _send(callbacks, peer.ws, caller, closed)
                 for item in waiting:
@@ -306,9 +308,8 @@ async def _push_self_waiting(callbacks: WebCallbacks, peer: LivePeer) -> None:
     caller = await asyncio.to_thread(callbacks.verify, peer.token, peer.source)
     async with peer.telling:
         waiting = await asyncio.to_thread(callbacks.waiting, caller)
-        for closed in closed_questions(peer, set(peer.seen), waiting):
-            if isinstance(closed.said, Grant):
-                await _send(callbacks, peer.ws, caller, closed)
+        for closed in closed_grants(peer, set(peer.seen), waiting):
+            await _send(callbacks, peer.ws, caller, closed)
         for item in waiting:
             if isinstance(item, Answer) and item_key(item) not in peer.seen:
                 await _send(callbacks, peer.ws, caller, reply_of(item))

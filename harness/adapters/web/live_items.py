@@ -93,7 +93,7 @@ def answered_by_any(peers: list[LivePeer]) -> set[str]:
 
 
 def closed_questions(peer: LivePeer, shown: set[str], waiting: list[WaitingItem]) -> list[Reply]:
-    """Tell a phone, once, of each question or grant in ``shown`` that closed/ended."""
+    """Tell a phone, once, of each approval question in ``shown`` that closed without its answer."""
     live_keys = {item_key(item) for item in waiting}
     asked = {key for key in (shown & peer.seen) - peer.answered if key.startswith("ask:")}
     closed = asked - live_keys
@@ -107,12 +107,19 @@ def closed_questions(peer: LivePeer, shown: set[str], waiting: list[WaitingItem]
             shown=QUESTION_CLOSED,
         )
         replies.append(Reply(said, name_of_approval(approval_id)))
+    return replies
+
+
+def closed_grants(peer: LivePeer, shown: set[str], waiting: list[WaitingItem]) -> list[Reply]:
+    """Tell a phone, once, of each active grant in ``shown`` that ended (without touching asks)."""
+    live_keys = {item_key(item) for item in waiting}
     ended_grants = {
         key
         for key in (shown & peer.seen)
         if key.startswith("grant:") and key.endswith(":False") and key not in live_keys
     }
     peer.seen -= ended_grants
+    replies: list[Reply] = []
     for key in sorted(ended_grants):
         prev = peer.grants.pop(key, None)
         if prev is not None:
