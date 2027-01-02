@@ -262,14 +262,18 @@ def test_con2_a_grant_has_a_format_of_its_own() -> None:
     assert {"item_digest", "target_digest", "stopped", "ends_at"} <= set(props)
 
 
+OPTIONAL_GRANT_FIELDS = frozenset({"patch_name"})
+
+
 def test_con2_a_grant_leaves_nothing_unsaid() -> None:
-    """A grant that leaves out who receives, when it ends or whether it is stopped is no grant."""
+    """Every required grant field has no default; only optional display patch_name has a default."""
     schema = json.loads((SCHEMAS / "homie.grant.1.schema.json").read_text())
-    assert set(schema["required"]) == set(schema["properties"])
-    assert not [name for name, field in schema["properties"].items() if "default" in field]
+    assert set(schema["required"]) == set(schema["properties"]) - OPTIONAL_GRANT_FIELDS
+    defaulted = {name for name, field in schema["properties"].items() if "default" in field}
+    assert defaulted == OPTIONAL_GRANT_FIELDS
 
 
-@pytest.mark.parametrize("left_out", sorted(Grant.model_fields))
+@pytest.mark.parametrize("left_out", sorted(set(Grant.model_fields) - OPTIONAL_GRANT_FIELDS))
 def test_con2_a_grant_without_one_of_its_fields_is_refused(left_out: str) -> None:
     """The code made from the format refuses it too, and says which field is missing."""
     grant = json.loads((EXAMPLES / "homie.grant.1" / "valid-always.json").read_text())

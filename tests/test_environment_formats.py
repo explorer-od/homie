@@ -53,4 +53,5 @@ def test_sch2_preferences_carry_no_authority_or_credentials() -> None:
         "bindings",
         "outputs",
         "session_seconds",
+        "emergency_number",
     }

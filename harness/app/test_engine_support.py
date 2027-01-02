@@ -76,13 +76,13 @@ class Trial:
         for item in (lists, SHOP):
             self.runtime.registry.install(HOME, item)
             self.runtime.registry.switch_on(HOME, item.id)
-        self.patch = self._pair(approver=False)
+        self.patch = self._pair(approver=False, label="x-later" if store is not None else "x")
         self.phone = self._pair(approver=True)
 
-    def _pair(self, *, approver: bool) -> VerifiedCaller:
+    def _pair(self, *, approver: bool, label: str = "x") -> VerifiedCaller:
         door = self.runtime.front_door
         code = door.issue_code(HOME, approver=approver)
-        message = Pair(format="homie.pair/1", code=code, label="x", parts=["mic", "screen"])
+        message = Pair(format="homie.pair/1", code=code, label=label, parts=["mic", "screen"])
         return door.verify(door.pair(message).token)
 
     def request(self, text: str, request_id: str = "r1", language: str = "en") -> Request:

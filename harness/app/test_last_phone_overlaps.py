@@ -68,11 +68,16 @@ class _Opened:
         self.door = FrontDoor(RecordsService(self.disk, clock), clock)
 
     def pair(
-        self, member: str = "", home: str = HOME, *, door: FrontDoor | None = None
+        self,
+        member: str = "",
+        home: str = HOME,
+        *,
+        door: FrontDoor | None = None,
+        label: str = "x",
     ) -> VerifiedCaller:
         door = door or self.door
         code = door.issue_code(home, member=member)
-        message = Pair(format="homie.pair/1", code=code, label="x", parts=["screen"])
+        message = Pair(format="homie.pair/1", code=code, label=label, parts=["screen"])
         return door.verify(door.pair(message).token)
 
 
@@ -86,7 +91,8 @@ class _Home(_Opened):
         self.phones: dict[str, str] = {}
         for home in (HOME, OTHER):
             phones = {name: self.pair(name, home).patch_id for name in ("asha", "ravi")}
-            hers, shared = self.pair(home=home).patch_id, self.pair(home=home).patch_id
+            hers = self.pair(home=home, label="hers").patch_id
+            shared = self.pair(home=home, label="shared").patch_id
             self.door.set_ownership(home, hers, ["asha"], personal=True)
             self.door.set_ownership(home, shared, ["asha", "ravi"], personal=False)
             self.owned[home] = (hers, shared)

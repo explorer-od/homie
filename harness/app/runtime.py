@@ -24,7 +24,7 @@ from harness.app import desk as desk_mod
 from harness.app.activity_api import ActivityService
 from harness.app.answers import fits, phrase_answer, plain, too_long, unsure_answer
 from harness.app.arguments import make_parser
-from harness.app.clarify_flow import HandlerCrashError, error_answer, not_noted, run_handler
+from harness.app.clarify_flow import HandlerCrashError, error_answer, run_handler
 from harness.app.clock_actions import due_answers, wire_clock
 from harness.app.environments import EnvironmentService
 from harness.app.items_api import ItemsService
@@ -36,7 +36,7 @@ from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.read_log import show_log
 from harness.app.request_log import RequestLog, Trail
 from harness.app.settings import Settings, load_settings
-from harness.app.undo_notes import MUTATING_ACTIONS, UndoNotes, will_mutate
+from harness.app.undo_notes import MUTATING_ACTIONS, NotedRun, UndoNotes, run_noted, will_mutate
 from harness.app.web_door import WebDoor
 from harness.app.wiring import EngineLinks, build_links
 from harness.delivery.clarify import ClarificationBook
@@ -52,7 +52,7 @@ from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts
 from harness.runner.jobs import Jobs
-from harness.runner.runner import RunInput, Runner, RunResult, receipt_for
+from harness.runner.runner import RunInput, Runner, RunResult
 
 __all__ = ["KEY_MARK", "KEY_MARK_NAMESPACE", "HomieRuntime", "run_cli"]
 
@@ -85,15 +85,13 @@ class HomieRuntime:
         self.log: LogPort = links.log or FileLog(settings.data_dir / LOG_FOLDER)
         self._told = RequestLog(self.log, self._clock)
         self._custom_handler = handler
-        self.in_flight = 0
-        self.stopped = False
+        self.in_flight, self.stopped = 0, False
         self.records = RecordsService(self._store, self._clock)
         self.front_door = FrontDoor(self.records, self._clock)
         self.check_master_key()
         self.registry = Registry(self.records)
         self.gate = Gate(self.registry, reviewed_tools=links.reviewed_tools)
-        self.planner = Planner(self.registry)
-        self.undo_notes = UndoNotes(self.records)
+        self.planner, self.undo_notes = Planner(self.registry), UndoNotes(self.records)
         self._engine_on = settings.engine.kind != "off"
         if self._engine_on and links.engine is None:
             raise ConfigError("HOMIE_ENGINE is on but this server has no engine to use")
@@ -112,17 +110,26 @@ class HomieRuntime:
             self.front_door.has,
             partial(desk_mod.patch_owners_of, self.front_door),
         )
-        self.desk = desk_mod.Desk(Jobs(parts, settings.engine.config), self.front_door.ownership)
+        fd = self.front_door
+        self.desk = desk_mod.Desk(
+            Jobs(parts, settings.engine.config), fd.ownership, fd.patch_display_name
+        )
+        self._init_services()
+
+    def _init_services(self) -> None:
         self.clarifications = ClarificationBook(self.records)
         self.front_door.on_erase.extend(
             (self.desk.forget_home, self.environments.forget_home, self.clarifications.forget_home)
         )
+        self.front_door.on_remove.append(self.desk.forget_patch)
         self.web_door = WebDoor(self.front_door, self.desk, self._told)
         self.scheduler = wire_clock(self.records, self._clock, self.runner, self.web_door)
         self.items_api = ItemsService(self.registry, self._told)
         self.activity = ActivityService(self.records, self._clock, self._told)
-        self.lists_api = ListsService(self.records, self.registry)
-        self.members_api = MembersService(self.front_door)
+        self.lists_api, self.members_api = (
+            ListsService(self.records, self.registry),
+            MembersService(self.front_door),
+        )
 
     def make_trial(self) -> None:
         """Mark this data folder as a trial home."""
@@ -150,47 +157,15 @@ class HomieRuntime:
         act = partial(self.environments.handle_approval, caller, approval, self.desk.decide_raw)
         return self._answered(trail, approval.approval_id, "en", act)
 
-    def _is_replay(self, caller: VerifiedCaller, collection: str, request_id: str) -> bool:
-        """Whether this patch's request already saved its entry, so it is a repeat."""
-        own = receipt_for(caller.home_id, caller.patch_id, request_id)
-        return any(e.receipt_id == own for e in self.records.read(caller.home_id, collection))
-
-    def _run_noted(
-        self,
-        caller: VerifiedCaller,
-        decision: GateDecision,
-        ability: ItemAbilitiesItem,
-        run_input: RunInput,
-        undo_key: str,
-    ) -> RunResult:
-        """Run the ability; note new adds, take undo targets, clear notes before mutations."""
-        home_id = caller.home_id
-        try:
-            self.undo_notes.prepare(home_id, undo_key, ability.action, run_input.target_receipt_id)
-        except PortError as exc:
-            return not_noted(exc)
-        if ability.action != "collection.add" or self._is_replay(
-            caller, ability.collection, run_input.request_id
-        ):
-            return self.runner.run(decision, ability, run_input)
-        own = receipt_for(home_id, caller.patch_id, run_input.request_id)
-        try:
-            noted = self.undo_notes.note(home_id, undo_key, own)
-        except PortError as exc:
-            return not_noted(exc)
-        result = self.runner.run(decision, ability, run_input)
-        if noted and not result.added and result.status != "uncertain":
-            self.undo_notes.drop(home_id, undo_key, own)
-        return result
-
     def _decide(
         self, caller: VerifiedCaller, plan: PlanOutcome, ability: ItemAbilitiesItem, digest: str
     ) -> GateDecision:
-        now_s = self._clock.now(deadline_s=1.0)
-        req = clarify_flow.build_gate_request(
-            caller, plan, digest, now_s, private=ability.about == "person"
+        now = self._clock.now(deadline_s=1.0)
+        return self.gate.decide(
+            clarify_flow.build_gate_request(
+                caller, plan, digest, now, private=ability.about == "person"
+            )
         )
-        return self.gate.decide(req)
 
     def _start_job(self, caller: VerifiedCaller, request: Request) -> Answer:
         raw = partial(self.desk.start_raw, caller, request)
@@ -253,9 +228,10 @@ class HomieRuntime:
         if ability.action in MUTATING_ACTIONS and not will_mutate(
             self.records, caller.home_id, ability.collection, ability.action, plan.value
         ):
-            missing = RunResult(status="failed", reason="missing")
-            raw = phrase_answer(request, plan.phrase, plan.value, missing, caller.parts)
-            return deliver(raw, target).patch_answer
+            res = RunResult(status="failed", reason="missing")
+            return deliver(
+                phrase_answer(request, plan.phrase, plan.value, res, caller.parts), target
+            ).patch_answer
         digest = compute_payload_digest(plan.item_id, plan.ability_id, plan.value, previous)
         decision = self._decide(caller, plan, ability, digest)
         trail.decided(decision)
@@ -271,10 +247,11 @@ class HomieRuntime:
             target_receipt_id=previous,
             patch_id=caller.patch_id,
         )
+        job = NotedRun(caller, decision, ability, run_input, undo_key)
         result = trail.ran(
             run_input,
             ability.id,
-            lambda: self._run_noted(caller, decision, ability, run_input, undo_key),
+            lambda: run_noted(self.records, self.undo_notes, self.runner, job),
         )
         if result.saved == "yes":
             self.desk.changed_without_a_job(caller)
@@ -286,9 +263,9 @@ class HomieRuntime:
         """Answer every request once, with a failure answer when stopping or anything breaks."""
         trail, handler = self._told.arrived(caller, request), self._custom_handler
         act = (
-            (lambda: handler(caller, request))
+            partial(handler, caller, request)
             if handler
-            else (lambda: self._run_pipeline(caller, request, trail))
+            else partial(self._run_pipeline, caller, request, trail)
         )
         return self._answered(trail, request.request_id, request.language, act)
 
@@ -369,8 +346,8 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
         raise ConfigError(f"--codes must be between 1 and {MAX_CODES}")
     settings = load_settings(env)
     if args.log:
-        now_s = SystemClock().now(deadline_s=1.0)
-        sys.stdout.write(show_log(settings.data_dir / LOG_FOLDER, args.log, now_s))
+        now = SystemClock().now(deadline_s=1.0)
+        sys.stdout.write(show_log(settings.data_dir / LOG_FOLDER, args.log, now))
         return
     empty = not any(settings.data_dir.iterdir())
     homes = [str(home).strip() for home in args.issue_codes] or [settings.bootstrap_home]
@@ -390,8 +367,8 @@ def run_cli(argv: Sequence[str], env: Mapping[str, str], *, serve: ServeFn | Non
             c = runtime.front_door.issue_code(home_id)
             sys.stdout.write(f"PAIRING_CODE home={home_id} code={c}\n")
     for home_id in filter(None, (str(home).strip() for home in args.approver_codes)):
-        c = runtime.front_door.issue_code(home_id, approver=True)
-        sys.stdout.write(f"APPROVER_CODE home={home_id} code={c}\n")
+        code = runtime.front_door.issue_code(home_id, approver=True)
+        sys.stdout.write(f"APPROVER_CODE home={home_id} code={code}\n")
     sys.stdout.flush()
     runtime.say_started()
     (serve or web.run_app)(runtime.web_app(), host=settings.host, port=settings.port)
