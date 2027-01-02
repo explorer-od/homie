@@ -26,6 +26,7 @@ NOTHING_WAITS = "Nothing is waiting for that."
 MAX_HELD = 5
 
 OwnersLookup = Callable[[str, str], Ownership]
+PatchNameLookup = Callable[[str, str], str]
 
 
 @dataclass(frozen=True)
@@ -82,9 +83,15 @@ class NoEngine(EnginePort):
 class Desk:
     """One server's saved jobs, as callers see them."""
 
-    def __init__(self, jobs: Jobs, owners_of: OwnersLookup) -> None:
+    def __init__(
+        self,
+        jobs: Jobs,
+        owners_of: OwnersLookup,
+        patch_name_of: PatchNameLookup | None = None,
+    ) -> None:
         self.jobs = jobs
         self._owners_of = owners_of
+        self._patch_name_of: PatchNameLookup = patch_name_of or (lambda _h, _p: "")
         # Held in memory only, so no words are saved; a restart drops them.
         self._held: dict[tuple[str, str], list[_HeldEntry]] = {}
         self._erased: set[str] = set()
@@ -127,6 +134,12 @@ class Desk:
             self._erased.add(home_id)
             for key in [key for key in self._held if key[0] == home_id]:
                 del self._held[key]
+
+    def forget_patch(self, home_id: str, patch_id: str) -> None:
+        """Drop held answers and stop every wider yes when a patch is removed (019 R3)."""
+        with self._held_lock:
+            self._held.pop((home_id, patch_id), None)
+        self.jobs.stop_grants_for_patch(home_id, patch_id)
 
     def start_raw(self, caller: VerifiedCaller, request: Request) -> tuple[Answer, str]:
         """Give a request no phrase knows to the engine and return ``(answer, job_id)``."""
@@ -183,16 +196,29 @@ class Desk:
         self.jobs.forget_last(caller.home_id, caller.patch_id)
 
     def waiting(self, caller: VerifiedCaller) -> list[Approval]:
-        """What this caller is asked to approve; a patch is asked nothing."""
+        """What this caller is asked to approve, stamped with server patch names (019 R1)."""
         if not is_phone(caller):
             return []
-        return self.jobs.pending(caller.home_id, person=caller.person, membership=caller.patch_id)
+        raw = self.jobs.pending(caller.home_id, person=caller.person, membership=caller.patch_id)
+        return [
+            item.model_copy(
+                update={
+                    "patch_name": self._patch_name_of(
+                        caller.home_id, self.jobs.patch_id_of_job(caller.home_id, item.job_id)
+                    )
+                }
+            )
+            for item in raw
+        ]
 
     def grants(self, caller: VerifiedCaller) -> list[Grant]:
-        """List active wider yeses visible to this verified phone caller (R7)."""
+        """List active wider yeses visible to this phone, stamped with server patch names."""
         if not is_phone(caller):
             return []
-        all_grants = self.jobs.grants(caller.home_id)
+        all_grants = [
+            g.model_copy(update={"patch_name": self._patch_name_of(caller.home_id, g.patch_id)})
+            for g in self.jobs.grants(caller.home_id)
+        ]
         if caller.approver or caller.role == "admin":
             return all_grants
         return [

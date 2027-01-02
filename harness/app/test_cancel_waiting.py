@@ -110,10 +110,10 @@ async def _nothing_more(ws: ClientWebSocketResponse) -> bool:
     return False
 
 
-def _header(trial: Trial, *, approver: bool) -> dict[str, str]:
+def _header(trial: Trial, *, approver: bool, label: str = "room") -> dict[str, str]:
     door = trial.runtime.front_door
     code = door.issue_code(HOME, approver=approver)
-    pair = Pair(format="homie.pair/1", code=code, label="x", parts=["mic", "screen"])
+    pair = Pair(format="homie.pair/1", code=code, label=label, parts=["mic", "screen"])
     return {"Authorization": f"Bearer {door.pair(pair).token}"}
 
 
