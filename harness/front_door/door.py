@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from typing import NoReturn, cast
 
 from contracts.generated.homie_pair_1 import Pair
-from harness.front_door.keys import KEY_LIST, SYSTEM_HOME, HomeKeys, Keys
+from harness.front_door.keys import KEY_LIST, SYSTEM_HOME, HomeKeys, Keys, unique_suffix
 from harness.front_door.owners import ADMIN, NOBODY, OwnerError, Owners, Ownership, check_member
 from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError
@@ -231,10 +231,10 @@ class FrontDoor:
             return ""
         label = str(saved["label"]).strip()
         norm = _norm_name(label)
-        clashes = sum(1 for _, lbl in self._live_patch_labels(home_id) if _norm_name(lbl) == norm)
-        if clashes > 1:
-            short = patch_id.removeprefix("patch-")[:4]
-            return f"{label[:55]} (#{short})"
+        peers = [pid for pid, lbl in self._live_patch_labels(home_id) if _norm_name(lbl) == norm]
+        if len(peers) > 1:
+            suffix = unique_suffix(patch_id, peers)
+            return f"{label[: max(1, 60 - len(suffix))]} (#{suffix})"
         return label[:64]
 
     def pair(self, msg: Pair, *, source: str = "default") -> PairingResult:
