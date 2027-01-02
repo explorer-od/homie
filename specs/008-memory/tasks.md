@@ -31,7 +31,7 @@
 - **Rule:** R1, R2, R4, R5, R6, R9
 - **Folder:** harness/records
 - **Needs:** T01
-- **Test:** off / 10m in-memory (gone on restart) / 1d encrypted (idle expiry >24h verified directly in store without reading), immediate purge on shortening/disabling, 200-fact and 200-char caps, single-owner personal facts, separate phone (`facts_for_person`) and patch (`facts_for_patch`) retrieval with same-home two-patch isolation, `claim_then_return_to_shared`, durable export grant storage with permanent `A -> B -> A` provider-switch invalidation across restart, full `forget_home` including retention settings
+- **Test:** off / 10m in-memory (gone on restart) / 1d encrypted (idle expiry >24h verified directly in store without reading), immediate purge on shortening/disabling, 200-fact and 200-char caps, single-owner personal facts, separate phone (`facts_for_person`) and patch (`facts_for_patch`) retrieval with same-home two-patch isolation, `claim_then_return_to_shared`, durable export grant storage with crash-interrupted provider-switch retry, replay-proof irreversible revocation (`save_grant` never un-stops a revoked id), permanent `A -> B -> A` invalidation across restart, full `forget_home` including retention settings
 
 ## T03 · Provider export consent policy gate (R9)
 - **State:** open
@@ -64,7 +64,7 @@
 - **Rule:** R1, R3, R4, R5, R7, R8, R9
 - **Folder:** harness/app, harness/adapters/web
 - **Needs:** T04
-- **Test:** fact suggestion needs explicit phone yes showing exact words (including outside text), declining saves nothing, owners see and delete only their owned facts (shared fact with owner A absent from B's phone), deleted facts stay gone, member cannot approve shared export, zero talk/facts in developer logs
+- **Test:** fact suggestion needs explicit phone yes showing exact words (including outside text), declining saves nothing, owners see and delete only their owned facts (shared fact with owner A absent from B's phone), deleted facts stay gone, member cannot approve shared export, runtime startup and background scheduler tick automatically remove expired >24h encrypted talk for an idle patch without any read or manual `purge_expired` call, zero talk/facts in developer logs
 
 ## T06 · Phone Memory screen
 - **State:** open

@@ -39,8 +39,10 @@ journey (`tests/journeys`).
     `SQLCipher`, removed after 86,400 s). Shortening from `1d` to `10m` or turning `off`
     purges already-saved talk for that patch immediately (owner decision, 2 Jan 2027).
     `purge_expired(home_id)` removes expired `1d` talk from encrypted storage even for
-    idle, unread patches. `forget_home(home_id)` clears in-memory talk, encrypted talk,
-    retention settings, facts, and export grants.
+    idle, unread patches; `HomieRuntime` invokes it automatically on startup and on every
+    background scheduler tick (`harness/app/clock_actions.py`), so unused patches expire
+    without any read or manual call. `forget_home(home_id)` clears in-memory talk,
+    encrypted talk, retention settings, facts, and export grants.
   - **Lasting facts (R4, R5, R6):** at most 200 facts per home, each at most 200 chars,
     strictly enforcing single-owner `personal` facts. Two distinct retrieval rules:
     1. **Phone view (`facts_for_person(home_id, person)`):** returns only facts where
@@ -56,8 +58,12 @@ journey (`tests/journeys`).
        (never personal facts, and never shared facts from another unclaimed patch).
   - **Durable R9 export grants (`ExportGrantStore`):** stores encrypted export grants per
     home and tracks the home's active provider receiver. Switching provider (`A -> B`)
-    permanently revokes all prior grants for `A` in encrypted storage so switching back
-    (`B -> A`, including across restart) requires fresh consent.
+    revokes all active grants for other providers **before** updating `_active_provider`
+    (and reconciles any unstopped grant whose `provider_receiver != active_provider` on
+    every call), so an interrupted switch finishes full revocation on retry. Revocation is
+    monotonic/irreversible: `save_grant` refuses to un-stop an already-revoked `grant_id`,
+    so replaying an old grant payload never restores consent, and switching `A -> B -> A`
+    (including across restart) always requires fresh consent with a new `grant_id`.
 - `harness/gate/memory_export.py` (`ExportGrant`, `ExportCheck`, `check_memory_export`,
   `can_manage_export`):
   pure stateless R9 policy (no storage, time supplied as `now_s`). Requires a non-stopped
