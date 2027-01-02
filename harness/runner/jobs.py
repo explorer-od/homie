@@ -197,12 +197,10 @@ class Jobs:
             if outside
             else choice.ability.action != "collection.list"
         )
-        unfit = choice.ability.action == "collection.add" and not (
-            value.strip() and len(value) <= MAX_ENTRY
-        )
-        if unfit:
-            step.status, step.detail = "refused", "not a list entry"
-            self._log(job_log.not_run(job, choice, "not_an_entry"))
+        bad_reason, bad_detail = job_asking.unfit_value_reason(choice.ability, value, MAX_ENTRY)
+        if bad_reason:
+            step.status, step.detail = "refused", bad_detail
+            self._log(job_log.not_run(job, choice, bad_reason))
         elif decision.verdict == "no":
             step.status, step.detail = "refused", decision.reason
         else:

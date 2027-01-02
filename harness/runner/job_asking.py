@@ -1,7 +1,10 @@
 """The words and records around asking a person, all written by the harness (RUN-1, R7)."""
 
+import json
+import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, cast
 
 from contracts.generated.homie_approval_1 import Approval
 from contracts.generated.homie_item_1 import ItemAbilitiesItem
@@ -19,6 +22,7 @@ WHY = {
     "declined": "the person said no",
     "cancelled": "it was cancelled where it was asked",
     "changed_item": "it changed or was switched off",
+    "missing_fact": "its details did not match what the action requires",
     "removed_patch": "the patch was removed",
 }
 
@@ -96,22 +100,42 @@ def waiting_for(
         expires_at=expires_at,
         target_digest=target_digest,
         target_ref=target_ref,
+        presentation_schema=_validated_presentation_schema(choice.ability),
     )
+
+
+_SCHEMA_TYPES = frozenset({"string", "number", "boolean", "array", "object"})
+
+
+def _validated_presentation_schema(ability: ItemAbilitiesItem) -> dict[str, str]:
+    """Extract only valid typed field declarations from a trusted ability manifest."""
+    extra = cast("dict[str, object]", ability.model_extra or {})
+    raw: object = extra.get("presentation_schema")
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        k.strip(): v
+        for k, v in cast("dict[object, object]", raw).items()
+        if isinstance(k, str) and k.strip() and isinstance(v, str) and v in _SCHEMA_TYPES
+    }
 
 
 def approval_for(job: Job, waiting: Waiting, *, offers: tuple[Length, ...] = ("once",)) -> Approval:
     """What the home's approver is shown."""
-    return Approval(
-        format="homie.approval/1",
-        approval_id=waiting.approval_id,
-        job_id=job.job_id,
-        title=waiting.title,
-        receiver=waiting.receiver,
-        details=waiting.value or "(no details)",
-        undoable=waiting.undoable,
-        expires_at=int(waiting.expires_at),
-        offers=list(offers),
-    )
+    body: dict[str, object] = {
+        "format": "homie.approval/1",
+        "approval_id": waiting.approval_id,
+        "job_id": job.job_id,
+        "title": waiting.title,
+        "receiver": waiting.receiver,
+        "details": waiting.value or "(no details)",
+        "undoable": waiting.undoable,
+        "expires_at": int(waiting.expires_at),
+        "offers": list(offers),
+    }
+    if waiting.presentation_schema:
+        body["presentation_schema"] = dict(waiting.presentation_schema)
+    return Approval.model_validate(body)
 
 
 @dataclass(frozen=True)
@@ -125,13 +149,64 @@ class CarryChecks:
     target_ok: bool
 
 
+def _is_finite_number(val: object) -> bool:
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return False
+    try:
+        return math.isfinite(val)
+    except OverflowError:
+        return False
+
+
+def _matches_type(val: object, expected: str) -> bool:
+    if expected == "string":
+        return isinstance(val, str) and bool(val.strip())
+    if expected == "number":
+        return _is_finite_number(val)
+    if expected == "boolean":
+        return isinstance(val, bool)
+    if expected == "array":
+        return isinstance(val, list)
+    return isinstance(val, dict)
+
+
+def value_matches_schema(value: str, schema: Mapping[str, str]) -> bool:
+    """Return whether ``value`` satisfies every typed field in ``schema`` (empty schema passes)."""
+    if not schema:
+        return True
+    try:
+        parsed: object = json.loads(value)
+    except ValueError:
+        return False
+    if not isinstance(parsed, dict):
+        return False
+    obj = cast("dict[str, object]", parsed)
+    return all(k in obj and _matches_type(obj[k], typ) for k, typ in schema.items())
+
+
+def ability_value_matches_schema(ability: ItemAbilitiesItem, value: str) -> bool:
+    """Validate ``value`` against ``ability``'s server-validated presentation_schema."""
+    return value_matches_schema(value, _validated_presentation_schema(ability))
+
+
+def unfit_value_reason(ability: ItemAbilitiesItem, value: str, max_entry: int) -> tuple[str, str]:
+    """Return ``(reason, detail)`` when ``value`` is unfit for ``ability``, or ``('', '')``."""
+    if ability.action == "collection.add" and not (value.strip() and len(value) <= max_entry):
+        return "not_an_entry", "not a list entry"
+    if not ability_value_matches_schema(ability, value):
+        return "missing_fact", WHY["missing_fact"]
+    return "", ""
+
+
 def refusal_reason(waiting: Waiting, checks: CarryChecks, now_s: float) -> str:
     """Return why a waiting step may not run, or '' when it may proceed."""
     expired = waiting.expires_at <= now_s
     changed = (not checks.item_ok) or (not checks.target_ok)
-    if not (not checks.yes or expired or checks.choice is None or changed):
+    bad_schema = not value_matches_schema(waiting.value, waiting.presentation_schema)
+    if not (not checks.yes or expired or checks.choice is None or changed or bad_schema):
         return ""
     reason = "expired" if expired else "declined"
+    reason = "missing_fact" if bad_schema else reason
     reason = "changed_item" if checks.choice is None or changed else reason
     return reason if checks.present else "removed_patch"
 
