@@ -48,3 +48,8 @@ class Preferences(BaseModel):
     session_seconds: int = Field(
         default=0, description="Requested conversation limit. Zero means one job.", le=3600, ge=0
     )
+    emergency_number: str = Field(
+        default="",
+        description="Admin emergency phone number for this scope; empty if unset.",
+        max_length=32,
+    )
