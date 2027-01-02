@@ -8,7 +8,7 @@ from contracts.generated.homie_item_1 import Item, ItemAbilitiesItem
 from harness.gate.gate import Gate, GateDecision
 from harness.gate.wider import PatchOwners
 from harness.ports.clock import FakeClock
-from harness.ports.engine import FakeEngine
+from harness.ports.engine import BurstResult, FakeEngine, Goal, Perform
 from harness.ports.storage import FakeStore
 from harness.records.export_grants import ExportGrantStore, StoredExportGrant
 from harness.records.memory import MemoryStore, TalkTurn
@@ -44,8 +44,8 @@ def _make_stack(
     disk: FakeStore | None = None,
     clock: FakeClock | None = None,
     provider_receiver: str = "",
+    local_engine: bool = False,
     owners_map: dict[tuple[str, str], PatchOwners] | None = None,
-    logs: list[JobFact] | None = None,
 ) -> tuple[Jobs, MemoryStore, ExportGrantStore, FakeStore, FakeClock, FakeEngine]:
     store = disk or FakeStore()
     clk = clock or FakeClock(1_700_000_000.0)
@@ -71,11 +71,11 @@ def _make_stack(
         runner=runner,
         engine=eng,
         clock=clk,
-        log=logs.append if logs is not None else (lambda _fact: None),
         patch_owners=lookup_owners,
         memory=memory,
         export_grants=export_grants,
         provider_receiver=provider_receiver,
+        local_engine=local_engine,
     )
     return Jobs(parts), memory, export_grants, store, clk, eng
 
@@ -105,7 +105,7 @@ def test_run_008_followup_within_10m_uses_talk_and_at_11m_forgets_it() -> None:
     owners = {
         (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
     }
-    jobs, _, _, _, clock, eng = _make_stack(owners_map=owners)
+    jobs, _, _, _, clock, eng = _make_stack(owners_map=owners, local_engine=True)
     assert isinstance(eng, FakeEngine)
     eng.script = ["Noted.", "Added two oat milk.", "What would you like to add?"]
 
@@ -126,7 +126,7 @@ def test_run_008_same_home_two_patch_fact_isolation() -> None:
         (HOME_A, "bedroom"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha"),
         (HOME_A, "asha-desk"): PatchOwners(personal=True, people=("asha",), admin="asha"),
     }
-    jobs, memory, _, _, _, eng = _make_stack(owners_map=owners)
+    jobs, memory, _, _, _, eng = _make_stack(owners_map=owners, local_engine=True)
     assert isinstance(eng, FakeEngine)
     memory.save_fact(HOME_A, _fact("f-k", "No peanuts in kitchen", patch_id="kitchen"))
     memory.save_fact(
@@ -194,7 +194,7 @@ def test_run_008_claim_then_return_to_shared_never_leaks_personal_talk() -> None
     owners: dict[tuple[str, str], PatchOwners] = {
         (HOME_A, "kitchen"): PatchOwners(personal=True, people=("asha",), admin="asha")
     }
-    jobs, _, _, _, _, eng = _make_stack(owners_map=owners)
+    jobs, _, _, _, _, eng = _make_stack(owners_map=owners, local_engine=True)
     assert isinstance(eng, FakeEngine)
     eng.script = ["Noted.", "Ok."]
     jobs.start(JobRequest(HOME_A, "kitchen", ("speaker",), "r1", "en", "My secret medical note"))
@@ -212,10 +212,10 @@ def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object)
     }
     disk = FakeStore()
     clock = FakeClock(1_700_000_000.0)
-    logs: list[JobFact] = []
     jobs, memory, grants, _, _, eng = _make_stack(
-        disk=disk, clock=clock, provider_receiver="gemini", owners_map=owners, logs=logs
+        disk=disk, clock=clock, provider_receiver="gemini", owners_map=owners
     )
+    logs: list[JobFact] = []
     assert isinstance(eng, FakeEngine)
     memory.set_retention(HOME_A, "kitchen", "1d")
     memory.append_talk(
@@ -243,7 +243,7 @@ def test_run_008_revoke_during_wait_across_restart_and_zero_logs(caplog: object)
     grants.revoke_grant(HOME_A, "eg-f")
     grants.revoke_grant(HOME_A, "eg-t")
     jobs2, _, _, _, _, eng2 = _make_stack(
-        disk=disk, clock=clock, provider_receiver="gemini", owners_map=owners, logs=logs
+        disk=disk, clock=clock, provider_receiver="gemini", owners_map=owners
     )
     assert isinstance(eng2, FakeEngine)
     eng2.script = ["Cleared."]
@@ -305,3 +305,63 @@ def test_run_008_mid_burst_revocation_rechecks_consent_before_call_two() -> None
     assert out.status == "finished"
     assert eng.call_memories[0].facts == ("Allergic to peanuts",)
     assert eng.call_memories[1].facts == ()
+
+
+def test_run_008_overlapping_scope_transition_withholds_turn_storage() -> None:
+    """008 R6: changing patch scope from personal to shared during burst never saves as shared."""
+    owners: dict[tuple[str, str], PatchOwners] = {
+        (HOME_A, "kitchen"): PatchOwners(personal=True, people=("asha",), admin="asha")
+    }
+
+    class _SwitchingEngine(FakeEngine):
+        def burst(
+            self, goal: Goal, perform: Perform, *, max_rounds: int, deadline_s: float
+        ) -> BurstResult:
+            res = super().burst(goal, perform, max_rounds=max_rounds, deadline_s=deadline_s)
+            owners[(HOME_A, "kitchen")] = PatchOwners(
+                personal=False, people=("asha", "ravi"), admin="asha"
+            )
+            return res
+
+    disk = FakeStore()
+    clock = FakeClock(1_700_000_000.0)
+    records = RecordsService(disk, clock)
+    memory = MemoryStore(records, clock)
+    registry = Registry(records)
+    item = _demo_item()
+    registry.install(HOME_A, item)
+    registry.switch_on(HOME_A, item.id)
+    eng = _SwitchingEngine()
+    eng.script = ["Noted."]
+    parts = JobParts(
+        records=records,
+        registry=registry,
+        gate=Gate(registry),
+        runner=Runner(records, registry, clock),
+        engine=eng,
+        clock=clock,
+        patch_owners=lambda h, p: owners.get((h, p)),
+        memory=memory,
+        local_engine=True,
+    )
+    Jobs(parts).start(JobRequest(HOME_A, "kitchen", ("speaker",), "r-overlap", "en", "Private"))
+    assert memory.recent_talk(HOME_A, "kitchen", "shared") == []
+    assert memory.recent_talk(HOME_A, "kitchen", "personal:asha") == []
+
+
+def test_run_008_unknown_online_receiver_fails_closed_without_local_flag() -> None:
+    """008 R9: empty provider_receiver without explicit local_engine=True withholds all memory."""
+    owners = {
+        (HOME_A, "kitchen"): PatchOwners(personal=False, people=("asha", "ravi"), admin="asha")
+    }
+    jobs, memory, _, _, _, eng = _make_stack(
+        owners_map=owners, provider_receiver="", local_engine=False
+    )
+    memory.save_fact(HOME_A, _fact("f1", "Allergic to peanuts"))
+    memory.append_talk(
+        HOME_A, "kitchen", "shared", TalkTurn("user", "We are out of oat milk", 1_700_000_000)
+    )
+    eng.script = ["Done."]
+    jobs.start(JobRequest(HOME_A, "kitchen", ("speaker",), "r-norecv", "en", "Check list"))
+    assert eng.call_memories[0].facts == ()
+    assert eng.call_memories[0].recent_talk == ()

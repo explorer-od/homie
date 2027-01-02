@@ -18,6 +18,15 @@ def _patch_scope(owners: PatchOwners | None) -> tuple[str, str, str, str, tuple[
     return "shared", "shared", "shared", "", people
 
 
+def current_session_scope(parts: JobParts, job: Job) -> str:
+    """Return the verified session scope for ``job``'s patch right now."""
+    if parts.memory is None:
+        return ""
+    owners = parts.patch_owners(job.home_id, job.patch_id)
+    session_scope, _, _, _, _ = _patch_scope(owners)
+    return session_scope
+
+
 def _to_gate_grant(stored: StoredExportGrant) -> ExportGrant:
     return ExportGrant(
         grant_id=stored.grant_id,
@@ -43,14 +52,16 @@ def memory_supplier(parts: JobParts, job: Job) -> MemorySupplier | None:
         now_s = int(parts.clock.now(deadline_s=1.0))
         owners = parts.patch_owners(job.home_id, job.patch_id)
         session_scope, owner_scope, owner, person, members = _patch_scope(owners)
+        # Only an explicitly verified local engine may skip R9; unknown online receiver fails closed.
+        local = parts.local_engine
         receiver = parts.provider_receiver
         grants = (
             tuple(_to_gate_grant(g) for g in parts.export_grants.list_grants(job.home_id))
-            if receiver and parts.export_grants is not None
+            if not local and receiver and parts.export_grants is not None
             else ()
         )
 
-        talk_ok = not receiver or check_memory_export(
+        talk_ok = local or check_memory_export(
             ExportCheck(job.home_id, "recent_talk", owner_scope, owner, receiver, now_s),
             grants,
         )
@@ -66,7 +77,7 @@ def memory_supplier(parts: JobParts, job: Job) -> MemorySupplier | None:
         allowed_facts: list[str] = []
         for fact in candidates:
             fact_owner = fact.owners[0] if fact.owner_scope == "personal" else "shared"
-            if not receiver or check_memory_export(
+            if local or check_memory_export(
                 ExportCheck(job.home_id, "facts", fact.owner_scope, fact_owner, receiver, now_s),
                 grants,
             ):
@@ -76,13 +87,13 @@ def memory_supplier(parts: JobParts, job: Job) -> MemorySupplier | None:
     return supply
 
 
-def record_finished_turn(parts: JobParts, job: Job) -> None:
-    """Store the finished request in recent talk under the patch's current session scope."""
-    if parts.memory is None:
+def record_finished_turn(parts: JobParts, job: Job, *, accepted_scope: str) -> None:
+    """Store the finished request only if the verified scope matches when the turn was accepted."""
+    if parts.memory is None or not accepted_scope:
         return
-    owners = parts.patch_owners(job.home_id, job.patch_id)
-    session_scope, _, _, _, _ = _patch_scope(owners)
+    if current_session_scope(parts, job) != accepted_scope:
+        return
     now_s = int(parts.clock.now(deadline_s=1.0))
     parts.memory.append_talk(
-        job.home_id, job.patch_id, session_scope, TalkTurn("user", job.text, now_s)
+        job.home_id, job.patch_id, accepted_scope, TalkTurn("user", job.text, now_s)
     )

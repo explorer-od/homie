@@ -59,6 +59,7 @@ class JobParts:
     memory: MemoryStore | None = None
     export_grants: ExportGrantStore | None = None
     provider_receiver: str = ""
+    local_engine: bool = False
 
 
 @dataclass(frozen=True)

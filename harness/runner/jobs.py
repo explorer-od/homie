@@ -11,7 +11,7 @@ from harness.runner import job_asking, job_grants, job_log
 from harness.runner.job_budget import Budget, run_burst
 from harness.runner.job_cancel import cancel_question, job_to_cancel
 from harness.runner.job_grants import ClaimStatus, GrantStore
-from harness.runner.job_memory import record_finished_turn
+from harness.runner.job_memory import current_session_scope, record_finished_turn
 from harness.runner.job_record import Job, JobStore, Step, Waiting, digest_of
 from harness.runner.job_types import (
     Choice,
@@ -94,19 +94,21 @@ class Jobs:
         return self._finish_burst(job, request.direct)
 
     def _finish_burst(self, job: Job, direct: tuple[str, str] | None = None) -> JobOutcome:
+        accepted = current_session_scope(self._parts, job)
         try:
             if direct is None:
-                return self._work(job)
+                return self._work(job, accepted)
             out = self._perform(job, direct[0], direct[1])
             if job.waiting is not None:
                 job.status = "waiting"
                 self._store.save(job)
                 return job_asking.job_outcome(job, "waiting")
-            return self._end(job, "finished" if out.status == "done" else "failed", "")
+            status: Ended = "finished" if out.status == "done" else "failed"
+            return self._end(job, status, "", accepted)
         finally:
             self._running.discard((job.home_id, job.job_id))
 
-    def _work(self, job: Job) -> JobOutcome:
+    def _work(self, job: Job, accepted: str = "") -> JobOutcome:
         """One burst of the engine, then save what it cost and where the job stands."""
         hold = self._budget.reserve(job, int(self._now() // DAY_S))
         if hold is None:
@@ -126,12 +128,13 @@ class Jobs:
             self._note_changes(job)
             self._store.save(job)
             return job_asking.job_outcome(job, "waiting")
-        return self._end(job, "limit" if result.status == "limit" else "finished", result.text)
+        ended: Ended = "limit" if result.status == "limit" else "finished"
+        return self._end(job, ended, result.text, accepted)
 
-    def _end(self, job: Job, status: Ended, text: str) -> JobOutcome:
+    def _end(self, job: Job, status: Ended, text: str, accepted: str = "") -> JobOutcome:
         """Close the job, keeping only receipts and what happened, not the words."""
         if status == "finished":
-            record_finished_turn(self._parts, job)
+            record_finished_turn(self._parts, job, accepted_scope=accepted)
         outcome = job_asking.job_outcome(job, status, text)
         self._note_changes(job)
         job_asking.clear_finished(job, status)
