@@ -24,13 +24,13 @@
         },
         {
           "language": "en",
-          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*\\b(?:no |not a )(?:gas|burglar|intruder)\\b)(?!.*\\b(?:says?|said|book|phrase|news|song|story|what if|if there)\\b).*\\b(?:gas leak|burglar|intruder)\\b.*$",
+          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*\\b(?:says?|said|book|news|song|story|what if|if there|alarm|battery|drill)\\b)(?:help[,!]?\\s+)?(?:there(?:['’]s| is) a )?(?:gas leak|burglar|intruder)(?:[,!?\\s].*|)$",
           "reply_done": "Call {entry} now.",
           "reply_failed": "Call your local emergency number now."
         },
         {
           "language": "en",
-          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*\\b(?:no |not a )medical\\b)(?!.*\\b(?:says?|said|book|phrase|news|song|story|what if|if there)\\b).*\\bmedical emergency\\b.*$",
+          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*\\b(?:says?|said|book|news|song|story|what if|if there|training|course)\\b)(?:help[,!]?\\s+)?(?:there(?:['’]s| is) a |we have a )?medical emergency(?:[,!?\\s].*|)$",
           "reply_done": "Call {entry} now.",
           "reply_failed": "Call your local emergency number now."
         },
@@ -42,13 +42,13 @@
         },
         {
           "language": "hi",
-          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*(?:गाना|खबर|समाचार|कहानी|फिल्म|चलाओ|बजाओ|बताया|कहा था|कहा है|सुना|अगर|यदि|नहीं|लाइट|बल्ब)).*(?:आग लग गई|आग लगी है|गैस लीक|इमरजेंसी|आपातकाल).*$",
+          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*(?:गाना|खबर|समाचार|कहानी|फिल्म|चलाओ|बजाओ|बताया|अगर|यदि|लाइट|बल्ब|(?:आग|गैस लीक|इमरजेंसी)[^,।.]{0,10}नहीं)).*(?:आग लग गई|आग लगी है|गैस लीक|इमरजेंसी|आपातकाल).*$",
           "reply_done": "अभी {entry} पर कॉल करें।",
           "reply_failed": "अभी अपने स्थानीय आपातकालीन नंबर पर कॉल करें।"
         },
         {
           "language": "mr",
-          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*(?:गाणे|गाणं|बातमी|बातम्या|गोष्ट|चित्रपट|वाजव|सांगितले|म्हणाले|जर|नाही|लाईट|बल्ब)).*(?:आग लागली|गॅस गळती|आणीबाणी|आपत्कालीन).*$",
+          "pattern": "^(?!.*[“”‘\"])(?!.*(?:^|\\s)['’])(?!.*(?:गाणे|गाणं|बातमी|बातम्या|गोष्ट|चित्रपट|वाजव|सांगितले|म्हणाले|जर|लाईट|बल्ब|(?:आग|गॅस गळती|आणीबाणी)[^,.]{0,10}नाही)).*(?:आग लागली|गॅस गळती|आणीबाणी|आपत्कालीन).*$",
           "reply_done": "आत्ताच {entry} वर कॉल करा.",
           "reply_failed": "आत्ताच तुमच्या स्थानिक आपत्कालीन नंबरवर कॉल करा."
         }

@@ -345,3 +345,28 @@ def test_app_019_emergency_keeps_real_fire_with_no_one_and_curly_apostrophe(tmp_
             "Call your local emergency number now.",
             0,
         )
+
+
+def test_app_019_emergency_ordinary_mentions_and_hi_mr_trapped_reports(tmp_path: Path) -> None:
+    """019 R6: ordinary mentions/negations stay normal; HI/MR trapped fire reports still fire."""
+    rt, engine, _admin, _member, patch = _boot(tmp_path)
+    ordinary = (
+        "I replaced the burglar alarm battery",
+        "I am taking a medical emergency training course",
+        "There isn\u2019t a gas leak",
+    )
+    for idx, text in enumerate(ordinary):
+        ans = rt.handle_request(patch, _req(f"ord-em-{idx}", text))
+        assert "emergency" not in ans.spoken.lower(), text
+    assert engine.calls == len(ordinary)
+
+    for idx, (lang, text) in enumerate(
+        (
+            ("hi", "आग लगी है और कोई निकल नहीं पा रहा है"),
+            ("mr", "आग लागली आहे आणि कोणी बाहेर पडू शकत नाही"),
+            ("en", "There is a gas leak in the kitchen"),
+            ("en", "We have a medical emergency"),
+        )
+    ):
+        ans = rt.handle_request(patch, _req(f"trap-{idx}", text, lang="en"))
+        assert (ans.status, ans.language, engine.calls) == ("done", lang, len(ordinary)), text
