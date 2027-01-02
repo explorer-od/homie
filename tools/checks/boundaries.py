@@ -5,7 +5,7 @@ import posixpath
 import re
 from pathlib import Path
 
-from tools.checks import repo
+from tools.checks import native, repo
 from tools.checks.result import Context, Finding, Result
 
 RULE = "CON-11"
@@ -79,6 +79,8 @@ def _source_files(policy: repo.Policy, root: Path) -> list[Finding]:
             found.append(_finding(path, "belongs to no mapped folder", "move it into one"))
         elif suffix == ".js":
             found += _script(root, path)
+        elif suffix in {".c", ".h"}:
+            found += native.includes(policy, root, path, owner)
         elif suffix != ".py":
             fix = "add a checker for this language in tools/ first"
             found.append(_finding(path, f"there is no boundary checker for {suffix}", fix))
