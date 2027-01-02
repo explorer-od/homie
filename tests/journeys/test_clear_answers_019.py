@@ -71,6 +71,7 @@ if mode == "boot":
         "Normal reply negation.",
         "Normal reply alarm battery.",
         "Normal reply no gas leak.",
+        "Normal reply HI heard.",
         [(FIND, "tea"), ("homie.lists.read", "")],
         "Tea is Rs 80 and list read.",
         [(FIND, "tea"), ("homie.lists.read", ""), ("demo.shop.send", "milk")],
@@ -258,6 +259,7 @@ def _verify_r5_r6_r7(base: str, tok_fridge: str, tok_counter: str, tok_other: st
         ("em1", "There is a fire, what do I do?", "en"),
         ("em1b", "There is a fire and no one can get out", "en"),
         ("em1c", "Help, there is a fire and I don\u2019t know if anyone is inside", "en"),
+        ("em1d", "There is a gas leak and the alarm is going off", "en"),
         ("em2", "रसोई में आग लग गई", "hi"),
         ("em2b", "आग लगी है और कोई निकल नहीं पा रहा है", "hi"),
         ("em3", "आग लागली, फोन लाव", "mr"),
@@ -275,6 +277,7 @@ def _verify_r5_r6_r7(base: str, tok_fridge: str, tok_counter: str, tok_other: st
             "There is no medical emergency",
             "I replaced the burglar alarm battery",
             "There isn\u2019t a gas leak",
+            "मैंने सुना कि आग लग गई",
         )
     ):
         ans = asyncio.run(_ask(base, tok_fridge, f"qt-{idx}", quoted))
