@@ -48,3 +48,8 @@ class Approval(BaseModel):
     claim: bool = Field(
         default=False, description="Whether the person claims this shared-patch job to their phone."
     )
+    patch_name: str = Field(
+        default="",
+        description="Server-filled name of the patch that asked; for display only.",
+        max_length=64,
+    )

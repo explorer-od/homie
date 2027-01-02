@@ -66,7 +66,8 @@ WORDS: Mapping[str, frozenset[str]] = {
     "step": frozenset({"pair", "key", "hello"}),
     "reason": frozenset(
         # The front door and the runtime, then the gate, the runner and the store.
-        {"unauthorized", "rate_limited", "unavailable", "only_approves", "too_long", "stopping"}
+        {"unauthorized", "rate_limited", "unavailable", "name_taken", "only_approves", "too_long"}
+        | {"stopping"}
         | {"allowed", "changed_item", "forbidden_action", "missing_fact", "missing_parts"}
         | {"needs_approval", "not_allowed", "private_to_phone", "unclassified_tool", "wider_yes"}
         | {"unknown_ability", "added", "called", "changed_ability", "execution_error", "exists"}

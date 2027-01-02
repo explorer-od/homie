@@ -25,11 +25,13 @@ from harness.adapters.web.live_items import (
     Reply,
     WaitingItem,
     answered_by_any,
+    closed_grants,
     closed_questions,
     is_answering,
     is_hello,
     item_key,
     name_of_approval,
+    record_seen,
     reply_of,
 )
 from harness.adapters.web.members_routes import register_member_routes
@@ -43,6 +45,7 @@ from harness.ports.errors import PortError
 
 HTTP_BAD_REQUEST = 400
 HTTP_UNAUTHORIZED = 401
+HTTP_CONFLICT = 409
 HTTP_TOO_MANY_REQUESTS = 429
 HTTP_SERVICE_UNAVAILABLE = 503
 MAX_PAYLOAD_BYTES = 16384
@@ -276,43 +279,41 @@ async def _push_waiting(
         async with peer.telling:
             with suppress(ConnectionError):
                 waiting = await asyncio.to_thread(callbacks.waiting, caller)
-                for closed in closed_questions(
-                    peer, shown - (answered_by_any(peers) - before), waiting
+                still = shown - (answered_by_any(peers) - before)
+                for closed in closed_questions(peer, still, waiting) + closed_grants(
+                    peer, shown, waiting
                 ):
                     await _send(callbacks, peer.ws, caller, closed)
                 for item in waiting:
-                    key = item_key(item)
-                    if key not in peer.seen:
+                    if item_key(item) not in peer.seen:
                         await _send(callbacks, peer.ws, caller, reply_of(item))
-                        peer.seen.add(key)
+                        record_seen(peer, item)
 
 
 async def _reply_to(callbacks: WebCallbacks, peer: LivePeer, caller: object, raw: str) -> None:
     """Handle one message of this peer and send it what comes back."""
-    # This phone hears how its own answer ended, not only that the question closed.
     peer.answered |= {key for key in peer.seen if is_answering(key, raw)}
     peer.spoke = True
-    # While a hello is answered with all that waits, a push must not send the same again.
     async with peer.telling if is_hello(raw) else nullcontext():
         caller, replies = await asyncio.to_thread(_dispatch_text, callbacks, caller, raw)
         for reply in replies:
-            key = item_key(reply.said)
-            peer.seen.add(key)
-            peer.answered.discard(key)  # asked again, so it can close again
+            peer.answered.discard(record_seen(peer, reply.said))
             await _send(callbacks, peer.ws, caller, reply)
 
 
 async def _push_self_waiting(callbacks: WebCallbacks, peer: LivePeer) -> None:
-    """Deliver newly due schedules or waiting answers to this peer during idle or active flow."""
+    """Deliver newly due answers or ended grants to this peer during idle or active flow."""
     if peer.ws.closed or not peer.spoke:
         return
     caller = await asyncio.to_thread(callbacks.verify, peer.token, peer.source)
     async with peer.telling:
-        for item in await asyncio.to_thread(callbacks.waiting, caller):
-            key = item_key(item)
-            if isinstance(item, Answer) and key not in peer.seen:
+        waiting = await asyncio.to_thread(callbacks.waiting, caller)
+        for closed in closed_grants(peer, set(peer.seen), waiting):
+            await _send(callbacks, peer.ws, caller, closed)
+        for item in waiting:
+            if isinstance(item, Answer) and item_key(item) not in peer.seen:
                 await _send(callbacks, peer.ws, caller, reply_of(item))
-                peer.seen.add(key)
+                record_seen(peer, item)
 
 
 _CLOSED_WS = (WSMsgType.CLOSE, WSMsgType.CLOSING, WSMsgType.CLOSED, WSMsgType.ERROR)

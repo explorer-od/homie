@@ -22,11 +22,13 @@ class Homes:
 
     door: FrontDoor
     records: RecordsService
+    _seq: int = 0
 
     def pair(self, home: str = HOME, *, approver: bool = False, member: str = "") -> VerifiedCaller:
         """Pair something new with a fresh code, and verify its key."""
+        self._seq += 1
         code = self.door.issue_code(home, approver=approver, member=member)
-        message = Pair(format="homie.pair/1", code=code, label="x", parts=["screen"])
+        message = Pair(format="homie.pair/1", code=code, label=f"x-{self._seq}", parts=["screen"])
         return self.door.verify(self.door.pair(message).token)
 
 
