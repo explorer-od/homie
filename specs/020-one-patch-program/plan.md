@@ -129,11 +129,16 @@ Wi-Fi and stacks need more, which is measured and not assumed: this computer pro
 zeroing, the emulator measures free memory of the chip build, and only a real board measures how fast a
 press shows. A profile that cannot do 30 seconds is a finding against the spec.
 
-## Without a connection
+## Timers and the list when alone
 
-[Spec 024](../024-a-patch-without-a-connection/spec.md) replaces R10. The patch keeps no timers or list and
-gets no copy of them. It says there is no connection and records nothing; mute and volume still work. T16 is
-cancelled.
+The harness keeps the schedules, as since #151. The patch holds a read-only copy: schedule ID, seconds
+left and label, and the shared list without anything private. Each copy replaces the last.
+
+- Alone, the patch counts down, announces, and remembers the ID across a restart.
+- Back again, a due answer carries the schedule ID as its request ID, so the patch stays quiet for an ID it
+  already announced. A timer cancelled while the patch was alone may still ring, and the patch says it is alone.
+
+No format in spec 020 carries this copy. By the owner's decision a small successor spec adds it (T16).
 
 ## Order
 
