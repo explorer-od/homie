@@ -344,3 +344,38 @@ def test_rec_008_inflight_append_cannot_write_after_switch_to_off() -> None:
     mem.append_talk(HOME_A, "kitchen", "shared", TalkTurn("user", "secret turn", 1_700_000_000))
     assert mem.retention(HOME_A, "kitchen") == "off"
     assert disk.get_kv(HOME_A, "recent_talk", "kitchen|shared", deadline_s=1.0) is None
+
+
+@pytest.mark.parametrize("call_name", ["recent_talk", "purge_expired"])
+def test_rec_008_inflight_read_and_purge_cannot_rewrite_after_switch_to_off(
+    call_name: str,
+) -> None:
+    """008 R2: recent_talk and purge_expired never rewrite pruned talk after switching off."""
+    switch_on_read = False
+
+    class _RacingReadStore(FakeStore):
+        def get_kv(
+            self, home_id: str, namespace: str, key: str, *, deadline_s: float
+        ) -> str | None:
+            nonlocal switch_on_read
+            val = super().get_kv(home_id, namespace, key, deadline_s=deadline_s)
+            if switch_on_read and namespace == "recent_talk" and key == "kitchen|shared":
+                switch_on_read = False
+                mem.set_retention(home_id, "kitchen", "off")
+            return val
+
+    disk = _RacingReadStore()
+    clock = FakeClock(1_700_000_000.0)
+    mem = MemoryStore(RecordsService(disk, clock), clock)
+    mem.set_retention(HOME_A, "kitchen", "1d")
+    mem.append_talk(HOME_A, "kitchen", "shared", TalkTurn("user", "old", 1_700_000_000))
+    mem.append_talk(HOME_A, "kitchen", "shared", TalkTurn("user", "newer", 1_700_000_010))
+    clock.advance(86_405.0)
+
+    switch_on_read = True
+    if call_name == "recent_talk":
+        assert mem.recent_talk(HOME_A, "kitchen", "shared") == []
+    else:
+        mem.purge_expired(HOME_A)
+    assert mem.retention(HOME_A, "kitchen") == "off"
+    assert disk.get_kv(HOME_A, "recent_talk", "kitchen|shared", deadline_s=1.0) is None
