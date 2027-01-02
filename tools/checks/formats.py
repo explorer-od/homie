@@ -1,4 +1,4 @@
-"""Schema files are the source of every message format. Python is made from them."""
+"""Schema files are the source of every message format. Python and C are made from them."""
 
 import json
 import keyword
@@ -9,7 +9,8 @@ from typing import Annotated, Any, cast
 
 from pydantic import BaseModel, TypeAdapter
 
-from tools.checks import repo
+from tools.checks import headers, repo
+from tools.checks.headers import SchemaError
 from tools.checks.result import Context, Finding, Result
 from tools.checks.runner import ToolMissingError
 
@@ -51,10 +52,6 @@ BUILTINS = {"bool", "float", "int", "list", "str"}
 VALUES = {"string": str, "integer": int, "boolean": bool}
 # Words that say nothing about which messages are accepted.
 WORDS = {"description", "title", "$schema", "$id"}
-
-
-class SchemaError(ValueError):
-    """A format file says something we can't turn into a checked type."""
 
 
 def _check_node(node: Schema, where: str) -> str:
@@ -212,12 +209,26 @@ def _target(path: str) -> str:
     return MADE + Path(path).name.removesuffix(SUFFIX).replace(".", "_") + ".py"
 
 
+def _made(root: Path, path: str) -> dict[str, str]:
+    """Each file made from one format, with what belongs in it.
+
+    Only a format that a patch uses has a C header. An empty file with its name asks for it.
+    """
+    schema = _read((root / path).read_text())
+    target = _target(path)
+    made = {target: make(root, schema)}
+    header = target.removesuffix(".py") + ".h"
+    if (root / header).is_file():
+        made[header] = headers.make(Path(header).stem.upper(), schema)
+    return made
+
+
 def write_all(root: Path) -> None:
-    """Write the Python types for every format file."""
+    """Write what is made from every format file."""
     for path in _sources(root):
-        target = root / _target(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(make(root, _read((root / path).read_text())))
+        for target, text in _made(root, path).items():
+            (root / target).parent.mkdir(parents=True, exist_ok=True)
+            (root / target).write_text(text)
 
 
 def _shape(node: Any) -> Any:
@@ -283,20 +294,22 @@ def _unchecked(root: Path) -> list[Finding]:
 
 def _matches(root: Path) -> list[Finding]:
     found = _unchecked(root)
-    wanted = {_target(path): path for path in _sources(root)}
-    for target, path in wanted.items():
+    wanted = {_target(path).removesuffix(".py") for path in _sources(root)}
+    for path in _sources(root):
         try:
-            made = make(root, _read((root / path).read_text()))
+            made = _made(root, path)
         except SchemaError as error:
             found.append(Finding("SCH-1", path, str(error), "repair the format file"))
             continue
-        if not (root / target).is_file() or (root / target).read_text() != made:
-            fix = "run `uv run python -m tools.checks.formats`"
-            found.append(Finding("GEN-1", target, "is not what the format file makes", fix))
+        for target, text in made.items():
+            if not (root / target).is_file() or (root / target).read_text() != text:
+                fix = "run `uv run python -m tools.checks.formats`"
+                found.append(Finding("GEN-1", target, "is not what the format file makes", fix))
     for path in repo.files(root):
-        made_here = path.startswith(MADE) and path.endswith(".py") and not repo.is_test(path)
+        made_here = path.startswith(MADE) and path.endswith((".py", ".h"))
+        made_here = made_here and not repo.is_test(path)
         empty = path.endswith("__init__.py") and not (root / path).read_text().strip()
-        if made_here and path not in wanted and not empty:
+        if made_here and path.rpartition(".")[0] not in wanted and not empty:
             found.append(Finding("GEN-1", path, "has no format file", "delete it"))
     return found
 
