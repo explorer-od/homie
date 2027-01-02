@@ -21,7 +21,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Merge receipt:**
 - **Rule:** R2, R7, R8, R9
 - **Folder:** contracts
-- **Needs:** T01
+- **Needs:** T01, T18
 - **Test:** old messages still pass; each new field is optional; the C header is made again and compared
 
 ## T03 · The harness's encrypted door and fingerprint
@@ -188,3 +188,14 @@ Follow the [plan](plan.md). One pull request for each task.
 - **Folder:** patch/shell, .github
 - **Needs:** T15
 - **Test:** on every later change to the patch, the chip program is built with ESP-IDF 6.1.1 with every patch source present at that revision linked and started in the emulator, so that a module left out of the build fails; a build that fails or an emulator that is missing stops the merge
+
+## T18 · C headers made from the format files
+- **State:** active
+- **Holder:** Claude
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1, R11
+- **Folder:** tools
+- **Needs:** T01
+- **Test:** names, limits and fixed values of each kind of field; two that would get one name; a word that C can't hold; a header changed by hand, out of date or without a format; the compiler accepts it
