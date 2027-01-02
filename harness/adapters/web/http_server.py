@@ -35,6 +35,7 @@ from harness.adapters.web.live_items import (
     reply_of,
 )
 from harness.adapters.web.members_routes import register_member_routes
+from harness.adapters.web.memory_routes import register_memory_routes
 from harness.adapters.web.page_files import (
     extract_bearer,
     extract_ws_auth,
@@ -64,6 +65,9 @@ def _nobody_asks(_caller: object, _its_id: str, _error: str) -> None:
     """Stands in where nobody wants to know."""
 
 
+_ActionFn = Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]]
+
+
 @dataclass(frozen=True)
 class WebCallbacks:
     """Callbacks invoked by the HTTP/WebSocket adapter."""
@@ -77,20 +81,15 @@ class WebCallbacks:
     waiting: Callable[[object], list[WaitingItem]]
     on_grant: Callable[[object, Grant], Answer] | None = None
     on_preferences: Callable[[object, dict[str, object]], Answer] | None = None
-    on_items: Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None = (
-        None
-    )
+    on_items: _ActionFn | None = None
     on_activity: Callable[[object, str], tuple[int, dict[str, object]]] | None = None
     on_limits: Callable[[object, dict[str, object]], tuple[int, dict[str, object]]] | None = None
     on_lists: Callable[[object], tuple[int, dict[str, object]]] | None = None
-    on_list_mutate: (
-        Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None
-    ) = None
-    on_members: Callable[[object, str, dict[str, object]], tuple[int, dict[str, object]]] | None = (
-        None
-    )
-    # Told of which message the answer went out, couldn't be sent, or says it couldn't be handled.
-    # That is a request's own id, or a name no request can have. The last two add the error's name.
+    on_list_mutate: _ActionFn | None = None
+    on_members: _ActionFn | None = None
+    on_memory: _ActionFn | None = None
+    on_purge: Callable[[], object] | None = None
+    # Answer delivery hooks: sent, lost, or failed (with request id / error name).
     on_sent: Callable[[object, Answer, str], None] | None = None
     on_lost: Callable[[object, str, str], None] = _nobody_asks
     on_failed: Callable[[object, str, str], None] = _nobody_asks
@@ -376,9 +375,6 @@ def build_web_app(
     async def health(_request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
 
-    async def on_shutdown(_app: web.Application) -> None:
-        callbacks.on_stop()
-
     app.router.add_get("/health", health)
     app.router.add_get("/session", partial(_handle_session, callbacks))
     app.router.add_post("/items/{action}", partial(_handle_items, callbacks))
@@ -392,9 +388,12 @@ def build_web_app(
         partial(handle_list_mutate, callbacks.verify, callbacks.on_list_mutate, HttpAuthError),
     )
     register_member_routes(app, callbacks.verify, callbacks.on_members, HttpAuthError)
+    register_memory_routes(
+        app, callbacks.verify, callbacks.on_memory, HttpAuthError, on_purge=callbacks.on_purge
+    )
     app.router.add_post("/pair", partial(_handle_pair, callbacks))
     app.router.add_get("/ws", partial(_handle_ws, callbacks, peers=peers))
     if page_dir is not None:
         register_page_routes(app, page_dir)
-    app.on_shutdown.append(on_shutdown)
+    app.on_shutdown.append(lambda _app: asyncio.to_thread(callbacks.on_stop))
     return app

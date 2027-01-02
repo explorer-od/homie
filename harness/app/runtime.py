@@ -32,6 +32,7 @@ from harness.app.key_mark import KEY_MARK, KEY_MARK_NAMESPACE, WRONG_KEY, check_
 from harness.app.keys import ConfigError
 from harness.app.lists_api import ListsService
 from harness.app.members_api import MembersService
+from harness.app.memory_api import MemoryService, wire_memory
 from harness.app.owner import owner_change, set_up, switch_on
 from harness.app.read_log import show_log
 from harness.app.request_log import RequestLog, Trail
@@ -48,6 +49,8 @@ from harness.ports.clock import ClockPort
 from harness.ports.errors import PortError, StorageError
 from harness.ports.log import LogPort
 from harness.ports.storage import StorePort
+from harness.records.export_grants import ExportGrantStore
+from harness.records.memory import MemoryStore
 from harness.records.service import RecordsService
 from harness.registry.registry import Registry
 from harness.runner.job_types import JobParts
@@ -97,6 +100,9 @@ class HomieRuntime:
             raise ConfigError("HOMIE_ENGINE is on but this server has no engine to use")
         self.environments = EnvironmentService(self.records, self.front_door, self._clock)
         tools = self.environments.wrap_tools(links.tools)
+        local_engine = settings.engine.kind in ("off", "local")
+        self._provider_receiver = "" if local_engine else settings.engine.kind
+        self.memory, self.export_grants, self.memory_api = self._init_memory()
         self.runner = Runner(self.records, self.registry, self._clock, tools=tools)
         engine = (links.engine if self._engine_on else None) or desk_mod.NoEngine()
         parts = JobParts(
@@ -109,12 +115,22 @@ class HomieRuntime:
             self._told.job,
             self.front_door.has,
             partial(desk_mod.patch_owners_of, self.front_door),
+            memory=self.memory,
+            export_grants=self.export_grants,
+            provider_receiver=self._provider_receiver,
+            local_engine=local_engine,
         )
         fd = self.front_door
         self.desk = desk_mod.Desk(
             Jobs(parts, settings.engine.config), fd.ownership, fd.patch_display_name
         )
         self._init_services()
+
+    def _init_memory(self) -> tuple[MemoryStore, ExportGrantStore, MemoryService]:
+        rec = self._provider_receiver
+        return wire_memory(
+            self.front_door, self.records, self._clock, self._homes, provider_receiver=rec
+        )
 
     def _init_services(self) -> None:
         self.clarifications = ClarificationBook(self.records)
@@ -171,7 +187,8 @@ class HomieRuntime:
         raw = partial(self.desk.start_raw, caller, request)
         run = partial(self.environments.start_job, caller, request.request_id, raw)
         cost = partial(self.desk.jobs.cost_of, caller.home_id, caller.patch_id, request.request_id)
-        return self.activity.run_engine_job(caller, request, run, cost)
+        ans = self.activity.run_engine_job(caller, request, run, cost)
+        return self.memory_api.capture_engine_suggestion(caller, request.request_id, ans)
 
     def _run_pipeline(self, caller: VerifiedCaller, request: Request, trail: Trail) -> Answer:
         target = DeliveryTarget(working_parts=caller.parts)
@@ -299,8 +316,11 @@ class HomieRuntime:
         self.stopped = True
         self._told.server("server.stopping")
 
-    def _waiting_cb(self, caller: object) -> list[http_server.WaitingItem]:
+    def waiting_items(self, caller: object) -> list[http_server.WaitingItem]:
+        """Collect waiting items and run periodic idle-talk expiry for the caller's home."""
         c = cast("VerifiedCaller", caller)
+        with suppress(PortError):
+            self.memory.purge_expired(c.home_id)
         a = [*self.held_answers(c, consume=False), *due_answers(self.scheduler, c)]
         b = [*self.waiting_approvals(c), *self.desk.grants(c), *self.environments.wire_settings(c)]
         return [*a, *b]
@@ -319,7 +339,7 @@ class HomieRuntime:
                 on_request=lambda c, r: self.handle_request(cast("VerifiedCaller", c), r),
                 on_stop=self.stop,
                 on_approval=lambda c, a: self.handle_approval(cast("VerifiedCaller", c), a),
-                waiting=self._waiting_cb,
+                waiting=self.waiting_items,
                 on_grant=lambda c, g: self.desk.handle_grant(cast("VerifiedCaller", c), g),
                 on_preferences=self.environments.handle_wire_edit,
                 on_items=lambda c, a, b: self.items_api.handle(cast("VerifiedCaller", c), a, b),
@@ -328,6 +348,8 @@ class HomieRuntime:
                 on_lists=self.lists_api.read_lists,
                 on_list_mutate=self.lists_api.mutate,
                 on_members=self.members_api.handle,
+                on_memory=self.memory_api.handle,
+                on_purge=lambda: self.memory_api.purge_all(self._homes),
                 on_sent=self.web_door.sent,
                 on_lost=self.web_door.lost,
                 on_failed=self.web_door.failed,
