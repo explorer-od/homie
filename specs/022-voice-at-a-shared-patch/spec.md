@@ -17,19 +17,22 @@ before anybody can know what is in it. As the rules stand, the patch has to stay
 
 ## What will be true afterwards
 
-- **R1** Rule 5 of the constitution ends with this sentence: “Words spoken aloud at a shared patch belong to the
-  shared home, and the patch shows when they leave it.”
+- **R1** Rule 5 of the constitution ends with this sentence: “Words spoken at a shared patch with nobody's personal
+  session confirmed belong to the shared home, and the patch shows when they leave it.”
 
-So the household admin's wider yes for a speech service covers whoever speaks at a shared patch. Without that
-yes, nothing leaves. A key still decides who is asking (rule 3): speaking gives nobody access to private things.
+So the household admin's wider yes for a speech service covers whoever speaks at a shared patch that is in the
+shared home. Without that yes, nothing leaves. Once somebody has confirmed on their phone, the patch is in their
+personal session and their words need their own yes. A key still decides who is asking (rule 3): speaking gives
+nobody access to private things.
 
 ## Examples
 
 | Given | When | Then |
 |---|---|---|
-| The admin switched voice on for the kitchen patch | A guest holds Talk and asks for a timer | The sound goes to the speech service and the timer is set |
+| The admin gave a wider yes for the speech service on the kitchen patch; nobody is confirmed there | A guest holds Talk and asks for a timer | The sound goes to the speech service and the timer is set |
+| The same yes; a member has confirmed on their phone at that patch and given no yes of their own | The member holds Talk | Nothing leaves the home |
 | The same patch | Somebody not confirmed asks for their private notes | Homie says that they must confirm on their phone first |
-| No admin has switched voice on | Anybody holds Talk | Nothing leaves the home |
+| The admin has given no such yes | Anybody holds Talk | Nothing leaves the home |
 
 ## Not included
 
