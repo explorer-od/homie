@@ -171,7 +171,7 @@ Follow the [plan](plan.md). One pull request for each task.
 - **State:** planned
 - **Holder:**
 - **Owner question:**
-- **Blocker:** the successor spec that adds the message is not yet drafted or approved
+- **Blocker:**
 - **Merge receipt:**
 - **Rule:** R10
 - **Folder:** contracts, patch/shell, harness/app
