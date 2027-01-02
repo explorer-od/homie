@@ -165,8 +165,11 @@ class EnvironmentService:
         if scope == "family" and caller.role != "admin":
             return "forbidden"
         target = None if scope == "family" else membership
+        record = SettingsRecord(self._records, caller.home_id, target)
+        if edit.emergency_number != record.read().emergency_number and caller.role != "admin":
+            return "forbidden"
         try:
-            saved = SettingsRecord(self._records, caller.home_id, target).save(edit)
+            saved = record.save(edit)
         except InvalidPreferencesError:
             return "invalid"
         return "saved" if saved else "conflict"
