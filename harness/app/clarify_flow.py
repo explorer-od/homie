@@ -19,7 +19,7 @@ from harness.delivery.clarify import (
 from harness.delivery.clarify_units import normalize_units
 from harness.front_door.door import VerifiedCaller
 from harness.gate.gate import GateRequest
-from harness.planner.planner import PlanOutcome
+from harness.planner.planner import Planner, PlanOutcome
 from harness.ports.errors import PortError
 from harness.registry.registry import Registry
 from harness.runner.runner import RunResult
@@ -179,3 +179,26 @@ def ask_for_plan(
     return ask_clarification(
         book, ClarifyAsk(ask.caller, ask.request, ask.prompt, ask.now_s, units=u)
     )
+
+
+def plan_for_request(
+    planner: Planner, registry: Registry, caller: VerifiedCaller, request: Request
+) -> tuple[Request, PlanOutcome]:
+    """Match a known phrase in the request language first, else any phrase language (023 R3)."""
+    plan = planner.plan(caller.home_id, caller.parts, request)
+    if plan.kind != "unsupported":
+        return request, plan
+    req_base = request.language.split("-", maxsplit=1)[0].lower()
+    seen: list[str] = []
+    for item in registry.offered_on(caller.home_id, caller.parts):
+        for ability in item.abilities:
+            for phrase in ability.phrases:
+                lang = phrase.language
+                if lang.split("-", maxsplit=1)[0].lower() != req_base and lang not in seen:
+                    seen.append(lang)
+    for lang in seen:
+        alt_req = request.model_copy(update={"language": lang})
+        alt = planner.plan(caller.home_id, caller.parts, alt_req)
+        if alt.kind != "unsupported":
+            return alt_req, alt
+    return request, plan

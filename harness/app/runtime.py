@@ -218,7 +218,7 @@ class HomieRuntime:
         denied = self.environments.check_patch_request(caller, request.request_id, request.language)
         if denied is not None:
             return deliver(denied, target).patch_answer
-        plan = self.planner.plan(caller.home_id, caller.parts, request)
+        request, plan = clarify_flow.plan_for_request(self.planner, self.registry, caller, request)
         trail.understood(plan)
         undoing = plan.ability is not None and plan.ability.action == "collection.undo"
         engine = partial(self._start_job, caller, request) if self._engine_on else None
