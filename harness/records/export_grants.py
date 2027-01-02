@@ -54,7 +54,10 @@ class ExportGrantStore:
         return cast("list[str]", json.loads(raw)) if raw else []
 
     def save_grant(self, grant: StoredExportGrant) -> None:
-        """Persist one export grant for ``grant.home_id``."""
+        """Persist one export grant; an already-revoked grant_id stays permanently stopped."""
+        existing = self._records.get_kv(grant.home_id, _EXPORT_NS, grant.grant_id)
+        if existing is not None and _decode_grant(existing).stopped:
+            return
         self._records.put_kv(grant.home_id, _EXPORT_NS, grant.grant_id, json.dumps(asdict(grant)))
         ids = self._ids(grant.home_id)
         if grant.grant_id not in ids:
@@ -81,16 +84,15 @@ class ExportGrantStore:
         return True
 
     def record_provider(self, home_id: str, provider_receiver: str) -> int:
-        """Record active provider; switching provider permanently revokes all prior grants (R9)."""
+        """Revoke prior grants BEFORE updating active provider so retries finish safely (R9)."""
         previous = self._records.get_kv(home_id, _EXPORT_NS, _PROVIDER_KEY)
-        self._records.put_kv(home_id, _EXPORT_NS, _PROVIDER_KEY, provider_receiver)
-        if previous is None or previous == provider_receiver:
-            return 0
+        switched = previous is not None and previous != provider_receiver
         revoked = 0
         for grant in self.list_grants(home_id):
-            if not grant.stopped:
+            if not grant.stopped and (switched or grant.provider_receiver != provider_receiver):
                 self.revoke_grant(home_id, grant.grant_id)
                 revoked += 1
+        self._records.put_kv(home_id, _EXPORT_NS, _PROVIDER_KEY, provider_receiver)
         return revoked
 
     def forget_home(self, home_id: str) -> None:
