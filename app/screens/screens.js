@@ -627,7 +627,7 @@
             renderPrivateAnswers();
           }
           renderApprovals(client);
-          if (status) {
+          if (status && !isPrivateCard) {
             status.textContent = closedNote ? t("question_closed") : said;
           }
           if (wasPending && typeof client.refresh === "function") client.refresh();
