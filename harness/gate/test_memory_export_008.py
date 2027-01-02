@@ -86,3 +86,11 @@ def test_gate_008_r9_personal_isolation_and_owner_authorization_rules() -> None:
     assert can_manage_export(actor="asha", is_admin=False, owner_scope="personal", owner="asha")
     assert not can_manage_export(actor="ravi", is_admin=True, owner_scope="personal", owner="asha")
     assert not can_manage_export(actor="", is_admin=False, owner_scope="personal", owner="asha")
+
+
+def test_gate_008_r9_rejects_export_before_grant_start_time() -> None:
+    """008 R9: a grant never authorizes export before its granted_at timestamp."""
+    req_before = ExportCheck("home-a", "facts", "shared", "shared", "gemini", NOW - 11)
+    assert not check_memory_export(req_before, (_BASE,))
+    req_at_start = ExportCheck("home-a", "facts", "shared", "shared", "gemini", NOW - 10)
+    assert check_memory_export(req_at_start, (_BASE,))
