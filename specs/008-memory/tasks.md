@@ -66,7 +66,18 @@
 - **Needs:** T04
 - **Test:** fact suggestion needs explicit phone yes showing exact words (including outside text), declining saves nothing, owners see and delete their facts, deleted facts stay gone, member cannot approve shared export, zero talk/facts in developer logs
 
-## T06 · End-to-end two-home memory and export-consent journey
+## T06 · Phone Memory screen
+- **State:** open
+- **Holder:** agent
+- **Owner question:**
+- **Blocker:**
+- **Merge receipt:**
+- **Rule:** R1, R3, R4, R5, R7, R9
+- **Folder:** app
+- **Needs:** T05
+- **Test:** Playwright tests for approving/declining a suggested fact showing exact words, viewing and deleting owned facts (private hidden from other members), changing recent-talk retention, and managing R9 export grants (admin-only for shared)
+
+## T07 · End-to-end two-home memory and export-consent journey
 - **State:** open
 - **Holder:** agent
 - **Owner question:**
@@ -74,5 +85,5 @@
 - **Merge receipt:**
 - **Rule:** R1 through R9
 - **Folder:** tests/journeys
-- **Needs:** T05
+- **Needs:** T06
 - **Test:** offline Docker journey with two differently set up homes covering all spec examples ("Add two of those" at 1m vs 11m, tap no, private fact isolation, `remember_without_export`, `provider_change`, `claim_then_return_to_shared`, `revoke_during_wait`, SQLCipher restart, and deleted fact staying gone)

@@ -21,8 +21,7 @@ flowchart LR
 One writer per task. Follow [tasks](tasks.md). Add `homie.fact/1` in `contracts` first,
 then implement storage (`harness/records`), export-consent enforcement (`harness/gate` and
 `harness/runner`), runtime and HTTP/WebSocket routes (`harness/app` and `harness/adapters`),
-and the two-home Docker journey (`tests/journeys`). Adding the phone-page UI under `app/`
-is tracked as a follow-up once `app` is added to the spec's folder list.
+the phone-page Memory screen (`app`), and the two-home Docker journey (`tests/journeys`).
 
 ## Files and interfaces
 
@@ -57,6 +56,10 @@ is tracked as a follow-up once `app` is added to the spec's folder list.
   approve/decline fact suggestions (always showing exact words, including outside-text
   origin for R7), edit recent-talk retention (`off` / `10m` / `1d`), and manage R9
   provider export grants; zero talk or facts in logs (R8).
+- `app/client/client.js`, `app/screens/memory.js`, and `app/screens/screens.js`:
+  phone-page Memory section showing pending fact approvals (with exact words), owned facts
+  with delete buttons (R3, R5), patch recent-talk retention (`off` / `10m` / `1d`), and R9
+  provider export consent controls (admin-only for shared, per-person for personal).
 
 ## Operations and evidence
 
