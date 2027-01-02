@@ -73,7 +73,12 @@ async def _journey(
     base_url: str, proc: subprocess.Popen[str], text: str = "milk is over", output: str = "speaker"
 ) -> tuple[Answer, bool]:
     code = await _code_when_ready(base_url, proc)
-    pair = Pair(format="homie.pair/1", code=code, label="Hall", parts=["mic", "screen", "speaker"])
+    pair = Pair(
+        format="homie.pair/1",
+        code=code,
+        label=f"Hall-{code[-4:]}",
+        parts=["mic", "screen", "speaker"],
+    )
     hello = Hello(format="homie.hello/1", working_parts=["mic", output])
     request = Request(format="homie.request/1", request_id="hall-1", text=text, held=True)
     async with aiohttp.ClientSession() as session:
